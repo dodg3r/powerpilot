@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PowerPilot",
+        "description": "PowerPilot reads your house and shows it. Version 0.1 is read only: it never sends a command to any device.",
+        "data": {
+          "name": "Name"
+        }
+      },
+      "heat_pump": {
+        "title": "Heat pump",
+        "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",
+        "data": {
+          "heat_pump_running": "Running (on/off)",
+          "heat_pump_eco": "Eco mode",
+          "heat_pump_indoor_temp": "Indoor temperature",
+          "heat_pump_outdoor_temp": "Outdoor temperature",
+          "heat_pump_power": "Power",
+          "heat_pump_energy": "Energy meter"
+        },
+        "data_description": {
+          "heat_pump_running": "Switch, binary sensor or sensor that shows if the heat pump runs. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
+          "heat_pump_indoor_temp": "Optional.",
+          "heat_pump_outdoor_temp": "Optional.",
+          "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      }
+    },
+    "error": {
+      "running_required": "Map the running entity when you map any other heat pump entity."
+    },
+    "abort": {
+      "already_configured": "PowerPilot is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "heat_pump": {
+        "title": "Heat pump",
+        "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",
+        "data": {
+          "heat_pump_running": "Running (on/off)",
+          "heat_pump_eco": "Eco mode",
+          "heat_pump_indoor_temp": "Indoor temperature",
+          "heat_pump_outdoor_temp": "Outdoor temperature",
+          "heat_pump_power": "Power",
+          "heat_pump_energy": "Energy meter"
+        },
+        "data_description": {
+          "heat_pump_running": "Switch, binary sensor or sensor that shows if the heat pump runs. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
+          "heat_pump_indoor_temp": "Optional.",
+          "heat_pump_outdoor_temp": "Optional.",
+          "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      }
+    },
+    "error": {
+      "running_required": "Map the running entity when you map any other heat pump entity."
+    }
+  }
+}

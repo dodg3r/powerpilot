@@ -1,0 +1,66 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "PowerPilot",
+        "description": "PowerPilot läser av huset och visar det. Version 0.1 läser bara: den skickar aldrig kommandon till någon enhet.",
+        "data": {
+          "name": "Namn"
+        }
+      },
+      "heat_pump": {
+        "title": "Värmepump",
+        "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",
+        "data": {
+          "heat_pump_running": "Drift (på/av)",
+          "heat_pump_eco": "Eco-läge",
+          "heat_pump_indoor_temp": "Innetemperatur",
+          "heat_pump_outdoor_temp": "Utetemperatur",
+          "heat_pump_power": "Effekt",
+          "heat_pump_energy": "Energimätare"
+        },
+        "data_description": {
+          "heat_pump_running": "Switch, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
+          "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
+          "heat_pump_indoor_temp": "Valfri.",
+          "heat_pump_outdoor_temp": "Valfri.",
+          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
+      }
+    },
+    "error": {
+      "running_required": "Välj driftentiteten när du väljer någon annan värmepumpsentitet."
+    },
+    "abort": {
+      "already_configured": "PowerPilot är redan uppsatt."
+    }
+  },
+  "options": {
+    "step": {
+      "heat_pump": {
+        "title": "Värmepump",
+        "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",
+        "data": {
+          "heat_pump_running": "Drift (på/av)",
+          "heat_pump_eco": "Eco-läge",
+          "heat_pump_indoor_temp": "Innetemperatur",
+          "heat_pump_outdoor_temp": "Utetemperatur",
+          "heat_pump_power": "Effekt",
+          "heat_pump_energy": "Energimätare"
+        },
+        "data_description": {
+          "heat_pump_running": "Switch, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
+          "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
+          "heat_pump_indoor_temp": "Valfri.",
+          "heat_pump_outdoor_temp": "Valfri.",
+          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
+      }
+    },
+    "error": {
+      "running_required": "Välj driftentiteten när du väljer någon annan värmepumpsentitet."
+    }
+  }
+}

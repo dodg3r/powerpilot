@@ -1,0 +1,50 @@
+"""Constants for PowerPilot."""
+from __future__ import annotations
+
+DOMAIN = "powerpilot"
+VERSION = "0.1.0"
+DEFAULT_NAME = "PowerPilot"
+MANUFACTURER = "dodg3r"
+
+PLATFORMS = ["sensor"]
+
+# Heat pump (generic, read only). Every role is an entity the user picks.
+CONF_HP_RUNNING = "heat_pump_running"
+CONF_HP_ECO = "heat_pump_eco"
+CONF_HP_INDOOR = "heat_pump_indoor_temp"
+CONF_HP_OUTDOOR = "heat_pump_outdoor_temp"
+CONF_HP_POWER = "heat_pump_power"
+CONF_HP_ENERGY = "heat_pump_energy"
+
+HEAT_PUMP_KEYS = (
+    CONF_HP_RUNNING,
+    CONF_HP_ECO,
+    CONF_HP_INDOOR,
+    CONF_HP_OUTDOOR,
+    CONF_HP_POWER,
+    CONF_HP_ENERGY,
+)
+
+# Entity domains offered per role in the setup.
+HP_RUNNING_DOMAINS = ["switch", "binary_sensor", "input_boolean", "sensor"]
+HP_ECO_DOMAINS = ["switch", "binary_sensor", "input_boolean", "select", "sensor"]
+SENSOR_DOMAINS = ["sensor"]
+
+# Heat pump states published by the status sensor.
+HP_STATE_OFF = "off"
+HP_STATE_ON = "on"
+HP_STATE_ECO = "eco"
+HP_STATE_UNKNOWN = "unknown"
+HP_STATES = [HP_STATE_OFF, HP_STATE_ON, HP_STATE_ECO, HP_STATE_UNKNOWN]
+
+# Without a power sensor the power is derived from the energy meter. The meter
+# only steps in whole increments, so the last derived value is kept until the
+# next step; after this long without a step the pump is taken as idle.
+HP_DERIVED_POWER_TIMEOUT_SECONDS = 15 * 60
+# Backstop re-evaluation (the entities are also tracked for every change).
+UPDATE_INTERVAL_SECONDS = 60
+
+
+def has_heat_pump(config: dict) -> bool:
+    """A heat pump is configured when its running entity is mapped."""
+    return bool(config.get(CONF_HP_RUNNING))

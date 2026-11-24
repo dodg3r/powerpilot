@@ -1,0 +1,13 @@
+{
+  "domain": "powerpilot",
+  "name": "PowerPilot",
+  "codeowners": ["@dodg3r"],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/dodg3r/powerpilot",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/dodg3r/powerpilot/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
