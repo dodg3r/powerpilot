@@ -44,8 +44,11 @@ def _norm(state: Any) -> str | None:
 
 
 def _number(state: Any) -> float | None:
-    text = _norm(state)
-    if text is None:
+    # Not _norm: it turns "-" into "_", which breaks negative numbers.
+    if state is None:
+        return None
+    text = str(state).strip()
+    if text.lower() in _MISSING:
         return None
     try:
         return float(text.replace(",", "."))
