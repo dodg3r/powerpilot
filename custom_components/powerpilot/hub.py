@@ -1,8 +1,8 @@
 """PowerPilot hub: reads the house and tells the entities when it changes.
 
 Read only. The hub tracks every mapped entity (and re-reads on a timer as a
-backstop), builds snapshots and calls its listeners. Later modules (EV,
-planner) hang off the same hub.
+backstop), builds snapshots and calls its listeners. The battery planner
+(shadow mode) hangs off the same hub; later modules (EV) will too.
 """
 from __future__ import annotations
 
@@ -27,7 +27,9 @@ from .const import (
     PRICE_REFRESH_SECONDS,
     UPDATE_INTERVAL_SECONDS,
     has_heat_pump,
+    has_planner,
 )
+from .battery_plan import BatteryPlanner, PlanSnapshot
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .house import HouseReader, HouseSnapshot
 from .price import PriceSnapshot, build_snapshot, total_prices
@@ -47,6 +49,9 @@ class PowerPilotHub:
             HeatPumpReader(hass, config) if has_heat_pump(config) else None
         )
         self.house = HouseReader(hass, config)
+        self.planner: BatteryPlanner | None = (
+            BatteryPlanner(hass, config) if has_planner(config) else None
+        )
         self.heat_pump_snapshot: HeatPumpSnapshot | None = None
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
@@ -54,6 +59,14 @@ class PowerPilotHub:
         self._price_source = PRICE_SOURCE_NOT_MAPPED
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
+
+    @property
+    def plan_snapshot(self) -> PlanSnapshot | None:
+        return self.planner.snapshot if self.planner else None
+
+    @property
+    def price_unit(self) -> str | None:
+        return self.price_snapshot.unit
 
     @property
     def price_entity(self) -> str | None:
@@ -147,9 +160,16 @@ class PowerPilotHub:
             float(self.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION),
             float(self.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
         )
+        now = dt_util.now()
+        current_hour = hour_start(now)
         self.price_snapshot = build_snapshot(
-            prices, hour_start(dt_util.now()), self._price_unit(), self._price_source
+            prices, current_hour, self._price_unit(), self._price_source
         )
+        if self.planner is not None:
+            try:
+                self.planner.update(now, self.house_snapshot, prices, current_hour)
+            except Exception:  # noqa: BLE001 - the plan must never stop the hub
+                _LOGGER.exception("Battery plan failed")
         for listener in list(self._listeners):
             listener()
 

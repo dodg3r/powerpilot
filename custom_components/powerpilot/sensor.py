@@ -25,6 +25,7 @@ from .const import (
     MANUFACTURER,
     VERSION,
 )
+from .battery_plan import MODE_SHADOW
 from .house import describe
 from .hub import PowerPilotHub
 
@@ -36,6 +37,8 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [HouseSensor(hub, entry)]
     if hub.price_entity:
         entities.append(PriceSensor(hub, entry))
+    if hub.planner is not None:
+        entities.append(BatteryPlanSensor(hub, entry))
     if hub.heat_pump is not None:
         entities += [
             HeatPumpStatusSensor(hub, entry),
@@ -143,6 +146,53 @@ class PriceSensor(PowerPilotEntity):
             "max": snap.maximum,
             "average": snap.average,
             "hours": snap.hours,
+        }
+
+
+class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
+    """What the planner wants the battery to do now (shadow mode).
+
+    State: idle, charge (from the grid), solar or discharge.
+
+    The plan is only shown: nothing is sent to the battery.
+    """
+
+    _attr_name = "Battery plan"
+    _attr_icon = "mdi:home-battery-outline"
+    _unrecorded_attributes = frozenset({"hours", "history"})
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "battery_plan")
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        if last is not None and self.hub.planner is not None:
+            self.hub.planner.restore(
+                last.attributes.get("load_kw"), last.attributes.get("history")
+            )
+            self.hub.refresh()
+        await super().async_added_to_hass()
+
+    def _update_from_hub(self) -> None:
+        snap = self.hub.plan_snapshot
+        if snap is None:
+            self._attr_native_value = None
+            return
+        self._attr_native_value = snap.action
+        planner = self.hub.planner
+        self._attr_extra_state_attributes = {
+            "mode": MODE_SHADOW,
+            "reason": snap.reason,
+            "capacity_kwh": planner.spec.capacity_kwh if planner else None,
+            "max_kw": planner.spec.max_kw if planner else None,
+            "min_soc": planner.spec.min_soc if planner else None,
+            "load_kw": snap.load_kw,
+            "saving": snap.saving,
+            "solar_kwh": snap.solar_kwh,
+            "unit": self.hub.price_unit,
+            "updated": snap.updated.isoformat() if snap.updated else None,
+            "hours": snap.hours,
+            "history": snap.history,
         }
 
 

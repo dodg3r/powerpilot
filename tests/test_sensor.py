@@ -8,6 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from homeassistant.util import dt as dt_util
 
 from custom_components.powerpilot.const import (
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_SOC,
     CONF_GRID_POWER,
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
@@ -104,6 +107,69 @@ async def test_price_sensor(hass):
     assert price.attributes["unit_of_measurement"] == "SEK/kWh"
     assert len(price.attributes["hours"]) == 24 - hour
     assert price.attributes["source"] == "attributes"
+
+
+def _price_state(hass):
+    today = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    raw = []
+    for h in range(48):
+        value = 3.0 if h % 24 in (7, 8, 17, 18, 19) else 1.0
+        raw.append({"start": (today + timedelta(hours=h)).isoformat(), "value": value})
+    hass.states.async_set(
+        "sensor.nordpool",
+        "1.0",
+        {"raw_today": raw[:24], "raw_tomorrow": raw[24:], "unit_of_measurement": "SEK/kWh"},
+    )
+
+
+async def test_battery_plan_sensor(hass):
+    _price_state(hass)
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "50")
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_BATTERY_CAPACITY: 10,
+        CONF_BATTERY_MAX_POWER: 5,
+        CONF_HP_RUNNING: None,
+    })
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan is not None
+    assert plan.state in ("idle", "charge", "solar", "discharge")
+    assert plan.attributes["mode"] == "shadow"
+    assert plan.attributes["hours"]
+    assert {h["action"] for h in plan.attributes["hours"]} & {"charge", "discharge"}
+    first = plan.attributes["hours"][0]
+    assert {"start", "price", "level", "action", "reason", "soc"} <= set(first)
+
+
+async def test_battery_plan_without_level(hass):
+    _price_state(hass)
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_BATTERY_CAPACITY: 10,
+        CONF_BATTERY_MAX_POWER: 5,
+        CONF_HP_RUNNING: None,
+    })
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["reason"] == "no_soc"
+    assert plan.attributes["hours"] == []
+
+
+async def test_no_planner_without_size(hass):
+    _price_state(hass)
+    hass.states.async_set("sensor.soc", "50")
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_HP_RUNNING: None,
+    })
+    assert hass.states.get("sensor.powerpilot_battery_plan") is None
 
 
 async def test_unload(hass):

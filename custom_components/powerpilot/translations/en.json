@@ -44,6 +44,24 @@
           "price_vat": "0 if the sensor already includes VAT."
         }
       },
+      "battery": {
+        "title": "Home battery planner",
+        "description": "PowerPilot plans when the home battery should charge, rest or cover the house, from the electricity price. Shadow mode: the plan is only shown in the price chart, nothing is sent to the battery. Needs the battery level (house step) and a price sensor. Leave the size at 0 to turn the planner off.",
+        "data": {
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_kw": "Largest charge / discharge power (kW)",
+          "battery_min_soc": "Lowest level the plan keeps (%)",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
+          "battery_max_kw": "The lower of the battery's and the inverter's limit.",
+          "battery_min_soc": "Reserve the plan never goes below.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). The sun can then charge the battery in the plan.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow."
+        }
+      },
       "heat_pump": {
         "title": "Heat pump",
         "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",
@@ -108,6 +126,24 @@
           "price_sensor": "Optional.",
           "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
           "price_vat": "0 if the sensor already includes VAT."
+        }
+      },
+      "battery": {
+        "title": "Home battery planner",
+        "description": "PowerPilot plans when the home battery should charge, rest or cover the house, from the electricity price. Shadow mode: the plan is only shown in the price chart, nothing is sent to the battery. Needs the battery level (house step) and a price sensor. Leave the size at 0 to turn the planner off.",
+        "data": {
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_kw": "Largest charge / discharge power (kW)",
+          "battery_min_soc": "Lowest level the plan keeps (%)",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
+          "battery_max_kw": "The lower of the battery's and the inverter's limit.",
+          "battery_min_soc": "Reserve the plan never goes below.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). The sun can then charge the battery in the plan.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow."
         }
       },
       "heat_pump": {

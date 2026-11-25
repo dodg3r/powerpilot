@@ -6,7 +6,11 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.powerpilot.const import (
+    CONF_BATTERY_CAPACITY,
     CONF_BATTERY_INVERT,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MIN_SOC,
+    CONF_SOLAR_FORECAST_TODAY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_PRICE_ADDITION,
@@ -20,8 +24,8 @@ from custom_components.powerpilot.const import (
 )
 
 
-async def _to_heat_pump(hass, house=None, price=None):
-    """Walk name -> house -> price; return the heat pump form."""
+async def _to_heat_pump(hass, house=None, price=None, battery=None):
+    """Walk name -> house -> price -> battery; return the heat pump form."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
@@ -33,6 +37,10 @@ async def _to_heat_pump(hass, house=None, price=None):
     assert result["step_id"] == "price"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], price or {}
+    )
+    assert result["step_id"] == "battery"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], battery or {}
     )
     assert result["step_id"] == "heat_pump"
     return result
@@ -57,6 +65,15 @@ async def test_full_flow_creates_entry(hass):
         result["flow_id"],
         {CONF_PRICE_SENSOR: "sensor.nordpool", CONF_PRICE_ADDITION: 0.48, CONF_PRICE_VAT: 25},
     )
+    assert result["step_id"] == "battery"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {
+            CONF_BATTERY_CAPACITY: 10.6,
+            CONF_BATTERY_MAX_POWER: 5,
+            CONF_SOLAR_FORECAST_TODAY: "sensor.forecast_today",
+        },
+    )
     assert result["step_id"] == "heat_pump"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
@@ -72,6 +89,17 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_PRICE_SENSOR] == "sensor.nordpool"
     assert result["data"][CONF_PRICE_ADDITION] == 0.48
     assert result["data"][CONF_PRICE_VAT] == 25
+    assert result["data"][CONF_BATTERY_CAPACITY] == 10.6
+    assert result["data"][CONF_BATTERY_MAX_POWER] == 5
+    assert result["data"][CONF_BATTERY_MIN_SOC] == 10
+    assert result["data"][CONF_SOLAR_FORECAST_TODAY] == "sensor.forecast_today"
+
+
+async def test_battery_step_defaults_to_no_planner(hass):
+    result = await _to_heat_pump(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["data"][CONF_BATTERY_CAPACITY] == 0
+    assert result["data"][CONF_BATTERY_MAX_POWER] == 0
 
 
 async def test_running_required_with_other_fields(hass):
@@ -114,6 +142,10 @@ async def test_options_change_mapping(hass):
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {CONF_PRICE_VAT: 25}
     )
+    assert result["step_id"] == "battery"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_BATTERY_CAPACITY: 12, CONF_BATTERY_MAX_POWER: 6}
+    )
     assert result["step_id"] == "heat_pump"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -124,3 +156,4 @@ async def test_options_change_mapping(hass):
     assert entry.options[CONF_HP_ENERGY] == "sensor.hp_energy"
     assert entry.options[CONF_GRID_INVERT] is True
     assert entry.options[CONF_PRICE_VAT] == 25
+    assert entry.options[CONF_BATTERY_CAPACITY] == 12

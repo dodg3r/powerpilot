@@ -1,12 +1,15 @@
 /*
- * PowerPilot sidebar panel (v0.2.0).
+ * PowerPilot sidebar panel (v0.3.0).
  *
- * Read only: draws the house with its energy flows and the electricity price
- * from PowerPilot's own sensors. It never calls a service.
+ * Read only: draws the house with its energy flows, the electricity price and
+ * the battery planner's decisions (shadow mode) from PowerPilot's own
+ * sensors. It never calls a service. The price chart follows the design of
+ * the EV Smart Charger price chart.
  */
 const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const HEAT_PUMP = "sensor.powerpilot_heat_pump_status";
+const PLAN = "sensor.powerpilot_battery_plan";
 const IDLE_W = 30;
 
 const TEXT = {
@@ -32,7 +35,34 @@ const TEXT = {
     max: "Highest",
     noPrices: "No prices yet. Pick a price sensor under Configure.",
     noGrid: "Pick a grid meter under Configure to see the house.",
-    planSoon: "The planner's decisions will be shown here in a later version.",
+    planHint: "Set the battery size under Configure to see the battery plan here.",
+    tapHint: "Tap a bar",
+    batteryNow: "Battery now",
+    shadow: "Shadow mode",
+    shadowNote: "Shadow mode: the plan is only shown, the battery is not controlled.",
+    planShort: "Plan",
+    outcome: "Outcome",
+    cheap: "Cheap hour",
+    socLine: "Battery level",
+    saving: "Estimated saving",
+    load: "House use (estimate)",
+    solarForecast: "Solar in the plan",
+    action: {
+      charge: "Charge from grid",
+      solar: "Charge from solar",
+      discharge: "Cover the house",
+      idle: "Rest",
+    },
+    reason: {
+      cheap_hour: "cheap hour",
+      solar_surplus: "solar surplus",
+      expensive_hour: "expensive hour",
+      hold: "saving for dearer hours",
+      battery_low: "battery at its lowest level",
+      battery_full: "battery full",
+      no_soc: "the battery level is missing",
+      no_prices: "no prices yet",
+    },
     off: "Off",
     on: "Running",
     eco: "Eco",
@@ -72,7 +102,34 @@ const TEXT = {
     max: "Högst",
     noPrices: "Inga priser än. Välj en prissensor under Konfigurera.",
     noGrid: "Välj en nätmätare under Konfigurera för att se huset.",
-    planSoon: "Systemets beslut visas här i en senare version.",
+    planHint: "Ange batteriets storlek under Konfigurera för att se batteriplanen här.",
+    tapHint: "Tryck på en stapel",
+    batteryNow: "Batteriet nu",
+    shadow: "Skuggläge",
+    shadowNote: "Skuggläge: planen visas bara, batteriet styrs inte.",
+    planShort: "Plan",
+    outcome: "Utfall",
+    cheap: "Billig timme",
+    socLine: "Batterinivå",
+    saving: "Beräknad besparing",
+    load: "Husets förbrukning (uppskattad)",
+    solarForecast: "Sol i planen",
+    action: {
+      charge: "Laddar från nätet",
+      solar: "Laddar med sol",
+      discharge: "Täcker huset",
+      idle: "Vilar",
+    },
+    reason: {
+      cheap_hour: "billig timme",
+      solar_surplus: "solöverskott",
+      expensive_hour: "dyr timme",
+      hold: "sparar till dyrare timmar",
+      battery_low: "batteriet på lägsta nivå",
+      battery_full: "batteriet fullt",
+      no_soc: "batterinivån saknas",
+      no_prices: "inga priser än",
+    },
     off: "Av",
     on: "Går",
     eco: "Eco",
@@ -111,7 +168,7 @@ class PowerPilotPanel extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    const key = [HOUSE, PRICE, HEAT_PUMP]
+    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -155,6 +212,7 @@ class PowerPilotPanel extends HTMLElement {
     const house = this._hass.states[HOUSE];
     const price = this._hass.states[PRICE];
     const hp = this._hass.states[HEAT_PUMP];
+    const plan = this._hass.states[PLAN];
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <div class="toolbar">
@@ -164,10 +222,22 @@ class PowerPilotPanel extends HTMLElement {
       </div>
       <div class="content">
         ${this._houseCard(t, house)}
-        ${this._priceCard(t, price)}
+        ${this._priceCard(t, price, plan)}
         ${hp ? this._heatPumpCard(t, hp) : ""}
       </div>`;
     this._mountMenu();
+    // Tap a column to read its price and decision (touch has no hover).
+    this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
+      node.addEventListener("click", () => {
+        const data = this._cols;
+        const col = data && data.cols[Number(node.dataset.idx)];
+        if (!col) return;
+        this._sel = col.start;
+        this.shadowRoot.querySelectorAll("[data-idx]").forEach((n) => n.classList.toggle("sel", n === node));
+        const out = this.shadowRoot.querySelector("[data-readout]");
+        if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
+      });
+    });
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
       toggle.addEventListener("click", () => {
@@ -258,43 +328,170 @@ class PowerPilotPanel extends HTMLElement {
     return { id, x, y, color, dir, html };
   }
 
-  /* ---------- price ---------- */
+  /* ---------- price and plan ---------- */
 
-  _priceCard(t, price) {
-    if (!price) return `<div class="card"><h2>${t.price}</h2><p class="muted">${t.noPrices}</p></div>`;
-    const a = price.attributes;
-    const hours = Array.isArray(a.hours) ? a.hours : [];
-    if (!hours.length) {
+  // Columns for the chart: a few past hours (plan against outcome) and the
+  // hours from now on. Without a plan: the price sensor's hours.
+  _columns(price, plan) {
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const now = nowHour.getTime();
+    const planHours = plan && Array.isArray(plan.attributes.hours) ? plan.attributes.hours : [];
+    if (planHours.length) {
+      const keep = this._details ? 12 : 3;
+      const history = (Array.isArray(plan.attributes.history) ? plan.attributes.history : [])
+        .filter((h) => new Date(h.start).getTime() < now)
+        .slice(-keep)
+        .map((h) => ({
+          start: h.start, price: h.price, past: true, action: h.planned,
+          actual: h.actual, soc: h.soc,
+        }));
+      const upcoming = planHours.map((h) => ({
+        start: h.start, price: h.price, level: h.level, action: h.action,
+        reason: h.reason, soc: h.soc,
+      }));
+      return { cols: history.concat(upcoming), planned: true };
+    }
+    const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
+    return {
+      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level })),
+      planned: false,
+    };
+  }
+
+  _hourLabel(start) {
+    return String(new Date(start).getHours()).padStart(2, "0");
+  }
+
+  _hasPrice(v) {
+    return v !== null && v !== undefined && v !== "" && Number.isFinite(Number(v));
+  }
+
+  _priceText(v, unit) {
+    if (!this._hasPrice(v)) return "–";
+    return `${this._num(Number(v), 2)}${unit ? ` ${unit}` : ""}`;
+  }
+
+  // "1,23 kr/kWh · Now 14:00 · Charge from grid · 65 %" for the tapped hour.
+  _readout(t, col, unit) {
+    if (!col) return `<span class="hint">${t.tapHint}</span>`;
+    const d = new Date(col.start);
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const lang = (this._hass && this._hass.language) || "en";
+    let when = `${this._hourLabel(col.start)}:00`;
+    if (d.getTime() === nowHour.getTime()) when = `${t.now} ${when}`;
+    else if (d.toDateString() !== new Date().toDateString()) {
+      when = `${d.toLocaleDateString(lang, { weekday: "short" })} ${when}`;
+    }
+    const parts = [`<strong>${this._priceText(col.price, unit)}</strong>`, `<span>${when}</span>`];
+    if (col.past) {
+      if (col.action) parts.push(`<span class="act a-${col.action}">${t.planShort}: ${t.action[col.action] || col.action}</span>`);
+      if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
+    } else if (col.action) {
+      parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
+    }
+    if (this._hasPrice(col.soc)) parts.push(`<span>${this._num(Number(col.soc), 0)} %</span>`);
+    parts.push(`<span class="hint">${t.tapHint}</span>`);
+    return parts.join("");
+  }
+
+  _priceCard(t, price, plan) {
+    const { cols, planned } = this._columns(price, plan);
+    const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
+    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    if (!known.length) {
       return `<div class="card"><h2>${t.price}</h2><p class="muted">${t.noPrices}</p></div>`;
     }
-    const unit = a.unit_of_measurement || "";
-    const values = hours.map((h) => Number(h.price));
-    const max = Math.max(...values);
-    const low = Math.min(0, ...values);
-    const span = max - low || 1;
-    const bars = hours.map((h, i) => {
-      const date = new Date(h.start);
-      const hour = date.getHours();
-      const height = Math.max(4, ((Number(h.price) - low) / span) * 100);
-      const label = i === 0 ? t.now : hour % 3 === 0 ? String(hour).padStart(2, "0") : "";
-      const title = `${String(hour).padStart(2, "0")}:00 · ${this._num(Number(h.price), 2)} ${unit}`;
+    const min = Math.min(...known);
+    const max = Math.max(...known);
+    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
+    const axisVals = max > min ? [max, (max + min) / 2, min] : [max];
+    const axis = axisVals.map((v) => `
+      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
+        <span class="np-axis">${this._num(v, 2)}</span>
+      </div>`).join("");
+
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    let selIdx = cols.findIndex((c) => c.start === this._sel);
+    if (selIdx < 0) selIdx = nowIdx >= 0 ? nowIdx : 0;
+    this._cols = { cols, unit };
+
+    const step = cols.length > 24 ? 4 : 3;
+    const bars = cols.map((c, idx) => {
+      const has = this._hasPrice(c.price);
+      const h = has ? Math.round(pct(Number(c.price))) : 6;
+      const isNow = idx === nowIdx;
+      const cls = [
+        "np-bar",
+        planned && c.action ? `a-${c.action}` : "",
+        !planned && c.level === "low" ? "cheap" : "",
+        has ? "" : "unknown",
+        c.past ? "past" : "",
+        isNow ? "now" : "",
+      ].filter(Boolean).join(" ");
+      const label = idx % step === 0 ? this._hourLabel(c.start) : "";
+      const outcome = this._details && planned
+        ? `<i class="np-outcome${c.actual ? ` a-${c.actual}` : ""}"></i>` : "";
       return `
-        <div class="bar-col${i === 0 ? " current" : ""}" title="${title}">
-          ${this._details ? `<div class="bar-value">${this._num(Number(h.price), 2)}</div>` : ""}
-          <div class="bar ${h.level}" style="height:${height}%"></div>
-          <div class="bar-label">${label}</div>
+        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
+          title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
+          <div class="${cls}" style="height:${h}%"></div>
+          ${outcome}
+          <span class="np-tick">${label}</span>
         </div>`;
     }).join("");
 
-    const current = price.state === "unknown" || price.state === "unavailable"
-      ? "–" : this._num(Number(price.state), 2);
+    // Planned battery level as a line over the bars (details).
+    let socLine = "";
+    if (this._details && planned) {
+      const points = cols.map((c, i) => (this._hasPrice(c.soc)
+        ? `${(i + 0.5).toFixed(2)},${(100 - Math.max(0, Math.min(100, Number(c.soc)))).toFixed(1)}`
+        : null)).filter(Boolean);
+      if (points.length > 1) {
+        socLine = `
+          <svg class="np-soc" viewBox="0 0 ${cols.length} 100" preserveAspectRatio="none" aria-hidden="true">
+            <polyline points="${points.join(" ")}" vector-effect="non-scaling-stroke"/>
+          </svg>`;
+      }
+    }
+
+    const a = plan ? plan.attributes : {};
+    const legend = planned
+      ? ["charge", "solar", "discharge", "idle"].map((k) =>
+        `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
+        + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
+      : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
+
+    let summary = "";
+    if (plan) {
+      const action = plan.state && t.action[plan.state];
+      const reason = a.reason && t.reason[a.reason];
+      summary = `
+        <div class="plan-now">
+          <span class="plan-label">${t.batteryNow}</span>
+          ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
+          ${reason ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
+          <span class="shadow" title="${t.shadowNote}">${t.shadow}</span>
+        </div>`;
+    }
+
+    const current = price && !["unknown", "unavailable"].includes(price.state)
+      ? this._num(Number(price.state), 2) : "–";
+    const pa = price ? price.attributes : {};
+    const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const details = this._details ? `
       <div class="stats">
-        <div><span>${t.min}</span><b>${this._num(Number(a.min), 2)}</b></div>
-        <div><span>${t.avg}</span><b>${this._num(Number(a.average), 2)}</b></div>
-        <div><span>${t.max}</span><b>${this._num(Number(a.max), 2)}</b></div>
+        ${stat(t.min, this._priceText(pa.min, ""))}
+        ${stat(t.avg, this._priceText(pa.average, ""))}
+        ${stat(t.max, this._priceText(pa.max, ""))}
+        ${plan && this._hasPrice(a.saving) ? stat(t.saving, this._priceText(a.saving, unit.split("/")[0])) : ""}
+        ${plan && this._hasPrice(a.load_kw) ? stat(t.load, `${this._num(Number(a.load_kw), 1)} kW`) : ""}
+        ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
       </div>
-      <p class="muted small">${t.planSoon}</p>` : "";
+      ${plan ? `<p class="muted small">${t.shadowNote}</p>` : `<p class="muted small">${t.planHint}</p>`}` : "";
 
     return `
       <div class="card">
@@ -302,7 +499,13 @@ class PowerPilotPanel extends HTMLElement {
           <h2>${t.price}</h2>
           <div class="price-now"><b>${current}</b> ${unit}</div>
         </div>
-        <div class="chart${this._details ? " detailed" : ""}">${bars}</div>
+        ${summary}
+        <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
+        <div class="np-chart${this._details ? " detailed" : ""}">
+          <div class="np-grid" aria-hidden="true">${axis}${socLine}</div>
+          ${bars}
+        </div>
+        <div class="np-legend">${legend}</div>
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
       </div>`;
@@ -327,7 +530,8 @@ class PowerPilotPanel extends HTMLElement {
 }
 
 const STYLE = `
-  :host { display: block; min-height: 100vh; background: var(--primary-background-color);
+  :host { --pp-purple: #a371f7; --pp-indigo: #6e40c9; --pp-solar: #f5a623; --pp-green: #3fb950;
+    --pp-soc: #58a6ff; display: block; min-height: 100vh; background: var(--primary-background-color);
     color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, inherit); }
   .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px;
     background: var(--app-header-background-color, var(--primary-color));
@@ -372,19 +576,65 @@ const STYLE = `
 
   .price-head { display: flex; justify-content: space-between; align-items: baseline; }
   .price-now b { font-size: 22px; }
-  .chart { display: flex; align-items: flex-end; gap: 2px; height: 140px; margin-top: 8px; }
-  .chart.detailed { height: 180px; }
-  .bar-col { flex: 1; height: 100%; display: flex; flex-direction: column;
-    justify-content: flex-end; align-items: stretch; min-width: 0; }
-  .bar { border-radius: 3px 3px 0 0; background: var(--secondary-text-color); opacity: 0.55; }
-  .bar.low { background: #3fb950; opacity: 0.8; }
-  .bar.high { background: #e5534b; opacity: 0.8; }
-  .bar-col.current .bar { opacity: 1; outline: 2px solid var(--primary-text-color); }
-  .bar-label { font-size: 10px; text-align: center; height: 14px; margin-top: 2px;
-    color: var(--secondary-text-color); white-space: nowrap; }
-  .bar-value { font-size: 8px; text-align: center; color: var(--secondary-text-color);
-    writing-mode: vertical-rl; transform: rotate(180deg); margin: 0 auto 2px; }
-  .stats { display: flex; justify-content: space-around; margin-top: 12px; }
+  .np-chart { position: relative; display: flex; align-items: flex-end; gap: 3px;
+    height: 120px; padding: 8px 40px 18px 6px; margin: 2px 0 6px; border-radius: 14px;
+    background: radial-gradient(60% 100% at 50% 100%,
+      color-mix(in srgb, var(--pp-purple) 18%, transparent), transparent 75%); }
+  .np-chart.detailed { height: 170px; }
+  .np-grid { position: absolute; top: 8px; bottom: 18px; left: 6px; right: 40px; pointer-events: none; }
+  .np-gridline { position: absolute; left: 0; right: 0;
+    border-top: 1px dashed color-mix(in srgb, var(--primary-text-color) 18%, transparent); }
+  .np-axis { position: absolute; left: calc(100% + 5px); top: -7px; font-size: 9px; font-weight: 600;
+    color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .np-soc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .np-soc polyline { fill: none; stroke: var(--pp-soc); stroke-width: 2; stroke-linejoin: round; }
+  .np-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-height: 20px;
+    margin: 8px 0 4px 6px; font-size: 12px; color: var(--secondary-text-color);
+    font-variant-numeric: tabular-nums; }
+  .np-readout strong { font-size: 15px; color: var(--primary-text-color); }
+  .np-readout .hint { margin-left: auto; font-size: 10px; opacity: 0.8; }
+  .np-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column;
+    justify-content: flex-end; position: relative; cursor: pointer;
+    -webkit-tap-highlight-color: transparent; }
+  .np-bar { width: 100%; border-radius: 4px 4px 2px 2px;
+    background: color-mix(in srgb, var(--primary-text-color) 16%, transparent);
+    transition: height 280ms ease; }
+  .np-bar.cheap { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .np-bar.a-charge { background: linear-gradient(180deg, var(--pp-purple), var(--pp-indigo));
+    box-shadow: 0 0 10px color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .np-bar.a-solar { background: linear-gradient(180deg, var(--pp-solar), color-mix(in srgb, var(--pp-solar) 60%, #c77d00)); }
+  .np-bar.a-discharge { background: linear-gradient(180deg, var(--pp-green), color-mix(in srgb, var(--pp-green) 65%, #0b6b2a)); }
+  .np-bar.unknown { opacity: 0.4; }
+  .np-bar.past { opacity: 0.4; }
+  .np-bar.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
+  .np-col.sel .np-bar { outline: 2px solid var(--pp-purple); outline-offset: 1px; }
+  .np-col.sel .np-bar.now { outline-color: var(--primary-text-color); }
+  .np-outcome { display: block; height: 4px; margin-top: 3px; border-radius: 2px; }
+  .np-outcome.a-charge { background: var(--pp-purple); }
+  .np-outcome.a-solar { background: var(--pp-solar); }
+  .np-outcome.a-discharge { background: var(--pp-green); }
+  .np-outcome.a-idle { background: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
+  .np-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
+    color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
+  .np-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10px;
+    color: var(--secondary-text-color); padding-left: 6px; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px;
+    vertical-align: -1px; background: color-mix(in srgb, var(--primary-text-color) 16%, transparent); }
+  .dot.cheap { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .dot.a-charge { background: var(--pp-purple); }
+  .dot.a-solar { background: var(--pp-solar); }
+  .dot.a-discharge { background: var(--pp-green); }
+  .dot.soc { height: 2px; vertical-align: 2px; background: var(--pp-soc); }
+  .plan-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
+    font-size: 14px; }
+  .plan-label { color: var(--secondary-text-color); font-size: 12px; }
+  .act.a-charge { color: var(--pp-purple); }
+  .act.a-solar { color: var(--pp-solar); }
+  .act.a-discharge { color: var(--pp-green); }
+  .shadow { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--pp-purple) 50%, transparent); color: var(--pp-purple); }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px;
+    margin-top: 12px; text-align: center; }
   .stats div { display: flex; flex-direction: column; align-items: center; }
   .stats span, .tile span { font-size: 12px; color: var(--secondary-text-color); }
   .link { margin-top: 8px; background: none; border: none; padding: 4px 0; cursor: pointer;
