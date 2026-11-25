@@ -3,9 +3,45 @@
     "step": {
       "user": {
         "title": "PowerPilot",
-        "description": "PowerPilot reads your house and shows it. Version 0.1 is read only: it never sends a command to any device.",
+        "description": "PowerPilot reads your house and shows it in its own page in the sidebar. It only reads: it never sends a command to any device.",
         "data": {
           "name": "Name"
+        }
+      },
+      "house": {
+        "title": "House meters",
+        "description": "Pick what your meters and inverter integrations offer. Everything is optional, but the house view needs the grid meter. PowerPilot only reads.",
+        "data": {
+          "grid_power": "Grid power",
+          "grid_export_power": "Grid export power",
+          "grid_invert": "Grid sensor shows plus when selling",
+          "solar_power": "Solar power",
+          "battery_power": "Battery power",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_soc": "Battery level"
+        },
+        "data_description": {
+          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+          "grid_export_power": "Optional. Only if import and export are separate sensors.",
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "solar_power": "Optional. W or kW.",
+          "battery_power": "Optional. W or kW, plus = charging.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_soc": "Optional. Percent."
+        }
+      },
+      "price": {
+        "title": "Electricity price",
+        "description": "The price chart. The built-in Nord Pool integration and sensors with today / tomorrow price lists work. The total price is (price + addition) × (1 + VAT).",
+        "data": {
+          "price_sensor": "Price sensor",
+          "price_addition": "Addition per kWh",
+          "price_vat": "VAT (%)"
+        },
+        "data_description": {
+          "price_sensor": "Optional.",
+          "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
+          "price_vat": "0 if the sensor already includes VAT."
         }
       },
       "heat_pump": {
@@ -38,6 +74,42 @@
   },
   "options": {
     "step": {
+      "house": {
+        "title": "House meters",
+        "description": "Pick what your meters and inverter integrations offer. Everything is optional, but the house view needs the grid meter. PowerPilot only reads.",
+        "data": {
+          "grid_power": "Grid power",
+          "grid_export_power": "Grid export power",
+          "grid_invert": "Grid sensor shows plus when selling",
+          "solar_power": "Solar power",
+          "battery_power": "Battery power",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_soc": "Battery level"
+        },
+        "data_description": {
+          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+          "grid_export_power": "Optional. Only if import and export are separate sensors.",
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "solar_power": "Optional. W or kW.",
+          "battery_power": "Optional. W or kW, plus = charging.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_soc": "Optional. Percent."
+        }
+      },
+      "price": {
+        "title": "Electricity price",
+        "description": "The price chart. The built-in Nord Pool integration and sensors with today / tomorrow price lists work. The total price is (price + addition) × (1 + VAT).",
+        "data": {
+          "price_sensor": "Price sensor",
+          "price_addition": "Addition per kWh",
+          "price_vat": "VAT (%)"
+        },
+        "data_description": {
+          "price_sensor": "Optional.",
+          "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
+          "price_vat": "0 if the sensor already includes VAT."
+        }
+      },
       "heat_pump": {
         "title": "Heat pump",
         "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",

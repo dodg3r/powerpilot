@@ -1,4 +1,9 @@
-"""Config flow for PowerPilot."""
+"""Config flow for PowerPilot.
+
+Steps: name -> house meters -> electricity price -> heat pump. Every entity is
+optional: PowerPilot shows what is mapped. The options flow walks the same
+steps (without the name) and stores the result in ``entry.options``.
+"""
 from __future__ import annotations
 
 from typing import Any
@@ -11,15 +16,29 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SOC,
+    CONF_GRID_EXPORT,
+    CONF_GRID_INVERT,
+    CONF_GRID_POWER,
     CONF_HP_ECO,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
     CONF_HP_OUTDOOR,
     CONF_HP_POWER,
     CONF_HP_RUNNING,
+    CONF_PRICE_ADDITION,
+    CONF_PRICE_SENSOR,
+    CONF_PRICE_VAT,
+    CONF_SOLAR_POWER,
     DEFAULT_NAME,
+    DEFAULT_PRICE_ADDITION,
+    DEFAULT_PRICE_VAT,
     DOMAIN,
     HEAT_PUMP_KEYS,
+    HOUSE_BOOL_KEYS,
+    HOUSE_ENTITY_KEYS,
     HP_ECO_DOMAINS,
     HP_RUNNING_DOMAINS,
     SENSOR_DOMAINS,
@@ -35,16 +54,89 @@ _DOMAINS = {
 }
 
 
+def _entity_field(key: str, current: dict, domains: list[str]) -> tuple:
+    value = current.get(key)
+    description = {"suggested_value": value} if value else None
+    return (
+        vol.Optional(key, description=description),
+        selector.EntitySelector(selector.EntitySelectorConfig(domain=domains)),
+    )
+
+
+def house_schema(current: dict | None = None) -> vol.Schema:
+    current = current or {}
+    fields: dict[Any, Any] = {}
+    for key in (CONF_GRID_POWER, CONF_GRID_EXPORT):
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        fields[marker] = sel
+    fields[vol.Optional(CONF_GRID_INVERT, default=bool(current.get(CONF_GRID_INVERT)))] = (
+        selector.BooleanSelector()
+    )
+    marker, sel = _entity_field(CONF_SOLAR_POWER, current, SENSOR_DOMAINS)
+    fields[marker] = sel
+    marker, sel = _entity_field(CONF_BATTERY_POWER, current, SENSOR_DOMAINS)
+    fields[marker] = sel
+    fields[
+        vol.Optional(CONF_BATTERY_INVERT, default=bool(current.get(CONF_BATTERY_INVERT)))
+    ] = selector.BooleanSelector()
+    marker, sel = _entity_field(
+        CONF_BATTERY_SOC, current, ["sensor", "number", "input_number"]
+    )
+    fields[marker] = sel
+    return vol.Schema(fields)
+
+
+def normalize_house(user_input: dict) -> dict:
+    data: dict[str, Any] = {key: user_input.get(key) or None for key in HOUSE_ENTITY_KEYS}
+    for key in HOUSE_BOOL_KEYS:
+        data[key] = bool(user_input.get(key))
+    return data
+
+
+def price_schema(current: dict | None = None) -> vol.Schema:
+    current = current or {}
+    marker, sel = _entity_field(CONF_PRICE_SENSOR, current, SENSOR_DOMAINS)
+    addition = current.get(CONF_PRICE_ADDITION)
+    vat = current.get(CONF_PRICE_VAT)
+    return vol.Schema(
+        {
+            marker: sel,
+            vol.Optional(
+                CONF_PRICE_ADDITION,
+                default=DEFAULT_PRICE_ADDITION if addition is None else addition,
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=10, step=0.01, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+            vol.Optional(
+                CONF_PRICE_VAT, default=DEFAULT_PRICE_VAT if vat is None else vat
+            ): selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=50, step=1, mode=selector.NumberSelectorMode.BOX
+                )
+            ),
+        }
+    )
+
+
+def normalize_price(user_input: dict) -> dict:
+    return {
+        CONF_PRICE_SENSOR: user_input.get(CONF_PRICE_SENSOR) or None,
+        CONF_PRICE_ADDITION: float(
+            user_input.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION
+        ),
+        CONF_PRICE_VAT: float(user_input.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
+    }
+
+
 def heat_pump_schema(current: dict | None = None) -> vol.Schema:
     """Every field optional, prefilled with the current mapping."""
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in HEAT_PUMP_KEYS:
-        value = current.get(key)
-        description = {"suggested_value": value} if value else None
-        fields[vol.Optional(key, description=description)] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=_DOMAINS[key])
-        )
+        marker, sel = _entity_field(key, current, _DOMAINS[key])
+        fields[marker] = sel
     return vol.Schema(fields)
 
 
@@ -71,13 +163,25 @@ class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
         if user_input is not None:
             self._data[CONF_NAME] = user_input.get(CONF_NAME) or DEFAULT_NAME
-            return await self.async_step_heat_pump()
+            return await self.async_step_house()
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
                 {vol.Optional(CONF_NAME, default=DEFAULT_NAME): str}
             ),
         )
+
+    async def async_step_house(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_house(user_input))
+            return await self.async_step_price()
+        return self.async_show_form(step_id="house", data_schema=house_schema())
+
+    async def async_step_price(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_price(user_input))
+            return await self.async_step_heat_pump()
+        return self.async_show_form(step_id="price", data_schema=price_schema())
 
     async def async_step_heat_pump(self, user_input: dict | None = None):
         errors: dict[str, str] = {}
@@ -101,21 +205,42 @@ class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 
 class PowerPilotOptionsFlow(config_entries.OptionsFlow):
-    """Change the mapped entities."""
+    """Change the mapped entities and the price settings."""
 
     def __init__(self, config_entry) -> None:
         self.config_entry = config_entry
+        self._data: dict[str, Any] = {}
+
+    def _current(self) -> dict:
+        return {**self.config_entry.data, **self.config_entry.options, **self._data}
 
     async def async_step_init(self, user_input: dict | None = None):
-        return await self.async_step_heat_pump(user_input)
+        return await self.async_step_house()
+
+    async def async_step_house(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_house(user_input))
+            return await self.async_step_price()
+        return self.async_show_form(
+            step_id="house", data_schema=house_schema(self._current())
+        )
+
+    async def async_step_price(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_price(user_input))
+            return await self.async_step_heat_pump()
+        return self.async_show_form(
+            step_id="price", data_schema=price_schema(self._current())
+        )
 
     async def async_step_heat_pump(self, user_input: dict | None = None):
         errors: dict[str, str] = {}
-        current = {**self.config_entry.data, **self.config_entry.options}
+        current = self._current()
         if user_input is not None:
             data, errors = normalize_heat_pump(user_input)
             if not errors:
-                return self.async_create_entry(title="", data=data)
+                self._data.update(data)
+                return self.async_create_entry(title="", data=self._data)
             current = user_input
         return self.async_show_form(
             step_id="heat_pump",

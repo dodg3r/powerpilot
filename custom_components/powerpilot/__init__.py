@@ -1,19 +1,33 @@
 """PowerPilot: house energy overview and planner for Home Assistant.
 
-Version 0.1 is read only: it reads the entities the user maps and shows
-them. It never sends a command to any device.
+Read only: it reads the entities the user maps and shows them. It never sends
+a command to any device.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
+from pathlib import Path
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 
-from .const import DOMAIN, PLATFORMS
+from .const import (
+    DOMAIN,
+    FRONTEND_URL_BASE,
+    PANEL_COMPONENT,
+    PANEL_FILENAME,
+    PANEL_ICON,
+    PANEL_TITLE,
+    PANEL_URL_PATH,
+    PLATFORMS,
+    VERSION,
+)
 from .hub import PowerPilotHub
 
 _LOGGER = logging.getLogger(__name__)
+FRONTEND_DIR = Path(__file__).parent / "frontend"
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -24,7 +38,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
-    _LOGGER.info("PowerPilot set up (read only)")
+    await _async_register_panel(hass, entry.data.get(CONF_NAME) or PANEL_TITLE)
+    _LOGGER.info("PowerPilot %s set up (read only)", VERSION)
     return True
 
 
@@ -34,8 +49,69 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if unloaded:
         hub: PowerPilotHub = hass.data[DOMAIN].pop(entry.entry_id)
         await hub.async_unload()
+        _remove_panel(hass)
     return unloaded
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def _async_register_static(hass: HomeAssistant) -> bool:
+    """Serve the panel's JavaScript. Once per Home Assistant start."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    if domain_data.get("_static_registered"):
+        return True
+    http = getattr(hass, "http", None)
+    if http is None:
+        return False
+    try:
+        from homeassistant.components.http import StaticPathConfig
+
+        await http.async_register_static_paths(
+            [StaticPathConfig(FRONTEND_URL_BASE, str(FRONTEND_DIR), False)]
+        )
+    except ImportError:  # Home Assistant before 2024.7
+        await hass.async_add_executor_job(
+            http.register_static_path, FRONTEND_URL_BASE, str(FRONTEND_DIR), False
+        )
+    domain_data["_static_registered"] = True
+    return True
+
+
+async def _async_register_panel(hass: HomeAssistant, title: str) -> None:
+    """Add PowerPilot to the sidebar (needs the frontend; skipped in tests)."""
+    if "frontend" not in hass.config.components:
+        return
+    if not await _async_register_static(hass):
+        return
+    from homeassistant.components import panel_custom
+
+    digest = await hass.async_add_executor_job(_panel_hash)
+    _remove_panel(hass)
+    hass.data[DOMAIN]["_panel_registered"] = True
+    await panel_custom.async_register_panel(
+        hass,
+        frontend_url_path=PANEL_URL_PATH,
+        webcomponent_name=PANEL_COMPONENT,
+        sidebar_title=title,
+        sidebar_icon=PANEL_ICON,
+        module_url=f"{FRONTEND_URL_BASE}/{PANEL_FILENAME}?v={VERSION}&h={digest}",
+        require_admin=False,
+        config={"version": VERSION},
+    )
+
+
+def _panel_hash() -> str:
+    """Changes whenever the panel file changes, so browsers load the new one."""
+    data = (FRONTEND_DIR / PANEL_FILENAME).read_bytes()
+    return hashlib.sha256(data).hexdigest()[:8]
+
+
+def _remove_panel(hass: HomeAssistant) -> None:
+    domain_data = hass.data.get(DOMAIN, {})
+    if not domain_data.pop("_panel_registered", False):
+        return
+    from homeassistant.components import frontend
+
+    frontend.async_remove_panel(hass, PANEL_URL_PATH)
