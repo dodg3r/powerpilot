@@ -208,11 +208,13 @@ class PowerPilotOptionsFlow(config_entries.OptionsFlow):
     """Change the mapped entities and the price settings."""
 
     def __init__(self, config_entry) -> None:
-        self.config_entry = config_entry
+        # Not self.config_entry: newer Home Assistant makes it a read-only
+        # property, and assigning it fails (500 when opening Configure).
+        self._entry = config_entry
         self._data: dict[str, Any] = {}
 
     def _current(self) -> dict:
-        return {**self.config_entry.data, **self.config_entry.options, **self._data}
+        return {**self._entry.data, **self._entry.options, **self._data}
 
     async def async_step_init(self, user_input: dict | None = None):
         return await self.async_step_house()

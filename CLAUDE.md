@@ -56,6 +56,11 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.2.1
+- FIX: opening Configure gave a 500 error on newer Home Assistant. The
+  options flow assigned `self.config_entry`, which is a read-only property
+  there; it now keeps the entry as `self._entry`.
+
 ### v0.2.0
 - House meters step: grid (net, or import + export, invert), solar, battery
   power (invert) and level. `sensor.powerpilot_house` = solar + grid −
