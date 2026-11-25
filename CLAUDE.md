@@ -34,14 +34,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
 - `price.py` — total price (price + addition) × (1 + VAT), levels, chart
   snapshot; `price_source.py` (from EV Smart Charger) reads the sensor
+- `planner.py` — pure battery planner (dynamic programming over the stored
+  energy), solar spread, saving, outcome classification
+- `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
+  Assistant (level, total prices, house-use estimate, solar forecast), plans
+  every 5 min / new hour / new prices, records each hour's outcome. Shadow
+  mode only: it never commands the battery
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
-- `config_flow.py` — name → house → price → heat pump; the options flow walks
-  house → price → heat pump and stores the result in `entry.options`
+- `config_flow.py` — name → house → price → battery planner → heat pump; the
+  options flow walks the same steps without the name and stores the result in `entry.options`
   (merged over `entry.data`)
-- `sensor.py` — house, price, heat pump status / power / energy today
+- `sensor.py` — house, price, battery plan, heat pump status / power /
+  energy today
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
-  `sensor.powerpilot_heat_pump_status`; never calls a service. Texts EN / SV.
+  `sensor.powerpilot_battery_plan`, `sensor.powerpilot_heat_pump_status`;
+  never calls a service. Texts EN / SV. The price chart follows the EV Smart
+  Charger price chart design (readout, dashed max / mid / min lines with the
+  price on the right, tap to read, purple glow).
 
 ## Tests
 
@@ -55,6 +65,20 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.3.0
+- Home battery planner in shadow mode: new setup step (battery size, largest
+  power, lowest level, solar forecast today / tomorrow). It plans charge
+  from the grid / charge from solar / cover the house / rest per hour from
+  the total price, the estimated house use and the solar forecast. Nothing
+  is sent to the battery.
+- `sensor.powerpilot_battery_plan`: the decision now, the reason, the hours
+  ahead, the past hours (plan against outcome), estimated house use and
+  saving.
+- The price chart on the PowerPilot page is rebuilt on the EV Smart Charger
+  design: price scale, tap a bar to read price and decision, bars coloured
+  by the plan's decision, past hours dimmed. Details: planned battery level
+  line, outcome strip, saving.
 
 ### v0.2.1
 - FIX: opening Configure gave a 500 error on newer Home Assistant. The

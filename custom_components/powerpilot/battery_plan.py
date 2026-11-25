@@ -1,0 +1,318 @@
+"""Battery planner runtime (shadow mode: it plans, it never commands).
+
+Feeds the pure planner (``planner.py``) from Home Assistant: the battery's
+level, the total prices, an estimate of what the house uses and, when mapped,
+the solar forecast. It also records what the battery really did each hour,
+so the dashboard can show the plan against the outcome.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta
+import logging
+
+from homeassistant.const import SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.sun import get_astral_event_date
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MIN_SOC,
+    CONF_SOLAR_FORECAST_TODAY,
+    CONF_SOLAR_FORECAST_TOMORROW,
+    DEFAULT_BATTERY_MIN_SOC,
+    DEFAULT_HOUSE_LOAD_KW,
+    LOAD_AVERAGE_WEIGHT,
+    PLAN_HISTORY_HOURS,
+    PLAN_INTERVAL_SECONDS,
+)
+from .heat_pump import _number, energy_to_kwh
+from .house import HouseSnapshot
+from .planner import (
+    BatterySpec,
+    PlanHour,
+    classify_actual,
+    distribute_solar,
+    plan_battery,
+    plan_saving,
+)
+from .price import price_level
+
+_LOGGER = logging.getLogger(__name__)
+
+MODE_SHADOW = "shadow"
+REASON_NO_SOC = "no_soc"
+REASON_NO_PRICES = "no_prices"
+
+# A gap between two readings longer than this counts only this long.
+_MAX_SAMPLE_SECONDS = 300.0
+
+
+@dataclass
+class PlanSnapshot:
+    """What the plan sensor publishes."""
+
+    action: str | None = None
+    reason: str | None = None
+    hours: list[dict] = field(default_factory=list)    # from the current hour
+    history: list[dict] = field(default_factory=list)  # past hours
+    load_kw: float = DEFAULT_HOUSE_LOAD_KW
+    saving: float | None = None
+    solar_kwh: float | None = None   # forecast left in the plan's hours
+    updated: datetime | None = None
+
+
+@dataclass
+class _HourAverage:
+    """Time-weighted averages of one hour's readings."""
+
+    start: datetime
+    seconds: float = 0.0
+    battery: float = 0.0
+    grid: float = 0.0
+    house: float = 0.0
+    battery_s: float = 0.0
+    grid_s: float = 0.0
+    house_s: float = 0.0
+
+    def add(self, house: HouseSnapshot, seconds: float) -> None:
+        self.seconds += seconds
+        if house.battery_w is not None:
+            self.battery += house.battery_w * seconds
+            self.battery_s += seconds
+        if house.grid_w is not None:
+            self.grid += house.grid_w * seconds
+            self.grid_s += seconds
+        if house.house_w is not None:
+            self.house += house.house_w * seconds
+            self.house_s += seconds
+
+    @staticmethod
+    def _avg(total: float, seconds: float) -> float | None:
+        return total / seconds if seconds > 0 else None
+
+    @property
+    def battery_w(self) -> float | None:
+        return self._avg(self.battery, self.battery_s)
+
+    @property
+    def grid_w(self) -> float | None:
+        return self._avg(self.grid, self.grid_s)
+
+    @property
+    def house_w(self) -> float | None:
+        return self._avg(self.house, self.house_s)
+
+
+class BatteryPlanner:
+    """Shadow planner for the home battery."""
+
+    def __init__(self, hass: HomeAssistant, config: dict) -> None:
+        self.hass = hass
+        self.config = config
+        self.spec = BatterySpec(
+            capacity_kwh=float(config.get(CONF_BATTERY_CAPACITY) or 0),
+            max_kw=float(config.get(CONF_BATTERY_MAX_POWER) or 0),
+            min_soc=float(
+                config.get(CONF_BATTERY_MIN_SOC)
+                if config.get(CONF_BATTERY_MIN_SOC) is not None
+                else DEFAULT_BATTERY_MIN_SOC
+            ),
+        )
+        self.snapshot = PlanSnapshot()
+        self._load_kw = DEFAULT_HOUSE_LOAD_KW
+        self._history: list[dict] = []
+        self._hour: _HourAverage | None = None
+        self._last_sample: datetime | None = None
+        self._planned_now: str | None = None
+        self._planned_soc: float | None = None
+        self._last_plan: datetime | None = None
+        self._price_key: int | None = None
+
+    def restore(self, load_kw, history) -> None:
+        """Values the plan sensor kept over a restart."""
+        if isinstance(load_kw, (int, float)) and load_kw > 0:
+            self._load_kw = float(load_kw)
+            self.snapshot.load_kw = round(self._load_kw, 2)
+        if isinstance(history, list):
+            self._history = [h for h in history if isinstance(h, dict) and "start" in h]
+            self.snapshot.history = list(self._history)
+        self._last_plan = None
+
+    def update(
+        self,
+        now: datetime,
+        house: HouseSnapshot | None,
+        prices: dict[datetime, float],
+        current_hour: datetime,
+    ) -> None:
+        """Record the reading; plan again on a new hour, new prices or a timer."""
+        new_hour = self._sample(now, house, current_hour, prices)
+        price_key = hash(tuple(sorted(prices.items())))
+        due = (
+            new_hour
+            or price_key != self._price_key
+            or self._last_plan is None
+            or (now - self._last_plan).total_seconds() >= PLAN_INTERVAL_SECONDS
+        )
+        if not due:
+            return
+        self._price_key = price_key
+        self._last_plan = now
+        self._plan(now, house, prices, current_hour)
+
+    # ---------- the hour's outcome ----------
+
+    def _sample(
+        self,
+        now: datetime,
+        house: HouseSnapshot | None,
+        current_hour: datetime,
+        prices: dict[datetime, float],
+    ) -> bool:
+        new_hour = False
+        if self._hour is None:
+            self._hour = _HourAverage(current_hour)
+        elif self._hour.start != current_hour:
+            self._close_hour(self._hour, house, prices)
+            self._hour = _HourAverage(current_hour)
+            self._last_sample = None
+            new_hour = True
+        if house is not None:
+            seconds = 0.0
+            if self._last_sample is not None:
+                seconds = min(
+                    _MAX_SAMPLE_SECONDS, (now - self._last_sample).total_seconds()
+                )
+            # The first reading of an hour counts as one second.
+            self._hour.add(house, max(1.0, seconds))
+        self._last_sample = now
+        return new_hour
+
+    def _close_hour(
+        self,
+        hour: _HourAverage,
+        house: HouseSnapshot | None,
+        prices: dict[datetime, float],
+    ) -> None:
+        if hour.house_w is not None and hour.seconds >= 600:
+            measured = hour.house_w / 1000
+            self._load_kw += LOAD_AVERAGE_WEIGHT * (measured - self._load_kw)
+        actual = classify_actual(hour.battery_w, hour.grid_w)
+        self._history.append(
+            {
+                "start": hour.start.isoformat(),
+                "price": prices.get(hour.start),
+                "planned": self._planned_now,
+                "actual": actual,
+                "battery_w": None if hour.battery_w is None else round(hour.battery_w),
+                "soc": house.battery_soc if house else None,
+                "planned_soc": self._planned_soc,
+            }
+        )
+        cutoff = hour.start - timedelta(hours=PLAN_HISTORY_HOURS - 1)
+        self._history = [
+            h for h in self._history if _parse(h.get("start")) and _parse(h["start"]) >= cutoff
+        ]
+
+    # ---------- the plan ----------
+
+    def _solar_by_hour(self, starts: list[datetime]) -> dict[datetime, float]:
+        solar: dict[datetime, float] = {}
+        if not starts:
+            return solar
+        today = starts[0].date()
+        for key, day in (
+            (CONF_SOLAR_FORECAST_TODAY, today),
+            (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
+        ):
+            total = self._forecast_kwh(key)
+            if not total:
+                continue
+            sunrise, sunset = self._sun(day)
+            day_starts = [s for s in starts if s.date() == day]
+            solar.update(distribute_solar(total, sunrise, sunset, day_starts))
+        return solar
+
+    def _forecast_kwh(self, key: str) -> float | None:
+        entity_id = self.config.get(key)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is None:
+            return None
+        return energy_to_kwh(
+            _number(state.state), state.attributes.get("unit_of_measurement")
+        )
+
+    def _sun(self, day: date) -> tuple[datetime | None, datetime | None]:
+        try:
+            sunrise = get_astral_event_date(self.hass, SUN_EVENT_SUNRISE, day)
+            sunset = get_astral_event_date(self.hass, SUN_EVENT_SUNSET, day)
+        except Exception:  # noqa: BLE001 - no location: no solar in the plan
+            return None, None
+        if sunrise is None or sunset is None:
+            return None, None
+        return dt_util.as_local(sunrise), dt_util.as_local(sunset)
+
+    def _plan(
+        self,
+        now: datetime,
+        house: HouseSnapshot | None,
+        prices: dict[datetime, float],
+        current_hour: datetime,
+    ) -> None:
+        snap = PlanSnapshot(
+            load_kw=round(self._load_kw, 2),
+            history=list(self._history),
+            updated=now,
+        )
+        upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
+        soc = house.battery_soc if house else None
+        if not upcoming:
+            snap.reason = REASON_NO_PRICES
+        elif soc is None:
+            snap.reason = REASON_NO_SOC
+        if snap.reason:
+            self._planned_now = None
+            self._planned_soc = None
+            self.snapshot = snap
+            return
+
+        starts = [s for s, _ in upcoming]
+        solar = self._solar_by_hour(starts)
+        hours = [
+            PlanHour(start=s, price=p, load_kwh=self._load_kw, solar_kwh=solar.get(s, 0.0))
+            for s, p in upcoming
+        ]
+        plan = plan_battery(hours, float(soc), self.spec)
+        values = [p for _, p in upcoming]
+        snap.hours = [
+            {
+                "start": h.start.isoformat(),
+                "price": h.price,
+                "level": price_level(h.price, values),
+                "action": p.action,
+                "reason": p.reason,
+                "soc": p.soc_end,
+                "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
+            }
+            for h, p in zip(hours, plan)
+        ]
+        if plan:
+            snap.action = plan[0].action
+            snap.reason = plan[0].reason
+            self._planned_now = plan[0].action
+            self._planned_soc = plan[0].soc_end
+        snap.saving = plan_saving(hours, plan, self.spec)
+        snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
+        self.snapshot = snap
+
+
+def _parse(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None

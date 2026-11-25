@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.2.1"
+VERSION = "0.3.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -42,6 +42,30 @@ DEFAULT_PRICE_ADDITION = 0.0
 DEFAULT_PRICE_VAT = 0.0
 # Prices are re-read this often (and whenever the price sensor changes).
 PRICE_REFRESH_SECONDS = 10 * 60
+
+# Battery planner (v0.3.0, shadow mode: plans, never commands).
+CONF_BATTERY_CAPACITY = "battery_capacity_kwh"   # 0 = no planner
+CONF_BATTERY_MAX_POWER = "battery_max_kw"        # charge / discharge limit
+CONF_BATTERY_MIN_SOC = "battery_min_soc"         # percent the plan keeps
+CONF_SOLAR_FORECAST_TODAY = "solar_forecast_today"        # kWh for today
+CONF_SOLAR_FORECAST_TOMORROW = "solar_forecast_tomorrow"  # kWh for tomorrow
+DEFAULT_BATTERY_CAPACITY = 0.0
+DEFAULT_BATTERY_MAX_POWER = 0.0
+DEFAULT_BATTERY_MIN_SOC = 10.0
+BATTERY_NUMBER_KEYS = (
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MIN_SOC,
+)
+SOLAR_FORECAST_KEYS = (CONF_SOLAR_FORECAST_TODAY, CONF_SOLAR_FORECAST_TOMORROW)
+# The plan is computed again this often (and on a new hour or new prices).
+PLAN_INTERVAL_SECONDS = 5 * 60
+# House use before any hour has been measured, and how fast the estimate
+# follows new hours (exponential average over whole hours).
+DEFAULT_HOUSE_LOAD_KW = 1.0
+LOAD_AVERAGE_WEIGHT = 0.2
+# Past hours kept for plan against outcome.
+PLAN_HISTORY_HOURS = 24
 
 # Heat pump (generic, read only). Every role is an entity the user picks.
 CONF_HP_RUNNING = "heat_pump_running"
@@ -83,3 +107,13 @@ UPDATE_INTERVAL_SECONDS = 60
 def has_heat_pump(config: dict) -> bool:
     """A heat pump is configured when its running entity is mapped."""
     return bool(config.get(CONF_HP_RUNNING))
+
+
+def has_planner(config: dict) -> bool:
+    """The battery planner runs with a size, a power, a level and prices."""
+    return bool(
+        float(config.get(CONF_BATTERY_CAPACITY) or 0) > 0
+        and float(config.get(CONF_BATTERY_MAX_POWER) or 0) > 0
+        and config.get(CONF_BATTERY_SOC)
+        and config.get(CONF_PRICE_SENSOR)
+    )

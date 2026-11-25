@@ -1,6 +1,7 @@
 """Config flow for PowerPilot.
 
-Steps: name -> house meters -> electricity price -> heat pump. Every entity is
+Steps: name -> house meters -> electricity price -> battery planner ->
+heat pump. Every entity is
 optional: PowerPilot shows what is mapped. The options flow walks the same
 steps (without the name) and stores the result in ``entry.options``.
 """
@@ -16,7 +17,11 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    BATTERY_NUMBER_KEYS,
+    CONF_BATTERY_CAPACITY,
     CONF_BATTERY_INVERT,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
     CONF_GRID_EXPORT,
@@ -32,6 +37,9 @@ from .const import (
     CONF_PRICE_SENSOR,
     CONF_PRICE_VAT,
     CONF_SOLAR_POWER,
+    DEFAULT_BATTERY_CAPACITY,
+    DEFAULT_BATTERY_MAX_POWER,
+    DEFAULT_BATTERY_MIN_SOC,
     DEFAULT_NAME,
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
@@ -42,7 +50,14 @@ from .const import (
     HP_ECO_DOMAINS,
     HP_RUNNING_DOMAINS,
     SENSOR_DOMAINS,
+    SOLAR_FORECAST_KEYS,
 )
+
+_BATTERY_NUMBERS = {
+    CONF_BATTERY_CAPACITY: (DEFAULT_BATTERY_CAPACITY, 0, 100, 0.1),
+    CONF_BATTERY_MAX_POWER: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
+    CONF_BATTERY_MIN_SOC: (DEFAULT_BATTERY_MIN_SOC, 0, 90, 1),
+}
 
 _DOMAINS = {
     CONF_HP_RUNNING: HP_RUNNING_DOMAINS,
@@ -130,6 +145,37 @@ def normalize_price(user_input: dict) -> dict:
     }
 
 
+def battery_schema(current: dict | None = None) -> vol.Schema:
+    """Battery size, power and reserve for the planner, plus solar forecast."""
+    current = current or {}
+    fields: dict[Any, Any] = {}
+    for key in BATTERY_NUMBER_KEYS:
+        default, low, high, step = _BATTERY_NUMBERS[key]
+        value = current.get(key)
+        fields[vol.Optional(key, default=default if value is None else value)] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=low, max=high, step=step, mode=selector.NumberSelectorMode.BOX
+                )
+            )
+        )
+    for key in SOLAR_FORECAST_KEYS:
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        fields[marker] = sel
+    return vol.Schema(fields)
+
+
+def normalize_battery(user_input: dict) -> dict:
+    data: dict[str, Any] = {}
+    for key in BATTERY_NUMBER_KEYS:
+        default = _BATTERY_NUMBERS[key][0]
+        value = user_input.get(key)
+        data[key] = float(default if value is None else value)
+    for key in SOLAR_FORECAST_KEYS:
+        data[key] = user_input.get(key) or None
+    return data
+
+
 def heat_pump_schema(current: dict | None = None) -> vol.Schema:
     """Every field optional, prefilled with the current mapping."""
     current = current or {}
@@ -180,8 +226,14 @@ class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_price(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_price(user_input))
-            return await self.async_step_heat_pump()
+            return await self.async_step_battery()
         return self.async_show_form(step_id="price", data_schema=price_schema())
+
+    async def async_step_battery(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_battery(user_input))
+            return await self.async_step_heat_pump()
+        return self.async_show_form(step_id="battery", data_schema=battery_schema())
 
     async def async_step_heat_pump(self, user_input: dict | None = None):
         errors: dict[str, str] = {}
@@ -230,9 +282,17 @@ class PowerPilotOptionsFlow(config_entries.OptionsFlow):
     async def async_step_price(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_price(user_input))
-            return await self.async_step_heat_pump()
+            return await self.async_step_battery()
         return self.async_show_form(
             step_id="price", data_schema=price_schema(self._current())
+        )
+
+    async def async_step_battery(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_battery(user_input))
+            return await self.async_step_heat_pump()
+        return self.async_show_form(
+            step_id="battery", data_schema=battery_schema(self._current())
         )
 
     async def async_step_heat_pump(self, user_input: dict | None = None):

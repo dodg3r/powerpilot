@@ -17,8 +17,8 @@ car, heat).
 | --- | --- |
 | Generic heat pump | Read only (0.1) |
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
-| Price chart (price + addition, VAT) | Read only (0.2); planned decisions later |
-| Home battery | Planned (read and shadow mode) |
+| Price chart (price + addition, VAT) | Read only (0.2) |
+| Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
 | EV | Planned (moves in from EV Smart Charger) |
 
 ## Installation
@@ -35,9 +35,14 @@ PowerPilot adds its own page to the sidebar:
   lines move in the direction the energy flows, with the power on each node
   and a sentence about what is happening ("The sun covers the house and the
   rest is sold").
-- **The electricity price** from the current hour on: cheap hours green,
-  expensive red, the current hour outlined. **Details** shows each hour's
-  price and the lowest, average and highest.
+- **The electricity price** from the current hour on, with a price scale
+  (highest / middle / lowest) on the right. Tap a bar to read its price.
+  With the battery planner each bar has the colour of the plan's decision:
+  purple = charge from the grid, yellow = charge from solar, green = the
+  battery covers the house, grey = rest. The last few hours are dimmed.
+  **Details** adds the planned battery level as a line, the outcome of past
+  hours (a strip under each bar), the lowest, average and highest price and
+  the estimated saving.
 - **The heat pump**: status, power, indoor and outdoor temperature.
 
 Only what you map is shown.
@@ -63,6 +68,40 @@ Pick a price sensor: the built-in Nord Pool integration, or a sensor with
 shows the total price per kWh: (price + addition) × (1 + VAT / 100). Put
 energy tax, supplier markup and grid fee per kWh (excluding VAT) in the
 addition.
+
+## Home battery planner (shadow mode)
+
+PowerPilot plans when the home battery should charge, rest or cover the
+house, from the electricity price. **Shadow mode: the plan is only shown;
+nothing is sent to the battery.** The battery's own app keeps control.
+
+Needs the battery level (house step), a price sensor and, in the battery
+step:
+
+| Setting | Notes |
+| --- | --- |
+| Battery size (kWh) | Usable capacity. 0 = no planner |
+| Largest charge / discharge power (kW) | The lower of the battery's and the inverter's limit |
+| Lowest level the plan keeps (%) | Default 10 |
+| Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …) |
+
+How it plans, for every known price hour from now on:
+
+- It looks for the cheapest way through the hours: charging from the grid
+  in cheap hours and covering the house in dear ones, with a 90 % round-trip
+  efficiency. Energy left at the end counts at the average price, so the
+  battery is not emptied just because the price list ends.
+- Discharging only covers the house's own use; nothing is sold.
+- The house's use is estimated from the measured hours (starts at 1 kW).
+- With a solar forecast, the day's total is spread over the daylight hours
+  and solar beyond the house's use charges the battery for free.
+- The plan is made again every 5 minutes, on a new hour and on new prices.
+- Each finished hour is recorded: what the plan said and what the battery
+  really did (from its average power).
+
+`sensor.powerpilot_battery_plan` — the decision for the current hour
+(`idle`, `charge`, `solar`, `discharge`), with the reason, the hours, the
+past hours, the estimated house use and the estimated saving as attributes.
 
 ## Heat pump
 

@@ -44,6 +44,24 @@
           "price_vat": "0 om sensorn redan har moms."
         }
       },
+      "battery": {
+        "title": "Planering av hembatteriet",
+        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen.",
+        "data": {
+          "battery_capacity_kwh": "Batteriets storlek (kWh)",
+          "battery_max_kw": "Största laddeffekt / urladdningseffekt (kW)",
+          "battery_min_soc": "Lägsta nivå planen håller (%)",
+          "solar_forecast_today": "Solprognos i dag",
+          "solar_forecast_tomorrow": "Solprognos i morgon"
+        },
+        "data_description": {
+          "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
+          "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
+          "battery_min_soc": "Reserv som planen aldrig går under.",
+          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Solen kan då ladda batteriet i planen.",
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon."
+        }
+      },
       "heat_pump": {
         "title": "Värmepump",
         "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",
@@ -108,6 +126,24 @@
           "price_sensor": "Valfri.",
           "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
           "price_vat": "0 om sensorn redan har moms."
+        }
+      },
+      "battery": {
+        "title": "Planering av hembatteriet",
+        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen.",
+        "data": {
+          "battery_capacity_kwh": "Batteriets storlek (kWh)",
+          "battery_max_kw": "Största laddeffekt / urladdningseffekt (kW)",
+          "battery_min_soc": "Lägsta nivå planen håller (%)",
+          "solar_forecast_today": "Solprognos i dag",
+          "solar_forecast_tomorrow": "Solprognos i morgon"
+        },
+        "data_description": {
+          "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
+          "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
+          "battery_min_soc": "Reserv som planen aldrig går under.",
+          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Solen kan då ladda batteriet i planen.",
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon."
         }
       },
       "heat_pump": {
