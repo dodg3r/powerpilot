@@ -6,11 +6,36 @@ from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.powerpilot.const import (
+    CONF_BATTERY_INVERT,
+    CONF_GRID_INVERT,
+    CONF_GRID_POWER,
+    CONF_PRICE_ADDITION,
+    CONF_PRICE_SENSOR,
+    CONF_PRICE_VAT,
+    CONF_SOLAR_POWER,
     CONF_HP_ENERGY,
     CONF_HP_POWER,
     CONF_HP_RUNNING,
     DOMAIN,
 )
+
+
+async def _to_heat_pump(hass, house=None, price=None):
+    """Walk name -> house -> price; return the heat pump form."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "house"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], house or {}
+    )
+    assert result["step_id"] == "price"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], price or {}
+    )
+    assert result["step_id"] == "heat_pump"
+    return result
 
 
 async def test_full_flow_creates_entry(hass):
@@ -22,6 +47,16 @@ async def test_full_flow_creates_entry(hass):
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"name": "Palatset"}
     )
+    assert result["step_id"] == "house"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_GRID_POWER: "sensor.grid", CONF_SOLAR_POWER: "sensor.solar"},
+    )
+    assert result["step_id"] == "price"
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_PRICE_SENSOR: "sensor.nordpool", CONF_PRICE_ADDITION: 0.48, CONF_PRICE_VAT: 25},
+    )
     assert result["step_id"] == "heat_pump"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
@@ -31,13 +66,16 @@ async def test_full_flow_creates_entry(hass):
     assert result["title"] == "Palatset"
     assert result["data"][CONF_HP_RUNNING] == "switch.hp"
     assert result["data"][CONF_HP_ENERGY] is None
+    assert result["data"][CONF_GRID_POWER] == "sensor.grid"
+    assert result["data"][CONF_GRID_INVERT] is False
+    assert result["data"][CONF_BATTERY_INVERT] is False
+    assert result["data"][CONF_PRICE_SENSOR] == "sensor.nordpool"
+    assert result["data"][CONF_PRICE_ADDITION] == 0.48
+    assert result["data"][CONF_PRICE_VAT] == 25
 
 
 async def test_running_required_with_other_fields(hass):
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _to_heat_pump(hass)
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {CONF_HP_POWER: "sensor.hp_power"}
     )
@@ -46,10 +84,7 @@ async def test_running_required_with_other_fields(hass):
 
 
 async def test_no_heat_pump_is_allowed(hass):
-    result = await hass.config_entries.flow.async_init(
-        DOMAIN, context={"source": config_entries.SOURCE_USER}
-    )
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _to_heat_pump(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_HP_RUNNING] is None
@@ -71,6 +106,14 @@ async def test_options_change_mapping(hass):
     )
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
+    assert result["step_id"] == "house"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_GRID_POWER: "sensor.grid", CONF_GRID_INVERT: True}
+    )
+    assert result["step_id"] == "price"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_PRICE_VAT: 25}
+    )
     assert result["step_id"] == "heat_pump"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
@@ -79,3 +122,5 @@ async def test_options_change_mapping(hass):
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_HP_RUNNING] == "binary_sensor.hp"
     assert entry.options[CONF_HP_ENERGY] == "sensor.hp_energy"
+    assert entry.options[CONF_GRID_INVERT] is True
+    assert entry.options[CONF_PRICE_VAT] == 25

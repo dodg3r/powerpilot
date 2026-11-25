@@ -1,9 +1,18 @@
 """Sensors follow the mapped entities."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from homeassistant.util import dt as dt_util
+
 from custom_components.powerpilot.const import (
+    CONF_GRID_POWER,
+    CONF_PRICE_ADDITION,
+    CONF_PRICE_SENSOR,
+    CONF_PRICE_VAT,
+    CONF_SOLAR_POWER,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
     CONF_HP_POWER,
@@ -48,6 +57,53 @@ async def test_heat_pump_sensors(hass):
 async def test_no_heat_pump_no_sensors(hass):
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     assert hass.states.get("sensor.powerpilot_heat_pump_status") is None
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house is not None
+    assert house.attributes["has_heat_pump"] is False
+    assert hass.states.get("sensor.powerpilot_price") is None
+
+
+async def test_house_sensor(hass):
+    hass.states.async_set("sensor.grid", "-800", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.solar", "3.0", {"unit_of_measurement": "kW"})
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_SOLAR_POWER: "sensor.solar",
+        CONF_HP_RUNNING: None,
+    })
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.state == "2200.0"
+    assert house.attributes["grid_w"] == -800
+    assert house.attributes["situation"] == "solar_export"
+    assert house.attributes["has_solar"] is True
+    hass.states.async_set("sensor.grid", "1500", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_house").state == "4500.0"
+
+
+async def test_price_sensor(hass):
+    today = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    raw = [
+        {"start": (today + timedelta(hours=h)).isoformat(), "value": 1.0 + h / 10}
+        for h in range(24)
+    ]
+    hass.states.async_set(
+        "sensor.nordpool", "1.0", {"raw_today": raw, "unit_of_measurement": "SEK/kWh"}
+    )
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_PRICE_ADDITION: 0.5,
+        CONF_PRICE_VAT: 25,
+        CONF_HP_RUNNING: None,
+    })
+    price = hass.states.get("sensor.powerpilot_price")
+    hour = dt_util.now().hour
+    assert float(price.state) == round((1.0 + hour / 10 + 0.5) * 1.25, 3)
+    assert price.attributes["unit_of_measurement"] == "SEK/kWh"
+    assert len(price.attributes["hours"]) == 24 - hour
+    assert price.attributes["source"] == "attributes"
 
 
 async def test_unload(hass):

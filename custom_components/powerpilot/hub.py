@@ -1,22 +1,39 @@
 """PowerPilot hub: reads the house and tells the entities when it changes.
 
 Read only. The hub tracks every mapped entity (and re-reads on a timer as a
-backstop), builds a snapshot and calls its listeners. Later modules (battery,
-EV, planner) hang off the same hub.
+backstop), builds snapshots and calls its listeners. Later modules (EV,
+planner) hang off the same hub.
 """
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import timedelta
+from datetime import datetime, timedelta
+import logging
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import (
     async_track_state_change_event,
+    async_track_time_change,
     async_track_time_interval,
 )
+from homeassistant.util import dt as dt_util
 
-from .const import UPDATE_INTERVAL_SECONDS, has_heat_pump
+from .const import (
+    CONF_PRICE_ADDITION,
+    CONF_PRICE_SENSOR,
+    CONF_PRICE_VAT,
+    DEFAULT_PRICE_ADDITION,
+    DEFAULT_PRICE_VAT,
+    PRICE_REFRESH_SECONDS,
+    UPDATE_INTERVAL_SECONDS,
+    has_heat_pump,
+)
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
+from .house import HouseReader, HouseSnapshot
+from .price import PriceSnapshot, build_snapshot, total_prices
+from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class PowerPilotHub:
@@ -29,14 +46,27 @@ class PowerPilotHub:
         self.heat_pump: HeatPumpReader | None = (
             HeatPumpReader(hass, config) if has_heat_pump(config) else None
         )
+        self.house = HouseReader(hass, config)
         self.heat_pump_snapshot: HeatPumpSnapshot | None = None
+        self.house_snapshot: HouseSnapshot | None = None
+        self.price_snapshot = PriceSnapshot()
+        self._raw_prices: dict[datetime, float] = {}
+        self._price_source = PRICE_SOURCE_NOT_MAPPED
         self._listeners: list[Callable[[], None]] = []
         self._unsubs: list[Callable[[], None]] = []
 
+    @property
+    def price_entity(self) -> str | None:
+        return self.config.get(CONF_PRICE_SENSOR)
+
     def tracked_entities(self) -> list[str]:
-        return self.heat_pump.entities() if self.heat_pump else []
+        entities = self.house.entities()
+        if self.heat_pump:
+            entities += self.heat_pump.entities()
+        return entities
 
     async def async_setup(self) -> None:
+        await self.async_refresh_prices()
         self.refresh()
         entities = self.tracked_entities()
         if entities:
@@ -45,11 +75,30 @@ class PowerPilotHub:
                     self.hass, entities, self._async_state_changed
                 )
             )
+        if self.price_entity:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, [self.price_entity], self._async_price_changed
+                )
+            )
         self._unsubs.append(
             async_track_time_interval(
                 self.hass,
                 self._async_interval,
                 timedelta(seconds=UPDATE_INTERVAL_SECONDS),
+            )
+        )
+        self._unsubs.append(
+            async_track_time_interval(
+                self.hass,
+                self._async_price_interval,
+                timedelta(seconds=PRICE_REFRESH_SECONDS),
+            )
+        )
+        # A new hour moves the chart on.
+        self._unsubs.append(
+            async_track_time_change(
+                self.hass, self._async_interval, minute=0, second=5
             )
         )
 
@@ -70,10 +119,37 @@ class PowerPilotHub:
 
         return remove
 
+    async def async_refresh_prices(self) -> None:
+        """Re-read the price sensor (the core Nord Pool needs a service call)."""
+        if not self.price_entity:
+            self._raw_prices, self._price_source = {}, PRICE_SOURCE_NOT_MAPPED
+            return
+        try:
+            prices, source = await async_read_prices(self.hass, self.price_entity)
+        except Exception:  # noqa: BLE001 - a broken price sensor must not stop the hub
+            _LOGGER.debug("Reading prices failed", exc_info=True)
+            return
+        self._raw_prices, self._price_source = prices, source
+
+    def _price_unit(self) -> str | None:
+        state = self.hass.states.get(self.price_entity) if self.price_entity else None
+        if state is None:
+            return None
+        return state.attributes.get("unit_of_measurement")
+
     @callback
     def refresh(self) -> None:
         if self.heat_pump is not None:
             self.heat_pump_snapshot = self.heat_pump.read()
+        self.house_snapshot = self.house.read()
+        prices = total_prices(
+            self._raw_prices,
+            float(self.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION),
+            float(self.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
+        )
+        self.price_snapshot = build_snapshot(
+            prices, hour_start(dt_util.now()), self._price_unit(), self._price_source
+        )
         for listener in list(self._listeners):
             listener()
 
@@ -81,6 +157,14 @@ class PowerPilotHub:
     def _async_state_changed(self, event: Event) -> None:
         self.refresh()
 
+    async def _async_price_changed(self, event: Event) -> None:
+        await self.async_refresh_prices()
+        self.refresh()
+
     @callback
     def _async_interval(self, now) -> None:
+        self.refresh()
+
+    async def _async_price_interval(self, now) -> None:
+        await self.async_refresh_prices()
         self.refresh()

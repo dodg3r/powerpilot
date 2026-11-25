@@ -16,7 +16,16 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, MANUFACTURER, VERSION
+from .const import (
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SOC,
+    CONF_GRID_POWER,
+    CONF_SOLAR_POWER,
+    DOMAIN,
+    MANUFACTURER,
+    VERSION,
+)
+from .house import describe
 from .hub import PowerPilotHub
 
 
@@ -24,7 +33,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SensorEntity] = []
+    entities: list[SensorEntity] = [HouseSensor(hub, entry)]
+    if hub.price_entity:
+        entities.append(PriceSensor(hub, entry))
     if hub.heat_pump is not None:
         entities += [
             HeatPumpStatusSensor(hub, entry),
@@ -64,6 +75,75 @@ class PowerPilotEntity(SensorEntity):
 
     def _update_from_hub(self) -> None:
         raise NotImplementedError
+
+
+class HouseSensor(PowerPilotEntity):
+    """What the house uses; the flows the house view draws are attributes."""
+
+    _attr_name = "House"
+    _attr_icon = "mdi:home-lightning-bolt"
+    _attr_device_class = SensorDeviceClass.POWER
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = UnitOfPower.WATT
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "house")
+
+    def _update_from_hub(self) -> None:
+        house = self.hub.house_snapshot
+        hp = self.hub.heat_pump_snapshot
+        self._attr_native_value = house.house_w if house else None
+        attributes = {
+            "grid_w": house.grid_w if house else None,
+            "solar_w": house.solar_w if house else None,
+            "battery_w": house.battery_w if house else None,
+            "battery_soc": house.battery_soc if house else None,
+            "situation": describe(house) if house else None,
+            "has_grid": bool(self.hub.config.get(CONF_GRID_POWER)),
+            "has_solar": bool(self.hub.config.get(CONF_SOLAR_POWER)),
+            "has_battery": bool(
+                self.hub.config.get(CONF_BATTERY_POWER)
+                or self.hub.config.get(CONF_BATTERY_SOC)
+            ),
+            "has_heat_pump": self.hub.heat_pump is not None,
+        }
+        if hp is not None:
+            attributes.update(
+                {
+                    "heat_pump_w": hp.power_w,
+                    "heat_pump_status": hp.status,
+                    "indoor_temperature": hp.indoor_c,
+                    "outdoor_temperature": hp.outdoor_c,
+                }
+            )
+        self._attr_extra_state_attributes = attributes
+
+
+class PriceSensor(PowerPilotEntity):
+    """Total price now (price + addition, with VAT); the hours are attributes."""
+
+    _attr_name = "Electricity price"
+    _attr_icon = "mdi:cash-clock"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    # The hour list is for the dashboard, not for the recorder.
+    _unrecorded_attributes = frozenset({"hours"})
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "price")
+
+    def _update_from_hub(self) -> None:
+        snap = self.hub.price_snapshot
+        self._attr_native_value = (
+            None if snap.current is None else round(snap.current, 3)
+        )
+        self._attr_native_unit_of_measurement = snap.unit
+        self._attr_extra_state_attributes = {
+            "source": snap.source,
+            "min": snap.minimum,
+            "max": snap.maximum,
+            "average": snap.average,
+            "hours": snap.hours,
+        }
 
 
 class HeatPumpStatusSensor(PowerPilotEntity):

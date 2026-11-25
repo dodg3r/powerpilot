@@ -3,9 +3,45 @@
     "step": {
       "user": {
         "title": "PowerPilot",
-        "description": "PowerPilot läser av huset och visar det. Version 0.1 läser bara: den skickar aldrig kommandon till någon enhet.",
+        "description": "PowerPilot läser av huset och visar det på en egen sida i sidomenyn. Den läser bara: den skickar aldrig kommandon till någon enhet.",
         "data": {
           "name": "Namn"
+        }
+      },
+      "house": {
+        "title": "Husets mätare",
+        "description": "Välj det som mätarens och växelriktarens integrationer har. Allt är valfritt, men husvyn behöver nätmätaren. PowerPilot läser bara.",
+        "data": {
+          "grid_power": "Nätets effekt",
+          "grid_export_power": "Export till nätet",
+          "grid_invert": "Nätsensorn visar plus vid försäljning",
+          "solar_power": "Solproduktion",
+          "battery_power": "Batteriets effekt",
+          "battery_invert": "Batterisensorn visar plus vid urladdning",
+          "battery_soc": "Batterinivå"
+        },
+        "data_description": {
+          "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
+          "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
+          "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
+          "solar_power": "Valfri. W eller kW.",
+          "battery_power": "Valfri. W eller kW, plus = laddar.",
+          "battery_invert": "Kryssa i om batterisensorn är positiv när batteriet laddar ur.",
+          "battery_soc": "Valfri. Procent."
+        }
+      },
+      "price": {
+        "title": "Elpris",
+        "description": "Prisgrafen. Den inbyggda Nord Pool-integrationen och sensorer med prislistor för i dag och i morgon fungerar. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "data": {
+          "price_sensor": "Prissensor",
+          "price_addition": "Tillägg per kWh",
+          "price_vat": "Moms (%)"
+        },
+        "data_description": {
+          "price_sensor": "Valfri.",
+          "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
+          "price_vat": "0 om sensorn redan har moms."
         }
       },
       "heat_pump": {
@@ -38,6 +74,42 @@
   },
   "options": {
     "step": {
+      "house": {
+        "title": "Husets mätare",
+        "description": "Välj det som mätarens och växelriktarens integrationer har. Allt är valfritt, men husvyn behöver nätmätaren. PowerPilot läser bara.",
+        "data": {
+          "grid_power": "Nätets effekt",
+          "grid_export_power": "Export till nätet",
+          "grid_invert": "Nätsensorn visar plus vid försäljning",
+          "solar_power": "Solproduktion",
+          "battery_power": "Batteriets effekt",
+          "battery_invert": "Batterisensorn visar plus vid urladdning",
+          "battery_soc": "Batterinivå"
+        },
+        "data_description": {
+          "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
+          "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
+          "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
+          "solar_power": "Valfri. W eller kW.",
+          "battery_power": "Valfri. W eller kW, plus = laddar.",
+          "battery_invert": "Kryssa i om batterisensorn är positiv när batteriet laddar ur.",
+          "battery_soc": "Valfri. Procent."
+        }
+      },
+      "price": {
+        "title": "Elpris",
+        "description": "Prisgrafen. Den inbyggda Nord Pool-integrationen och sensorer med prislistor för i dag och i morgon fungerar. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "data": {
+          "price_sensor": "Prissensor",
+          "price_addition": "Tillägg per kWh",
+          "price_vat": "Moms (%)"
+        },
+        "data_description": {
+          "price_sensor": "Valfri.",
+          "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
+          "price_vat": "0 om sensorn redan har moms."
+        }
+      },
       "heat_pump": {
         "title": "Värmepump",
         "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",

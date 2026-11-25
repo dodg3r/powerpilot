@@ -26,13 +26,22 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 
 ## Layout
 
-- `__init__.py` — setup, builds the hub, forwards platforms
-- `hub.py` — `PowerPilotHub`: tracks mapped entities, builds snapshots,
-  notifies entities
+- `__init__.py` — setup, builds the hub, forwards platforms, registers the
+  sidebar panel (`panel_custom`, static path `/powerpilot_static`; skipped
+  when the frontend is not loaded, e.g. in tests)
+- `hub.py` — `PowerPilotHub`: tracks mapped entities, re-reads prices
+  (10 min, on change), builds snapshots, notifies entities
+- `house.py` — grid / solar / battery reader and flow math (pure helpers)
+- `price.py` — total price (price + addition) × (1 + VAT), levels, chart
+  snapshot; `price_source.py` (from EV Smart Charger) reads the sensor
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
-- `config_flow.py` — name step + heat pump step; options flow stores a
-  changed mapping in `entry.options` (merged over `entry.data`)
-- `sensor.py` — heat pump status / power / energy today
+- `config_flow.py` — name → house → price → heat pump; the options flow walks
+  house → price → heat pump and stores the result in `entry.options`
+  (merged over `entry.data`)
+- `sensor.py` — house, price, heat pump status / power / energy today
+- `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
+  no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  `sensor.powerpilot_heat_pump_status`; never calls a service. Texts EN / SV.
 
 ## Tests
 
@@ -46,6 +55,16 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.2.0
+- House meters step: grid (net, or import + export, invert), solar, battery
+  power (invert) and level. `sensor.powerpilot_house` = solar + grid −
+  battery, the flows as attributes, plus a situation code.
+- Price step: price sensor, addition per kWh and VAT.
+  `sensor.powerpilot_price` = total price now, the hours from now on with a
+  low / normal / high level as attributes.
+- PowerPilot page in the sidebar: the house with animated energy flows, the
+  price chart (details toggle) and the heat pump. Read only.
 
 ### v0.1.0
 - Repository, hub and config flow.

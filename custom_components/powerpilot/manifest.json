@@ -3,11 +3,12 @@
   "name": "PowerPilot",
   "codeowners": ["@dodg3r"],
   "config_flow": true,
-  "dependencies": [],
+  "dependencies": ["http"],
+  "after_dependencies": ["frontend", "panel_custom"],
   "documentation": "https://github.com/dodg3r/powerpilot",
   "integration_type": "hub",
   "iot_class": "calculated",
   "issue_tracker": "https://github.com/dodg3r/powerpilot/issues",
   "requirements": [],
-  "version": "0.1.0"
+  "version": "0.2.0"
 }
