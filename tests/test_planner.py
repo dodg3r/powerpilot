@@ -55,10 +55,26 @@ def test_flat_prices_rest():
 
 
 def test_solar_surplus_charges_for_free():
+    hours = _hours([1.0, 1.0, 1.0, 1.0], load=1.0, solar={1: 4.0})
+    plan = plan_battery(hours, 20, BatterySpec(10, 5, min_soc=10))
+    assert plan[1].action == ACTION_SOLAR
+    assert plan[1].grid_kwh < 0.5  # losses on the last step
+    assert plan[1].battery_kwh > 0
+
+
+def test_mixed_hour_named_after_main_source():
+    # Solar 4 kWh over the load, then a dear hour: the plan tops up from the
+    # grid too, but the sun gives the most.
     hours = _hours([1.0, 1.0, 1.0, 2.0], load=1.0, solar={1: 4.0})
     plan = plan_battery(hours, 20, BatterySpec(10, 5, min_soc=10))
     assert plan[1].action == ACTION_SOLAR
-    assert plan[1].grid_kwh == 0
+
+
+def test_no_filling_for_after_the_list():
+    # Cheap last hours: nothing is bought only to be left at the end.
+    hours = _hours([2.0, 2.0, 1.0, 1.0, 1.0])
+    plan = plan_battery(hours, 10, BatterySpec(10, 5, min_soc=10))
+    assert all(p.action != ACTION_CHARGE for p in plan)
 
 
 def test_nothing_to_plan():

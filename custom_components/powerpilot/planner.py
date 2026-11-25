@@ -7,8 +7,9 @@ the cost of the electricity the house buys is as low as possible.
 Method: dynamic programming over the battery's stored energy in small steps.
 For every hour and energy level the cheapest way to the end of the horizon is
 found backwards; the plan is then read forwards from the current level.
-Energy left at the end is valued at the average price of the horizon, so the
-planner does not empty the battery just because the horizon ends.
+Energy left at the end is valued at the median price of the horizon, so the
+planner neither empties the battery just because the horizon ends nor fills
+it from the grid at the end for an unknown tomorrow.
 
 Assumptions (kept simple on purpose):
 - Discharging only covers the house's own use; energy is never sold.
@@ -68,6 +69,15 @@ class PlannedHour:
     battery_kwh: float    # + charged into the battery, - taken out
 
 
+def _leftover_price(hours: list[PlanHour]) -> float:
+    """What a kWh left in the battery at the end is worth (median price)."""
+    ordered = sorted(h.price for h in hours)
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return (ordered[middle - 1] + ordered[middle]) / 2
+
+
 def _hour_cost(
     hour: PlanHour, delta: float, eta_in: float, eta_out: float
 ) -> tuple[float, float, float]:
@@ -103,12 +113,12 @@ def plan_battery(
     eta = max(0.5, min(1.0, spec.efficiency))
     eta_in = eta_out = math.sqrt(eta)
 
-    average = sum(h.price for h in hours) / len(hours)
+    leftover = _leftover_price(hours)
     n = len(hours)
     # value[h][i]: cheapest cost from hour h with level i (minus what is left)
     value = [dict.fromkeys(levels, 0.0) for _ in range(n + 1)]
     for i in levels:
-        value[n][i] = -(i - lo) * step * eta_out * average
+        value[n][i] = -(i - lo) * step * eta_out * leftover
     choice: list[dict[int, int]] = [{} for _ in range(n)]
     for h in range(n - 1, -1, -1):
         hour = hours[h]
@@ -132,7 +142,7 @@ def plan_battery(
         nxt = choice[h][level]
         delta = (nxt - level) * step
         _cost, grid, from_grid = _hour_cost(hour, delta, eta_in, eta_out)
-        action, reason = _label(delta, from_grid, nxt, lo, hi)
+        action, reason = _label(delta, delta / eta_in if delta > 0 else 0.0, from_grid, nxt, lo, hi)
         plan.append(
             PlannedHour(
                 start=hour.start,
@@ -148,9 +158,12 @@ def plan_battery(
     return plan
 
 
-def _label(delta: float, from_grid: float, level: int, lo: int, hi: int) -> tuple[str, str]:
+def _label(
+    delta: float, drawn: float, from_grid: float, level: int, lo: int, hi: int
+) -> tuple[str, str]:
     if delta > _IDLE_KWH:
-        if from_grid > _IDLE_KWH:
+        # A mixed hour is named after the source that gives the most.
+        if from_grid > drawn - from_grid:
             return ACTION_CHARGE, REASON_CHEAP
         return ACTION_SOLAR, REASON_SOLAR
     if delta < -_IDLE_KWH:
@@ -199,16 +212,15 @@ def plan_saving(
     """What the plan saves against leaving the battery alone, in money.
 
     The energy the battery holds more (or less) at the end counts at the
-    average price, the same way the planner values it.
+    median price, the same way the planner values it.
     """
     if not hours or len(plan) != len(hours):
         return None
     base = sum(h.price * max(0.0, h.load_kwh - h.solar_kwh) for h in hours)
     cost = sum(h.price * p.grid_kwh for h, p in zip(hours, plan))
-    average = sum(h.price for h in hours) / len(hours)
     stored = (plan[-1].soc_end - plan[0].soc_start) / 100 * spec.capacity_kwh
     eta_out = math.sqrt(max(0.5, min(1.0, spec.efficiency)))
-    return round(base - cost + stored * eta_out * average, 2)
+    return round(base - cost + stored * eta_out * _leftover_price(hours), 2)
 
 
 # Average battery / grid power (W) that counts as doing something in an hour.

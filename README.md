@@ -89,8 +89,9 @@ How it plans, for every known price hour from now on:
 
 - It looks for the cheapest way through the hours: charging from the grid
   in cheap hours and covering the house in dear ones, with a 90 % round-trip
-  efficiency. Energy left at the end counts at the average price, so the
-  battery is not emptied just because the price list ends.
+  efficiency. Energy left at the end counts at the median price, so the
+  battery is neither emptied nor filled up just because the price list
+  ends.
 - Discharging only covers the house's own use; nothing is sold.
 - The house's use is estimated from the measured hours (starts at 1 kW).
 - With a solar forecast, the day's total is spread over the daylight hours
