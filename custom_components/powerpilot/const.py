@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.7.0"
+VERSION = "0.8.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -134,6 +134,38 @@ UPDATE_INTERVAL_SECONDS = 60
 def has_heat_pump(config: dict) -> bool:
     """A heat pump is configured when its running entity is mapped."""
     return bool(config.get(CONF_HP_RUNNING))
+
+
+# Devices (v0.8.0): a list in the config entry, like the cars in EV Smart
+# Charger. Each device has a name, a type, a slug (fixed when it is added;
+# entity ids are built from it) and the entities of its type.
+CONF_DEVICES = "devices"
+CONF_DEVICE_NAME = "name"
+CONF_DEVICE_TYPE = "type"
+CONF_DEVICE_SLUG = "slug"
+DEVICE_TYPE_HEAT_PUMP = "heat_pump"
+DEVICE_TYPE_EV_CHARGER = "ev_charger"
+DEVICE_TYPE_OTHER = "other"
+DEVICE_TYPES = [DEVICE_TYPE_HEAT_PUMP, DEVICE_TYPE_EV_CHARGER, DEVICE_TYPE_OTHER]
+# Entities of an EV charger or another device.
+CONF_DEVICE_POWER = "device_power"
+CONF_DEVICE_ENERGY = "device_energy"
+CONF_CHARGER_STATUS = "charger_status"
+DEVICE_TYPE_KEYS = {
+    DEVICE_TYPE_HEAT_PUMP: HEAT_PUMP_KEYS,
+    DEVICE_TYPE_EV_CHARGER: (CONF_DEVICE_POWER, CONF_CHARGER_STATUS, CONF_DEVICE_ENERGY),
+    DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
+}
+# The heat pump of v0.1.0-v0.7.0 becomes a device with this slug, so its
+# entity ids (sensor.powerpilot_heat_pump_*) stay the same.
+LEGACY_HEAT_PUMP_SLUG = "heat_pump"
+LEGACY_HEAT_PUMP_NAME = "Heat pump"
+# Device states published by the status sensor (besides the heat pump's).
+DEVICE_STATE_CHARGING = "charging"
+DEVICE_STATE_IDLE = "idle"
+# Above this power a charger charges / another device runs.
+CHARGER_CHARGING_W = 100.0
+DEVICE_ON_W = 5.0
 
 
 def battery_powers(config: dict) -> tuple[float, float]:

@@ -16,6 +16,7 @@ car, heat).
 | Module | State |
 | --- | --- |
 | Generic heat pump | Read only (0.1) |
+| Devices: heat pumps, EV chargers and other devices, a tab each | Read only (0.8) |
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (price + addition, VAT) | Read only (0.2) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
@@ -31,7 +32,8 @@ Settings → Devices & services.
 
 PowerPilot adds its own page to the sidebar:
 
-- **The house** with solar, grid, home battery and heat pump around it. The
+- **The house** with solar, grid, home battery and up to three devices
+  around it. The
   lines move in the direction the energy flows, with the power on each node
   and a sentence about what is happening ("The sun covers the house and the
   rest is sold").
@@ -43,7 +45,10 @@ PowerPilot adds its own page to the sidebar:
   **Details** adds the planned battery level as a line, the outcome of past
   hours (a strip under each bar), the lowest, average and highest price and
   the estimated saving.
-- **The heat pump**: status, power, indoor and outdoor temperature.
+- **The devices**: one row per device on the Overview (tap to open it) and
+  one tab per device (status, power, energy today; indoor and outdoor
+  temperature for a heat pump). With more than three devices there is one
+  **Devices** tab with a dropdown instead.
 
 Only what you map is shown.
 
@@ -125,13 +130,33 @@ How it plans, for every known price hour from now on:
 (`idle`, `charge`, `solar`, `discharge`), with the reason, the hours, the
 past hours, the estimated house use and the estimated saving as attributes.
 
-## Heat pump
+## Devices
+
+Heat pumps, EV chargers and other devices are added under **Configure →
+Devices**, like the cars in EV Smart Charger: **Add a device** → a name and a
+type → the entities of that type. Devices can be changed or removed in the
+same list. Each device becomes its own device in Home Assistant with three
+sensors, named from a slug made of the name when the device is added (the
+slug stays when the device is renamed):
+
+- `sensor.powerpilot_<slug>_status`
+- `sensor.powerpilot_<slug>_power` — W (attribute `source`: sensor, energy,
+  off or none)
+- `sensor.powerpilot_<slug>_energy_today` — kWh since midnight
+
+Without a power sensor the power is derived from the energy meter.
+
+The heat pump set up before 0.8.0 becomes the device "Heat pump" with the
+slug `heat_pump`, so its entities (`sensor.powerpilot_heat_pump_status` ...)
+keep their ids and history.
+
+### Heat pump
 
 Works with any brand: you pick the entities its integration offers.
 
 | Role | Entity | Required |
 | --- | --- | --- |
-| Running | switch, binary_sensor, input_boolean, sensor | Yes, when any other role is mapped |
+| Running | switch, binary_sensor, input_boolean, sensor | Yes |
 | Eco mode | switch, binary_sensor, input_boolean, select, sensor | No |
 | Indoor temperature | sensor | No |
 | Outdoor temperature | sensor | No |
@@ -141,23 +166,34 @@ Works with any brand: you pick the entities its integration offers.
 - Running understands on/off, text states such as `heating` / `idle` /
   `standby`, and numbers (above 0 = running, e.g. compressor frequency).
 - Eco is on when the state is on, or when a mode name contains `eco`.
-- Without a power sensor the power is derived from the energy meter.
+- Status: `off`, `on`, `eco` or `unknown`, with temperatures, power and
+  energy as attributes.
 
-Entities:
+### EV charger
 
-- `sensor.powerpilot_heat_pump_status` — `off`, `on`, `eco` or `unknown`,
-  with temperatures, power and energy as attributes
-- `sensor.powerpilot_heat_pump_power` — W (attribute `source`: sensor,
-  energy, off or none)
-- `sensor.powerpilot_heat_pump_energy_today` — kWh since midnight
+| Role | Entity | Required |
+| --- | --- | --- |
+| Charging power (W or kW) | sensor | Power or energy |
+| Charger status | sensor, binary_sensor, select | No |
+| Energy (kWh, increasing meter) | sensor | Power or energy |
+
+Status: `charging` (above 100 W), `idle` or `unknown`; the charger's own
+status is the attribute `charger_status`.
+
+### Other
+
+A power sensor and / or an energy meter. Status: `on` (above 5 W), `off` or
+`unknown`.
 
 More entities:
 
-- `sensor.powerpilot_house` — what the house uses (W); the flows are
-  attributes
+- `sensor.powerpilot_house` — what the house uses (W); the flows and the
+  device list (`devices`) are attributes
 - `sensor.powerpilot_price` — total price now; the hours are attributes
 
-Change the mapping any time under the integration's **Configure**.
+Change the mapping any time under the integration's **Configure**: it
+opens with a menu, **Devices** (only the device list) or **All settings**
+(house meters, price, battery planner).
 
 ## License
 

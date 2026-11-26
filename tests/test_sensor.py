@@ -19,6 +19,9 @@ from custom_components.powerpilot.const import (
     CONF_PRICE_VAT,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_POWER,
+    CONF_DEVICE_ENERGY,
+    CONF_DEVICE_POWER,
+    CONF_DEVICES,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
     CONF_HP_POWER,
@@ -67,6 +70,64 @@ async def test_no_heat_pump_no_sensors(hass):
     assert house is not None
     assert house.attributes["has_heat_pump"] is False
     assert hass.states.get("sensor.powerpilot_price") is None
+
+
+async def test_devices_get_their_own_sensors(hass):
+    hass.states.async_set("sensor.ev_power", "7.2", {"unit_of_measurement": "kW"})
+    hass.states.async_set("sensor.ev_status", "charging")
+    hass.states.async_set("sensor.pool_energy", "50", {"unit_of_measurement": "kWh"})
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_DEVICES: [
+            {"name": "Garage", "type": "ev_charger", "slug": "garage",
+             CONF_DEVICE_POWER: "sensor.ev_power", "charger_status": "sensor.ev_status"},
+            {"name": "Pool", "type": "other", "slug": "pool",
+             CONF_DEVICE_ENERGY: "sensor.pool_energy"},
+        ],
+    })
+    garage = hass.states.get("sensor.powerpilot_garage_status")
+    assert garage.state == "charging"
+    assert garage.attributes["charger_status"] == "charging"
+    assert garage.attributes["device_type"] == "ev_charger"
+    assert hass.states.get("sensor.powerpilot_garage_power").state == "7200.0"
+    pool = hass.states.get("sensor.powerpilot_pool_status")
+    assert pool.state == "unknown"  # no power yet, the meter has not stepped
+    assert hass.states.get("sensor.powerpilot_pool_energy_today").state == "0.0"
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["has_heat_pump"] is False
+    assert [d["slug"] for d in house.attributes["devices"]] == ["garage", "pool"]
+    assert house.attributes["devices"][0]["power_w"] == 7200.0
+
+    hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "kW"})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_garage_status").state == "idle"
+
+
+async def test_old_heat_pump_keeps_its_ids_as_a_device(hass):
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    hass.states.async_set("switch.hp", "on")
+    entry = await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: "switch.hp"})
+    entity = er.async_get(hass).async_get("sensor.powerpilot_heat_pump_status")
+    assert entity.unique_id == f"{entry.entry_id}_heat_pump_status"
+    device = dr.async_get(hass).async_get(entity.device_id)
+    assert device.name == "Heat pump"
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["devices"][0]["slug"] == "heat_pump"
+
+
+async def test_removed_device_leaves_home_assistant(hass):
+    from homeassistant.helpers import device_registry as dr
+
+    hass.states.async_set("switch.hp", "on")
+    entry = await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: "switch.hp"})
+    registry = dr.async_get(hass)
+    assert registry.async_get_device({(DOMAIN, f"{entry.entry_id}_heat_pump")})
+    hass.config_entries.async_update_entry(entry, options={CONF_DEVICES: []})
+    await hass.async_block_till_done()
+    assert registry.async_get_device({(DOMAIN, f"{entry.entry_id}_heat_pump")}) is None
+    assert registry.async_get_device({(DOMAIN, entry.entry_id)}) is not None
+    assert hass.states.get("sensor.powerpilot_heat_pump_status") is None
 
 
 async def test_house_sensor(hass):

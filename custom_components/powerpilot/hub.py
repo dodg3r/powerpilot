@@ -25,17 +25,41 @@ from .const import (
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
     PRICE_REFRESH_SECONDS,
+    CONF_DEVICE_NAME,
+    CONF_DEVICE_SLUG,
+    CONF_DEVICE_TYPE,
+    DEVICE_TYPE_HEAT_PUMP,
     UPDATE_INTERVAL_SECONDS,
-    has_heat_pump,
     has_planner,
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot
+from .device_reader import DeviceReader, DeviceSnapshot
+from .devices import devices_from_config
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .house import HouseReader, HouseSnapshot
 from .price import PriceSnapshot, build_snapshot, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class Device:
+    """One configured device and its latest reading."""
+
+    def __init__(self, hass: HomeAssistant, config: dict) -> None:
+        self.config = config
+        self.slug: str = config[CONF_DEVICE_SLUG]
+        self.name: str = config[CONF_DEVICE_NAME]
+        self.type: str = config[CONF_DEVICE_TYPE]
+        self.reader: HeatPumpReader = (
+            HeatPumpReader(hass, config)
+            if self.type == DEVICE_TYPE_HEAT_PUMP
+            else DeviceReader(hass, config)
+        )
+        self.snapshot: HeatPumpSnapshot | DeviceSnapshot | None = None
+
+    def read(self) -> None:
+        self.snapshot = self.reader.read()
 
 
 class PowerPilotHub:
@@ -45,14 +69,13 @@ class PowerPilotHub:
         self.hass = hass
         self.entry_id = entry_id
         self.config = config
-        self.heat_pump: HeatPumpReader | None = (
-            HeatPumpReader(hass, config) if has_heat_pump(config) else None
-        )
+        self.devices: list[Device] = [
+            Device(hass, device) for device in devices_from_config(config)
+        ]
         self.house = HouseReader(hass, config)
         self.planner: BatteryPlanner | None = (
             BatteryPlanner(hass, config) if has_planner(config) else None
         )
-        self.heat_pump_snapshot: HeatPumpSnapshot | None = None
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
         self._raw_prices: dict[datetime, float] = {}
@@ -65,6 +88,16 @@ class PowerPilotHub:
         return self.planner.snapshot if self.planner else None
 
     @property
+    def heat_pumps(self) -> list[Device]:
+        return [d for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP]
+
+    @property
+    def heat_pump_snapshot(self) -> HeatPumpSnapshot | None:
+        """The first heat pump's reading (the house view draws it)."""
+        pumps = self.heat_pumps
+        return pumps[0].snapshot if pumps else None
+
+    @property
     def price_unit(self) -> str | None:
         return self.price_snapshot.unit
 
@@ -74,8 +107,8 @@ class PowerPilotHub:
 
     def tracked_entities(self) -> list[str]:
         entities = self.house.entities()
-        if self.heat_pump:
-            entities += self.heat_pump.entities()
+        for device in self.devices:
+            entities += device.reader.entities()
         return entities
 
     async def async_setup(self) -> None:
@@ -168,8 +201,8 @@ class PowerPilotHub:
 
     @callback
     def refresh(self) -> None:
-        if self.heat_pump is not None:
-            self.heat_pump_snapshot = self.heat_pump.read()
+        for device in self.devices:
+            device.read()
         self.house_snapshot = self.house.read()
         prices = total_prices(
             self._raw_prices,

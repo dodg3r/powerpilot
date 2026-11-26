@@ -62,9 +62,24 @@
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
       },
-      "heat_pump": {
-        "title": "Heat pump",
-        "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",
+      "devices": {
+        "title": "Devices",
+        "description": "Heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. PowerPilot only reads them.\n\n{devices}",
+        "data": {
+          "action": "What do you want to do?"
+        }
+      },
+      "device": {
+        "title": "Device",
+        "description": "A name for the device and what kind of device it is. The next step asks for the entities of that kind.",
+        "data": {
+          "name": "Name",
+          "type": "Type"
+        }
+      },
+      "device_heat_pump": {
+        "title": "Heat pump: {name}",
+        "description": "Pick the entities your heat pump integration offers.",
         "data": {
           "heat_pump_running": "Running (on/off)",
           "heat_pump_eco": "Eco mode",
@@ -81,10 +96,40 @@
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
         }
+      },
+      "device_ev_charger": {
+        "title": "EV charger: {name}",
+        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Charging power",
+          "charger_status": "Charger status",
+          "device_energy": "Energy meter"
+        },
+        "data_description": {
+          "device_power": "W or kW. Without it the power is derived from the energy meter.",
+          "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      },
+      "device_other": {
+        "title": "Device: {name}",
+        "description": "A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Power",
+          "device_energy": "Energy meter"
+        },
+        "data_description": {
+          "device_power": "W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
       }
     },
     "error": {
-      "running_required": "Map the running entity when you map any other heat pump entity."
+      "running_required": "A heat pump needs its running entity.",
+      "power_or_energy_required": "Pick a power sensor or an energy meter.",
+      "name_required": "Give the device a name.",
+      "name_exists": "Another device already has this name.",
+      "type_required": "Pick a type."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -92,6 +137,13 @@
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Configure PowerPilot",
+        "menu_options": {
+          "devices": "Devices",
+          "house": "All settings"
+        }
+      },
       "house": {
         "title": "House meters",
         "description": "Pick what your meters and inverter integrations offer. Everything is optional, but the house view needs the grid meter. PowerPilot only reads.",
@@ -146,9 +198,24 @@
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
       },
-      "heat_pump": {
-        "title": "Heat pump",
-        "description": "Pick the entities your heat pump integration offers. Leave everything empty if there is no heat pump.",
+      "devices": {
+        "title": "Devices",
+        "description": "Heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. PowerPilot only reads them.\n\n{devices}",
+        "data": {
+          "action": "What do you want to do?"
+        }
+      },
+      "device": {
+        "title": "Device",
+        "description": "A name for the device and what kind of device it is. The next step asks for the entities of that kind.",
+        "data": {
+          "name": "Name",
+          "type": "Type"
+        }
+      },
+      "device_heat_pump": {
+        "title": "Heat pump: {name}",
+        "description": "Pick the entities your heat pump integration offers.",
         "data": {
           "heat_pump_running": "Running (on/off)",
           "heat_pump_eco": "Eco mode",
@@ -165,10 +232,40 @@
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
         }
+      },
+      "device_ev_charger": {
+        "title": "EV charger: {name}",
+        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Charging power",
+          "charger_status": "Charger status",
+          "device_energy": "Energy meter"
+        },
+        "data_description": {
+          "device_power": "W or kW. Without it the power is derived from the energy meter.",
+          "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      },
+      "device_other": {
+        "title": "Device: {name}",
+        "description": "A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Power",
+          "device_energy": "Energy meter"
+        },
+        "data_description": {
+          "device_power": "W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+        }
       }
     },
     "error": {
-      "running_required": "Map the running entity when you map any other heat pump entity."
+      "running_required": "A heat pump needs its running entity.",
+      "power_or_energy_required": "Pick a power sensor or an energy meter.",
+      "name_required": "Give the device a name.",
+      "name_exists": "Another device already has this name.",
+      "type_required": "Pick a type."
     }
   }
 }

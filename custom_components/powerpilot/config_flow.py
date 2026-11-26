@@ -1,9 +1,13 @@
 """Config flow for PowerPilot.
 
 Steps: name -> house meters -> electricity price -> battery planner ->
-heat pump. Every entity is
-optional: PowerPilot shows what is mapped. The options flow walks the same
-steps (without the name) and stores the result in ``entry.options``.
+devices. Every house entity is optional: PowerPilot shows what is mapped.
+
+Devices (v0.8.0) work like the cars in EV Smart Charger: a list where a
+device is added (name -> type -> that type's entities), changed or removed.
+
+The options flow opens with a menu: Devices (only the list) or All settings
+(house -> price -> battery). Both store the result in ``entry.options``.
 """
 from __future__ import annotations
 
@@ -24,6 +28,13 @@ from .const import (
     CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
+    CONF_CHARGER_STATUS,
+    CONF_DEVICE_ENERGY,
+    CONF_DEVICE_NAME,
+    CONF_DEVICE_POWER,
+    CONF_DEVICE_SLUG,
+    CONF_DEVICE_TYPE,
+    CONF_DEVICES,
     CONF_GRID_EXPORT,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
@@ -42,6 +53,8 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
+    DEVICE_TYPE_KEYS,
+    DEVICE_TYPES,
     DOMAIN,
     HEAT_PUMP_KEYS,
     HOUSE_BOOL_KEYS,
@@ -52,6 +65,13 @@ from .const import (
     SOLAR_FORECAST_KEYS,
     battery_powers,
     entity_list,
+)
+from .devices import (
+    clean_device,
+    device_errors,
+    devices_from_config,
+    make_slug,
+    name_error,
 )
 
 _BATTERY_NUMBERS = {
@@ -67,6 +87,37 @@ _DOMAINS = {
     CONF_HP_OUTDOOR: SENSOR_DOMAINS,
     CONF_HP_POWER: SENSOR_DOMAINS,
     CONF_HP_ENERGY: SENSOR_DOMAINS,
+    CONF_DEVICE_POWER: SENSOR_DOMAINS,
+    CONF_DEVICE_ENERGY: SENSOR_DOMAINS,
+    CONF_CHARGER_STATUS: ["sensor", "binary_sensor", "select"],
+}
+
+# Labels in the device list and the type picker (selector labels cannot be
+# translated in Home Assistant 2023.1).
+_DEVICE_ACTION = "action"
+_LABELS = {
+    "en": {
+        "done": "Done",
+        "save": "Save",
+        "add": "Add a device",
+        "edit": "Change {name}",
+        "remove": "Remove {name}",
+        "heat_pump": "Heat pump",
+        "ev_charger": "EV charger",
+        "other": "Other",
+        "none": "No devices yet.",
+    },
+    "sv": {
+        "done": "Klar",
+        "save": "Spara",
+        "add": "Lägg till enhet",
+        "edit": "Ändra {name}",
+        "remove": "Ta bort {name}",
+        "heat_pump": "Värmepump",
+        "ev_charger": "Billaddare",
+        "other": "Annat",
+        "none": "Inga enheter än.",
+    },
 }
 
 
@@ -188,27 +239,200 @@ def normalize_battery(user_input: dict) -> dict:
     return data
 
 
-def heat_pump_schema(current: dict | None = None) -> vol.Schema:
-    """Every field optional, prefilled with the current mapping."""
+def _labels(hass) -> dict:
+    lang = (getattr(getattr(hass, "config", None), "language", None) or "en")
+    return _LABELS["sv"] if str(lang).startswith("sv") else _LABELS["en"]
+
+
+def devices_list_schema(labels: dict, devices: list[dict], save: bool) -> vol.Schema:
+    options = [
+        {"value": "done", "label": labels["save"] if save else labels["done"]},
+        {"value": "add", "label": labels["add"]},
+    ]
+    for index, device in enumerate(devices):
+        options.append(
+            {"value": f"edit:{index}", "label": labels["edit"].format(name=device[CONF_DEVICE_NAME])}
+        )
+    for index, device in enumerate(devices):
+        options.append(
+            {"value": f"remove:{index}", "label": labels["remove"].format(name=device[CONF_DEVICE_NAME])}
+        )
+    return vol.Schema(
+        {
+            vol.Required(_DEVICE_ACTION, default="done"): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=options, mode=selector.SelectSelectorMode.LIST
+                )
+            )
+        }
+    )
+
+
+def devices_text(labels: dict, devices: list[dict]) -> str:
+    """The list shown above the actions."""
+    if not devices:
+        return labels["none"]
+    return "\n".join(
+        f"- {d[CONF_DEVICE_NAME]} ({labels[d[CONF_DEVICE_TYPE]]})" for d in devices
+    )
+
+
+def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
+    current = current or {}
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_DEVICE_NAME, default=current.get(CONF_DEVICE_NAME) or ""
+            ): str,
+            vol.Required(
+                CONF_DEVICE_TYPE, default=current.get(CONF_DEVICE_TYPE) or DEVICE_TYPES[0]
+            ): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[{"value": t, "label": labels[t]} for t in DEVICE_TYPES],
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+        }
+    )
+
+
+def device_entities_schema(device_type: str, current: dict | None = None) -> vol.Schema:
+    """The entities of a device type, prefilled with the current mapping."""
     current = current or {}
     fields: dict[Any, Any] = {}
-    for key in HEAT_PUMP_KEYS:
+    for key in DEVICE_TYPE_KEYS[device_type]:
         marker, sel = _entity_field(key, current, _DOMAINS[key])
         fields[marker] = sel
     return vol.Schema(fields)
 
 
-def normalize_heat_pump(user_input: dict) -> tuple[dict, dict]:
-    """Return (data, errors). Cleared fields are stored as None."""
-    data = {key: user_input.get(key) or None for key in HEAT_PUMP_KEYS}
-    errors: dict[str, str] = {}
-    others = any(data[key] for key in HEAT_PUMP_KEYS if key != CONF_HP_RUNNING)
-    if others and not data[CONF_HP_RUNNING]:
-        errors[CONF_HP_RUNNING] = "running_required"
-    return data, errors
+def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict, dict]:
+    """Return (entities, errors). Cleared fields are stored as None."""
+    data = {key: user_input.get(key) or None for key in DEVICE_TYPE_KEYS[device_type]}
+    return data, device_errors(device_type, data)
 
 
-class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class _DeviceSteps:
+    """The device list, shared by the config flow and the options flow."""
+
+    _devices: list[dict] | None = None
+    _editing: int | None = None
+    _pending: dict | None = None
+    _save_label = False
+
+    def _seed_devices(self) -> list[dict]:
+        if self._devices is None:
+            self._devices = devices_from_config(self._base())
+        return self._devices
+
+    def _base(self) -> dict:
+        raise NotImplementedError
+
+    async def _async_devices_done(self):
+        raise NotImplementedError
+
+    def _device_data(self) -> dict:
+        """The device list for the entry. The single heat pump keys of
+        v0.1.0-v0.7.0 are cleared: the list holds it now."""
+        data: dict[str, Any] = {CONF_DEVICES: list(self._seed_devices())}
+        data.update({key: None for key in HEAT_PUMP_KEYS})
+        return data
+
+    async def async_step_devices(self, user_input: dict | None = None):
+        devices = self._seed_devices()
+        if user_input is not None:
+            action = str(user_input.get(_DEVICE_ACTION, "done"))
+            if action == "add":
+                self._editing, self._pending = None, None
+                return await self.async_step_device()
+            if action.startswith("edit:"):
+                index = int(action.split(":", 1)[1])
+                if 0 <= index < len(devices):
+                    self._editing, self._pending = index, None
+                    return await self.async_step_device()
+            elif action.startswith("remove:"):
+                index = int(action.split(":", 1)[1])
+                if 0 <= index < len(devices):
+                    devices.pop(index)
+            elif action == "done":
+                return await self._async_devices_done()
+        labels = _labels(self.hass)
+        return self.async_show_form(
+            step_id="devices",
+            data_schema=devices_list_schema(labels, devices, self._save_label),
+            description_placeholders={"devices": devices_text(labels, devices)},
+        )
+
+    async def async_step_device(self, user_input: dict | None = None):
+        devices = self._seed_devices()
+        current = devices[self._editing] if self._editing is not None else None
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = str(user_input.get(CONF_DEVICE_NAME) or "").strip()
+            device_type = user_input.get(CONF_DEVICE_TYPE)
+            others = [
+                d[CONF_DEVICE_NAME] for i, d in enumerate(devices) if i != self._editing
+            ]
+            error = name_error(name, others)
+            if error:
+                errors[CONF_DEVICE_NAME] = error
+            if device_type not in DEVICE_TYPES:
+                errors[CONF_DEVICE_TYPE] = "type_required"
+            if not errors:
+                self._pending = {CONF_DEVICE_NAME: name, CONF_DEVICE_TYPE: device_type}
+                return await self._async_step_entities(None)
+            current = {**(current or {}), CONF_DEVICE_NAME: name, CONF_DEVICE_TYPE: device_type}
+        return self.async_show_form(
+            step_id="device",
+            data_schema=device_schema(_labels(self.hass), current),
+            errors=errors,
+        )
+
+    async def _async_step_entities(self, user_input: dict | None):
+        pending = self._pending or {}
+        device_type = pending.get(CONF_DEVICE_TYPE, DEVICE_TYPES[0])
+        devices = self._seed_devices()
+        current = devices[self._editing] if self._editing is not None else {}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            entities, errors = normalize_device_entities(device_type, user_input)
+            if not errors:
+                if self._editing is None:
+                    slug = make_slug(
+                        pending[CONF_DEVICE_NAME],
+                        device_type,
+                        [d[CONF_DEVICE_SLUG] for d in devices],
+                    )
+                else:
+                    slug = current[CONF_DEVICE_SLUG]
+                device = clean_device(
+                    {**pending, CONF_DEVICE_SLUG: slug, **entities}
+                )
+                if self._editing is None:
+                    devices.append(device)
+                else:
+                    devices[self._editing] = device
+                self._editing, self._pending = None, None
+                return await self.async_step_devices()
+            current = user_input
+        return self.async_show_form(
+            step_id=f"device_{device_type}",
+            data_schema=device_entities_schema(device_type, current),
+            errors=errors,
+            description_placeholders={"name": pending.get(CONF_DEVICE_NAME, "")},
+        )
+
+    async def async_step_device_heat_pump(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
+    async def async_step_device_ev_charger(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
+    async def async_step_device_other(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
+
+class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAIN):
     """Set up PowerPilot."""
 
     VERSION = 1
@@ -244,23 +468,15 @@ class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_battery(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_battery(user_input))
-            return await self.async_step_heat_pump()
+            return await self.async_step_devices()
         return self.async_show_form(step_id="battery", data_schema=battery_schema())
 
-    async def async_step_heat_pump(self, user_input: dict | None = None):
-        errors: dict[str, str] = {}
-        if user_input is not None:
-            data, errors = normalize_heat_pump(user_input)
-            if not errors:
-                self._data.update(data)
-                return self.async_create_entry(
-                    title=self._data[CONF_NAME], data=self._data
-                )
-        return self.async_show_form(
-            step_id="heat_pump",
-            data_schema=heat_pump_schema(user_input),
-            errors=errors,
-        )
+    def _base(self) -> dict:
+        return self._data
+
+    async def _async_devices_done(self):
+        self._data.update(self._device_data())
+        return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
 
     @staticmethod
     @callback
@@ -268,8 +484,10 @@ class PowerPilotConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return PowerPilotOptionsFlow(config_entry)
 
 
-class PowerPilotOptionsFlow(config_entries.OptionsFlow):
-    """Change the mapped entities and the price settings."""
+class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
+    """Configure: the devices, or all other settings."""
+
+    _save_label = True
 
     def __init__(self, config_entry) -> None:
         # Not self.config_entry: newer Home Assistant makes it a read-only
@@ -280,8 +498,20 @@ class PowerPilotOptionsFlow(config_entries.OptionsFlow):
     def _current(self) -> dict:
         return {**self._entry.data, **self._entry.options, **self._data}
 
+    def _base(self) -> dict:
+        return {**self._entry.data, **self._entry.options}
+
+    def _save(self, data: dict):
+        """Keep what this walk did not touch."""
+        return self.async_create_entry(
+            title="", data={**self._entry.options, **data}
+        )
+
     async def async_step_init(self, user_input: dict | None = None):
-        return await self.async_step_house()
+        return self.async_show_menu(step_id="init", menu_options=["devices", "house"])
+
+    async def _async_devices_done(self):
+        return self._save(self._device_data())
 
     async def async_step_house(self, user_input: dict | None = None):
         if user_input is not None:
@@ -302,22 +532,7 @@ class PowerPilotOptionsFlow(config_entries.OptionsFlow):
     async def async_step_battery(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_battery(user_input))
-            return await self.async_step_heat_pump()
+            return self._save(self._data)
         return self.async_show_form(
             step_id="battery", data_schema=battery_schema(self._current())
-        )
-
-    async def async_step_heat_pump(self, user_input: dict | None = None):
-        errors: dict[str, str] = {}
-        current = self._current()
-        if user_input is not None:
-            data, errors = normalize_heat_pump(user_input)
-            if not errors:
-                self._data.update(data)
-                return self.async_create_entry(title="", data=self._data)
-            current = user_input
-        return self.async_show_form(
-            step_id="heat_pump",
-            data_schema=heat_pump_schema(current),
-            errors=errors,
         )

@@ -52,22 +52,31 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   every 5 min / new hour / new prices, records each hour's outcome. Shadow
   mode only: it never commands the battery
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
-- `config_flow.py` — name → house → price → battery planner → heat pump; the
-  options flow walks the same steps without the name and stores the result in `entry.options`
-  (merged over `entry.data`)
+- `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
+  the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump`,
+  validation, statuses. `device_reader.py` — `DeviceReader` for EV chargers
+  and other devices (power / energy / charger status)
+- `config_flow.py` — name → house → price → battery planner → devices (a
+  list: add / change / remove; name → type → that type's entities, like the
+  cars in EV Smart Charger). The options flow opens with a menu: Devices
+  (the list only) or All settings (house → price → battery); both store in
+  `entry.options` (merged over `entry.data`), keeping what they did not touch
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — battery mode (Read / Shadow), restored over restarts; the
   planner only plans in Shadow but keeps learning house use in Read
 - `savings.py` — pure plan against outcome per day (planned saving per hour,
   actual saving from the meters, last 30 days)
-- `sensor.py` — house, price, battery plan, heat pump status / power /
-  energy today
+- `sensor.py` — house (with the `devices` list), price, battery plan, and
+  per device (its own HA device) `sensor.powerpilot_<slug>_status` /
+  `_power` / `_energy_today`. `__init__.py` removes the HA device of a
+  device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
-  `sensor.powerpilot_battery_plan`, `sensor.powerpilot_heat_pump_status`;
-  two tabs (Overview: house, price chart, plan against outcome, heat pump;
-  Settings: battery mode, planner settings); calls no service except
+  `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
+  (house, price chart, plan against outcome, devices), one per device (or
+  one Devices tab with a dropdown above three devices) and Settings
+  (battery mode, planner settings); calls no service except
   `number.set_value` / `select.select_option` on PowerPilot's own settings
   (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
@@ -85,6 +94,27 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.8.0
+- Devices, like the cars in EV Smart Charger: Configure → Devices → Add a
+  device → name → type (heat pump, EV charger, other) → that type's
+  entities. Devices can be changed or removed in the same list. The setup
+  ends with the device list instead of the heat pump step.
+- Configure opens with a menu: Devices or All settings (house meters,
+  price, battery planner).
+- Each device is its own Home Assistant device with
+  `sensor.powerpilot_<slug>_status`, `_power` and `_energy_today`. The slug
+  is made from the name when the device is added and stays when it is
+  renamed. EV charger: power and / or energy meter plus an optional status
+  sensor; status `charging` / `idle`. Other: power and / or energy meter;
+  status `on` / `off`. A removed device leaves Home Assistant with its
+  entities.
+- The heat pump set up before v0.8.0 becomes the device "Heat pump" (slug
+  `heat_pump`), so its entity ids and history stay.
+- PowerPilot page: one tab per device between Overview and Settings (a
+  single Devices tab with a dropdown above three devices), a Devices card
+  on the Overview (tap a row to open it) and up to three devices in the
+  house view. `sensor.powerpilot_house` has a new attribute `devices`.
 
 ### v0.7.0
 - PowerPilot page: two tabs, Overview and Settings (remembered per

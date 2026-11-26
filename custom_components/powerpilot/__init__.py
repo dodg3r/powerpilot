@@ -12,6 +12,7 @@ from pathlib import Path
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 
 from .const import (
     DOMAIN,
@@ -38,6 +39,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    _remove_stale_devices(hass, entry, hub)
     await _async_register_panel(hass, entry.data.get(CONF_NAME) or PANEL_TITLE)
     _LOGGER.info("PowerPilot %s set up (read only)", VERSION)
     return True
@@ -51,6 +53,19 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hub.async_unload()
         _remove_panel(hass)
     return unloaded
+
+
+def _remove_stale_devices(
+    hass: HomeAssistant, entry: ConfigEntry, hub: PowerPilotHub
+) -> None:
+    """Remove the Home Assistant devices (and their entities) of devices
+    that were removed in Configure."""
+    registry = dr.async_get(hass)
+    wanted = {entry.entry_id} | {f"{entry.entry_id}_{d.slug}" for d in hub.devices}
+    for device in dr.async_entries_for_config_entry(registry, entry.entry_id):
+        ids = {value for domain, value in device.identifiers if domain == DOMAIN}
+        if ids and not ids & wanted:
+            registry.async_remove_device(device.id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:
