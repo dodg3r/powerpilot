@@ -221,6 +221,8 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "load_kw": snap.load_kw,
             "load_average_kw": snap.load_average_kw,
             "load_profile": snap.load_profile,
+            "outdoor_temperature": snap.outdoor_c,
+            "load_slope_kw_per_c": snap.load_slope_kw_per_c,
             "saving": snap.saving,
             "solar_kwh": snap.solar_kwh,
             "ev_kwh": snap.ev_kwh,

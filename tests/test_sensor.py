@@ -527,3 +527,34 @@ async def test_solar_without_battery(hass):
     assert house.state == "1500.0"
     assert hass.states.get("sensor.powerpilot_battery_plan") is None
     assert hass.states.get("select.powerpilot_battery_mode") is None
+
+
+async def test_plan_follows_the_outdoor_temperature(hass):
+    """v0.14.0: the outdoor sensor and the weather forecast reach the plan."""
+    _price_state(hass)
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "50")
+    hass.states.async_set("sensor.outdoor", "-4.5")
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    forecast = [
+        {"datetime": (start + timedelta(hours=i)).isoformat(), "temperature": -5 - i}
+        for i in range(6)
+    ]
+    hass.states.async_set("weather.home", "cloudy", {"forecast": forecast})
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_BATTERY_CAPACITY: 10,
+        CONF_BATTERY_MAX_POWER: 5,
+        "outdoor_temp": "sensor.outdoor",
+        "weather_entity": "weather.home",
+    })
+    await _shadow(hass)
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["outdoor_temperature"] == -4.5
+    assert plan.attributes["load_slope_kw_per_c"] == 0.0
+    hours = plan.attributes["hours"]
+    assert hours[0]["temp"] == -4.5          # the temperature now
+    assert hours[2]["temp"] == -7            # the forecast

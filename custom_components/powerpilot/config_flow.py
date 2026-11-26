@@ -29,6 +29,8 @@ from .const import (
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
     CONF_HOUSE_DEVICES_MOVED,
+    CONF_OUTDOOR_TEMP,
+    CONF_WEATHER,
     CONF_CHARGER_STATUS,
     CONF_CHARGE_PLAN,
     CONF_DEVICE_ENERGY,
@@ -153,6 +155,11 @@ def house_schema(current: dict | None = None) -> vol.Schema:
     fields[vol.Optional(CONF_GRID_INVERT, default=bool(current.get(CONF_GRID_INVERT)))] = (
         selector.BooleanSelector()
     )
+    # The house use follows the outdoor temperature (v0.14.0).
+    marker, sel = _entity_field(CONF_OUTDOOR_TEMP, current, SENSOR_DOMAINS)
+    fields[marker] = sel
+    marker, sel = _entity_field(CONF_WEATHER, current, ["weather"])
+    fields[marker] = sel
     return vol.Schema(fields)
 
 

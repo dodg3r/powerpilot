@@ -23,7 +23,10 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
+    CONF_OUTDOOR_TEMP,
     CONF_PRICE_VAT,
+    CONF_WEATHER,
+    WEATHER_REFRESH_SECONDS,
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
     PRICE_REFRESH_SECONDS,
@@ -48,6 +51,8 @@ from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG
+from .heat_pump import _number
+from .weather import forecast_temps
 from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
@@ -129,6 +134,8 @@ class PowerPilotHub:
         self._retry_unsubs: list[Callable[[], None]] = []
         self._retry_tries = 0
         self._logged: dict[str, tuple] = {}
+        # Outdoor temperature ahead from the weather forecast (v0.14.0).
+        self._temp_forecast: dict[datetime, float] = {}
 
     @property
     def plan_snapshot(self) -> PlanSnapshot | None:
@@ -194,6 +201,7 @@ class PowerPilotHub:
             "on" if self.planner else "off",
         )
         await self.async_refresh_prices()
+        await self.async_refresh_weather()
         self.refresh()
         if self.price_entity and not self._raw_prices:
             self._start_price_retry()
@@ -224,6 +232,14 @@ class PowerPilotHub:
                 timedelta(seconds=PRICE_REFRESH_SECONDS),
             )
         )
+        if self.config.get(CONF_WEATHER):
+            self._unsubs.append(
+                async_track_time_interval(
+                    self.hass,
+                    self._async_weather_interval,
+                    timedelta(seconds=WEATHER_REFRESH_SECONDS),
+                )
+            )
         # A new hour moves the chart on.
         self._unsubs.append(
             async_track_time_change(
@@ -450,7 +466,8 @@ class PowerPilotHub:
             ev_kwh, ev_w = self._ev_charging()
             try:
                 self.planner.update(
-                    now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w
+                    now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w,
+                    self.outdoor_temp(), self._temp_forecast,
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
@@ -491,6 +508,59 @@ class PowerPilotHub:
     def _async_interval(self, now) -> None:
         self.refresh()
 
+    async def _async_weather_interval(self, now) -> None:
+        await self.async_refresh_weather()
+
+    async def async_refresh_weather(self) -> None:
+        """The outdoor temperature ahead from the weather entity's forecast:
+        its ``forecast`` attribute (older Home Assistant) or the
+        ``weather.get_forecasts`` service (newer), hourly before daily."""
+        entity_id = self.config.get(CONF_WEATHER)
+        if not entity_id:
+            self._temp_forecast = {}
+            return
+        state = self.hass.states.get(entity_id)
+        entries = state.attributes.get("forecast") if state is not None else None
+        if not entries and self.hass.services.has_service("weather", "get_forecasts"):
+            for kind in ("hourly", "daily"):
+                try:
+                    response = await self.hass.services.async_call(
+                        "weather",
+                        "get_forecasts",
+                        {"entity_id": entity_id, "type": kind},
+                        blocking=True,
+                        return_response=True,
+                    )
+                except Exception:  # noqa: BLE001 - kind not offered, or older HA
+                    continue
+                entries = ((response or {}).get(entity_id) or {}).get("forecast")
+                if entries:
+                    break
+        start = hour_start(dt_util.now())
+        hours = [start + timedelta(hours=i) for i in range(48)]
+        self._temp_forecast = forecast_temps(entries, hours)
+        _LOGGER.debug(
+            "Weather %s: %d forecast hours", entity_id, len(self._temp_forecast)
+        )
+
+    def outdoor_temp(self) -> float | None:
+        """The outdoor temperature now: the mapped sensor, else the first
+        heat pump's outdoor sensor."""
+        entity_id = self.config.get(CONF_OUTDOOR_TEMP)
+        state = self.hass.states.get(entity_id) if entity_id else None
+        if state is not None:
+            value = _number(state.state)
+            if value is not None:
+                return value
+        for device in self.heat_pumps:
+            value = getattr(device.snapshot, "outdoor_c", None)
+            if value is not None:
+                return value
+        return None
+
     async def _async_price_interval(self, now) -> None:
+        if self.config.get(CONF_WEATHER) and not self._temp_forecast:
+            # Not there at start (weather still loading): try again sooner.
+            await self.async_refresh_weather()
         await self.async_refresh_prices()
         self.refresh()

@@ -14,12 +14,16 @@
         "data": {
           "grid_power": "Grid power",
           "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling"
+          "grid_invert": "Grid sensor shows plus when selling",
+          "outdoor_temp": "Outdoor temperature",
+          "weather_entity": "Weather forecast"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export."
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "outdoor_temp": "Optional. The house use estimate follows the outdoor temperature. Without it the first heat pump's outdoor sensor is used.",
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead."
         }
       },
       "price": {
@@ -164,12 +168,16 @@
         "data": {
           "grid_power": "Grid power",
           "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling"
+          "grid_invert": "Grid sensor shows plus when selling",
+          "outdoor_temp": "Outdoor temperature",
+          "weather_entity": "Weather forecast"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export."
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "outdoor_temp": "Optional. The house use estimate follows the outdoor temperature. Without it the first heat pump's outdoor sensor is used.",
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead."
         }
       },
       "price": {

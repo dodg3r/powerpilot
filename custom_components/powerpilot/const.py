@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.13.0"
+VERSION = "0.14.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -28,7 +28,12 @@ CONF_BATTERY_POWER = "battery_power"    # + = charging
 CONF_BATTERY_INVERT = "battery_invert"  # sensor reports + = discharging
 CONF_BATTERY_SOC = "battery_soc"
 
-HOUSE_ENTITY_KEYS = (CONF_GRID_POWER, CONF_GRID_EXPORT)
+# Outdoor temperature now and a weather entity with a forecast (v0.14.0,
+# optional): the house use estimate follows them.
+CONF_OUTDOOR_TEMP = "outdoor_temp"
+CONF_WEATHER = "weather_entity"
+WEATHER_REFRESH_SECONDS = 30 * 60
+HOUSE_ENTITY_KEYS = (CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_OUTDOOR_TEMP, CONF_WEATHER)
 HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)
 
 # Electricity price (v0.2.0).
