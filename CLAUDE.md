@@ -168,6 +168,10 @@ release (release notes in English).
   Settings tab keeps only battery covers EV and the debug log.
 - `sensor.powerpilot_house`: new attributes `solar_self_use_w` and
   `export_w` (also without a battery).
+- Price chart readout: the bare percentage after the decision now says
+  what it is: "Battery after the hour 85 %" (the plan's level at the end of
+  a coming hour) or "Battery at the end of the hour 85 %" (measured, past
+  hours).
 
 ### v0.12.0
 - FIX: after a restart the price chart often said "No prices yet" although

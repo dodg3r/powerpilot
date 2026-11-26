@@ -138,6 +138,8 @@ const TEXT = {
     outcome: "Outcome",
     cheap: "Cheap hour",
     socLine: "Battery level",
+    socPlanned: "Battery after the hour {soc} %",
+    socMeasured: "Battery at the end of the hour {soc} %",
     saving: "Estimated saving",
     load: "House use (estimate)",
     solarForecast: "Solar in the plan",
@@ -281,6 +283,8 @@ const TEXT = {
     outcome: "Utfall",
     cheap: "Billig timme",
     socLine: "Batterinivå",
+    socPlanned: "Batteri efter timmen {soc} %",
+    socMeasured: "Batteri vid timmens slut {soc} %",
     saving: "Beräknad besparing",
     load: "Husets förbrukning (uppskattad)",
     solarForecast: "Sol i planen",
@@ -725,7 +729,7 @@ class PowerPilotPanel extends HTMLElement {
     return `${this._num(Number(v), 2)}${unit ? ` ${unit}` : ""}`;
   }
 
-  // "1,23 kr/kWh · Now 14:00 · Charge from grid · 65 %" for the tapped hour.
+  // "1,23 kr/kWh · Now 14:00 · Charge from grid · Battery after the hour 65 %".
   _readout(t, col, unit) {
     if (!col) return `<span class="hint">${t.tapHint}</span>`;
     const d = new Date(col.start);
@@ -744,7 +748,12 @@ class PowerPilotPanel extends HTMLElement {
     } else if (col.action) {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
     }
-    if (this._hasPrice(col.soc)) parts.push(`<span>${this._num(Number(col.soc), 0)} %</span>`);
+    // The battery level: planned at the end of a coming hour, measured at
+    // the end of a past one (v0.13.0, was a bare percentage).
+    if (this._hasPrice(col.soc)) {
+      const text = (col.past ? t.socMeasured : t.socPlanned).replace("{soc}", this._num(Number(col.soc), 0));
+      parts.push(`<span>${text}</span>`);
+    }
     // Details: the estimated house use and solar the plan counts on.
     if (this._details && !col.past) {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
