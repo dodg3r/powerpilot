@@ -15,6 +15,7 @@ from custom_components.powerpilot.const import (
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
     CONF_PRICE_VAT,
+    CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_POWER,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
@@ -142,7 +143,10 @@ async def test_battery_plan_sensor(hass):
     assert plan.attributes["hours"]
     assert {h["action"] for h in plan.attributes["hours"]} & {"charge", "discharge"}
     first = plan.attributes["hours"][0]
-    assert {"start", "price", "level", "action", "reason", "soc"} <= set(first)
+    assert {"start", "price", "level", "action", "reason", "soc", "load_kwh"} <= set(first)
+    assert first["load_kwh"] == 1.0
+    assert plan.attributes["load_average_kw"] == 1.0
+    assert len(plan.attributes["load_profile"]["hours"]) == 24
 
 
 async def test_battery_plan_without_level(hass):
@@ -177,3 +181,34 @@ async def test_unload(hass):
     entry = await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: "switch.hp"})
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.entry_id not in hass.data[DOMAIN]
+
+
+async def test_solar_forecast_sensors_are_summed(hass):
+    from custom_components.powerpilot.battery_plan import BatteryPlanner
+
+    hass.states.async_set("sensor.east", "4.5", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.west", "3000", {"unit_of_measurement": "Wh"})
+    hass.states.async_set("sensor.broken", "unavailable")
+    planner = BatteryPlanner(hass, {
+        CONF_SOLAR_FORECAST_TODAY: ["sensor.east", "sensor.west", "sensor.broken"],
+    })
+    assert planner._forecast_kwh(CONF_SOLAR_FORECAST_TODAY) == 7.5
+    single = BatteryPlanner(hass, {CONF_SOLAR_FORECAST_TODAY: "sensor.east"})
+    assert single._forecast_kwh(CONF_SOLAR_FORECAST_TODAY) == 4.5
+    none = BatteryPlanner(hass, {CONF_SOLAR_FORECAST_TODAY: ["sensor.broken"]})
+    assert none._forecast_kwh(CONF_SOLAR_FORECAST_TODAY) is None
+
+
+async def test_restore_keeps_the_load_estimate(hass):
+    from custom_components.powerpilot.battery_plan import BatteryPlanner
+
+    old = BatteryPlanner(hass, {})
+    old.restore(1.8, [])  # v0.3.0 kept only a single average
+    assert old.load.average_kw == 1.8
+    assert old.load.estimate(12) == 1.8
+
+    new = BatteryPlanner(hass, {})
+    new.restore(1.8, [], {"average_kw": 1.1, "hours": [None] * 18 + [3.2] + [None] * 5})
+    assert new.load.average_kw == 1.1
+    assert new.load.estimate(18) == 3.2
+    assert new.load.estimate(2) == 1.1

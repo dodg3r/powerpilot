@@ -47,6 +47,8 @@ const TEXT = {
     saving: "Estimated saving",
     load: "House use (estimate)",
     solarForecast: "Solar in the plan",
+    loadHour: "House",
+    solarHour: "Solar",
     action: {
       charge: "Charge from grid",
       solar: "Charge from solar",
@@ -114,6 +116,8 @@ const TEXT = {
     saving: "Beräknad besparing",
     load: "Husets förbrukning (uppskattad)",
     solarForecast: "Sol i planen",
+    loadHour: "Huset",
+    solarHour: "Sol",
     action: {
       charge: "Laddar från nätet",
       solar: "Laddar med sol",
@@ -348,7 +352,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc,
+        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -392,6 +396,11 @@ class PowerPilotPanel extends HTMLElement {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
     }
     if (this._hasPrice(col.soc)) parts.push(`<span>${this._num(Number(col.soc), 0)} %</span>`);
+    // Details: the estimated house use and solar the plan counts on.
+    if (this._details && !col.past) {
+      if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
+      if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
+    }
     parts.push(`<span class="hint">${t.tapHint}</span>`);
     return parts.join("");
   }

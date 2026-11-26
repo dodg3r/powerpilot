@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -47,6 +47,7 @@ PRICE_REFRESH_SECONDS = 10 * 60
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"   # 0 = no planner
 CONF_BATTERY_MAX_POWER = "battery_max_kw"        # charge / discharge limit
 CONF_BATTERY_MIN_SOC = "battery_min_soc"         # percent the plan keeps
+# Solar forecast: one sensor or a list (one per roof plane, v0.4.0), summed.
 CONF_SOLAR_FORECAST_TODAY = "solar_forecast_today"        # kWh for today
 CONF_SOLAR_FORECAST_TOMORROW = "solar_forecast_tomorrow"  # kWh for tomorrow
 DEFAULT_BATTERY_CAPACITY = 0.0
@@ -60,8 +61,8 @@ BATTERY_NUMBER_KEYS = (
 SOLAR_FORECAST_KEYS = (CONF_SOLAR_FORECAST_TODAY, CONF_SOLAR_FORECAST_TOMORROW)
 # The plan is computed again this often (and on a new hour or new prices).
 PLAN_INTERVAL_SECONDS = 5 * 60
-# House use before any hour has been measured, and how fast the estimate
-# follows new hours (exponential average over whole hours).
+# House use before any hour has been measured, and the smallest weight a new
+# hour gets in the estimate (per clock hour since v0.4.0, see load_profile.py).
 DEFAULT_HOUSE_LOAD_KW = 1.0
 LOAD_AVERAGE_WEIGHT = 0.2
 # Past hours kept for plan against outcome.
@@ -117,3 +118,12 @@ def has_planner(config: dict) -> bool:
         and config.get(CONF_BATTERY_SOC)
         and config.get(CONF_PRICE_SENSOR)
     )
+
+
+def entity_list(value) -> list[str]:
+    """One entity id, a list of them or nothing, as a list of ids."""
+    if isinstance(value, str):
+        return [value] if value else []
+    if isinstance(value, (list, tuple)):
+        return [v for v in value if isinstance(v, str) and v]
+    return []

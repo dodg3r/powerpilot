@@ -11,6 +11,7 @@ from custom_components.powerpilot.const import (
     CONF_BATTERY_MAX_POWER,
     CONF_BATTERY_MIN_SOC,
     CONF_SOLAR_FORECAST_TODAY,
+    CONF_SOLAR_FORECAST_TOMORROW,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_PRICE_ADDITION,
@@ -71,7 +72,7 @@ async def test_full_flow_creates_entry(hass):
         {
             CONF_BATTERY_CAPACITY: 10.6,
             CONF_BATTERY_MAX_POWER: 5,
-            CONF_SOLAR_FORECAST_TODAY: "sensor.forecast_today",
+            CONF_SOLAR_FORECAST_TODAY: ["sensor.forecast_east", "sensor.forecast_west"],
         },
     )
     assert result["step_id"] == "heat_pump"
@@ -92,7 +93,11 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_BATTERY_CAPACITY] == 10.6
     assert result["data"][CONF_BATTERY_MAX_POWER] == 5
     assert result["data"][CONF_BATTERY_MIN_SOC] == 10
-    assert result["data"][CONF_SOLAR_FORECAST_TODAY] == "sensor.forecast_today"
+    assert result["data"][CONF_SOLAR_FORECAST_TODAY] == [
+        "sensor.forecast_east",
+        "sensor.forecast_west",
+    ]
+    assert result["data"][CONF_SOLAR_FORECAST_TOMORROW] is None
 
 
 async def test_battery_step_defaults_to_no_planner(hass):
@@ -157,3 +162,20 @@ async def test_options_change_mapping(hass):
     assert entry.options[CONF_GRID_INVERT] is True
     assert entry.options[CONF_PRICE_VAT] == 25
     assert entry.options[CONF_BATTERY_CAPACITY] == 12
+
+
+async def test_options_keep_a_single_forecast_from_before(hass):
+    """A forecast stored as one id (v0.3.0) is offered as a list."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_SOLAR_FORECAST_TODAY: "sensor.forecast_today"},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "battery"
+    field = next(
+        k for k in result["data_schema"].schema if k == CONF_SOLAR_FORECAST_TODAY
+    )
+    assert field.description == {"suggested_value": ["sensor.forecast_today"]}

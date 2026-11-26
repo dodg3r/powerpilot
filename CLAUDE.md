@@ -34,6 +34,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
 - `price.py` — total price (price + addition) × (1 + VAT), levels, chart
   snapshot; `price_source.py` (from EV Smart Charger) reads the sensor
+- `load_profile.py` — pure house-use estimate per clock hour (24 values
+  plus a shared average), kept in the plan sensor over restarts
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -65,6 +67,21 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.4.0
+- The battery planner estimates the house's use per hour of the day
+  instead of one average for all hours. The first measured hour replaces
+  the start value (1 kW), later hours weigh 1/2, 1/3 … down to 20 %;
+  hours not measured yet use the shared average. The profile is kept over
+  restarts (a v0.3.0 average seeds the shared average).
+- Solar forecast today / tomorrow accept several sensors (one per roof
+  direction), which are added up. A single sensor set up in v0.3.0 keeps
+  working.
+- `sensor.powerpilot_battery_plan`: `load_kw` is now the estimate for the
+  current hour; new attributes `load_average_kw` and `load_profile`; each
+  hour in `hours` has `load_kwh`.
+- PowerPilot page: in the details view, tapping an hour also shows the
+  estimated house use and solar the plan counts on.
 
 ### v0.3.0
 - Home battery planner in shadow mode: new setup step (battery size, largest

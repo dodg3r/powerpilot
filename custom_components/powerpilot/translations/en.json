@@ -58,8 +58,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
           "battery_max_kw": "The lower of the battery's and the inverter's limit.",
           "battery_min_soc": "Reserve the plan never goes below.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). The sun can then charge the battery in the plan.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow."
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
       },
       "heat_pump": {
@@ -142,8 +142,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
           "battery_max_kw": "The lower of the battery's and the inverter's limit.",
           "battery_min_soc": "Reserve the plan never goes below.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). The sun can then charge the battery in the plan.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow."
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
       },
       "heat_pump": {

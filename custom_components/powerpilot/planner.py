@@ -15,7 +15,8 @@ Assumptions (kept simple on purpose):
 - Discharging only covers the house's own use; energy is never sold.
 - Solar beyond what the house uses can charge the battery for free; what is
   left is exported and not valued.
-- The house uses the same power every hour (an estimate from its history).
+- The house use per hour is an estimate given by the caller (per clock hour
+  from its history, see ``load_profile.py``).
 
 Everything here is pure so it can be tested without Home Assistant.
 """

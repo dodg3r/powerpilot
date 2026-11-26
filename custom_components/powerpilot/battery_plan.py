@@ -2,7 +2,8 @@
 
 Feeds the pure planner (``planner.py``) from Home Assistant: the battery's
 level, the total prices, an estimate of what the house uses and, when mapped,
-the solar forecast. It also records what the battery really did each hour,
+the solar forecast (one or more sensors, summed). House use is estimated
+per clock hour (``load_profile.py``). It also records what the battery really did each hour,
 so the dashboard can show the plan against the outcome.
 """
 from __future__ import annotations
@@ -27,9 +28,11 @@ from .const import (
     LOAD_AVERAGE_WEIGHT,
     PLAN_HISTORY_HOURS,
     PLAN_INTERVAL_SECONDS,
+    entity_list,
 )
 from .heat_pump import _number, energy_to_kwh
 from .house import HouseSnapshot
+from .load_profile import LoadProfile
 from .planner import (
     BatterySpec,
     PlanHour,
@@ -58,7 +61,9 @@ class PlanSnapshot:
     reason: str | None = None
     hours: list[dict] = field(default_factory=list)    # from the current hour
     history: list[dict] = field(default_factory=list)  # past hours
-    load_kw: float = DEFAULT_HOUSE_LOAD_KW
+    load_kw: float = DEFAULT_HOUSE_LOAD_KW      # estimate for the current hour
+    load_average_kw: float = DEFAULT_HOUSE_LOAD_KW
+    load_profile: dict = field(default_factory=dict)
     saving: float | None = None
     solar_kwh: float | None = None   # forecast left in the plan's hours
     updated: datetime | None = None
@@ -122,7 +127,9 @@ class BatteryPlanner:
             ),
         )
         self.snapshot = PlanSnapshot()
-        self._load_kw = DEFAULT_HOUSE_LOAD_KW
+        self.load = LoadProfile(
+            average_kw=DEFAULT_HOUSE_LOAD_KW, min_weight=LOAD_AVERAGE_WEIGHT
+        )
         self._history: list[dict] = []
         self._hour: _HourAverage | None = None
         self._last_sample: datetime | None = None
@@ -131,11 +138,20 @@ class BatteryPlanner:
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
 
-    def restore(self, load_kw, history) -> None:
-        """Values the plan sensor kept over a restart."""
-        if isinstance(load_kw, (int, float)) and load_kw > 0:
-            self._load_kw = float(load_kw)
-            self.snapshot.load_kw = round(self._load_kw, 2)
+    def restore(self, load_kw, history, load_profile=None) -> None:
+        """Values the plan sensor kept over a restart.
+
+        ``load_kw`` is the single average kept before v0.4.0; it seeds the
+        shared average when no profile was kept.
+        """
+        if isinstance(load_profile, dict):
+            self.load = LoadProfile.from_dict(
+                load_profile, DEFAULT_HOUSE_LOAD_KW, LOAD_AVERAGE_WEIGHT
+            )
+        elif isinstance(load_kw, (int, float)) and load_kw > 0:
+            self.load.average_kw = float(load_kw)
+        self.snapshot.load_average_kw = round(self.load.average_kw, 2)
+        self.snapshot.load_profile = self.load.as_dict()
         if isinstance(history, list):
             self._history = [h for h in history if isinstance(h, dict) and "start" in h]
             self.snapshot.history = list(self._history)
@@ -198,8 +214,7 @@ class BatteryPlanner:
         prices: dict[datetime, float],
     ) -> None:
         if hour.house_w is not None and hour.seconds >= 600:
-            measured = hour.house_w / 1000
-            self._load_kw += LOAD_AVERAGE_WEIGHT * (measured - self._load_kw)
+            self.load.add(_clock_hour(hour.start), max(0.0, hour.house_w / 1000))
         actual = classify_actual(hour.battery_w, hour.grid_w)
         self._history.append(
             {
@@ -223,7 +238,7 @@ class BatteryPlanner:
         solar: dict[datetime, float] = {}
         if not starts:
             return solar
-        today = starts[0].date()
+        today = dt_util.as_local(starts[0]).date()
         for key, day in (
             (CONF_SOLAR_FORECAST_TODAY, today),
             (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
@@ -232,18 +247,26 @@ class BatteryPlanner:
             if not total:
                 continue
             sunrise, sunset = self._sun(day)
-            day_starts = [s for s in starts if s.date() == day]
+            day_starts = [s for s in starts if dt_util.as_local(s).date() == day]
             solar.update(distribute_solar(total, sunrise, sunset, day_starts))
         return solar
 
     def _forecast_kwh(self, key: str) -> float | None:
-        entity_id = self.config.get(key)
-        state = self.hass.states.get(entity_id) if entity_id else None
-        if state is None:
-            return None
-        return energy_to_kwh(
-            _number(state.state), state.attributes.get("unit_of_measurement")
-        )
+        """The sum of the mapped forecast sensors (e.g. one per roof plane).
+
+        Sensors without a value are left out; None when none has one.
+        """
+        values = []
+        for entity_id in entity_list(self.config.get(key)):
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                continue
+            kwh = energy_to_kwh(
+                _number(state.state), state.attributes.get("unit_of_measurement")
+            )
+            if kwh is not None:
+                values.append(kwh)
+        return sum(values) if values else None
 
     def _sun(self, day: date) -> tuple[datetime | None, datetime | None]:
         try:
@@ -263,7 +286,9 @@ class BatteryPlanner:
         current_hour: datetime,
     ) -> None:
         snap = PlanSnapshot(
-            load_kw=round(self._load_kw, 2),
+            load_kw=round(self.load.estimate(_clock_hour(current_hour)), 2),
+            load_average_kw=round(self.load.average_kw, 2),
+            load_profile=self.load.as_dict(),
             history=list(self._history),
             updated=now,
         )
@@ -282,7 +307,12 @@ class BatteryPlanner:
         starts = [s for s, _ in upcoming]
         solar = self._solar_by_hour(starts)
         hours = [
-            PlanHour(start=s, price=p, load_kwh=self._load_kw, solar_kwh=solar.get(s, 0.0))
+            PlanHour(
+                start=s,
+                price=p,
+                load_kwh=self.load.estimate(_clock_hour(s)),
+                solar_kwh=solar.get(s, 0.0),
+            )
             for s, p in upcoming
         ]
         plan = plan_battery(hours, float(soc), self.spec)
@@ -296,6 +326,7 @@ class BatteryPlanner:
                 "reason": p.reason,
                 "soc": p.soc_end,
                 "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
+                "load_kwh": round(h.load_kwh, 2),
             }
             for h, p in zip(hours, plan)
         ]
@@ -307,6 +338,11 @@ class BatteryPlanner:
         snap.saving = plan_saving(hours, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         self.snapshot = snap
+
+
+def _clock_hour(start: datetime) -> int:
+    """The local clock hour (0-23) an hour starts at."""
+    return dt_util.as_local(start).hour
 
 
 def _parse(value) -> datetime | None:

@@ -159,7 +159,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
 
     _attr_name = "Battery plan"
     _attr_icon = "mdi:home-battery-outline"
-    _unrecorded_attributes = frozenset({"hours", "history"})
+    _unrecorded_attributes = frozenset({"hours", "history", "load_profile"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "battery_plan")
@@ -168,7 +168,9 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and self.hub.planner is not None:
             self.hub.planner.restore(
-                last.attributes.get("load_kw"), last.attributes.get("history")
+                last.attributes.get("load_average_kw", last.attributes.get("load_kw")),
+                last.attributes.get("history"),
+                last.attributes.get("load_profile"),
             )
             self.hub.refresh()
         await super().async_added_to_hass()
@@ -187,6 +189,8 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "max_kw": planner.spec.max_kw if planner else None,
             "min_soc": planner.spec.min_soc if planner else None,
             "load_kw": snap.load_kw,
+            "load_average_kw": snap.load_average_kw,
+            "load_profile": snap.load_profile,
             "saving": snap.saving,
             "solar_kwh": snap.solar_kwh,
             "unit": self.hub.price_unit,
