@@ -147,6 +147,9 @@ async def test_battery_plan_sensor(hass):
     assert first["load_kwh"] == 1.0
     assert plan.attributes["load_average_kw"] == 1.0
     assert len(plan.attributes["load_profile"]["hours"]) == 24
+    assert plan.attributes["max_cycles"] == 0
+    assert plan.attributes["min_spread"] == 0
+    assert plan.attributes["discharged_today_kwh"] == 0
 
 
 async def test_battery_plan_without_level(hass):
@@ -212,3 +215,17 @@ async def test_restore_keeps_the_load_estimate(hass):
     assert new.load.average_kw == 1.1
     assert new.load.estimate(18) == 3.2
     assert new.load.estimate(2) == 1.1
+
+
+async def test_discharged_today_counts_finished_hours_of_today(hass):
+    from custom_components.powerpilot.battery_plan import BatteryPlanner
+
+    planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
+    now = dt_util.as_local(dt_util.parse_datetime("2026-11-26T15:30:00+01:00"))
+    current = now.replace(minute=0)
+    planner._history = [
+        {"start": (current - timedelta(hours=1)).isoformat(), "battery_w": -2000},
+        {"start": (current - timedelta(hours=2)).isoformat(), "battery_w": 1500},
+        {"start": (current - timedelta(days=1)).isoformat(), "battery_w": -3000},
+    ]
+    assert planner._discharged_today(current) == 2.0

@@ -103,3 +103,71 @@ def test_classify_actual():
     assert classify_actual(2000, 2500) == ACTION_CHARGE
     assert classify_actual(2000, -300) == ACTION_SOLAR
     assert classify_actual(-1500) == ACTION_DISCHARGE
+
+
+def _discharged_per_day(plan):
+    days = {}
+    for p in plan:
+        if p.battery_kwh < 0:
+            days[p.start.date()] = days.get(p.start.date(), 0.0) - p.battery_kwh
+    return days
+
+
+def _zigzag(n, start=T0):
+    # Cheap and dear hours in turn, so an unlimited battery cycles often.
+    return [
+        PlanHour(start + timedelta(hours=i), 0.5 if i % 4 < 2 else 3.0, 2.0)
+        for i in range(n)
+    ]
+
+
+def test_cycle_limit_caps_discharge_per_day():
+    hours = _zigzag(48)
+    free = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0)
+    limited = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, max_cycles=1)
+    unlimited_days = _discharged_per_day(plan_battery(hours, 0, free))
+    plan = plan_battery(hours, 0, limited)
+    days = _discharged_per_day(plan)
+    assert max(unlimited_days.values()) > 4.5
+    assert days and all(v <= 4 + 1e-6 for v in days.values())
+    # Both days still use their cycle.
+    assert all(v >= 4 - 1e-6 for v in days.values())
+
+
+def test_cycle_limit_counts_what_was_taken_out_today():
+    hours = _zigzag(8, start=datetime(2026, 11, 25, 14))
+    spec = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, max_cycles=1)
+    plan = plan_battery(hours, 100, spec, discharged_today_kwh=3)
+    assert sum(-p.battery_kwh for p in plan if p.battery_kwh < 0) <= 1 + 1e-6
+    assert any(p.reason == "cycle_limit" for p in plan)
+
+
+def test_cycle_limit_starts_again_at_midnight():
+    start = datetime(2026, 11, 25, 22)
+    prices = [3.0, 3.0, 3.0, 0.5, 0.5, 0.5, 0.5]
+    hours = [PlanHour(start + timedelta(hours=i), p, 2.0) for i, p in enumerate(prices)]
+    spec = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, max_cycles=1)
+    plan = plan_battery(hours, 100, spec, discharged_today_kwh=4)
+    assert plan[0].action == ACTION_IDLE
+    assert plan[1].action == ACTION_IDLE
+    assert plan[2].action == ACTION_DISCHARGE
+
+
+def test_min_spread_skips_small_gains():
+    hours = _hours([1.0, 1.3])
+    spec = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0)
+    assert plan_battery(hours, 0, spec)[0].action == ACTION_CHARGE
+    picky = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, min_spread=0.5)
+    plan = plan_battery(hours, 0, picky)
+    assert plan[0].action == ACTION_IDLE
+    assert plan[1].action == ACTION_IDLE
+    # A large enough gap still charges.
+    plan = plan_battery(_hours([1.0, 3.0]), 0, picky)
+    assert plan[0].action == ACTION_CHARGE
+
+
+def test_min_spread_leaves_solar_alone():
+    hours = _hours([0.2, 0.6], load=1.0, solar={0: 4.0})
+    spec = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, min_spread=1.0)
+    plan = plan_battery(hours, 0, spec)
+    assert plan[0].action == ACTION_SOLAR

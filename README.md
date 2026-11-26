@@ -83,6 +83,8 @@ step:
 | Battery size (kWh) | Usable capacity. 0 = no planner |
 | Largest charge / discharge power (kW) | The lower of the battery's and the inverter's limit |
 | Lowest level the plan keeps (%) | Default 10 |
+| Max battery cycles per day | At most this many times the battery size taken out per calendar day, counting what was already taken out today. 0 = no limit |
+| Minimum price spread for grid charging | Per kWh. Grid charging only when the dearer hour it covers saves at least this much after losses. Solar surplus is not affected. 0 = off |
 | Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …). Pick one sensor per roof direction; they are added up |
 
 How it plans, for every known price hour from now on:

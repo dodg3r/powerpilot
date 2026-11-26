@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import logging
+import math
 
 from homeassistant.const import SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
 from homeassistant.core import HomeAssistant
@@ -19,8 +20,10 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MAX_POWER,
     CONF_BATTERY_MIN_SOC,
+    CONF_BATTERY_MIN_SPREAD,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
     DEFAULT_BATTERY_MIN_SOC,
@@ -66,6 +69,7 @@ class PlanSnapshot:
     load_profile: dict = field(default_factory=dict)
     saving: float | None = None
     solar_kwh: float | None = None   # forecast left in the plan's hours
+    discharged_today_kwh: float | None = None  # measured, out of the battery
     updated: datetime | None = None
 
 
@@ -125,6 +129,8 @@ class BatteryPlanner:
                 if config.get(CONF_BATTERY_MIN_SOC) is not None
                 else DEFAULT_BATTERY_MIN_SOC
             ),
+            max_cycles=max(0.0, float(config.get(CONF_BATTERY_MAX_CYCLES) or 0)),
+            min_spread=max(0.0, float(config.get(CONF_BATTERY_MIN_SPREAD) or 0)),
         )
         self.snapshot = PlanSnapshot()
         self.load = LoadProfile(
@@ -232,6 +238,27 @@ class BatteryPlanner:
             h for h in self._history if _parse(h.get("start")) and _parse(h["start"]) >= cutoff
         ]
 
+    def _discharged_today(self, current_hour: datetime) -> float:
+        """kWh the battery has delivered today (finished hours + this one)."""
+        today = dt_util.as_local(current_hour).date()
+        total = 0.0
+        for h in self._history:
+            start = _parse(h.get("start"))
+            battery_w = h.get("battery_w")
+            if (
+                start is not None
+                and start < current_hour
+                and dt_util.as_local(start).date() == today
+                and isinstance(battery_w, (int, float))
+                and battery_w < 0
+            ):
+                total += -battery_w / 1000
+        hour = self._hour
+        if hour is not None and hour.start == current_hour and hour.battery_s > 0:
+            if hour.battery < 0:
+                total += -hour.battery / 3_600_000  # W·s to kWh
+        return total
+
     # ---------- the plan ----------
 
     def _solar_by_hour(self, starts: list[datetime]) -> dict[datetime, float]:
@@ -315,7 +342,13 @@ class BatteryPlanner:
             )
             for s, p in upcoming
         ]
-        plan = plan_battery(hours, float(soc), self.spec)
+        discharged = self._discharged_today(current_hour)
+        snap.discharged_today_kwh = round(discharged, 2)
+        # The planner counts stored energy; the meter sees it after losses.
+        eta_out = math.sqrt(max(0.5, min(1.0, self.spec.efficiency)))
+        plan = plan_battery(
+            hours, float(soc), self.spec, discharged_today_kwh=discharged / eta_out
+        )
         values = [p for _, p in upcoming]
         snap.hours = [
             {

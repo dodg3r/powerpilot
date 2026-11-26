@@ -11,6 +11,16 @@ Energy left at the end is valued at the median price of the horizon, so the
 planner neither empties the battery just because the horizon ends nor fills
 it from the grid at the end for an unknown tomorrow.
 
+User limits (v0.5.0):
+- Cycles per day: the energy taken out of the battery per calendar day is
+  at most ``max_cycles`` × capacity. The stored energy already taken out
+  today is given by the caller. The DP then also tracks the energy taken out
+  so far in the day; it starts again at midnight.
+- Minimum price spread: every kWh drawn from the grid to charge the battery
+  costs ``min_spread`` more in the plan, so the battery only charges from the
+  grid when the dearer hour it covers saves at least that much after losses.
+  Solar surplus is not affected. The saving reported is still real money.
+
 Assumptions (kept simple on purpose):
 - Discharging only covers the house's own use; energy is never sold.
 - Solar beyond what the house uses can charge the battery for free; what is
@@ -37,6 +47,11 @@ REASON_EXPENSIVE = "expensive_hour"
 REASON_HOLD = "hold"
 REASON_EMPTY = "battery_low"
 REASON_FULL = "battery_full"
+REASON_CYCLES = "cycle_limit"
+
+# Battery levels in the plan (without and with a cycle limit).
+STEPS = 40
+STEPS_LIMITED = 20
 
 # Below this change per hour (kWh) the battery counts as resting.
 _IDLE_KWH = 0.05
@@ -49,6 +64,8 @@ class BatterySpec:
     min_soc: float = 10.0       # percent
     max_soc: float = 100.0      # percent
     efficiency: float = 0.9     # round trip
+    max_cycles: float = 0.0     # per calendar day, 0 = no limit
+    min_spread: float = 0.0     # extra cost per kWh charged from the grid
 
 
 @dataclass(frozen=True)
@@ -96,54 +113,125 @@ def _hour_cost(
     return hour.price * grid, grid, 0.0
 
 
+def _day_key(start: datetime):
+    return start.date()
+
+
 def plan_battery(
     hours: list[PlanHour],
     soc_pct: float,
     spec: BatterySpec,
-    steps: int = 40,
+    steps: int | None = None,
+    discharged_today_kwh: float = 0.0,
 ) -> list[PlannedHour]:
-    """The cheapest plan from the current state of charge over ``hours``."""
+    """The cheapest plan from the current state of charge over ``hours``.
+
+    ``discharged_today_kwh`` is the stored energy already taken out of the
+    battery today (only used with a cycle limit). With a cycle limit the
+    levels are coarser (20 instead of 40 steps), because the energy taken out
+    is tracked too; this keeps one plan well under a tenth of a second.
+    """
     if not hours or spec.capacity_kwh <= 0 or spec.max_kw <= 0:
         return []
+    if steps is None:
+        steps = STEPS_LIMITED if spec.max_cycles > 0 else STEPS
     step = spec.capacity_kwh / steps
     lo = math.ceil(spec.min_soc / 100 * steps - 1e-9)
     hi = math.floor(spec.max_soc / 100 * steps + 1e-9)
     hi = max(lo, min(steps, hi))
-    levels = range(lo, hi + 1)
+    levels = list(range(lo, hi + 1))
     reach = max(1, int(spec.max_kw / step + 1e-9))  # levels per hour
     eta = max(0.5, min(1.0, spec.efficiency))
     eta_in = eta_out = math.sqrt(eta)
+    spread = max(0.0, spec.min_spread)
+
+    # Cycle limit: the stored energy taken out per day, in level steps.
+    limited = spec.max_cycles > 0
+    day_budget = int(spec.max_cycles * steps + 1e-9) if limited else 0
+    first_budget = (
+        max(0, day_budget - int(math.ceil(discharged_today_kwh / step - 1e-9)))
+        if limited
+        else 0
+    )
+    n = len(hours)
+    days = [_day_key(h.start) for h in hours]
+    new_day = [h > 0 and days[h] != days[h - 1] for h in range(n)]
+    # Budget of the day each hour belongs to.
+    budgets: list[int] = []
+    current = first_budget
+    for h in range(n):
+        if new_day[h]:
+            current = day_budget
+        budgets.append(current)
+
+    # Per hour, the planning cost of each change d (in steps): it does not
+    # depend on the level, so it is worked out once.
+    costs: list[dict[int, float]] = []
+    for hour in hours:
+        row = {}
+        for d in range(-reach, reach + 1):
+            cost, _grid, from_grid = _hour_cost(hour, d * step, eta_in, eta_out)
+            row[d] = cost + spread * from_grid
+        costs.append(row)
 
     leftover = _leftover_price(hours)
-    n = len(hours)
-    # value[h][i]: cheapest cost from hour h with level i (minus what is left)
-    value = [dict.fromkeys(levels, 0.0) for _ in range(n + 1)]
-    for i in levels:
-        value[n][i] = -(i - lo) * step * eta_out * leftover
-    choice: list[dict[int, int]] = [{} for _ in range(n)]
+    # value[u][i - lo]: cheapest cost from an hour at level i with u steps
+    # already taken out this day (u is always 0 without a cycle limit).
+    width = hi - lo + 1
+    end_value = [-(i - lo) * step * eta_out * leftover for i in levels]
+    nxt_value: list[list[float]] = [end_value]
+    choice: list[list[list[int]]] = [[] for _ in range(n)]
     for h in range(n - 1, -1, -1):
-        hour = hours[h]
-        for i in levels:
-            best_cost, best_j = math.inf, i
-            for j in range(max(lo, i - reach), min(hi, i + reach) + 1):
-                cost, _grid, _charge = _hour_cost(hour, (j - i) * step, eta_in, eta_out)
-                total = cost + value[h + 1][j]
-                # Ties: prefer resting, then the smaller change.
-                if total < best_cost - 1e-9 or (
-                    abs(total - best_cost) <= 1e-9 and abs(j - i) < abs(best_j - i)
-                ):
-                    best_cost, best_j = total, j
-            value[h][i] = best_cost
-            choice[h][i] = best_j
+        budget = budgets[h]
+        last = h == n - 1
+        same_day = limited and not last and not new_day[h + 1]
+        row = costs[h]
+        value: list[list[float]] = []
+        picks: list[list[int]] = []
+        for u in range(budget + 1):
+            if last or not same_day:
+                after = nxt_value[0] if not last else end_value
+            vals = [0.0] * width
+            pick = [0] * width
+            for i in levels:
+                best_cost, best_j = math.inf, i
+                lo_j = max(lo, i - reach, i - (budget - u)) if limited else max(lo, i - reach)
+                for j in range(lo_j, min(hi, i + reach) + 1):
+                    if same_day and j < i:
+                        future = nxt_value[u + i - j][j - lo]
+                    elif same_day:
+                        future = nxt_value[u][j - lo]
+                    else:
+                        future = after[j - lo]
+                    total = row[j - i] + future
+                    # Ties: prefer resting, then the smaller change.
+                    if total < best_cost - 1e-9 or (
+                        total <= best_cost + 1e-9 and abs(j - i) < abs(best_j - i)
+                    ):
+                        best_cost, best_j = total, j
+                vals[i - lo] = best_cost
+                pick[i - lo] = best_j
+            value.append(vals)
+            picks.append(pick)
+        choice[h] = picks
+        nxt_value = value
 
     start = int(round(max(0.0, min(100.0, soc_pct)) / 100 * steps))
     level = min(hi, max(lo, start))
+    used = 0
     plan: list[PlannedHour] = []
     for h, hour in enumerate(hours):
-        nxt = choice[h][level]
+        if new_day[h]:
+            used = 0
+        nxt = choice[h][used][level - lo]
         delta = (nxt - level) * step
         _cost, grid, from_grid = _hour_cost(hour, delta, eta_in, eta_out)
-        action, reason = _label(delta, delta / eta_in if delta > 0 else 0.0, from_grid, nxt, lo, hi)
+        if limited:
+            used += max(0, level - nxt)
+        at_limit = limited and used >= budgets[h]
+        action, reason = _label(
+            delta, delta / eta_in if delta > 0 else 0.0, from_grid, nxt, lo, hi, at_limit
+        )
         plan.append(
             PlannedHour(
                 start=hour.start,
@@ -160,7 +248,13 @@ def plan_battery(
 
 
 def _label(
-    delta: float, drawn: float, from_grid: float, level: int, lo: int, hi: int
+    delta: float,
+    drawn: float,
+    from_grid: float,
+    level: int,
+    lo: int,
+    hi: int,
+    at_limit: bool = False,
 ) -> tuple[str, str]:
     if delta > _IDLE_KWH:
         # A mixed hour is named after the source that gives the most.
@@ -173,6 +267,8 @@ def _label(
         return ACTION_IDLE, REASON_EMPTY
     if level >= hi:
         return ACTION_IDLE, REASON_FULL
+    if at_limit:
+        return ACTION_IDLE, REASON_CYCLES
     return ACTION_IDLE, REASON_HOLD
 
 

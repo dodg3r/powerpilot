@@ -51,6 +51,8 @@
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_kw": "Largest charge / discharge power (kW)",
           "battery_min_soc": "Lowest level the plan keeps (%)",
+          "battery_max_cycles": "Max battery cycles per day",
+          "battery_min_spread": "Minimum price spread for grid charging (per kWh)",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
@@ -58,6 +60,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
           "battery_max_kw": "The lower of the battery's and the inverter's limit.",
           "battery_min_soc": "Reserve the plan never goes below.",
+          "battery_max_cycles": "The plan takes at most this many times the battery size out of the battery per day (e.g. 1 = one full discharge). 0 = no limit.",
+          "battery_min_spread": "The plan only charges from the grid when the dearer hour it covers saves at least this much per kWh after losses. Solar surplus is not affected. 0 = always when it pays.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
@@ -135,6 +139,8 @@
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_kw": "Largest charge / discharge power (kW)",
           "battery_min_soc": "Lowest level the plan keeps (%)",
+          "battery_max_cycles": "Max battery cycles per day",
+          "battery_min_spread": "Minimum price spread for grid charging (per kWh)",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
@@ -142,6 +148,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
           "battery_max_kw": "The lower of the battery's and the inverter's limit.",
           "battery_min_soc": "Reserve the plan never goes below.",
+          "battery_max_cycles": "The plan takes at most this many times the battery size out of the battery per day (e.g. 1 = one full discharge). 0 = no limit.",
+          "battery_min_spread": "The plan only charges from the grid when the dearer hour it covers saves at least this much per kWh after losses. Solar surplus is not affected. 0 = always when it pays.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
