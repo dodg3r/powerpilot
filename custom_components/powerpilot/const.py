@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.9.0"
+VERSION = "0.10.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -151,9 +151,16 @@ DEVICE_TYPES = [DEVICE_TYPE_HEAT_PUMP, DEVICE_TYPE_EV_CHARGER, DEVICE_TYPE_OTHER
 CONF_DEVICE_POWER = "device_power"
 CONF_DEVICE_ENERGY = "device_energy"
 CONF_CHARGER_STATUS = "charger_status"
+# An EV charger's charge plan sensor, e.g. EV Smart Charger's (v0.10.0).
+CONF_CHARGE_PLAN = "charge_plan"
 DEVICE_TYPE_KEYS = {
     DEVICE_TYPE_HEAT_PUMP: HEAT_PUMP_KEYS,
-    DEVICE_TYPE_EV_CHARGER: (CONF_DEVICE_POWER, CONF_CHARGER_STATUS, CONF_DEVICE_ENERGY),
+    DEVICE_TYPE_EV_CHARGER: (
+        CONF_DEVICE_POWER,
+        CONF_CHARGER_STATUS,
+        CONF_DEVICE_ENERGY,
+        CONF_CHARGE_PLAN,
+    ),
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
 }
 # The heat pump of v0.1.0-v0.7.0 becomes a device with this slug, so its

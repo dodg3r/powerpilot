@@ -5,6 +5,11 @@ level, the total prices, an estimate of what the house uses and, when mapped,
 the solar forecast (one or more sensors, summed). House use is estimated
 per clock hour (``load_profile.py``). It also records what the battery really did each hour,
 so the dashboard can show the plan against the outcome.
+
+Planned EV charging (v0.10.0, from an EV charger's charge plan) is an extra
+load per hour. The chargers' measured power is taken out of the house use
+the profile learns, so the car is not counted twice. By default the battery
+does not cover the car (setting ``covers_ev``).
 """
 from __future__ import annotations
 
@@ -76,6 +81,7 @@ class PlanSnapshot:
     saving: float | None = None
     solar_kwh: float | None = None   # forecast left in the plan's hours
     discharged_today_kwh: float | None = None  # measured, out of the battery
+    ev_kwh: float | None = None      # planned EV charging in the plan's hours
     days: list[dict] = field(default_factory=list)  # plan against outcome per day
     updated: datetime | None = None
 
@@ -89,12 +95,17 @@ class _HourAverage:
     battery: float = 0.0
     grid: float = 0.0
     house: float = 0.0
+    ev: float = 0.0
     battery_s: float = 0.0
     grid_s: float = 0.0
     house_s: float = 0.0
+    ev_s: float = 0.0
 
-    def add(self, house: HouseSnapshot, seconds: float) -> None:
+    def add(self, house: HouseSnapshot, seconds: float, ev_w: float | None = None) -> None:
         self.seconds += seconds
+        if ev_w is not None:
+            self.ev += ev_w * seconds
+            self.ev_s += seconds
         if house.battery_w is not None:
             self.battery += house.battery_w * seconds
             self.battery_s += seconds
@@ -120,6 +131,15 @@ class _HourAverage:
     @property
     def house_w(self) -> float | None:
         return self._avg(self.house, self.house_s)
+
+    @property
+    def base_w(self) -> float | None:
+        """The house without the planned EV chargers (what the profile learns)."""
+        house = self.house_w
+        ev = self._avg(self.ev, self.ev_s)
+        if house is None or ev is None:
+            return house
+        return max(0.0, house - ev)
 
 
 class BatteryPlanner:
@@ -159,6 +179,20 @@ class BatteryPlanner:
         self.mode = DEFAULT_DEVICE_MODE
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
+        self._ev_kwh: dict[datetime, float] = {}
+
+    @property
+    def covers_ev(self) -> bool:
+        return self.spec.covers_ev
+
+    def set_covers_ev(self, value: bool) -> bool:
+        """May the battery cover planned EV charging; True when it changed."""
+        value = bool(value)
+        if self.spec.covers_ev == value:
+            return False
+        self.spec = replace(self.spec, covers_ev=value)
+        self._last_plan = None
+        return True
 
     def setting(self, key: str) -> float:
         """The current value of a planner setting (see PLANNER_SETTING_KEYS)."""
@@ -220,10 +254,16 @@ class BatteryPlanner:
         house: HouseSnapshot | None,
         prices: dict[datetime, float],
         current_hour: datetime,
+        ev_kwh: dict[datetime, float] | None = None,
+        ev_w: float | None = None,
     ) -> None:
-        """Record the reading; plan again on a new hour, new prices or a timer."""
-        new_hour = self._sample(now, house, current_hour, prices)
-        price_key = hash(tuple(sorted(prices.items())))
+        """Record the reading; plan again on a new hour, new prices, a new
+        charge plan or a timer."""
+        self._ev_kwh = dict(ev_kwh or {})
+        new_hour = self._sample(now, house, current_hour, prices, ev_w)
+        price_key = hash(
+            (tuple(sorted(prices.items())), tuple(sorted(self._ev_kwh.items())))
+        )
         due = (
             new_hour
             or price_key != self._price_key
@@ -244,6 +284,7 @@ class BatteryPlanner:
         house: HouseSnapshot | None,
         current_hour: datetime,
         prices: dict[datetime, float],
+        ev_w: float | None = None,
     ) -> bool:
         new_hour = False
         if self._hour is None:
@@ -260,7 +301,7 @@ class BatteryPlanner:
                     _MAX_SAMPLE_SECONDS, (now - self._last_sample).total_seconds()
                 )
             # The first reading of an hour counts as one second.
-            self._hour.add(house, max(1.0, seconds))
+            self._hour.add(house, max(1.0, seconds), ev_w)
         self._last_sample = now
         return new_hour
 
@@ -270,8 +311,8 @@ class BatteryPlanner:
         house: HouseSnapshot | None,
         prices: dict[datetime, float],
     ) -> None:
-        if hour.house_w is not None and hour.seconds >= 600:
-            self.load.add(_clock_hour(hour.start), max(0.0, hour.house_w / 1000))
+        if hour.base_w is not None and hour.seconds >= 600:
+            self.load.add(_clock_hour(hour.start), max(0.0, hour.base_w / 1000))
         actual = classify_actual(hour.battery_w, hour.grid_w)
         price = prices.get(hour.start)
         saved = actual_saving(
@@ -410,6 +451,7 @@ class BatteryPlanner:
                 price=p,
                 load_kwh=self.load.estimate(_clock_hour(s)),
                 solar_kwh=solar.get(s, 0.0),
+                ev_kwh=self._ev_kwh.get(s, 0.0),
             )
             for s, p in upcoming
         ]
@@ -431,6 +473,7 @@ class BatteryPlanner:
                 "soc": p.soc_end,
                 "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
                 "load_kwh": round(h.load_kwh, 2),
+                "ev_kwh": round(h.ev_kwh, 2),
             }
             for h, p in zip(hours, plan)
         ]
@@ -441,10 +484,12 @@ class BatteryPlanner:
             self._planned_now = plan[0].action
             self._planned_soc = plan[0].soc_end
             self._planned_saving = planned_saving(
-                hours[0].price, hours[0].load_kwh, hours[0].solar_kwh, plan[0].grid_kwh
+                hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh
             )
         snap.saving = plan_saving(hours, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
+        ev_total = sum(h.ev_kwh for h in hours)
+        snap.ev_kwh = round(ev_total, 2) if ev_total else None
         self.snapshot = snap
 
 

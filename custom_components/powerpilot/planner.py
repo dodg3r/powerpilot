@@ -27,6 +27,10 @@ Assumptions (kept simple on purpose):
   left is exported and not valued.
 - The house use per hour is an estimate given by the caller (per clock hour
   from its history, see ``load_profile.py``).
+- Planned EV charging (v0.10.0, e.g. EV Smart Charger's charge plan) is an
+  extra load per hour. It takes solar surplus first, then the grid. The
+  battery only covers it when ``covers_ev`` is set; otherwise it never
+  discharges into the car.
 
 Everything here is pure so it can be tested without Home Assistant.
 """
@@ -68,6 +72,7 @@ class BatterySpec:
     min_spread: float = 0.0     # extra cost per kWh charged from the grid
     max_charge_kw: float | None = None
     max_discharge_kw: float | None = None
+    covers_ev: bool = False     # may the battery discharge into the car
 
     @property
     def charge_kw(self) -> float:
@@ -84,6 +89,11 @@ class PlanHour:
     price: float          # total price per kWh
     load_kwh: float       # what the house uses this hour
     solar_kwh: float = 0.0
+    ev_kwh: float = 0.0   # planned EV charging this hour
+
+    @property
+    def total_load_kwh(self) -> float:
+        return self.load_kwh + self.ev_kwh
 
 
 @dataclass(frozen=True)
@@ -107,19 +117,30 @@ def _leftover_price(hours: list[PlanHour]) -> float:
 
 
 def _hour_cost(
-    hour: PlanHour, delta: float, eta_in: float, eta_out: float
+    hour: PlanHour,
+    delta: float,
+    eta_in: float,
+    eta_out: float,
+    covers_ev: bool = False,
 ) -> tuple[float, float, float]:
     """(cost, grid kWh, grid kWh used for charging) for a change of ``delta``."""
     need = max(0.0, hour.load_kwh - hour.solar_kwh)
     surplus = max(0.0, hour.solar_kwh - hour.load_kwh)
+    # The car takes solar surplus first, then the grid.
+    ev_from_solar = min(surplus, max(0.0, hour.ev_kwh))
+    surplus -= ev_from_solar
+    ev_grid = max(0.0, hour.ev_kwh) - ev_from_solar
+    if covers_ev:
+        need += ev_grid
+        ev_grid = 0.0
     if delta >= 0:
         drawn = delta / eta_in
         from_solar = min(surplus, drawn)
         from_grid = drawn - from_solar
-        grid = need + from_grid
+        grid = need + from_grid + ev_grid
         return hour.price * grid, grid, from_grid
     delivered = -delta * eta_out
-    grid = max(0.0, need - delivered)
+    grid = max(0.0, need - delivered) + ev_grid
     return hour.price * grid, grid, 0.0
 
 
@@ -185,7 +206,9 @@ def plan_battery(
     for hour in hours:
         row = {}
         for d in range(-reach, reach + 1):
-            cost, _grid, from_grid = _hour_cost(hour, d * step, eta_in, eta_out)
+            cost, _grid, from_grid = _hour_cost(
+                hour, d * step, eta_in, eta_out, spec.covers_ev
+            )
             row[d] = cost + spread * from_grid
         costs.append(row)
 
@@ -242,7 +265,9 @@ def plan_battery(
             used = 0
         nxt = choice[h][used][level - lo]
         delta = (nxt - level) * step
-        _cost, grid, from_grid = _hour_cost(hour, delta, eta_in, eta_out)
+        _cost, grid, from_grid = _hour_cost(
+            hour, delta, eta_in, eta_out, spec.covers_ev
+        )
         if limited:
             used += max(0, level - nxt)
         at_limit = limited and used >= budgets[h]
@@ -330,7 +355,7 @@ def plan_saving(
     """
     if not hours or len(plan) != len(hours):
         return None
-    base = sum(h.price * max(0.0, h.load_kwh - h.solar_kwh) for h in hours)
+    base = sum(h.price * max(0.0, h.total_load_kwh - h.solar_kwh) for h in hours)
     cost = sum(h.price * p.grid_kwh for h, p in zip(hours, plan))
     stored = (plan[-1].soc_end - plan[0].soc_start) / 100 * spec.capacity_kwh
     eta_out = math.sqrt(max(0.5, min(1.0, spec.efficiency)))

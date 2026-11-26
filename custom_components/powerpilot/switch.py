@@ -1,17 +1,20 @@
-"""A heat pump's own on / off settings as switches (v0.9.0).
+"""PowerPilot's own on / off settings as switches.
 
-"Only below outdoor temperature" and the weekdays of the manual schedule.
-These are PowerPilot's own settings, kept over restarts; nothing is sent to
-the heat pump.
+A heat pump's "only below outdoor temperature" and the weekdays of its
+manual schedule (v0.9.0), and whether the home battery may cover planned EV
+charging (v0.10.0). These are PowerPilot's own settings, kept over
+restarts; nothing is sent to any device.
 """
 from __future__ import annotations
 
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN
+from .const import DOMAIN, MANUFACTURER, VERSION
 from .device_settings import DAY_NAMES, DeviceSettingEntity, heat_pumps
 from .hub import Device, PowerPilotHub
 
@@ -21,6 +24,8 @@ async def async_setup_entry(
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
     entities: list[SwitchEntity] = []
+    if hub.planner is not None:
+        entities.append(BatteryCoversEvSwitch(hub, entry))
     for device in heat_pumps(hub):
         entities.append(
             DeviceSwitch(hub, entry, device, "outdoor_limit", "outdoor_limit",
@@ -66,3 +71,45 @@ class DeviceSwitch(DeviceSettingEntity, SwitchEntity):
         if state == "off":
             return False
         return None
+
+
+class BatteryCoversEvSwitch(SwitchEntity, RestoreEntity):
+    """May the home battery discharge into the car in planned charging
+    hours? Off by default: the battery rests for the car."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Battery covers EV charging"
+    _attr_icon = "mdi:home-battery"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_battery_covers_ev"
+        self.entity_id = f"switch.{DOMAIN}_battery_covers_ev"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def is_on(self) -> bool | None:
+        return self.hub.planner.covers_ev if self.hub.planner else None
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.hub.set_covers_ev(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.hub.set_covers_ev(False)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == "on":
+            self.hub.set_covers_ev(True)
+        self.async_write_ha_state()

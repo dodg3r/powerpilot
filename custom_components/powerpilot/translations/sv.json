@@ -103,12 +103,14 @@
         "data": {
           "device_power": "Laddeffekt",
           "charger_status": "Laddarens status",
-          "device_energy": "Energimätare"
+          "device_energy": "Energimätare",
+          "charge_plan": "Laddplan"
         },
         "data_description": {
           "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte."
         }
       },
       "device_other": {
@@ -239,12 +241,14 @@
         "data": {
           "device_power": "Laddeffekt",
           "charger_status": "Laddarens status",
-          "device_energy": "Energimätare"
+          "device_energy": "Energimätare",
+          "charge_plan": "Laddplan"
         },
         "data_description": {
           "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte."
         }
       },
       "device_other": {

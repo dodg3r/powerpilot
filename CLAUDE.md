@@ -19,7 +19,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   not offered in the UI yet. Reason: warranties of battery and heat pump.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
-  switches, `switch.py`) are not device control: the panel may call
+  switches and `switch.powerpilot_battery_covers_ev`, `switch.py`) are not
+  device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else. Settings live on the panel's Settings tab, never mixed into the
   Overview.
@@ -51,9 +52,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
-  Assistant (level, total prices, house-use estimate, solar forecast), plans
-  every 5 min / new hour / new prices, records each hour's outcome. Shadow
-  mode only: it never commands the battery
+  Assistant (level, total prices, house-use estimate, solar forecast,
+  planned EV charging), plans every 5 min / new hour / new prices / new
+  charge plan, records each hour's outcome. The house use it learns leaves
+  out the power of chargers with a charge plan. Shadow mode only: it never
+  commands the battery
+- `ev_plan.py` — pure: planned EV charging (kWh per hour) from a charge plan
+  sensor's `planned` / `power_kw` attributes (EV Smart Charger, v0.10.0).
+  `PlanHour.ev_kwh` takes solar surplus first; the battery covers it only
+  with `BatterySpec.covers_ev` (`switch.powerpilot_battery_covers_ev`)
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump`,
@@ -105,6 +112,23 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.10.0
+- An EV charger device can link a **charge plan** sensor (EV Smart
+  Charger's `sensor.…evsc_night_charge_plan`). Its planned hours (`planned`,
+  at `power_kw`, else 11 kW) are an extra load in the battery plan; the car
+  takes solar surplus first, then the grid.
+- The home battery does not discharge into the car by default; new
+  `switch.powerpilot_battery_covers_ev` (Settings tab) lets it.
+- The charger's measured power is taken out of the house use the profile
+  learns, so the car is not counted twice.
+- A new charge plan makes the battery plan again at once.
+- `sensor.powerpilot_battery_plan`: new attributes `ev_kwh` and
+  `covers_ev`; each hour has `ev_kwh`. The charger's status sensor has
+  `planned_hours` and `planned_kwh`.
+- PowerPilot page: charging hours are marked under the price bars (with a
+  legend), tapping an hour shows the car's kWh, and the charger's tab shows
+  the planned charging.
 
 ### v0.9.0
 - Heat pump schedule in shadow mode, per heat pump device: mode Read

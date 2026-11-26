@@ -21,7 +21,8 @@ car, heat).
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (price + addition, VAT) | Read only (0.2) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
-| EV | Planned (moves in from EV Smart Charger) |
+| EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
+| EV control | Planned (moves in from EV Smart Charger) |
 
 ## Installation
 
@@ -100,6 +101,7 @@ restarts and the plan uses a change at once:
 | `number.powerpilot_min_battery_level` | Lowest level the plan keeps (%). Default 10 |
 | `number.powerpilot_max_battery_cycles` | At most this many times the battery size taken out per calendar day, counting what was already taken out today. 0 = no limit |
 | `number.powerpilot_min_price_spread` | Per kWh. Grid charging only when the dearer hour it covers saves at least this much after losses. Solar surplus is not affected. 0 = off |
+| `switch.powerpilot_battery_covers_ev` | May the battery discharge into the car in planned charging hours (see below). Default off |
 
 The battery's mode is `select.powerpilot_battery_mode`, also on the
 Settings tab: **Read** (default) only shows the battery, **Shadow** plans
@@ -123,7 +125,15 @@ How it plans, for every known price hour from now on:
   average over all hours.
 - With a solar forecast, the day's total is spread over the daylight hours
   and solar beyond the house's use charges the battery for free.
-- The plan is made again every 5 minutes, on a new hour and on new prices.
+- **EV charging** (0.10): an EV charger device with a **charge plan**
+  sensor (EV Smart Charger's `sensor.…evsc_night_charge_plan`) adds its
+  planned hours as a load (the plan's `power_kw`, else 11 kW). The car takes
+  solar surplus first, then the grid. By default the battery does not
+  discharge into the car; turn on `switch.powerpilot_battery_covers_ev` to
+  let it. That charger's measured power is taken out of the house use the
+  profile learns, so the car is not counted twice.
+- The plan is made again every 5 minutes, on a new hour, on new prices and
+  on a new charge plan.
 - Each finished hour is recorded: what the plan said and what the battery
   really did (from its average power).
 
@@ -201,9 +211,12 @@ the heat pump.
 | Charging power (W or kW) | sensor | Power or energy |
 | Charger status | sensor, binary_sensor, select | No |
 | Energy (kWh, increasing meter) | sensor | Power or energy |
+| Charge plan (e.g. EV Smart Charger's `sensor.…evsc_night_charge_plan`) | sensor | No |
 
 Status: `charging` (above 100 W), `idle` or `unknown`; the charger's own
-status is the attribute `charger_status`.
+status is the attribute `charger_status`. With a charge plan the status
+sensor also has `planned_hours` and `planned_kwh`, and the battery plan
+counts those hours as a load (see the battery planner).
 
 ### Other
 

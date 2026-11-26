@@ -29,6 +29,7 @@ from .const import (
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
     CONF_CHARGER_STATUS,
+    CONF_CHARGE_PLAN,
     CONF_DEVICE_ENERGY,
     CONF_DEVICE_NAME,
     CONF_DEVICE_POWER,
@@ -90,6 +91,7 @@ _DOMAINS = {
     CONF_DEVICE_POWER: SENSOR_DOMAINS,
     CONF_DEVICE_ENERGY: SENSOR_DOMAINS,
     CONF_CHARGER_STATUS: ["sensor", "binary_sensor", "select"],
+    CONF_CHARGE_PLAN: SENSOR_DOMAINS,
 }
 
 # Labels in the device list and the type picker (selector labels cannot be

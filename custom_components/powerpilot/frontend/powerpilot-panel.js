@@ -12,7 +12,8 @@
  * battery planner's decisions (shadow mode) from PowerPilot's own sensors.
  * The only services it calls are number.set_value, select.select_option and
  * switch.turn_on / turn_off on PowerPilot's own settings (number.powerpilot_*,
- * select.powerpilot_*, and since v0.9.0 a heat pump's switch.powerpilot_*),
+ * select.powerpilot_*, since v0.9.0 a heat pump's switch.powerpilot_* and since
+ * v0.10.0 switch.powerpilot_battery_covers_ev),
  * like the EV Smart Charger dashboard; it never calls a service on a device. The price chart follows the design of
  * the EV Smart Charger price chart.
  */
@@ -30,6 +31,7 @@ const HP_SETTINGS = [
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
+const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -113,6 +115,11 @@ const TEXT = {
     load: "House use (estimate)",
     solarForecast: "Solar in the plan",
     loadHour: "House",
+    evHour: "Car",
+    evCharging: "Car charges (charge plan)",
+    coversEv: "Battery covers EV charging",
+    coversEvNote: "Off: the battery does not discharge into the car in the charge plan's hours.",
+    plannedCharging: "Planned charging",
     solarHour: "Solar",
     action: {
       charge: "Charge from grid",
@@ -234,6 +241,11 @@ const TEXT = {
     load: "Husets förbrukning (uppskattad)",
     solarForecast: "Sol i planen",
     loadHour: "Huset",
+    evHour: "Bilen",
+    evCharging: "Bilen laddar (laddplan)",
+    coversEv: "Batteriet täcker billaddning",
+    coversEvNote: "Av: batteriet laddar inte ur till bilen under laddplanens timmar.",
+    plannedCharging: "Planerad laddning",
     solarHour: "Sol",
     action: {
       charge: "Laddar från nätet",
@@ -318,7 +330,7 @@ class PowerPilotPanel extends HTMLElement {
       this._statusId(d), this._energyId(d),
       ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
     ]);
-    const key = [HOUSE, PRICE, PLAN, MODE, ...SETTINGS.map((x) => x.id), ...deviceIds]
+    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, ...SETTINGS.map((x) => x.id), ...deviceIds]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -643,7 +655,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh,
+        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -691,6 +703,7 @@ class PowerPilotPanel extends HTMLElement {
     if (this._details && !col.past) {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
+      if (Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     }
     parts.push(`<span class="hint">${t.tapHint}</span>`);
     return parts.join("");
@@ -739,6 +752,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
           <div class="${cls}" style="height:${h}%"></div>
+          ${Number(c.ev) > 0 ? `<i class="np-ev"></i>` : ""}
           ${outcome}
           <span class="np-tick">${label}</span>
         </div>`;
@@ -762,6 +776,7 @@ class PowerPilotPanel extends HTMLElement {
     const legend = planned
       ? ["charge", "solar", "discharge", "idle"].map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
+        + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
 
@@ -901,11 +916,17 @@ class PowerPilotPanel extends HTMLElement {
         </div>`;
     }).join("");
     if (!rows.trim()) return "";
+    const covers = this._hass.states[COVERS_EV] ? `
+        <div class="setting">
+          <span class="setting-name">${t.coversEv}</span>
+          ${this._switchButton(COVERS_EV, t.coversEv)}
+        </div>` : "";
     return `
       <div class="card">
         <h2>${t.settings}</h2>
         ${rows}
-        <p class="muted small">${t.settingsNote}</p>
+        ${covers}
+        <p class="muted small">${t.settingsNote}${covers ? ` ${t.coversEvNote}` : ""}</p>
       </div>`;
   }
 
@@ -1019,7 +1040,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a heat pump's own switches.
   async _toggle(entityId) {
-    if (!this._hass || !this._isHpSetting(entityId, "switch")) return;
+    if (!this._hass || !(entityId === COVERS_EV || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     await this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: entityId });
@@ -1116,6 +1137,11 @@ class PowerPilotPanel extends HTMLElement {
     }
     if (device.type === "ev_charger" && a.charger_status) {
       tiles.push([t.chargerStatus, this._esc(a.charger_status)]);
+    }
+    if (device.type === "ev_charger" && Array.isArray(a.planned_hours)) {
+      const next = a.planned_hours.map((x) => new Date(x)).filter((d) => d.getTime() + 3600e3 > Date.now());
+      tiles.push([t.plannedCharging, next.length
+        ? `${next.length} h · ${this._hourLabel(next[0])}:00` : "–"]);
     }
     return `
       <div class="card">
@@ -1305,6 +1331,8 @@ const STYLE = `
   .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); }
   .dot.blocked { background: none; outline: 1px dashed var(--pp-solar); }
+  .np-ev { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #58a6ff; }
+  .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }
 `;
 
 if (!customElements.get("powerpilot-panel")) {
