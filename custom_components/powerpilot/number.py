@@ -22,7 +22,8 @@ from .const import (
     MANUFACTURER,
     VERSION,
 )
-from .hub import PowerPilotHub
+from .device_settings import DeviceSettingEntity, heat_pumps
+from .hub import Device, PowerPilotHub
 
 
 @dataclass(frozen=True)
@@ -53,13 +54,32 @@ SETTINGS = (
 )
 
 
+# A heat pump's own numbers (v0.9.0); key = entity key, setting = the
+# ScheduleSettings field.
+HEAT_PUMP_SETTINGS = (
+    SettingDef(
+        "run_hours", "run_hours", "Run hours per day", "mdi:timer-outline",
+        0, 24, 1, "h",
+    ),
+    SettingDef(
+        "max_outdoor_temp", "max_outdoor_c", "Max outdoor temperature",
+        "mdi:thermometer-chevron-up", -30, 30, 0.5, "°C",
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    if hub.planner is None:
-        return
-    async_add_entities(PlannerSettingNumber(hub, entry, d) for d in SETTINGS)
+    entities: list[NumberEntity] = []
+    if hub.planner is not None:
+        entities += [PlannerSettingNumber(hub, entry, d) for d in SETTINGS]
+    for device in heat_pumps(hub):
+        entities += [
+            DeviceNumber(hub, entry, device, d) for d in HEAT_PUMP_SETTINGS
+        ]
+    async_add_entities(entities)
 
 
 class PlannerSettingNumber(NumberEntity, RestoreEntity):
@@ -114,3 +134,37 @@ class PlannerSettingNumber(NumberEntity, RestoreEntity):
                 self.hub.set_planner_setting(self.definition.setting, value)
         # Without a kept value the start value comes from the config entry.
         self.async_write_ha_state()
+
+
+class DeviceNumber(DeviceSettingEntity, NumberEntity):
+    """A heat pump's run hours per day (Auto) or its outdoor limit."""
+
+    _attr_mode = NumberMode.BOX
+
+    def __init__(
+        self, hub: PowerPilotHub, entry: ConfigEntry, device: Device, definition: SettingDef
+    ) -> None:
+        super().__init__(
+            hub, entry, device, "number", definition.key, definition.setting,
+            definition.name, definition.icon,
+        )
+        self._attr_native_min_value = definition.minimum
+        self._attr_native_max_value = definition.maximum
+        self._attr_native_step = definition.step
+        self._attr_native_unit_of_measurement = definition.unit
+
+    @property
+    def native_value(self) -> float | None:
+        return self.setting_value
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._store(min(self.native_max_value, max(self.native_min_value, float(value))))
+
+    def _parse(self, state: str):
+        try:
+            value = float(state)
+        except (TypeError, ValueError):
+            return None
+        if self.native_min_value <= value <= self.native_max_value:
+            return value
+        return None

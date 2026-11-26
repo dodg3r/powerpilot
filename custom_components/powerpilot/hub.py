@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 import logging
 
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -29,6 +30,9 @@ from .const import (
     CONF_DEVICE_SLUG,
     CONF_DEVICE_TYPE,
     DEVICE_TYPE_HEAT_PUMP,
+    DOMAIN,
+    MANUFACTURER,
+    VERSION,
     UPDATE_INTERVAL_SECONDS,
     has_planner,
 )
@@ -36,11 +40,18 @@ from .battery_plan import BatteryPlanner, PlanSnapshot
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
+from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
 from .price import PriceSnapshot, build_snapshot, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
+
+_TYPE_MODELS = {
+    "heat_pump": "Heat pump",
+    "ev_charger": "EV charger",
+    "other": "Device",
+}
 
 
 class Device:
@@ -57,9 +68,31 @@ class Device:
             else DeviceReader(hass, config)
         )
         self.snapshot: HeatPumpSnapshot | DeviceSnapshot | None = None
+        # Heat pumps (v0.9.0): own settings and when the pump would run.
+        self.settings: ScheduleSettings | None = (
+            ScheduleSettings() if self.type == DEVICE_TYPE_HEAT_PUMP else None
+        )
+        self.plan: HeatPumpPlan | None = None
 
     def read(self) -> None:
         self.snapshot = self.reader.read()
+
+    def update_plan(self, current_hour: datetime, prices: dict) -> None:
+        if self.settings is None:
+            return
+        outdoor = getattr(self.snapshot, "outdoor_c", None)
+        self.plan = plan_heat_pump(self.settings, current_hour, prices, outdoor)
+
+    def device_info(self, entry_id: str) -> DeviceInfo:
+        """The device's own Home Assistant device, under PowerPilot's."""
+        return DeviceInfo(
+            identifiers={(DOMAIN, f"{entry_id}_{self.slug}")},
+            name=self.name,
+            manufacturer=MANUFACTURER,
+            model=_TYPE_MODELS.get(self.type, "Device"),
+            sw_version=VERSION,
+            via_device=(DOMAIN, entry_id),
+        )
 
 
 class PowerPilotHub:
@@ -81,6 +114,7 @@ class PowerPilotHub:
         self._raw_prices: dict[datetime, float] = {}
         self._price_source = PRICE_SOURCE_NOT_MAPPED
         self._listeners: list[Callable[[], None]] = []
+        self._refresh_pending = False
         self._unsubs: list[Callable[[], None]] = []
 
     @property
@@ -90,6 +124,17 @@ class PowerPilotHub:
     @property
     def heat_pumps(self) -> list[Device]:
         return [d for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP]
+
+    def device(self, slug: str) -> Device | None:
+        return next((d for d in self.devices if d.slug == slug), None)
+
+    @callback
+    def set_device_setting(self, slug: str, key: str, value) -> None:
+        """A device setting changed (its own entity): plan again at once."""
+        device = self.device(slug)
+        if device is not None and device.settings is not None:
+            if device.settings.set(key, value):
+                self.refresh()
 
     @property
     def heat_pump_snapshot(self) -> HeatPumpSnapshot | None:
@@ -200,6 +245,20 @@ class PowerPilotHub:
             self.refresh()
 
     @callback
+    def schedule_refresh(self) -> None:
+        """Refresh once soon (many restored settings at start)."""
+        if self._refresh_pending:
+            return
+        self._refresh_pending = True
+
+        @callback
+        def run() -> None:
+            self._refresh_pending = False
+            self.refresh()
+
+        self.hass.loop.call_soon(run)
+
+    @callback
     def refresh(self) -> None:
         for device in self.devices:
             device.read()
@@ -214,6 +273,11 @@ class PowerPilotHub:
         self.price_snapshot = build_snapshot(
             prices, current_hour, self._price_unit(), self._price_source
         )
+        for device in self.devices:
+            try:
+                device.update_plan(current_hour, prices)
+            except Exception:  # noqa: BLE001 - a schedule must never stop the hub
+                _LOGGER.exception("Heat pump schedule failed")
         if self.planner is not None:
             try:
                 self.planner.update(now, self.house_snapshot, prices, current_hour)

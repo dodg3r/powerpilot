@@ -1,0 +1,137 @@
+"""When a heat pump would run (pure)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from custom_components.powerpilot.heat_pump_schedule import (
+    DAYS,
+    TIME_OPTIONS,
+    DaySetting,
+    ScheduleSettings,
+    cheapest_hours,
+    manual_fraction,
+    parse_time,
+    plan_heat_pump,
+)
+
+TZ = timezone(timedelta(hours=1))
+# 2026-11-30 is a Monday.
+MONDAY = datetime(2026, 11, 30, 0, 0, tzinfo=TZ)
+
+
+def _days(**changes):
+    days = {day: DaySetting(enabled=False) for day in DAYS}
+    days.update(changes)
+    return days
+
+
+def test_parse_time():
+    assert parse_time("06:30") == 390
+    assert parse_time("23:45:00") == 23 * 60 + 45
+    assert parse_time("24:00") is None
+    assert parse_time("x") is None
+    assert parse_time(None) is None
+    assert TIME_OPTIONS[0] == "00:00" and TIME_OPTIONS[-1] == "23:45" and len(TIME_OPTIONS) == 96
+
+
+def test_manual_window_in_a_day():
+    days = _days(monday=DaySetting(True, "06:15", "08:00"))
+    assert manual_fraction(MONDAY.replace(hour=5), days) == 0
+    assert manual_fraction(MONDAY.replace(hour=6), days) == 0.75
+    assert manual_fraction(MONDAY.replace(hour=7), days) == 1
+    assert manual_fraction(MONDAY.replace(hour=8), days) == 0
+    # Tuesday is off.
+    assert manual_fraction(MONDAY.replace(hour=7) + timedelta(days=1), days) == 0
+
+
+def test_manual_window_past_midnight():
+    days = _days(sunday=DaySetting(True, "22:00", "02:30"))
+    sunday_night = MONDAY - timedelta(hours=1)  # Sunday 23:00
+    assert manual_fraction(sunday_night, days) == 1
+    assert manual_fraction(MONDAY.replace(hour=1), days) == 1
+    assert manual_fraction(MONDAY.replace(hour=2), days) == 0.5
+    assert manual_fraction(MONDAY.replace(hour=3), days) == 0
+
+
+def test_cheapest_hours_per_day():
+    prices = {MONDAY + timedelta(hours=h): float(h % 24) for h in range(48)}
+    prices[MONDAY + timedelta(hours=30)] = None
+    picked = cheapest_hours(prices, 2.5)
+    assert picked == {
+        MONDAY, MONDAY + timedelta(hours=1), MONDAY + timedelta(hours=2),
+        MONDAY + timedelta(hours=24), MONDAY + timedelta(hours=25),
+        MONDAY + timedelta(hours=26),
+    }
+    assert cheapest_hours(prices, 0) == set()
+
+
+def test_equal_prices_go_to_the_earlier_hour():
+    prices = {MONDAY + timedelta(hours=h): 1.0 for h in range(24)}
+    assert cheapest_hours(prices, 1) == {MONDAY}
+
+
+def test_read_mode_has_no_plan():
+    plan = plan_heat_pump(ScheduleSettings(), MONDAY, {}, None)
+    assert plan.state is None
+    assert plan.reason == "read_mode"
+    assert plan.hours == []
+
+
+def test_auto_runs_on_the_cheapest_hours():
+    settings = ScheduleSettings(mode="shadow", run_hours=3)
+    prices = {MONDAY + timedelta(hours=h): (0.5 if h in (3, 4, 5) else 2.0) for h in range(24)}
+    plan = plan_heat_pump(settings, MONDAY.replace(hour=2), prices, None)
+    assert plan.reason == "auto"
+    assert plan.state == "off"
+    runs = [h["start"] for h in plan.hours if h["run"]]
+    assert runs == [(MONDAY + timedelta(hours=h)).isoformat() for h in (3, 4, 5)]
+    assert plan.planned_hours_today == 3
+    # 24 hours from 02:00 even though the prices end at midnight.
+    assert len(plan.hours) == 24
+
+
+def test_auto_without_prices():
+    settings = ScheduleSettings(mode="shadow")
+    plan = plan_heat_pump(settings, MONDAY, {}, None)
+    assert plan.reason == "no_prices"
+    assert plan.state == "off"
+
+
+def test_manual_plan_and_outdoor_limit():
+    settings = ScheduleSettings(
+        mode="shadow", schedule_mode="manual", outdoor_limit=True, max_outdoor_c=5,
+        days=_days(monday=DaySetting(True, "00:00", "04:00")),
+    )
+    plan = plan_heat_pump(settings, MONDAY, {}, 2.0)
+    assert plan.reason == "manual"
+    assert plan.state == "run"
+    assert plan.planned_hours_today == 4
+    warm = plan_heat_pump(settings, MONDAY, {}, 8.0)
+    assert warm.reason == "outdoor_limit"
+    assert warm.state == "off"
+    assert warm.blocked
+    assert warm.hours[0]["scheduled"] == 1 and warm.hours[0]["run"] == 0
+    # Without a temperature the limit does not stop it.
+    assert plan_heat_pump(settings, MONDAY, {}, None).state == "run"
+
+
+def test_hours_follow_the_prices_up_to_two_days():
+    settings = ScheduleSettings(mode="shadow")
+    prices = {MONDAY + timedelta(hours=h): 1.0 for h in range(48)}
+    plan = plan_heat_pump(settings, MONDAY.replace(hour=13), prices, None)
+    assert len(plan.hours) == 35
+
+
+def test_settings_set_and_get():
+    settings = ScheduleSettings()
+    assert settings.set("monday_start", "05:30")
+    assert not settings.set("monday_start", "05:30")
+    assert not settings.set("monday_start", "bad")
+    assert settings.get("monday_start") == "05:30"
+    assert settings.set("sunday_enabled", False)
+    assert settings.get("sunday_enabled") is False
+    assert settings.set("run_hours", 5)
+    assert settings.run_hours == 5.0
+    assert settings.set("outdoor_limit", True)
+    assert not settings.set("unknown", 1)
+    assert settings.set("schedule_mode", "manual")

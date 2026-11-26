@@ -17,15 +17,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   command to a device. Control code may be written, but only behind a per
   device mode (Read / Shadow / Control) that defaults to Read, and Control is
   not offered in the UI yet. Reason: warranties of battery and heat pump.
-- PowerPilot's own settings (planner number entities, `number.py`; the
-  battery mode select, `select.py`) are not device control: the panel may
-  call `number.set_value` / `select.select_option` on them, and on nothing
-  else. Settings live on the panel's Settings tab, never mixed into the
+- PowerPilot's own settings (planner and heat pump number entities,
+  `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
+  switches, `switch.py`) are not device control: the panel may call
+  `number.set_value` / `select.select_option` / `switch.turn_on` /
+  `switch.turn_off` on them, and on nothing else. Settings live on the panel's Settings tab, never mixed into the
   Overview.
 - Mode per device: Read (default) / Shadow. Control exists only as a
   constant and is never offered (`DEVICE_MODES_OFFERED`).
 - Fixed facts (battery size, charge / discharge power) belong in the config
-  flow; settings that change over time are number / select entities.
+  flow; settings that change over time are number / select / switch
+  entities. Home Assistant 2023.1 has no `time` platform: times are selects
+  with 15-minute options.
 - Every brand keeps its own Home Assistant integration; PowerPilot only reads
   their entities and lets the user pick them in the config flow.
 - Code, comments, README, changelog and release notes in English. UI texts
@@ -56,6 +59,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump`,
   validation, statuses. `device_reader.py` — `DeviceReader` for EV chargers
   and other devices (power / energy / charger status)
+- `heat_pump_schedule.py` — pure heat pump schedule (v0.9.0):
+  `ScheduleSettings` (mode, Auto / Manual, run hours, outdoor limit, start /
+  stop per weekday), Auto = the day's cheapest hours, Manual = windows per
+  weekday (past midnight when stop ≤ start), outdoor limit from the
+  temperature now. Shadow only
+- `device_settings.py` — base for a device's own setting entities (kept over
+  restarts, `hub.set_device_setting`); `switch.py` — a heat pump's outdoor
+  limit and weekday switches
 - `config_flow.py` — name → house → price → battery planner → devices (a
   list: add / change / remove; name → type → that type's entities, like the
   cars in EV Smart Charger). The options flow opens with a menu: Devices
@@ -94,6 +105,26 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.9.0
+- Heat pump schedule in shadow mode, per heat pump device: mode Read
+  (default) / Shadow (`select.powerpilot_<slug>_mode`, Control is not
+  offered) and schedule Auto / Manual (`select.powerpilot_<slug>_schedule_mode`).
+  Auto: `number.powerpilot_<slug>_run_hours` hours per calendar day on the
+  day's cheapest hours. Manual: like the charging days in EV Smart Charger,
+  a switch per weekday (`switch.powerpilot_<slug>_monday` …) with a start
+  and a stop time (`select.powerpilot_<slug>_monday_start` / `_stop`, every
+  15 minutes; a stop before the start runs past midnight).
+- Both can be limited to "only below outdoor temperature"
+  (`switch.powerpilot_<slug>_outdoor_limit`,
+  `number.powerpilot_<slug>_max_outdoor_temp`, default 5 °C), using the
+  heat pump's outdoor temperature now.
+- `sensor.powerpilot_<slug>_schedule`: `run` / `off` (would the heat pump
+  run now), reason, the hours ahead and the planned hours today. Nothing is
+  sent to the heat pump. All settings are kept over restarts.
+- PowerPilot page: each heat pump has its own card on the Settings tab
+  (mode, Auto / Manual, run hours or the week, outdoor limit), and its tab
+  shows the schedule ahead.
 
 ### v0.8.0
 - Devices, like the cars in EV Smart Charger: Configure → Devices → Add a
