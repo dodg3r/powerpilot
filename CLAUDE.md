@@ -23,8 +23,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   else. Settings live on the panel's Settings tab, never mixed into the
   Overview.
 - Mode per device: Read (default) / Shadow. Control exists only as a
-  constant and is never offered (`DEVICE_MODES_OFFERED`). Fixed facts (battery size, charge / discharge power) belong
-  in the config flow; settings that change over time are number entities.
+  constant and is never offered (`DEVICE_MODES_OFFERED`).
+- Fixed facts (battery size, charge / discharge power) belong in the config
+  flow; settings that change over time are number / select entities.
 - Every brand keeps its own Home Assistant integration; PowerPilot only reads
   their entities and lets the user pick them in the config flow.
 - Code, comments, README, changelog and release notes in English. UI texts
