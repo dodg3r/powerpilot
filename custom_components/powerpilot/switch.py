@@ -2,8 +2,8 @@
 
 A heat pump's "only below outdoor temperature" and the weekdays of its
 manual schedule (v0.9.0), and whether the home battery may cover planned EV
-charging (v0.10.0). These are PowerPilot's own settings, kept over
-restarts; nothing is sent to any device.
+charging (v0.10.0), and the debug log to a file (v0.12.0). These are
+PowerPilot's own settings, kept over restarts; nothing is sent to any device.
 """
 from __future__ import annotations
 
@@ -23,7 +23,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SwitchEntity] = []
+    entities: list[SwitchEntity] = [DebugLogSwitch(hub, entry)]
     if hub.planner is not None:
         entities.append(BatteryCoversEvSwitch(hub, entry))
     for device in heat_pumps(hub):
@@ -113,3 +113,54 @@ class BatteryCoversEvSwitch(SwitchEntity, RestoreEntity):
         if last is not None and last.state == "on":
             self.hub.set_covers_ev(True)
         self.async_write_ha_state()
+
+
+class DebugLogSwitch(SwitchEntity, RestoreEntity):
+    """Write PowerPilot's debug log to a file (v0.12.0, like EV Smart
+    Charger): custom_components/powerpilot/logs/<date>.log, 14 days kept.
+    Off by default."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Debug log to file"
+    _attr_icon = "mdi:file-document-outline"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_debug_log"
+        self.entity_id = f"switch.{DOMAIN}_debug_log"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.hub.debug_log_enabled
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"log_file": self.hub.debug_log_path}
+
+    async def async_turn_on(self, **kwargs) -> None:
+        await self.hub.async_set_debug_log(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        await self.hub.async_set_debug_log(False)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state == "on":
+            await self.hub.async_set_debug_log(True)
+        self.async_write_ha_state()
+
+    async def async_will_remove_from_hass(self) -> None:
+        # A reload turns it on again from the kept state.
+        await self.hub.async_set_debug_log(False)

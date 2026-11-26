@@ -154,6 +154,7 @@ class PriceSensor(PowerPilotEntity):
         self._attr_native_unit_of_measurement = snap.unit
         self._attr_extra_state_attributes = {
             "source": snap.source,
+            "price_sensor": self.hub.price_entity,
             "min": snap.minimum,
             "max": snap.maximum,
             "average": snap.average,

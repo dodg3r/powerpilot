@@ -76,3 +76,20 @@ def build_snapshot(
         for start, price in upcoming
     ]
     return snapshot
+
+
+def keep_known_prices(
+    old: dict[datetime, float], new: dict[datetime, float], current_hour: datetime
+) -> tuple[dict[datetime, float], bool]:
+    """The prices to use after a read (v0.12.0).
+
+    New prices win whenever there are any. An empty read (the price sensor
+    is not ready yet, or briefly gone) keeps the known prices of today and
+    later, so the chart and the plans do not go blank. Returns the prices
+    and whether the old ones were kept.
+    """
+    if new:
+        return new, False
+    today = current_hour.date()
+    kept = {start: price for start, price in old.items() if start.date() >= today}
+    return kept, bool(kept)

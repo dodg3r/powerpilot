@@ -10,7 +10,8 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 import logging
 
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
+from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -26,6 +27,8 @@ from .const import (
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
     PRICE_REFRESH_SECONDS,
+    PRICE_RETRY_SECONDS,
+    PRICE_RETRY_TRIES,
     CONF_DEVICE_NAME,
     CONF_DEVICE_SLUG,
     CONF_DEVICE_TYPE,
@@ -43,7 +46,8 @@ from .ev_plan import add_charging
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
-from .price import PriceSnapshot, build_snapshot, total_prices
+from .debug_log import DEBUG_LOG
+from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
@@ -117,6 +121,10 @@ class PowerPilotHub:
         self._listeners: list[Callable[[], None]] = []
         self._refresh_pending = False
         self._unsubs: list[Callable[[], None]] = []
+        # Quick re-reads while the price sensor is not ready at start (v0.12.0).
+        self._retry_unsubs: list[Callable[[], None]] = []
+        self._retry_tries = 0
+        self._logged: dict[str, tuple] = {}
 
     @property
     def plan_snapshot(self) -> PlanSnapshot | None:
@@ -158,8 +166,16 @@ class PowerPilotHub:
         return entities
 
     async def async_setup(self) -> None:
+        await self._async_restore_debug_log()
+        _LOGGER.debug(
+            "Setup %s: price sensor %s, %d device(s), battery planner %s",
+            VERSION, self.price_entity, len(self.devices),
+            "on" if self.planner else "off",
+        )
         await self.async_refresh_prices()
         self.refresh()
+        if self.price_entity and not self._raw_prices:
+            self._start_price_retry()
         entities = self.tracked_entities()
         if entities:
             self._unsubs.append(
@@ -195,6 +211,7 @@ class PowerPilotHub:
         )
 
     async def async_unload(self) -> None:
+        self._stop_price_retry()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -221,7 +238,117 @@ class PowerPilotHub:
         except Exception:  # noqa: BLE001 - a broken price sensor must not stop the hub
             _LOGGER.debug("Reading prices failed", exc_info=True)
             return
-        self._raw_prices, self._price_source = prices, source
+        kept_prices, kept = keep_known_prices(
+            self._raw_prices, prices, hour_start(dt_util.now())
+        )
+        if kept:
+            # The sensor is not ready (or briefly gone): keep what we know.
+            _LOGGER.debug(
+                "No prices from %s (%s); keeping %d known hours",
+                self.price_entity, source, len(kept_prices),
+            )
+            self._raw_prices = kept_prices
+            return
+        self._raw_prices, self._price_source = kept_prices, source
+        if prices:
+            _LOGGER.debug(
+                "Prices from %s (%s): %d hours, %s to %s",
+                self.price_entity, source, len(prices),
+                min(prices).isoformat(), max(prices).isoformat(),
+            )
+            self._stop_price_retry()
+        else:
+            _LOGGER.debug("No prices from %s (%s)", self.price_entity, source)
+
+    @callback
+    def _start_price_retry(self) -> None:
+        """Re-read prices quickly until the price sensor answers: when Home
+        Assistant has started, when the Nord Pool service is registered and
+        every ``PRICE_RETRY_SECONDS`` for a few minutes."""
+        if self._retry_unsubs:
+            return
+        self._retry_tries = 0
+        _LOGGER.debug("No prices at start; retrying every %d s", PRICE_RETRY_SECONDS)
+
+        async def retry(reason: str) -> None:
+            if not self._retry_unsubs:
+                return
+            _LOGGER.debug("Price retry (%s)", reason)
+            await self.async_refresh_prices()
+            self.refresh()
+
+        async def on_interval(now) -> None:
+            self._retry_tries += 1
+            if self._retry_tries >= PRICE_RETRY_TRIES:
+                _LOGGER.debug("Still no prices; back to the %d min re-read",
+                              PRICE_REFRESH_SECONDS // 60)
+                self._stop_price_retry()
+            await retry("timer")
+
+        async def on_started(event: Event) -> None:
+            await retry("Home Assistant started")
+
+        async def on_service(event: Event) -> None:
+            if event.data.get("domain") == "nordpool":
+                await retry(f"service nordpool.{event.data.get('service')}")
+
+        self._retry_unsubs.append(
+            async_track_time_interval(
+                self.hass, on_interval, timedelta(seconds=PRICE_RETRY_SECONDS)
+            )
+        )
+        self._retry_unsubs.append(
+            self.hass.bus.async_listen(EVENT_SERVICE_REGISTERED, on_service)
+        )
+        if self.hass.state != CoreState.running:
+            self._retry_unsubs.append(
+                self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STARTED, on_started)
+            )
+
+    @callback
+    def _stop_price_retry(self) -> None:
+        unsubs, self._retry_unsubs = self._retry_unsubs, []
+        for unsub in unsubs:
+            unsub()
+
+    def _log_change(self, key: str, value: tuple, message: str, *args) -> None:
+        """Log only when ``value`` changed since the last time (debug file)."""
+        if self._logged.get(key) != value:
+            self._logged[key] = value
+            _LOGGER.debug(message, *args)
+
+    @property
+    def debug_log_enabled(self) -> bool:
+        return DEBUG_LOG.enabled
+
+    @property
+    def debug_log_path(self) -> str | None:
+        return DEBUG_LOG.path
+
+    async def _async_restore_debug_log(self) -> None:
+        """Turn the debug file on before the first price read when the switch
+        was on before the restart, so the start is in the file too (the
+        switch itself is set up later)."""
+        try:
+            from homeassistant.helpers.restore_state import RestoreStateData
+
+            data = await RestoreStateData.async_get_instance(self.hass)
+            stored = data.last_states.get(f"switch.{DOMAIN}_debug_log")
+        except Exception:  # noqa: BLE001 - best effort
+            return
+        if stored is not None and stored.state.state == "on":
+            await self.async_set_debug_log(True)
+
+    async def async_set_debug_log(self, enabled: bool) -> None:
+        """Switch the debug file on or off (``switch.powerpilot_debug_log``)."""
+        if enabled:
+            directory = self.hass.config.path("custom_components", DOMAIN, "logs")
+            if DEBUG_LOG.enable(directory):
+                _LOGGER.info("Debug log on: %s", DEBUG_LOG.path)
+                self._logged.clear()
+        elif DEBUG_LOG.enabled:
+            _LOGGER.info("Debug log off")
+            await self.hass.async_add_executor_job(DEBUG_LOG.disable)
 
     def _price_unit(self) -> str | None:
         state = self.hass.states.get(self.price_entity) if self.price_entity else None
@@ -280,11 +407,24 @@ class PowerPilotHub:
         self.price_snapshot = build_snapshot(
             prices, current_hour, self._price_unit(), self._price_source
         )
+        self._log_change(
+            "price", (self._price_source, len(self.price_snapshot.hours)),
+            "Price snapshot: source %s, %d hours ahead, now %s",
+            self._price_source, len(self.price_snapshot.hours), self.price_snapshot.current,
+        )
         for device in self.devices:
             try:
                 device.update_plan(current_hour, prices)
             except Exception:  # noqa: BLE001 - a schedule must never stop the hub
                 _LOGGER.exception("Heat pump schedule failed")
+            plan = device.plan
+            if plan is not None:
+                self._log_change(
+                    f"hp_{device.slug}", (plan.state, plan.reason, plan.planned_hours),
+                    "Heat pump %s: %s (%s), %.2f h planned until %s",
+                    device.slug, plan.state, plan.reason, plan.planned_hours,
+                    plan.planned_until,
+                )
         if self.planner is not None:
             ev_kwh, ev_w = self._ev_charging()
             try:
@@ -293,6 +433,14 @@ class PowerPilotHub:
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
+            snap = self.planner.snapshot
+            if snap is not None:
+                self._log_change(
+                    "battery", (snap.action, snap.reason, current_hour),
+                    "Battery plan %s: %s (%s), %d hours, saving %s, EV %s kWh",
+                    current_hour.strftime("%H:%M"), snap.action, snap.reason,
+                    len(snap.hours), snap.saving, snap.ev_kwh,
+                )
         for listener in list(self._listeners):
             listener()
 

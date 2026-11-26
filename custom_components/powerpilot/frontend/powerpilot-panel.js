@@ -19,7 +19,8 @@
  * The only services it calls are number.set_value, select.select_option and
  * switch.turn_on / turn_off on PowerPilot's own settings (number.powerpilot_*,
  * select.powerpilot_*, since v0.9.0 a heat pump's switch.powerpilot_* and since
- * v0.10.0 switch.powerpilot_battery_covers_ev),
+ * v0.10.0 switch.powerpilot_battery_covers_ev, since v0.12.0
+ * switch.powerpilot_debug_log),
  * like the EV Smart Charger dashboard; it never calls a service on a device. The price chart follows the design of
  * the EV Smart Charger price chart.
  */
@@ -38,6 +39,7 @@ const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
 const COVERS_EV = "switch.powerpilot_battery_covers_ev";
+const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -109,7 +111,12 @@ const TEXT = {
     min: "Lowest",
     avg: "Average",
     max: "Highest",
-    noPrices: "No prices yet. Pick a price sensor under Configure.",
+    noPrices: "No price sensor picked. Pick one under Configure.",
+    waitSensor: "Waiting for the price sensor {sensor}…",
+    waitPrices: "Waiting for prices from {sensor}… If this stays, the sensor may have no price list PowerPilot can read.",
+    debugTitle: "Troubleshooting",
+    debugLog: "Debug log to file",
+    debugNote: "Writes everything PowerPilot logs to custom_components/powerpilot/logs/, one file per day, the last 14 days kept.",
     noGrid: "Pick a grid meter under Configure to see the house.",
     planHint: "Set the battery size under Configure to see the battery plan here.",
     tapHint: "Tap a bar",
@@ -238,7 +245,12 @@ const TEXT = {
     min: "Lägst",
     avg: "Snitt",
     max: "Högst",
-    noPrices: "Inga priser än. Välj en prissensor under Konfigurera.",
+    noPrices: "Ingen prissensor vald. Välj en under Konfigurera.",
+    waitSensor: "Väntar på prissensorn {sensor}…",
+    waitPrices: "Väntar på priser från {sensor}… Om det står kvar saknar sensorn kanske en prislista som PowerPilot kan läsa.",
+    debugTitle: "Felsökning",
+    debugLog: "Debuglogg till fil",
+    debugNote: "Skriver allt PowerPilot loggar till custom_components/powerpilot/logs/, en fil per dag, de senaste 14 dagarna sparas.",
     noGrid: "Välj en nätmätare under Konfigurera för att se huset.",
     planHint: "Ange batteriets storlek under Konfigurera för att se batteriplanen här.",
     tapHint: "Tryck på en stapel",
@@ -342,7 +354,7 @@ class PowerPilotPanel extends HTMLElement {
       this._statusId(d), this._energyId(d),
       ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
     ]);
-    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, ...SETTINGS.map((x) => x.id), ...deviceIds]
+    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, DEBUG_LOG, ...SETTINGS.map((x) => x.id), ...deviceIds]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -721,12 +733,21 @@ class PowerPilotPanel extends HTMLElement {
     return parts.join("");
   }
 
+  // Why there are no prices: no sensor picked, or waiting for it (v0.12.0).
+  _noPricesText(t, price) {
+    const a = (price && price.attributes) || {};
+    const sensor = this._esc(a.price_sensor || "");
+    if (!price || a.source === "not_mapped" || !a.price_sensor) return t.noPrices;
+    if (a.source === "sensor_missing") return t.waitSensor.replace("{sensor}", sensor);
+    return t.waitPrices.replace("{sensor}", sensor);
+  }
+
   _priceCard(t, price, plan) {
     const { cols, planned } = this._columns(price, plan);
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     if (!known.length) {
-      return `<div class="card"><h2>${t.price}</h2><p class="muted">${t.noPrices}</p></div>`;
+      return `<div class="card"><h2>${t.price}</h2><p class="muted">${this._noPricesText(t, price)}</p></div>`;
     }
     const min = Math.min(...known);
     const max = Math.max(...known);
@@ -844,8 +865,24 @@ class PowerPilotPanel extends HTMLElement {
 
   // System-wide settings only; a device's own settings are on its tab.
   _settingsTab(t, plan) {
-    if (!plan) return `<div class="card"><p class="muted">${t.planHint}</p></div>`;
-    return `${this._modeCard(t)}${this._settingsCard(t)}`;
+    const battery = plan
+      ? `${this._modeCard(t)}${this._settingsCard(t)}`
+      : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+    return `${battery}${this._debugCard(t)}`;
+  }
+
+  // The debug log to a file (v0.12.0, PowerPilot's own switch).
+  _debugCard(t) {
+    if (!this._hass.states[DEBUG_LOG]) return "";
+    return `
+      <div class="card">
+        <h2>${t.debugTitle}</h2>
+        <div class="setting">
+          <span class="setting-name">${t.debugLog}</span>
+          ${this._switchButton(DEBUG_LOG, t.debugLog)}
+        </div>
+        <p class="muted small">${t.debugNote}</p>
+      </div>`;
   }
 
   _modeCard(t) {
@@ -1050,7 +1087,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a heat pump's own switches.
   async _toggle(entityId) {
-    if (!this._hass || !(entityId === COVERS_EV || this._isHpSetting(entityId, "switch"))) return;
+    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     await this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: entityId });
