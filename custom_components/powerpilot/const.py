@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.14.0"
+VERSION = "0.14.1"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -123,6 +123,8 @@ HP_ECO_DOMAINS = ["switch", "binary_sensor", "input_boolean", "select", "sensor"
 SENSOR_DOMAINS = ["sensor"]
 
 # Heat pump states published by the status sensor.
+# A heat pump drawing at least this much is running (v0.14.1).
+HP_RUNNING_W = 300.0
 HP_STATE_OFF = "off"
 HP_STATE_ON = "on"
 HP_STATE_ECO = "eco"

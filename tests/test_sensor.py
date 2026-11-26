@@ -57,6 +57,7 @@ async def test_heat_pump_sensors(hass):
     assert hass.states.get("sensor.powerpilot_heat_pump_energy_today").state == "0.0"
 
     hass.states.async_set("switch.hp", "off")
+    hass.states.async_set("sensor.hp_power", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.hp_energy", "1001.5", {"unit_of_measurement": "kWh"})
     await hass.async_block_till_done()
     assert hass.states.get("sensor.powerpilot_heat_pump_status").state == "off"
