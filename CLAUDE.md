@@ -69,7 +69,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `switch.powerpilot_debug_log` turns it on (restored before the first
   price read)
 - `load_profile.py` — pure house-use estimate per clock hour (24 values
-  plus a shared average), kept in the plan sensor over restarts
+  plus a shared average), kept in the plan sensor over restarts. Since
+  v0.14.0 it also keeps the outdoor temperature each hour was learnt at and
+  one heating slope (kW per °C colder, fitted on each hour's surprise,
+  fading, only once enough varied hours are seen); `estimate(hour, temp)`
+- `weather.py` — pure: outdoor temperature per hour ahead from a weather
+  entity's forecast (hourly / 3-hourly, else daily high-low middle), the
+  temperature now where it does not reach (v0.14.0). The hub reads the
+  `forecast` attribute or `weather.get_forecasts` (newer HA), every 30 min
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -99,7 +106,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `device_settings.py` — base for a device's own setting entities (kept over
   restarts, `hub.set_device_setting`); `switch.py` — a heat pump's outdoor
   limit and weekday switches
-- `config_flow.py` — name → grid meter → price → devices (a list: add /
+- `config_flow.py` — name → grid meter (and optional outdoor temperature
+  sensor and weather entity, v0.14.0) → price → devices (a list: add /
   change / remove; name → type → that type's entities, like the cars in EV
   Smart Charger; types heat pump, EV charger, solar, home battery (one, with
   its size and powers), other). The options flow opens with a menu: Devices
@@ -143,6 +151,25 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.14.0
+- The house use estimate follows the outdoor temperature. The profile
+  keeps the temperature each clock hour was learnt at and learns how much
+  more the house uses per degree colder (one slope, fitted on each hour's
+  surprise, old hours fading out; used once at least 24 hours with enough
+  temperature spread are seen; heating only). A profile learnt in mild
+  weather no longer lags behind a cold snap.
+- New optional fields in the grid step (Configure → All settings): outdoor
+  temperature sensor (else the first heat pump's outdoor sensor) and a
+  weather entity with a forecast (hourly if offered, else daily). The
+  battery plan uses the forecast temperature for each hour ahead, the
+  temperature now where the forecast does not reach.
+- `sensor.powerpilot_battery_plan`: new attributes `outdoor_temperature`
+  and `load_slope_kw_per_c`; each hour has `temp`; `load_profile` keeps the
+  temperatures and the fit over restarts.
+- PowerPilot page: the battery's tab shows the outdoor temperature and the
+  use per degree colder once learnt; in the price chart's details, tapping
+  an hour also shows the outdoor temperature the plan counts on.
 
 ### v0.13.0
 - Modular: nothing needs solar panels or a home battery. The setup is name
