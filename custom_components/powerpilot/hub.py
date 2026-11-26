@@ -150,6 +150,16 @@ class PowerPilotHub:
             return None
         return state.attributes.get("unit_of_measurement")
 
+    @property
+    def battery_mode(self) -> str | None:
+        return self.planner.mode if self.planner else None
+
+    @callback
+    def set_battery_mode(self, mode: str) -> None:
+        """The battery's mode changed (select entity): plan again at once."""
+        if self.planner is not None and self.planner.set_mode(mode):
+            self.refresh()
+
     @callback
     def set_planner_setting(self, key: str, value: float) -> None:
         """A planner setting changed (number entity): plan again at once."""

@@ -86,7 +86,7 @@ step:
 | Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …). Pick one sensor per roof direction; they are added up |
 
 Settings that change over time are number entities, changed on the
-PowerPilot page (− / +) or anywhere in Home Assistant. They are kept over
+PowerPilot page's Settings tab (− / +) or anywhere in Home Assistant. They are kept over
 restarts and the plan uses a change at once:
 
 | Entity | Notes |
@@ -94,6 +94,14 @@ restarts and the plan uses a change at once:
 | `number.powerpilot_min_battery_level` | Lowest level the plan keeps (%). Default 10 |
 | `number.powerpilot_max_battery_cycles` | At most this many times the battery size taken out per calendar day, counting what was already taken out today. 0 = no limit |
 | `number.powerpilot_min_price_spread` | Per kWh. Grid charging only when the dearer hour it covers saves at least this much after losses. Solar surplus is not affected. 0 = off |
+
+The battery's mode is `select.powerpilot_battery_mode`, also on the
+Settings tab: **Read** (default) only shows the battery, **Shadow** plans
+and shows the plan. Control is not offered; nothing is sent to the battery.
+
+The Overview tab shows **plan against outcome** for the last 14 days: what
+the plan counted on saving and what the battery really saved, from the
+meters (grid cost without the battery minus the real grid cost).
 
 How it plans, for every known price hour from now on:
 

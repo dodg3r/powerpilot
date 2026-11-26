@@ -29,6 +29,9 @@ from .const import (
     DEFAULT_HOUSE_LOAD_KW,
     LOAD_AVERAGE_WEIGHT,
     PLAN_HISTORY_HOURS,
+    DEFAULT_DEVICE_MODE,
+    DEVICE_MODE_SHADOW,
+    DEVICE_MODES_OFFERED,
     PLAN_INTERVAL_SECONDS,
     PLANNER_SETTING_KEYS,
     battery_powers,
@@ -46,10 +49,12 @@ from .planner import (
     plan_saving,
 )
 from .price import price_level
+from .savings import actual_saving, add_hour, clean_days, planned_saving
 
 _LOGGER = logging.getLogger(__name__)
 
-MODE_SHADOW = "shadow"
+MODE_SHADOW = DEVICE_MODE_SHADOW
+REASON_READ_MODE = "read_mode"
 REASON_NO_SOC = "no_soc"
 REASON_NO_PRICES = "no_prices"
 
@@ -71,6 +76,7 @@ class PlanSnapshot:
     saving: float | None = None
     solar_kwh: float | None = None   # forecast left in the plan's hours
     discharged_today_kwh: float | None = None  # measured, out of the battery
+    days: list[dict] = field(default_factory=list)  # plan against outcome per day
     updated: datetime | None = None
 
 
@@ -147,6 +153,10 @@ class BatteryPlanner:
         self._last_sample: datetime | None = None
         self._planned_now: str | None = None
         self._planned_soc: float | None = None
+        self._planned_saving: float | None = None
+        self._days: list[dict] = []
+        # Read until the mode entity says otherwise (shadow plans).
+        self.mode = DEFAULT_DEVICE_MODE
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
 
@@ -174,7 +184,15 @@ class BatteryPlanner:
         self._last_plan = None  # plan again on the next update
         return True
 
-    def restore(self, load_kw, history, load_profile=None) -> None:
+    def set_mode(self, mode: str) -> bool:
+        """Read or shadow; True when it changed (plan again)."""
+        if mode not in DEVICE_MODES_OFFERED or mode == self.mode:
+            return False
+        self.mode = mode
+        self._last_plan = None
+        return True
+
+    def restore(self, load_kw, history, load_profile=None, days=None) -> None:
         """Values the plan sensor kept over a restart.
 
         ``load_kw`` is the single average kept before v0.4.0; it seeds the
@@ -186,6 +204,9 @@ class BatteryPlanner:
             )
         elif isinstance(load_kw, (int, float)) and load_kw > 0:
             self.load.average_kw = float(load_kw)
+        if days is not None:
+            self._days = clean_days(days)
+            self.snapshot.days = list(self._days)
         self.snapshot.load_average_kw = round(self.load.average_kw, 2)
         self.snapshot.load_profile = self.load.as_dict()
         if isinstance(history, list):
@@ -252,6 +273,18 @@ class BatteryPlanner:
         if hour.house_w is not None and hour.seconds >= 600:
             self.load.add(_clock_hour(hour.start), max(0.0, hour.house_w / 1000))
         actual = classify_actual(hour.battery_w, hour.grid_w)
+        price = prices.get(hour.start)
+        saved = actual_saving(
+            price,
+            None if hour.grid_w is None else hour.grid_w / 1000,
+            None if hour.battery_w is None else hour.battery_w / 1000,
+        )
+        self._days = add_hour(
+            self._days,
+            dt_util.as_local(hour.start).date().isoformat(),
+            self._planned_saving,
+            saved,
+        )
         self._history.append(
             {
                 "start": hour.start.isoformat(),
@@ -261,6 +294,10 @@ class BatteryPlanner:
                 "battery_w": None if hour.battery_w is None else round(hour.battery_w),
                 "soc": house.battery_soc if house else None,
                 "planned_soc": self._planned_soc,
+                "saving_planned": None
+                if self._planned_saving is None
+                else round(self._planned_saving, 3),
+                "saving_actual": None if saved is None else round(saved, 3),
             }
         )
         cutoff = hour.start - timedelta(hours=PLAN_HISTORY_HOURS - 1)
@@ -347,17 +384,21 @@ class BatteryPlanner:
             load_average_kw=round(self.load.average_kw, 2),
             load_profile=self.load.as_dict(),
             history=list(self._history),
+            days=list(self._days),
             updated=now,
         )
         upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
         soc = house.battery_soc if house else None
-        if not upcoming:
+        if self.mode != DEVICE_MODE_SHADOW:
+            snap.reason = REASON_READ_MODE
+        elif not upcoming:
             snap.reason = REASON_NO_PRICES
         elif soc is None:
             snap.reason = REASON_NO_SOC
         if snap.reason:
             self._planned_now = None
             self._planned_soc = None
+            self._planned_saving = None
             self.snapshot = snap
             return
 
@@ -393,11 +434,15 @@ class BatteryPlanner:
             }
             for h, p in zip(hours, plan)
         ]
+        self._planned_saving = None
         if plan:
             snap.action = plan[0].action
             snap.reason = plan[0].reason
             self._planned_now = plan[0].action
             self._planned_soc = plan[0].soc_end
+            self._planned_saving = planned_saving(
+                hours[0].price, hours[0].load_kwh, hours[0].solar_kwh, plan[0].grid_kwh
+            )
         snap.saving = plan_saving(hours, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         self.snapshot = snap
