@@ -171,3 +171,15 @@ def test_min_spread_leaves_solar_alone():
     spec = BatterySpec(capacity_kwh=4, max_kw=4, min_soc=0, min_spread=1.0)
     plan = plan_battery(hours, 0, spec)
     assert plan[0].action == ACTION_SOLAR
+
+
+def test_charge_and_discharge_have_their_own_limits():
+    hours = _hours([0.5, 3.0])
+    spec = BatterySpec(
+        capacity_kwh=10, max_kw=5, min_soc=0, max_charge_kw=2, max_discharge_kw=1
+    )
+    plan = plan_battery(hours, 0, spec)
+    assert plan[0].action == ACTION_CHARGE
+    assert plan[0].battery_kwh <= 2 + 1e-6
+    assert -plan[1].battery_kwh <= 1 + 1e-6
+    assert plan[1].action == ACTION_DISCHARGE

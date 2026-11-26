@@ -8,9 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.powerpilot.const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_INVERT,
-    CONF_BATTERY_MAX_CYCLES,
+    CONF_BATTERY_MAX_CHARGE,
+    CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_MAX_POWER,
-    CONF_BATTERY_MIN_SPREAD,
     CONF_BATTERY_MIN_SOC,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
@@ -73,9 +73,8 @@ async def test_full_flow_creates_entry(hass):
         result["flow_id"],
         {
             CONF_BATTERY_CAPACITY: 10.6,
-            CONF_BATTERY_MAX_POWER: 5,
-            CONF_BATTERY_MAX_CYCLES: 1.5,
-            CONF_BATTERY_MIN_SPREAD: 0.3,
+            CONF_BATTERY_MAX_CHARGE: 5,
+            CONF_BATTERY_MAX_DISCHARGE: 6.5,
             CONF_SOLAR_FORECAST_TODAY: ["sensor.forecast_east", "sensor.forecast_west"],
         },
     )
@@ -95,10 +94,10 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_PRICE_ADDITION] == 0.48
     assert result["data"][CONF_PRICE_VAT] == 25
     assert result["data"][CONF_BATTERY_CAPACITY] == 10.6
-    assert result["data"][CONF_BATTERY_MAX_POWER] == 5
-    assert result["data"][CONF_BATTERY_MIN_SOC] == 10
-    assert result["data"][CONF_BATTERY_MAX_CYCLES] == 1.5
-    assert result["data"][CONF_BATTERY_MIN_SPREAD] == 0.3
+    assert result["data"][CONF_BATTERY_MAX_CHARGE] == 5
+    assert result["data"][CONF_BATTERY_MAX_DISCHARGE] == 6.5
+    # Settings that change over time are number entities, not setup fields.
+    assert CONF_BATTERY_MIN_SOC not in result["data"]
     assert result["data"][CONF_SOLAR_FORECAST_TODAY] == [
         "sensor.forecast_east",
         "sensor.forecast_west",
@@ -110,9 +109,8 @@ async def test_battery_step_defaults_to_no_planner(hass):
     result = await _to_heat_pump(hass)
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["data"][CONF_BATTERY_CAPACITY] == 0
-    assert result["data"][CONF_BATTERY_MAX_POWER] == 0
-    assert result["data"][CONF_BATTERY_MAX_CYCLES] == 0
-    assert result["data"][CONF_BATTERY_MIN_SPREAD] == 0
+    assert result["data"][CONF_BATTERY_MAX_CHARGE] == 0
+    assert result["data"][CONF_BATTERY_MAX_DISCHARGE] == 0
 
 
 async def test_running_required_with_other_fields(hass):
@@ -157,7 +155,8 @@ async def test_options_change_mapping(hass):
     )
     assert result["step_id"] == "battery"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_BATTERY_CAPACITY: 12, CONF_BATTERY_MAX_POWER: 6}
+        result["flow_id"],
+        {CONF_BATTERY_CAPACITY: 12, CONF_BATTERY_MAX_CHARGE: 6, CONF_BATTERY_MAX_DISCHARGE: 4},
     )
     assert result["step_id"] == "heat_pump"
     result = await hass.config_entries.options.async_configure(
@@ -170,6 +169,7 @@ async def test_options_change_mapping(hass):
     assert entry.options[CONF_GRID_INVERT] is True
     assert entry.options[CONF_PRICE_VAT] == 25
     assert entry.options[CONF_BATTERY_CAPACITY] == 12
+    assert entry.options[CONF_BATTERY_MAX_DISCHARGE] == 4
 
 
 async def test_options_keep_a_single_forecast_from_before(hass):
@@ -187,3 +187,21 @@ async def test_options_keep_a_single_forecast_from_before(hass):
         k for k in result["data_schema"].schema if k == CONF_SOLAR_FORECAST_TODAY
     )
     assert field.description == {"suggested_value": ["sensor.forecast_today"]}
+
+
+async def test_options_split_the_single_power_from_before(hass):
+    """The one power limit of v0.3.0-v0.5.0 fills both new fields."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5},
+    )
+    entry.add_to_hass(hass)
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    result = await hass.config_entries.options.async_configure(result["flow_id"], {})
+    assert result["step_id"] == "battery"
+    defaults = {
+        str(k): k.default() for k in result["data_schema"].schema
+        if str(k) in (CONF_BATTERY_MAX_CHARGE, CONF_BATTERY_MAX_DISCHARGE)
+    }
+    assert defaults == {CONF_BATTERY_MAX_CHARGE: 5, CONF_BATTERY_MAX_DISCHARGE: 5}

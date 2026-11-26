@@ -17,6 +17,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   command to a device. Control code may be written, but only behind a per
   device mode (Read / Shadow / Control) that defaults to Read, and Control is
   not offered in the UI yet. Reason: warranties of battery and heat pump.
+- PowerPilot's own settings (planner number entities, `number.py`) are not
+  device control: the panel may call `number.set_value` on them, and on
+  nothing else. Fixed facts (battery size, charge / discharge power) belong
+  in the config flow; settings that change over time are number entities.
 - Every brand keeps its own Home Assistant integration; PowerPilot only reads
   their entities and lets the user pick them in the config flow.
 - Code, comments, README, changelog and release notes in English. UI texts
@@ -46,12 +50,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `config_flow.py` — name → house → price → battery planner → heat pump; the
   options flow walks the same steps without the name and stores the result in `entry.options`
   (merged over `entry.data`)
+- `number.py` — planner settings (min battery level, max cycles per day,
+  min price spread), restored over restarts; a change plans again at once
 - `sensor.py` — house, price, battery plan, heat pump status / power /
   energy today
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan`, `sensor.powerpilot_heat_pump_status`;
-  never calls a service. Texts EN / SV. The price chart follows the EV Smart
+  calls no service except `number.set_value` on PowerPilot's own planner
+  settings (− / + like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
 
@@ -67,6 +74,20 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.6.0
+- Planner settings moved from Configure to number entities, changed on the
+  PowerPilot page with − / + (the EV Smart Charger pattern) or anywhere in
+  Home Assistant: `number.powerpilot_min_battery_level`,
+  `number.powerpilot_max_battery_cycles`, `number.powerpilot_min_price_spread`.
+  Kept over restarts; a change plans again at once. Values set in v0.5.0
+  are the start values.
+- Configure keeps only fixed facts. The single largest power is split into
+  largest charge power and largest discharge power; the planner uses each
+  in its own direction. An entry from v0.3.0-v0.5.0 uses the old value for
+  both until it is changed.
+- `sensor.powerpilot_battery_plan`: `max_kw` is replaced by `max_charge_kw`
+  and `max_discharge_kw`.
 
 ### v0.5.0
 - Battery planner settings: **max battery cycles per day** (the plan takes

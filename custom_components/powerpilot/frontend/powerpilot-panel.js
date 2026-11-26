@@ -1,21 +1,36 @@
 /*
- * PowerPilot sidebar panel (v0.3.0).
+ * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0).
  *
- * Read only: draws the house with its energy flows, the electricity price and
- * the battery planner's decisions (shadow mode) from PowerPilot's own
- * sensors. It never calls a service. The price chart follows the design of
+ * Draws the house with its energy flows, the electricity price and the
+ * battery planner's decisions (shadow mode) from PowerPilot's own sensors.
+ * The only service it calls is number.set_value on PowerPilot's own planner
+ * settings (number.powerpilot_*), like the EV Smart Charger dashboard; it
+ * never calls a service on a device. The price chart follows the design of
  * the EV Smart Charger price chart.
  */
 const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const HEAT_PUMP = "sensor.powerpilot_heat_pump_status";
 const PLAN = "sensor.powerpilot_battery_plan";
+// Planner settings (PowerPilot's own number entities).
+const SETTINGS = [
+  { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
+  { id: "number.powerpilot_max_battery_cycles", key: "maxCycles", digits: 1 },
+  { id: "number.powerpilot_min_price_spread", key: "minSpread", digits: 2 },
+];
 const IDLE_W = 30;
 
 const TEXT = {
   en: {
     title: "PowerPilot",
     readOnly: "Read only",
+    settings: "Planner settings",
+    settingsNote: "Changes are used by the plan at once. 0 cycles = no limit, 0 spread = off.",
+    setting: {
+      minLevel: "Min battery level",
+      maxCycles: "Max cycles per day",
+      minSpread: "Min price spread",
+    },
     house: "House",
     solar: "Solar",
     grid: "Grid",
@@ -86,6 +101,13 @@ const TEXT = {
   sv: {
     title: "PowerPilot",
     readOnly: "Läser bara",
+    settings: "Inställningar för planen",
+    settingsNote: "Ändringar används av planen direkt. 0 cykler = ingen gräns, 0 i prisskillnad = av.",
+    setting: {
+      minLevel: "Lägsta batterinivå",
+      maxCycles: "Max cykler per dygn",
+      minSpread: "Minsta prisskillnad",
+    },
     house: "Hus",
     solar: "Sol",
     grid: "Nät",
@@ -174,7 +196,7 @@ class PowerPilotPanel extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
-    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN]
+    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN, ...SETTINGS.map((x) => x.id)]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
@@ -229,6 +251,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="content">
         ${this._houseCard(t, house)}
         ${this._priceCard(t, price, plan)}
+        ${plan ? this._settingsCard(t) : ""}
         ${hp ? this._heatPumpCard(t, hp) : ""}
       </div>`;
     this._mountMenu();
@@ -243,6 +266,9 @@ class PowerPilotPanel extends HTMLElement {
         const out = this.shadowRoot.querySelector("[data-readout]");
         if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
       });
+    });
+    this.shadowRoot.querySelectorAll("[data-step]").forEach((node) => {
+      node.addEventListener("click", () => this._stepSetting(node.dataset.entity, Number(node.dataset.step)));
     });
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
@@ -522,6 +548,50 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  /* ---------- planner settings ---------- */
+
+  _settingsCard(t) {
+    const rows = SETTINGS.map((def) => {
+      const st = this._hass.states[def.id];
+      if (!st) return "";
+      const value = this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
+      const unit = st.attributes.unit_of_measurement || "";
+      return `
+        <div class="setting">
+          <span class="setting-name">${t.setting[def.key]}</span>
+          <div class="stepper">
+            <button data-entity="${def.id}" data-step="-1" aria-label="−">−</button>
+            <b>${value}${unit ? ` <small>${unit}</small>` : ""}</b>
+            <button data-entity="${def.id}" data-step="1" aria-label="+">+</button>
+          </div>
+        </div>`;
+    }).join("");
+    if (!rows.trim()) return "";
+    return `
+      <div class="card">
+        <h2>${t.settings}</h2>
+        ${rows}
+        <p class="muted small">${t.settingsNote}</p>
+      </div>`;
+  }
+
+  // One step up or down, rounded to the step's decimals (0.01 steps add
+  // float noise), kept inside min / max. Only PowerPilot's own settings.
+  async _stepSetting(entityId, direction) {
+    if (!this._hass || !SETTINGS.some((x) => x.id === entityId)) return;
+    const st = this._hass.states[entityId];
+    if (!st) return;
+    const current = Number(st.state);
+    if (!Number.isFinite(current)) return;
+    const step = Number(st.attributes.step || 1);
+    const min = Number(st.attributes.min ?? current);
+    const max = Number(st.attributes.max ?? current);
+    const decimals = (String(step).split(".")[1] || "").length;
+    const next = Math.min(max, Math.max(min, Number((current + direction * step).toFixed(decimals))));
+    if (next === current) return;
+    await this._hass.callService("number", "set_value", { entity_id: entityId, value: next });
+  }
+
   /* ---------- heat pump ---------- */
 
   _heatPumpCard(t, hp) {
@@ -648,6 +718,15 @@ const STYLE = `
     margin-top: 12px; text-align: center; }
   .stats div { display: flex; flex-direction: column; align-items: center; }
   .stats span, .tile span { font-size: 12px; color: var(--secondary-text-color); }
+  .setting { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 6px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
+  .setting:last-of-type { border-bottom: none; }
+  .setting-name { font-size: 14px; }
+  .stepper { display: flex; align-items: center; gap: 10px; }
+  .stepper b { min-width: 72px; text-align: center; font-variant-numeric: tabular-nums; }
+  .stepper small { font-weight: normal; color: var(--secondary-text-color); }
+  .stepper button { width: 32px; height: 32px; border-radius: 50%; cursor: pointer; font-size: 18px; line-height: 1;
+    border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); background: none; color: var(--primary-text-color); }
   .link { margin-top: 8px; background: none; border: none; padding: 4px 0; cursor: pointer;
     color: var(--primary-color); font-size: 14px; }
 

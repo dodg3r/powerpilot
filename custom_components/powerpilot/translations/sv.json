@@ -46,22 +46,18 @@
       },
       "battery": {
         "title": "Planering av hembatteriet",
-        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen.",
+        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen. Lägsta nivå, max cykler och minsta prisskillnad ändrar du på PowerPilot-sidan.",
         "data": {
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
-          "battery_max_kw": "Största laddeffekt / urladdningseffekt (kW)",
-          "battery_min_soc": "Lägsta nivå planen håller (%)",
-          "battery_max_cycles": "Max antal cykler per dygn",
-          "battery_min_spread": "Minsta prisskillnad för laddning från nätet (per kWh)",
+          "battery_max_charge_kw": "Största laddeffekt (kW)",
+          "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
           "solar_forecast_today": "Solprognos i dag",
           "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
-          "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
-          "battery_min_soc": "Reserv som planen aldrig går under.",
-          "battery_max_cycles": "Planen tar högst så här många gånger batteriets storlek ur batteriet per dygn (t.ex. 1 = en hel urladdning). 0 = ingen gräns.",
-          "battery_min_spread": "Planen laddar bara från nätet när den dyrare timmen som täcks sparar minst så här mycket per kWh efter förlusterna. Solöverskott påverkas inte. 0 = alltid när det lönar sig.",
+          "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gräns vid laddning.",
+          "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gräns vid urladdning.",
           "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Har du paneler åt flera håll väljer du en sensor per riktning, så läggs de ihop. Solen kan då ladda batteriet i planen.",
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
@@ -134,22 +130,18 @@
       },
       "battery": {
         "title": "Planering av hembatteriet",
-        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen.",
+        "description": "PowerPilot planerar när hembatteriet ska ladda, vila eller täcka huset utifrån elpriset. Skuggläge: planen visas bara i prisgrafen, inget skickas till batteriet. Kräver batterinivån (steget husets mätare) och en prissensor. Lämna storleken på 0 för att stänga av planeringen. Lägsta nivå, max cykler och minsta prisskillnad ändrar du på PowerPilot-sidan.",
         "data": {
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
-          "battery_max_kw": "Största laddeffekt / urladdningseffekt (kW)",
-          "battery_min_soc": "Lägsta nivå planen håller (%)",
-          "battery_max_cycles": "Max antal cykler per dygn",
-          "battery_min_spread": "Minsta prisskillnad för laddning från nätet (per kWh)",
+          "battery_max_charge_kw": "Största laddeffekt (kW)",
+          "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
           "solar_forecast_today": "Solprognos i dag",
           "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
-          "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
-          "battery_min_soc": "Reserv som planen aldrig går under.",
-          "battery_max_cycles": "Planen tar högst så här många gånger batteriets storlek ur batteriet per dygn (t.ex. 1 = en hel urladdning). 0 = ingen gräns.",
-          "battery_min_spread": "Planen laddar bara från nätet när den dyrare timmen som täcks sparar minst så här mycket per kWh efter förlusterna. Solöverskott påverkas inte. 0 = alltid när det lönar sig.",
+          "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gräns vid laddning.",
+          "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gräns vid urladdning.",
           "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Har du paneler åt flera håll väljer du en sensor per riktning, så läggs de ihop. Solen kan då ladda batteriet i planen.",
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
