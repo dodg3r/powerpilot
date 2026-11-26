@@ -1,8 +1,12 @@
 /*
- * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0, tabs since v0.7.0).
+ * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0, tabs since v0.7.0,
+ * devices since v0.8.0).
  *
- * Two tabs: Overview (house, price chart, plan against outcome, heat pump)
- * and Settings (battery mode, planner settings), like EV Smart Charger.
+ * Tabs: Overview (house, price chart, plan against outcome, devices), one
+ * tab per device (a single Devices tab with a dropdown when there are more
+ * than MAX_DEVICE_TABS) and Settings (battery mode, planner settings), like
+ * EV Smart Charger. The devices come from the house sensor's `devices`
+ * attribute; each has sensor.powerpilot_<slug>_status / _energy_today.
  *
  * Draws the house with its energy flows, the electricity price and the
  * battery planner's decisions (shadow mode) from PowerPilot's own sensors.
@@ -13,7 +17,8 @@
  */
 const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
-const HEAT_PUMP = "sensor.powerpilot_heat_pump_status";
+const DEVICE_KEY = "powerpilot-device";
+const MAX_DEVICE_TABS = 3;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
@@ -41,6 +46,16 @@ const TEXT = {
     grid: "Grid",
     battery: "Battery",
     heatPump: "Heat pump",
+    deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", other: "Device" },
+    devices: "Devices",
+    devicesEmpty: "No devices. Add heat pumps, EV chargers and more under Configure → Devices.",
+    energyToday: "Energy today",
+    chargerStatus: "Charger status",
+    deviceState: {
+      heat_pump: { off: "Off", on: "Running", eco: "Eco", unknown: "Unknown" },
+      ev_charger: { charging: "Charging", idle: "Not charging", unknown: "Unknown" },
+      other: { on: "On", off: "Off", unknown: "Unknown" },
+    },
     import: "Buying",
     export: "Selling",
     charging: "Charging",
@@ -87,7 +102,7 @@ const TEXT = {
       no_prices: "no prices yet",
       read_mode: "read mode, no plan",
     },
-    tabs: { overview: "Overview", settings: "Settings" },
+    tabs: { overview: "Overview", settings: "Settings", devices: "Devices" },
     modeTitle: "Battery mode",
     modeNote: "Read: PowerPilot only shows the battery. Shadow: it also plans and shows the plan. Nothing is ever sent to the battery.",
     modes: { read: "Read", shadow: "Shadow" },
@@ -130,6 +145,16 @@ const TEXT = {
     grid: "Nät",
     battery: "Batteri",
     heatPump: "Värmepump",
+    deviceTypes: { heat_pump: "Värmepump", ev_charger: "Billaddare", other: "Enhet" },
+    devices: "Enheter",
+    devicesEmpty: "Inga enheter. Lägg till värmepumpar, billaddare med mera under Konfigurera → Enheter.",
+    energyToday: "Energi i dag",
+    chargerStatus: "Laddarens status",
+    deviceState: {
+      heat_pump: { off: "Av", on: "Går", eco: "Eco", unknown: "Okänt" },
+      ev_charger: { charging: "Laddar", idle: "Laddar inte", unknown: "Okänt" },
+      other: { on: "På", off: "Av", unknown: "Okänt" },
+    },
     import: "Köper",
     export: "Säljer",
     charging: "Laddar",
@@ -176,7 +201,7 @@ const TEXT = {
       no_prices: "inga priser än",
       read_mode: "läsläge, ingen plan",
     },
-    tabs: { overview: "Översikt", settings: "Inställningar" },
+    tabs: { overview: "Översikt", settings: "Inställningar", devices: "Enheter" },
     modeTitle: "Batteriets läge",
     modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: planen görs också och visas. Inget skickas någonsin till batteriet.",
     modes: { read: "Läsa", shadow: "Skugga" },
@@ -211,9 +236,11 @@ const COLORS = {
   gridIn: "#e5534b",
   gridOut: "#3fb950",
   battery: "#a371f7",
-  heatPump: "#ff7b54",
   idle: "var(--disabled-text-color, #9e9e9e)",
 };
+
+const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", other: "#8b949e" };
+const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", other: "mdi:power-plug" };
 
 class PowerPilotPanel extends HTMLElement {
   constructor() {
@@ -221,22 +248,27 @@ class PowerPilotPanel extends HTMLElement {
     this._details = false;
     this._tab = "overview";
     try {
-      if (window.localStorage.getItem(TAB_KEY) === "settings") this._tab = "settings";
+      const saved = window.localStorage.getItem(TAB_KEY);
+      if (saved) this._tab = saved;
+      this._device = window.localStorage.getItem(DEVICE_KEY) || "";
     } catch (err) {
       // No storage (private window): start on the overview.
     }
+    this._device = this._device || "";
     this._key = "";
     this.attachShadow({ mode: "open" });
   }
 
   set hass(hass) {
     this._hass = hass;
-    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN, MODE, ...SETTINGS.map((x) => x.id)]
+    const house = hass.states[HOUSE];
+    const deviceIds = this._devices(hass).flatMap((d) => [this._statusId(d), this._energyId(d)]);
+    const key = [HOUSE, PRICE, PLAN, MODE, ...SETTINGS.map((x) => x.id), ...deviceIds]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
       })
-      .join("#") + `#${hass.language}#${this._details}#${this._tab}`;
+      .join("#") + `#${hass.language}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     if (key === this._key) return;
     this._key = key;
     this._render();
@@ -249,6 +281,68 @@ class PowerPilotPanel extends HTMLElement {
 
   set panel(value) {
     this._panel = value;
+  }
+
+  /* ---------- devices ---------- */
+
+  _devices(hass) {
+    const house = (hass || this._hass).states[HOUSE];
+    const list = house && Array.isArray(house.attributes.devices) ? house.attributes.devices : [];
+    return list.filter((d) => d && typeof d.slug === "string");
+  }
+
+  _statusId(d) {
+    return `sensor.powerpilot_${d.slug}_status`;
+  }
+
+  _energyId(d) {
+    return `sensor.powerpilot_${d.slug}_energy_today`;
+  }
+
+  // Tabs: overview, one per device (or one "devices" tab), settings.
+  _tabList(devices) {
+    const tabs = [{ id: "overview" }];
+    if (devices.length > MAX_DEVICE_TABS) {
+      tabs.push({ id: "devices" });
+    } else {
+      devices.forEach((d) => tabs.push({ id: `device:${d.slug}`, name: d.name }));
+    }
+    tabs.push({ id: "settings" });
+    return tabs;
+  }
+
+  // The device a tab shows, or null.
+  _tabDevice(devices) {
+    if (this._tab === "devices") {
+      return devices.find((d) => d.slug === this._device) || devices[0] || null;
+    }
+    if (this._tab.startsWith("device:")) {
+      const slug = this._tab.slice(7);
+      return devices.find((d) => d.slug === slug) || null;
+    }
+    return null;
+  }
+
+  _openDevice(slug, devices) {
+    this._device = slug;
+    this._tab = devices.length > MAX_DEVICE_TABS ? "devices" : `device:${slug}`;
+    this._remember();
+    this._key = "";
+    this._render();
+  }
+
+  _remember() {
+    try {
+      window.localStorage.setItem(TAB_KEY, this._tab);
+      window.localStorage.setItem(DEVICE_KEY, this._device || "");
+    } catch (err) {
+      // Not kept: fine.
+    }
+  }
+
+  _deviceStateText(t, type, state) {
+    const states = t.deviceState[type] || t.deviceState.other;
+    return states[state] || state || t.deviceState.other.unknown;
   }
 
   _t() {
@@ -274,8 +368,32 @@ class PowerPilotPanel extends HTMLElement {
     const t = this._t();
     const house = this._hass.states[HOUSE];
     const price = this._hass.states[PRICE];
-    const hp = this._hass.states[HEAT_PUMP];
     const plan = this._hass.states[PLAN];
+    const devices = this._devices();
+    const tabs = this._tabList(devices);
+    // Few devices: one tab each; many: one Devices tab with a dropdown.
+    if (this._tab.startsWith("device:") && devices.length > MAX_DEVICE_TABS) {
+      this._device = this._tab.slice(7);
+      this._tab = "devices";
+    } else if (this._tab === "devices" && devices.length <= MAX_DEVICE_TABS && this._device) {
+      this._tab = `device:${this._device}`;
+    }
+    // A tab that is gone (device removed): the overview. Before the house
+    // sensor exists the saved tab is kept.
+    if (house && !tabs.some((tab) => tab.id === this._tab)) this._tab = "overview";
+    const device = this._tabDevice(devices);
+    let body;
+    if (this._tab === "settings") {
+      body = this._settingsTab(t, plan);
+    } else if (device || this._tab === "devices") {
+      body = this._deviceTab(t, devices, device);
+    } else {
+      body = `
+          ${this._houseCard(t, house, devices)}
+          ${this._priceCard(t, price, plan)}
+          ${plan ? this._historyCard(t, plan) : ""}
+          ${this._devicesCard(t, devices)}`;
+    }
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <div class="toolbar">
@@ -284,17 +402,11 @@ class PowerPilotPanel extends HTMLElement {
         <span class="badge">${t.readOnly}</span>
       </div>
       <div class="tabs" role="tablist">
-        ${["overview", "settings"].map((tab) => `
-          <button role="tab" data-tab="${tab}" class="${this._tab === tab ? "on" : ""}"
-            aria-selected="${this._tab === tab}">${t.tabs[tab]}</button>`).join("")}
+        ${tabs.map((tab) => `
+          <button role="tab" data-tab="${this._esc(tab.id)}" class="${this._tab === tab.id ? "on" : ""}"
+            aria-selected="${this._tab === tab.id}">${this._esc(tab.name || t.tabs[tab.id])}</button>`).join("")}
       </div>
-      <div class="content">
-        ${this._tab === "settings" ? this._settingsTab(t, plan) : `
-          ${this._houseCard(t, house)}
-          ${this._priceCard(t, price, plan)}
-          ${plan ? this._historyCard(t, plan) : ""}
-          ${hp ? this._heatPumpCard(t, hp) : ""}`}
-      </div>`;
+      <div class="content">${body}</div>`;
     this._mountMenu();
     // Tap a column to read its price and decision (touch has no hover).
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
@@ -311,15 +423,24 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
       node.addEventListener("click", () => {
         this._tab = node.dataset.tab;
-        try {
-          window.localStorage.setItem(TAB_KEY, this._tab);
-        } catch (err) {
-          // Not kept: fine.
-        }
+        if (this._tab.startsWith("device:")) this._device = this._tab.slice(7);
+        this._remember();
         this._key = "";
         this._render();
       });
     });
+    this.shadowRoot.querySelectorAll("[data-open-device]").forEach((node) => {
+      node.addEventListener("click", () => this._openDevice(node.dataset.openDevice, devices));
+    });
+    const picker = this.shadowRoot.querySelector("[data-device-select]");
+    if (picker) {
+      picker.addEventListener("change", () => {
+        this._device = picker.value;
+        this._remember();
+        this._key = "";
+        this._render();
+      });
+    }
     this.shadowRoot.querySelectorAll("[data-mode]").forEach((node) => {
       node.addEventListener("click", () => this._setMode(node.dataset.mode));
     });
@@ -347,14 +468,18 @@ class PowerPilotPanel extends HTMLElement {
 
   /* ---------- house ---------- */
 
-  _houseCard(t, house) {
+  _esc(text) {
+    return String(text === null || text === undefined ? "" : text)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  }
+
+  _houseCard(t, house, devices) {
     if (!house) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
     const a = house.attributes;
     if (!a.has_grid) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
     const grid = Number(a.grid_w);
     const solar = Number(a.solar_w);
     const battery = Number(a.battery_w);
-    const hpW = Number(a.heat_pump_w);
 
     // Each node: where it sits (percent of the stage), its line to the house.
     const nodes = [];
@@ -375,11 +500,15 @@ class PowerPilotPanel extends HTMLElement {
         (battery > IDLE_W ? t.charging : battery < -IDLE_W ? t.discharging : t.idle) + soc,
         COLORS.battery, battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0));
     }
-    if (a.has_heat_pump) {
-      nodes.push(this._node("heat_pump", 50, 87, "mdi:heat-pump", t.heatPump,
-        this._power(hpW), t[a.heat_pump_status] || "", COLORS.heatPump,
-        hpW > IDLE_W ? 1 : 0));
-    }
+    // Devices along the bottom (at most three; the rest are on their tabs).
+    const shown = (devices || []).slice(0, 3);
+    const xs = shown.length === 1 ? [50] : shown.length === 2 ? [30, 70] : [16, 50, 84];
+    shown.forEach((d, i) => {
+      const w = Number(d.power_w);
+      nodes.push(this._node(d.slug, xs[i], 87, DEVICE_ICONS[d.type] || DEVICE_ICONS.other,
+        this._esc(d.name), this._power(d.power_w), this._deviceStateText(t, d.type, d.status),
+        DEVICE_COLORS[d.type] || DEVICE_COLORS.other, w > IDLE_W ? 1 : 0));
+    });
 
     const lines = nodes.map((n) => {
       const color = n.dir === 0 ? COLORS.idle : n.color;
@@ -717,19 +846,66 @@ class PowerPilotPanel extends HTMLElement {
     await this._hass.callService("number", "set_value", { entity_id: entityId, value: next });
   }
 
-  /* ---------- heat pump ---------- */
+  /* ---------- devices ---------- */
 
-  _heatPumpCard(t, hp) {
-    const a = hp.attributes;
-    const temp = (v) => (v === null || v === undefined ? "–" : `${this._num(Number(v), 1)} °C`);
+  // Overview: one row per device; tap to open its tab.
+  _devicesCard(t, devices) {
+    if (!devices.length) return "";
     return `
       <div class="card">
-        <h2>${t.heatPump}</h2>
+        <h2>${t.devices}</h2>
+        ${devices.map((d) => `
+          <button class="device-row" data-open-device="${this._esc(d.slug)}">
+            <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
+              style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+            <span class="device-name">${this._esc(d.name)}
+              <small>${t.deviceTypes[d.type] || ""}</small></span>
+            <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
+            <b>${this._power(d.power_w)}</b>
+          </button>`).join("")}
+      </div>`;
+  }
+
+  _deviceTab(t, devices, device) {
+    if (!devices.length || !device) {
+      return `<div class="card"><p class="muted">${t.devicesEmpty}</p></div>`;
+    }
+    const picker = this._tab === "devices" ? `
+      <div class="card">
+        <select class="device-select" data-device-select aria-label="${t.devices}">
+          ${devices.map((d) => `<option value="${this._esc(d.slug)}" ${d.slug === device.slug ? "selected" : ""}>
+            ${this._esc(d.name)}</option>`).join("")}
+        </select>
+      </div>` : "";
+    return picker + this._deviceCard(t, device);
+  }
+
+  _deviceCard(t, device) {
+    const status = this._hass.states[this._statusId(device)];
+    const energy = this._hass.states[this._energyId(device)];
+    const a = status ? status.attributes : {};
+    const temp = (v) => (v === null || v === undefined ? "–" : `${this._num(Number(v), 1)} °C`);
+    const kwh = energy && !Number.isNaN(Number(energy.state))
+      ? `${this._num(Number(energy.state), 1)} kWh` : "–";
+    const state = status ? status.state : device.status;
+    const tiles = [
+      [t.deviceTypes[device.type] || "", this._deviceStateText(t, device.type, state)],
+      [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
+      [t.energyToday, kwh],
+    ];
+    if (device.type === "heat_pump") {
+      tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
+    }
+    if (device.type === "ev_charger" && a.charger_status) {
+      tiles.push([t.chargerStatus, this._esc(a.charger_status)]);
+    }
+    return `
+      <div class="card">
+        <h2><ha-icon icon="${DEVICE_ICONS[device.type] || DEVICE_ICONS.other}"
+          style="color:${DEVICE_COLORS[device.type] || DEVICE_COLORS.other}"></ha-icon>
+          ${this._esc(device.name)}</h2>
         <div class="tiles">
-          <div class="tile"><span>${t.heatPump}</span><b>${t[hp.state] || hp.state}</b></div>
-          <div class="tile"><span>${t.power}</span><b>${this._power(a.power_w)}</b></div>
-          <div class="tile"><span>${t.indoor}</span><b>${temp(a.indoor_temperature)}</b></div>
-          <div class="tile"><span>${t.outdoor}</span><b>${temp(a.outdoor_temperature)}</b></div>
+          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
       </div>`;
   }
@@ -874,6 +1050,18 @@ const STYLE = `
   .tile { display: flex; flex-direction: column; padding: 10px; border-radius: 8px;
     background: var(--secondary-background-color); }
   .tile b { font-size: 16px; }
+  h2 ha-icon { --mdc-icon-size: 20px; vertical-align: -3px; margin-right: 4px; }
+  .device-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 4px;
+    background: none; border: none; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08));
+    color: var(--primary-text-color); font-size: 14px; text-align: left; cursor: pointer; }
+  .device-row:last-child { border-bottom: none; }
+  .device-name { flex: 1; min-width: 0; }
+  .device-name small { display: block; font-size: 11px; color: var(--secondary-text-color); }
+  .device-state { font-size: 12px; color: var(--secondary-text-color); }
+  .device-select { width: 100%; padding: 8px; border-radius: 8px; font-size: 14px;
+    background: var(--card-background-color, #fff); color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); }
+  .tabs { flex-wrap: wrap; }
 `;
 
 if (!customElements.get("powerpilot-panel")) {

@@ -26,7 +26,13 @@ from .const import (
     VERSION,
 )
 from .house import describe
-from .hub import PowerPilotHub
+from .hub import Device, PowerPilotHub
+
+_TYPE_MODELS = {
+    "heat_pump": "Heat pump",
+    "ev_charger": "EV charger",
+    "other": "Device",
+}
 
 
 async def async_setup_entry(
@@ -38,11 +44,11 @@ async def async_setup_entry(
         entities.append(PriceSensor(hub, entry))
     if hub.planner is not None:
         entities.append(BatteryPlanSensor(hub, entry))
-    if hub.heat_pump is not None:
+    for device in hub.devices:
         entities += [
-            HeatPumpStatusSensor(hub, entry),
-            HeatPumpPowerSensor(hub, entry),
-            HeatPumpEnergyTodaySensor(hub, entry),
+            DeviceStatusSensor(hub, entry, device),
+            DevicePowerSensor(hub, entry, device),
+            DeviceEnergyTodaySensor(hub, entry, device),
         ]
     async_add_entities(entities)
 
@@ -107,7 +113,18 @@ class HouseSensor(PowerPilotEntity):
                 self.hub.config.get(CONF_BATTERY_POWER)
                 or self.hub.config.get(CONF_BATTERY_SOC)
             ),
-            "has_heat_pump": self.hub.heat_pump is not None,
+            "has_heat_pump": bool(self.hub.heat_pumps),
+            # Every device, for the page's tabs and the house view.
+            "devices": [
+                {
+                    "slug": d.slug,
+                    "name": d.name,
+                    "type": d.type,
+                    "status": d.snapshot.status if d.snapshot else None,
+                    "power_w": d.snapshot.power_w if d.snapshot else None,
+                }
+                for d in self.hub.devices
+            ],
         }
         if hp is not None:
             attributes.update(
@@ -206,61 +223,103 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
         }
 
 
-class HeatPumpStatusSensor(PowerPilotEntity):
-    """Off, on, eco or unknown, with the readings as attributes."""
+class DeviceEntity(PowerPilotEntity):
+    """A sensor of one device (v0.8.0): its own Home Assistant device.
 
-    _attr_name = "Heat pump status"
-    _attr_icon = "mdi:heat-pump"
+    Entity ids are ``sensor.powerpilot_<slug>_<what>``; the heat pump of
+    v0.1.0-v0.7.0 has the slug ``heat_pump`` and keeps its ids.
+    """
 
-    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
-        super().__init__(hub, entry, "heat_pump_status")
+    def __init__(
+        self, hub: PowerPilotHub, entry: ConfigEntry, device: Device, what: str
+    ) -> None:
+        super().__init__(hub, entry, f"{device.slug}_{what}")
+        self.device = device
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, f"{entry.entry_id}_{device.slug}")},
+            name=device.name,
+            manufacturer=MANUFACTURER,
+            model=_TYPE_MODELS.get(device.type, "Device"),
+            sw_version=VERSION,
+            via_device=(DOMAIN, entry.entry_id),
+        )
+
+
+class DeviceStatusSensor(DeviceEntity):
+    """Heat pump: off, on, eco or unknown. EV charger: charging, idle or
+    unknown. Other: on, off or unknown. The readings are attributes."""
+
+    _attr_name = "Status"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "status")
+        self._attr_icon = {
+            "heat_pump": "mdi:heat-pump",
+            "ev_charger": "mdi:ev-station",
+        }.get(device.type, "mdi:power-plug")
 
     def _update_from_hub(self) -> None:
-        snap = self.hub.heat_pump_snapshot
+        snap = self.device.snapshot
+        attributes = {
+            "device_name": self.device.name,
+            "device_type": self.device.type,
+            "slug": self.device.slug,
+        }
         if snap is None:
             self._attr_native_value = None
+            self._attr_extra_state_attributes = attributes
             return
         self._attr_native_value = snap.status
-        self._attr_extra_state_attributes = {
-            "running": snap.running,
-            "eco": snap.eco,
-            "indoor_temperature": snap.indoor_c,
-            "outdoor_temperature": snap.outdoor_c,
-            "power_w": snap.power_w,
-            "power_source": snap.power_source,
-            "energy_kwh": snap.energy_kwh,
-        }
+        if self.device.type == "heat_pump":
+            attributes.update(
+                {
+                    "running": snap.running,
+                    "eco": snap.eco,
+                    "indoor_temperature": snap.indoor_c,
+                    "outdoor_temperature": snap.outdoor_c,
+                }
+            )
+        else:
+            attributes["charger_status"] = snap.charger_status
+        attributes.update(
+            {
+                "power_w": snap.power_w,
+                "power_source": snap.power_source,
+                "energy_kwh": snap.energy_kwh,
+            }
+        )
+        self._attr_extra_state_attributes = attributes
 
 
-class HeatPumpPowerSensor(PowerPilotEntity):
+class DevicePowerSensor(DeviceEntity):
     """Power from the mapped sensor, else derived from the energy meter."""
 
-    _attr_name = "Heat pump power"
+    _attr_name = "Power"
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfPower.WATT
 
-    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
-        super().__init__(hub, entry, "heat_pump_power")
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "power")
 
     def _update_from_hub(self) -> None:
-        snap = self.hub.heat_pump_snapshot
+        snap = self.device.snapshot
         self._attr_native_value = snap.power_w if snap else None
         self._attr_extra_state_attributes = {
             "source": snap.power_source if snap else None
         }
 
 
-class HeatPumpEnergyTodaySensor(PowerPilotEntity, RestoreEntity):
+class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
     """Energy used today, from the meter's reading at the start of the day."""
 
-    _attr_name = "Heat pump energy today"
+    _attr_name = "Energy today"
     _attr_device_class = SensorDeviceClass.ENERGY
     _attr_state_class = SensorStateClass.TOTAL
     _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
 
-    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
-        super().__init__(hub, entry, "heat_pump_energy_today")
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "energy_today")
         self._date: str | None = None
         self._baseline: float | None = None
 
@@ -276,7 +335,7 @@ class HeatPumpEnergyTodaySensor(PowerPilotEntity, RestoreEntity):
         await super().async_added_to_hass()
 
     def _update_from_hub(self) -> None:
-        snap = self.hub.heat_pump_snapshot
+        snap = self.device.snapshot
         meter = snap.energy_kwh if snap else None
         now = dt_util.now()
         today = now.date().isoformat()

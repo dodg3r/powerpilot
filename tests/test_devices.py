@@ -1,0 +1,98 @@
+"""The device list (pure)."""
+from __future__ import annotations
+
+from custom_components.powerpilot.const import (
+    CONF_DEVICE_ENERGY,
+    CONF_DEVICE_POWER,
+    CONF_DEVICES,
+    CONF_HP_POWER,
+    CONF_HP_RUNNING,
+)
+from custom_components.powerpilot.devices import (
+    charger_status,
+    clean_device,
+    device_errors,
+    device_status,
+    devices_from_config,
+    make_slug,
+    name_error,
+    slugify,
+)
+
+
+def test_slugify():
+    assert slugify("Värmepump 2") == "varmepump_2"
+    assert slugify("  Garage / Easee!  ") == "garage_easee"
+    assert slugify("åäö") == "aao"
+    assert slugify("!!!") == ""
+
+
+def test_make_slug_avoids_taken_and_reserved():
+    assert make_slug("Heat pump", "heat_pump", []) == "heat_pump"
+    assert make_slug("Heat pump", "heat_pump", ["heat_pump"]) == "heat_pump_2"
+    assert make_slug("Heat pump", "heat_pump", ["heat_pump", "heat_pump_2"]) == "heat_pump_3"
+    assert make_slug("???", "other", []) == "other"
+    # PowerPilot's own sensors.
+    assert make_slug("House", "other", []) == "house_2"
+    assert make_slug("Price", "other", []) == "price_2"
+
+
+def test_old_heat_pump_becomes_a_device():
+    config = {CONF_HP_RUNNING: "switch.hp", CONF_HP_POWER: "sensor.hp_power"}
+    (device,) = devices_from_config(config)
+    assert device["slug"] == "heat_pump"
+    assert device["type"] == "heat_pump"
+    assert device["name"] == "Heat pump"
+    assert device[CONF_HP_RUNNING] == "switch.hp"
+    assert device[CONF_HP_POWER] == "sensor.hp_power"
+
+
+def test_no_heat_pump_no_devices():
+    assert devices_from_config({}) == []
+    assert devices_from_config({CONF_HP_RUNNING: None}) == []
+
+
+def test_a_stored_list_wins_even_when_empty():
+    assert devices_from_config({CONF_DEVICES: [], CONF_HP_RUNNING: "switch.hp"}) == []
+
+
+def test_stored_devices_are_cleaned():
+    stored = [
+        {"name": "Garage", "type": "ev_charger", "slug": "garage",
+         CONF_DEVICE_POWER: "sensor.ev", "junk": 1},
+        {"name": "Copy", "type": "other", "slug": "garage"},   # same slug
+        {"name": "Bad type", "type": "toaster", "slug": "x"},
+        {"name": "No slug", "type": "other"},
+        "not a dict",
+    ]
+    (device,) = devices_from_config({CONF_DEVICES: stored})
+    assert device == {
+        "name": "Garage", "type": "ev_charger", "slug": "garage",
+        CONF_DEVICE_POWER: "sensor.ev", "charger_status": None, CONF_DEVICE_ENERGY: None,
+    }
+
+
+def test_clean_device_without_name_uses_the_slug():
+    assert clean_device({"type": "other", "slug": "pool"})["name"] == "pool"
+
+
+def test_device_errors():
+    assert device_errors("heat_pump", {}) == {CONF_HP_RUNNING: "running_required"}
+    assert device_errors("heat_pump", {CONF_HP_RUNNING: "switch.hp"}) == {}
+    assert device_errors("other", {}) == {CONF_DEVICE_POWER: "power_or_energy_required"}
+    assert device_errors("ev_charger", {CONF_DEVICE_ENERGY: "sensor.e"}) == {}
+
+
+def test_name_error():
+    assert name_error("", []) == "name_required"
+    assert name_error("Pool", ["pool"]) == "name_exists"
+    assert name_error("Pool", ["Sauna"]) is None
+
+
+def test_statuses():
+    assert charger_status(None, 100) == "unknown"
+    assert charger_status(50, 100) == "idle"
+    assert charger_status(7000, 100) == "charging"
+    assert device_status(None, 5) == "unknown"
+    assert device_status(2, 5) == "off"
+    assert device_status(800, 5) == "on"

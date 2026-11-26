@@ -62,9 +62,24 @@
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
       },
-      "heat_pump": {
-        "title": "Värmepump",
-        "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",
+      "devices": {
+        "title": "Enheter",
+        "description": "Värmepumpar, billaddare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. PowerPilot läser bara.\n\n{devices}",
+        "data": {
+          "action": "Vad vill du göra?"
+        }
+      },
+      "device": {
+        "title": "Enhet",
+        "description": "Ett namn på enheten och vilken sorts enhet det är. Nästa steg frågar efter entiteterna för den sorten.",
+        "data": {
+          "name": "Namn",
+          "type": "Typ"
+        }
+      },
+      "device_heat_pump": {
+        "title": "Värmepump: {name}",
+        "description": "Välj de entiteter som värmepumpens integration har.",
         "data": {
           "heat_pump_running": "Drift (på/av)",
           "heat_pump_eco": "Eco-läge",
@@ -81,10 +96,40 @@
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
         }
+      },
+      "device_ev_charger": {
+        "title": "Billaddare: {name}",
+        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs.",
+        "data": {
+          "device_power": "Laddeffekt",
+          "charger_status": "Laddarens status",
+          "device_energy": "Energimätare"
+        },
+        "data_description": {
+          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
+      },
+      "device_other": {
+        "title": "Enhet: {name}",
+        "description": "En effektsensor eller en energimätare behövs.",
+        "data": {
+          "device_power": "Effekt",
+          "device_energy": "Energimätare"
+        },
+        "data_description": {
+          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
       }
     },
     "error": {
-      "running_required": "Välj driftentiteten när du väljer någon annan värmepumpsentitet."
+      "running_required": "En värmepump behöver sin driftentitet.",
+      "power_or_energy_required": "Välj en effektsensor eller en energimätare.",
+      "name_required": "Ge enheten ett namn.",
+      "name_exists": "En annan enhet har redan det namnet.",
+      "type_required": "Välj en typ."
     },
     "abort": {
       "already_configured": "PowerPilot är redan uppsatt."
@@ -92,6 +137,13 @@
   },
   "options": {
     "step": {
+      "init": {
+        "title": "Konfigurera PowerPilot",
+        "menu_options": {
+          "devices": "Enheter",
+          "house": "Alla inställningar"
+        }
+      },
       "house": {
         "title": "Husets mätare",
         "description": "Välj det som mätarens och växelriktarens integrationer har. Allt är valfritt, men husvyn behöver nätmätaren. PowerPilot läser bara.",
@@ -146,9 +198,24 @@
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
       },
-      "heat_pump": {
-        "title": "Värmepump",
-        "description": "Välj de entiteter som värmepumpens integration har. Lämna allt tomt om det inte finns någon värmepump.",
+      "devices": {
+        "title": "Enheter",
+        "description": "Värmepumpar, billaddare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. PowerPilot läser bara.\n\n{devices}",
+        "data": {
+          "action": "Vad vill du göra?"
+        }
+      },
+      "device": {
+        "title": "Enhet",
+        "description": "Ett namn på enheten och vilken sorts enhet det är. Nästa steg frågar efter entiteterna för den sorten.",
+        "data": {
+          "name": "Namn",
+          "type": "Typ"
+        }
+      },
+      "device_heat_pump": {
+        "title": "Värmepump: {name}",
+        "description": "Välj de entiteter som värmepumpens integration har.",
         "data": {
           "heat_pump_running": "Drift (på/av)",
           "heat_pump_eco": "Eco-läge",
@@ -165,10 +232,40 @@
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
         }
+      },
+      "device_ev_charger": {
+        "title": "Billaddare: {name}",
+        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs.",
+        "data": {
+          "device_power": "Laddeffekt",
+          "charger_status": "Laddarens status",
+          "device_energy": "Energimätare"
+        },
+        "data_description": {
+          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
+      },
+      "device_other": {
+        "title": "Enhet: {name}",
+        "description": "En effektsensor eller en energimätare behövs.",
+        "data": {
+          "device_power": "Effekt",
+          "device_energy": "Energimätare"
+        },
+        "data_description": {
+          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+        }
       }
     },
     "error": {
-      "running_required": "Välj driftentiteten när du väljer någon annan värmepumpsentitet."
+      "running_required": "En värmepump behöver sin driftentitet.",
+      "power_or_energy_required": "Välj en effektsensor eller en energimätare.",
+      "name_required": "Ge enheten ett namn.",
+      "name_exists": "En annan enhet har redan det namnet.",
+      "type_required": "Välj en typ."
     }
   }
 }
