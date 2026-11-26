@@ -171,6 +171,10 @@ class HeatPumpPlan:
     hours: list[dict]
     blocked: bool = False      # the outdoor limit stops it
     planned_hours_today: float = 0.0
+    # Run hours over every hour in the plan (to the last known price, at
+    # least a day) and when that horizon ends (v0.11.0).
+    planned_hours: float = 0.0
+    planned_until: datetime | None = None
 
 
 def plan_heat_pump(
@@ -219,4 +223,12 @@ def plan_heat_pump(
     else:
         reason = REASON_AUTO if auto else REASON_MANUAL
     state = "run" if rows and rows[0]["run"] > 0 else "off"
-    return HeatPumpPlan(state, reason, rows, blocked, round(planned_today, 2))
+    return HeatPumpPlan(
+        state,
+        reason,
+        rows,
+        blocked,
+        round(planned_today, 2),
+        round(sum(r["run"] for r in rows), 2),
+        hours[-1] + timedelta(hours=1) if hours else None,
+    )

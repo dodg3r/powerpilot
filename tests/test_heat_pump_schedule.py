@@ -88,6 +88,8 @@ def test_auto_runs_on_the_cheapest_hours():
     assert plan.planned_hours_today == 3
     # 24 hours from 02:00 even though the prices end at midnight.
     assert len(plan.hours) == 24
+    assert plan.planned_hours == 3
+    assert plan.planned_until == MONDAY + timedelta(hours=26)
 
 
 def test_auto_without_prices():
@@ -120,6 +122,10 @@ def test_hours_follow_the_prices_up_to_two_days():
     prices = {MONDAY + timedelta(hours=h): 1.0 for h in range(48)}
     plan = plan_heat_pump(settings, MONDAY.replace(hour=13), prices, None)
     assert len(plan.hours) == 35
+    # Until the last known price. Equal prices: today's 8 h were the first
+    # hours of the day (already past), so 8 h of tomorrow are ahead.
+    assert plan.planned_until == MONDAY + timedelta(hours=48)
+    assert plan.planned_hours == 8
 
 
 def test_settings_set_and_get():

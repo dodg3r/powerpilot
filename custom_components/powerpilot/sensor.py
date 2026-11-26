@@ -373,6 +373,10 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "blocked": plan.blocked if plan else False,
             "run_hours": settings.run_hours,
             "planned_hours_today": plan.planned_hours_today if plan else 0.0,
+            "planned_hours": plan.planned_hours if plan else 0.0,
+            "planned_until": (
+                plan.planned_until.isoformat() if plan and plan.planned_until else None
+            ),
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }
