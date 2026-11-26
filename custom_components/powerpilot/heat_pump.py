@@ -24,6 +24,7 @@ from .const import (
     CONF_HP_POWER,
     CONF_HP_RUNNING,
     HP_DERIVED_POWER_TIMEOUT_SECONDS,
+    HP_RUNNING_W,
     HP_STATE_ECO,
     HP_STATE_OFF,
     HP_STATE_ON,
@@ -112,8 +113,16 @@ def energy_to_kwh(value: float | None, unit: str | None) -> float | None:
     return value
 
 
-def heat_pump_status(running: bool | None, eco: bool | None) -> str:
-    """Status shown in the house view: off, on, eco or unknown."""
+def heat_pump_status(
+    running: bool | None, eco: bool | None, power_w: float | None = None
+) -> str:
+    """Status shown in the house view: off, on, eco or unknown.
+
+    A measured power of at least ``HP_RUNNING_W`` counts as running, whatever
+    the running sensor says (v0.14.1: "Off" next to 1.8 kW).
+    """
+    if power_w is not None and power_w >= HP_RUNNING_W:
+        running = True
     if running is None:
         return HP_STATE_UNKNOWN
     if not running:
@@ -187,7 +196,9 @@ class HeatPumpReader:
             power, source = self._fallback_power(running, now)
 
         return HeatPumpSnapshot(
-            status=heat_pump_status(running, eco),
+            # Only a power sensor overrides the running sensor; a power
+            # derived from the energy meter lags behind.
+            status=heat_pump_status(running, eco, power if source == "sensor" else None),
             running=running,
             eco=eco,
             indoor_c=self._value(CONF_HP_INDOOR),

@@ -76,6 +76,14 @@ def test_status():
     assert heat_pump_status(True, True) == "eco"
 
 
+def test_status_follows_measured_power():
+    # "Off" next to 1.8 kW (v0.14.1): a measured power means running.
+    assert heat_pump_status(False, None, 1800.0) == "on"
+    assert heat_pump_status(None, True, 1800.0) == "eco"
+    assert heat_pump_status(False, None, 40.0) == "off"
+    assert heat_pump_status(None, None, 0.0) == "unknown"
+
+
 CONFIG = {
     CONF_HP_RUNNING: "switch.hp",
     CONF_HP_ECO: "select.hp_mode",

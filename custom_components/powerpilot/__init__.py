@@ -108,7 +108,7 @@ async def _async_register_panel(hass: HomeAssistant, title: str) -> None:
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
-        webcomponent_name=PANEL_COMPONENT,
+        webcomponent_name=f"{PANEL_COMPONENT}-{digest}",
         sidebar_title=title,
         sidebar_icon=PANEL_ICON,
         module_url=f"{FRONTEND_URL_BASE}/{PANEL_FILENAME}?v={VERSION}&h={digest}",

@@ -1521,6 +1521,19 @@ const STYLE = `
   .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }
 `;
 
-if (!customElements.get("powerpilot-panel")) {
-  customElements.define("powerpilot-panel", PowerPilotPanel);
+// The element name carries the file's hash (`?h=` in the module url, the
+// same name the integration registers). After an update Home Assistant often
+// reconnects without reloading the page; a custom element can not be
+// defined twice, so under a fixed name the old panel stayed in use until a
+// hard refresh (v0.14.1).
+const PANEL_TAG = (() => {
+  try {
+    const h = new URL(import.meta.url).searchParams.get("h");
+    return h && /^[0-9a-f]+$/.test(h) ? `powerpilot-panel-${h}` : "powerpilot-panel";
+  } catch (err) {
+    return "powerpilot-panel";
+  }
+})();
+if (!customElements.get(PANEL_TAG)) {
+  customElements.define(PANEL_TAG, class extends PowerPilotPanel {});
 }

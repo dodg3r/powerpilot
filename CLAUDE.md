@@ -152,6 +152,17 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.14.1
+- FIX: after an update the PowerPilot page could keep running the old
+  panel until a hard refresh (Home Assistant reconnects without reloading
+  the page, and a custom element can not be defined twice). The old panel
+  showed solar and the home battery twice in the house view (also as plain
+  devices). The panel's element name now carries the file's hash, so a new
+  version always takes over.
+- FIX: a heat pump drawing at least 300 W (from its power sensor) counts as
+  running, so the page no longer shows "Off" next to 1.8 kW when the
+  running sensor says off.
+
 ### v0.14.0
 - The house use estimate follows the outdoor temperature. The profile
   keeps the temperature each clock hour was learnt at and learns how much
