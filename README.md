@@ -47,10 +47,13 @@ PowerPilot adds its own page to the sidebar:
   **Details** adds the planned battery level as a line, the outcome of past
   hours (a strip under each bar), the lowest, average and highest price and
   the estimated saving.
-- **The devices**: one row per device on the Overview (tap to open it) and
-  one tab per device (status, power, energy today; indoor and outdoor
-  temperature for a heat pump). With more than three devices there is one
-  **Devices** tab with a dropdown instead.
+- **The devices**: one row per device on the Overview with when it is
+  planned to run (tap to open it), and one tab per device with everything
+  for that device: status, power, energy today, its planned run and, for a
+  heat pump, its schedule and settings. With more than three devices there
+  is one **Devices** tab with a dropdown instead.
+- **Settings**: only system-wide settings (battery mode, planner settings,
+  battery covers EV).
 
 Only what you map is shown.
 
@@ -182,8 +185,8 @@ Works with any brand: you pick the entities its integration offers.
 
 #### Schedule (shadow mode)
 
-Each heat pump has its own settings on the Settings tab of the PowerPilot
-page (also entities, kept over restarts):
+Each heat pump has its own settings on its own tab of the PowerPilot
+page, below the schedule (also entities, kept over restarts):
 
 | Setting | Entity |
 | --- | --- |
@@ -200,7 +203,10 @@ heat pump's outdoor temperature now for every hour ahead.
 
 `sensor.powerpilot_<slug>_schedule` shows whether the heat pump would run
 now (`run` / `off`, nothing in Read), with the reason (`auto`, `manual`,
-`outdoor_limit`, `no_prices`), the hours ahead and the planned hours today.
+`outdoor_limit`, `no_prices`), the hours ahead, the planned hours today
+(`planned_today`) and the planned hours over every hour with a known price
+(`planned_hours`, up to `planned_until`; at least a day ahead, more once
+tomorrow's prices are in).
 The heat pump's tab on the page draws the hours ahead. Nothing is sent to
 the heat pump.
 

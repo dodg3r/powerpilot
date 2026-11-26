@@ -2,10 +2,16 @@
  * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0, tabs since v0.7.0,
  * devices since v0.8.0).
  *
- * Tabs: Overview (house, price chart, plan against outcome, devices), one
- * tab per device (a single Devices tab with a dropdown when there are more
- * than MAX_DEVICE_TABS) and Settings (battery mode, planner settings), like
- * EV Smart Charger. The devices come from the house sensor's `devices`
+ * Tabs (layout rule since v0.11.0):
+ * - Overview: only what the automation does for the whole house (energy
+ *   flows, price chart with the battery plan, plan against outcome, when
+ *   each device is planned to run). No settings.
+ * - One tab per device (a single Devices tab with a dropdown above
+ *   MAX_DEVICE_TABS): everything about that device, its readings, its
+ *   planned run and all its own settings (mode, Auto / Manual, schedule,
+ *   outdoor limit).
+ * - Settings: only system-wide settings (battery mode, planner settings,
+ *   battery covers EV charging). The devices come from the house sensor's `devices`
  * attribute; each has sensor.powerpilot_<slug>_status / _energy_today.
  *
  * Draws the house with its energy flows, the electricity price and the
@@ -76,8 +82,11 @@ const TEXT = {
       stop: "Stop",
       wouldRun: "Would run now",
       wouldRest: "Would not run now",
-      plannedToday: "Planned today",
-      readNote: "Read mode: no schedule. Pick Shadow on the Settings tab.",
+      plannedUntil: "Planned until {until}",
+      settingsTitle: "Settings",
+      next: "next {time}",
+      notPlanned: "not planned",
+      readNote: "Read mode: no schedule. Pick Shadow below.",
       reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet" },
       legendRun: "Would run",
       legendBlocked: "Stopped by the outdoor limit",
@@ -202,8 +211,11 @@ const TEXT = {
       stop: "Stopp",
       wouldRun: "Skulle gå nu",
       wouldRest: "Skulle inte gå nu",
-      plannedToday: "Planerat i dag",
-      readNote: "Läsläge: inget schema. Välj Skugga på fliken Inställningar.",
+      plannedUntil: "Planerat till {until}",
+      settingsTitle: "Inställningar",
+      next: "nästa {time}",
+      notPlanned: "inget planerat",
+      readNote: "Läsläge: inget schema. Välj Skugga nedan.",
       reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än" },
       legendRun: "Skulle gå",
       legendBlocked: "Stoppad av utetemperaturen",
@@ -465,7 +477,7 @@ class PowerPilotPanel extends HTMLElement {
     const device = this._tabDevice(devices);
     let body;
     if (this._tab === "settings") {
-      body = this._settingsTab(t, plan, devices);
+      body = this._settingsTab(t, plan);
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
@@ -830,11 +842,10 @@ class PowerPilotPanel extends HTMLElement {
 
   /* ---------- settings tab ---------- */
 
-  _settingsTab(t, plan, devices) {
-    const pumps = devices.filter((d) => d.type === "heat_pump");
-    const battery = plan ? `${this._modeCard(t)}${this._settingsCard(t)}`
-      : pumps.length ? "" : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
-    return battery + pumps.map((d) => this._hpSettingsCard(t, d)).join("");
+  // System-wide settings only; a device's own settings are on its tab.
+  _settingsTab(t, plan) {
+    if (!plan) return `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+    return `${this._modeCard(t)}${this._settingsCard(t)}`;
   }
 
   _modeCard(t) {
@@ -1002,8 +1013,7 @@ class PowerPilotPanel extends HTMLElement {
       </div>`).join("");
     return `
       <div class="card">
-        <h2><ha-icon icon="${DEVICE_ICONS.heat_pump}" style="color:${DEVICE_COLORS.heat_pump}"></ha-icon>
-          ${this._esc(d.name)}</h2>
+        <h2>${h.settingsTitle}</h2>
         <div class="setting-block">
           <span class="setting-name">${h.mode}</span>
           ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
@@ -1078,7 +1088,8 @@ class PowerPilotPanel extends HTMLElement {
           ${a.outdoor_limit ? `<span><i class="dot blocked"></i>${h.legendBlocked}</span>` : ""}
         </div>
         <div class="stats">
-          <div><span>${h.plannedToday}</span><b>${this._num(Number(a.planned_hours_today) || 0, 1)} h</b></div>
+          <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
+            <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
           ${a.schedule_mode === "auto" ? `<div><span>${h.runHours}</span><b>${this._num(Number(a.run_hours) || 0, 0)} h</b></div>` : ""}
         </div>
       </div>`;
@@ -1087,22 +1098,82 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- devices ---------- */
 
   // Overview: one row per device; tap to open its tab.
+  // Overview: what each device does and when it is planned to run (no
+  // settings); tap a row to open the device's tab.
   _devicesCard(t, devices) {
     if (!devices.length) return "";
     return `
       <div class="card">
         <h2>${t.devices}</h2>
-        ${devices.map((d) => `
+        ${devices.map((d) => {
+          const run = this._plannedRun(t, d);
+          return `
           <button class="device-row" data-open-device="${this._esc(d.slug)}">
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)}
-              <small>${t.deviceTypes[d.type] || ""}</small></span>
+              <small>${run ? run.text : t.deviceTypes[d.type] || ""}</small>
+              ${run && run.strip ? run.strip : ""}</span>
             <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
             <b>${this._power(d.power_w)}</b>
-          </button>`).join("")}
+          </button>`;
+        }).join("")}
       </div>`;
   }
+
+  // When a device is planned to run: heat pump (shadow schedule) or EV
+  // charger (charge plan). Null when it has no plan.
+  _plannedRun(t, d) {
+    const h = t.hp;
+    if (d.type === "heat_pump") {
+      const st = this._hass.states[this._scheduleId(d)];
+      const a = st ? st.attributes : null;
+      if (!a || a.mode !== "shadow" || !Array.isArray(a.hours) || !a.hours.length) return null;
+      const next = a.hours.find((x) => Number(x.run) > 0);
+      const total = `${this._num(Number(a.planned_hours) || 0, 1)} h · ${h.plannedUntil
+        .replace("{until}", this._untilLabel(a.planned_until))}`;
+      const text = next ? `${total} · ${h.next.replace("{time}", `${this._hourLabel(next.start)}:00`)}` : h.notPlanned;
+      return { text, strip: this._miniStrip(a.hours.map((x) => [x.start, Number(x.run) || 0])) };
+    }
+    if (d.type === "ev_charger") {
+      const st = this._hass.states[this._statusId(d)];
+      const planned = st && Array.isArray(st.attributes.planned_hours) ? st.attributes.planned_hours : null;
+      if (!planned) return null;
+      const now = Date.now();
+      const ahead = planned.filter((x) => new Date(x).getTime() + 3600e3 > now);
+      if (!ahead.length) return { text: `${t.plannedCharging}: ${h.notPlanned}` };
+      const text = `${t.plannedCharging}: ${ahead.length} h · ${h.next.replace("{time}", `${this._hourLabel(ahead[0])}:00`)}`;
+      const set = new Set(ahead.map((x) => Math.floor(new Date(x).getTime() / 3600e3)));
+      const start = new Date(); start.setMinutes(0, 0, 0);
+      const last = Math.max(...set);
+      const cells = [];
+      for (let k = Math.floor(start.getTime() / 3600e3); k <= last && cells.length < 48; k++) {
+        cells.push([new Date(k * 3600e3).toISOString(), set.has(k) ? 1 : 0]);
+      }
+      return { text, strip: this._miniStrip(cells, "ev") };
+    }
+    return null;
+  }
+
+  _miniStrip(cells, kind) {
+    return `<span class="mini${kind ? ` ${kind}` : ""}">${cells.map(([, run]) =>
+      `<i style="opacity:${run > 0 ? Math.max(0.35, run) : 1}" class="${run > 0 ? "on" : ""}"></i>`).join("")}</span>`;
+  }
+
+  // "Fri 24:00" for the end of the plan (midnight reads as 24:00 of the day before).
+  _untilLabel(iso) {
+    if (!iso) return "–";
+    let d = new Date(iso);
+    let time = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    if (d.getHours() === 0 && d.getMinutes() === 0) {
+      d = new Date(d.getTime() - 60e3);
+      time = "24:00";
+    }
+    const lang = (this._hass && this._hass.language) || "en";
+    const day = new Intl.DateTimeFormat(lang, { weekday: "short" }).format(d);
+    return `${day} ${time}`;
+  }
+
 
   _deviceTab(t, devices, device) {
     if (!devices.length || !device) {
@@ -1116,7 +1187,8 @@ class PowerPilotPanel extends HTMLElement {
         </select>
       </div>` : "";
     return picker + this._deviceCard(t, device)
-      + (device.type === "heat_pump" ? this._scheduleCard(t, device) : "");
+      + (device.type === "heat_pump"
+        ? this._scheduleCard(t, device) + this._hpSettingsCard(t, device) : "");
   }
 
   _deviceCard(t, device) {
@@ -1331,6 +1403,11 @@ const STYLE = `
   .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); }
   .dot.blocked { background: none; outline: 1px dashed var(--pp-solar); }
+  .mini { display: flex; gap: 1px; height: 6px; margin-top: 4px; max-width: 260px; }
+  .mini i { flex: 1 1 0; min-width: 0; border-radius: 1px;
+    background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .mini i.on { background: var(--pp-purple); }
+  .mini.ev i.on { background: #58a6ff; }
   .np-ev { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #58a6ff; }
   .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }
 `;

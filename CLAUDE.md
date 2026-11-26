@@ -22,8 +22,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   switches and `switch.powerpilot_battery_covers_ev`, `switch.py`) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
-  `switch.turn_off` on them, and on nothing else. Settings live on the panel's Settings tab, never mixed into the
-  Overview.
+  `switch.turn_off` on them, and on nothing else.
+- Panel layout (v0.11.0): a device's tab holds everything for that device
+  (mode, Auto / Manual, schedule, outdoor limit, run hours) and its planned
+  run. The Overview shows only whole-house results (flows, price chart, plan
+  against outcome, when each device is planned to run) and has no controls.
+  The Settings tab holds only system-wide settings (battery mode, planner
+  settings, battery covers EV).
 - Mode per device: Read (default) / Shadow. Control exists only as a
   constant and is never offered (`DEVICE_MODES_OFFERED`).
 - Fixed facts (battery size, charge / discharge power) belong in the config
@@ -93,9 +98,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, plan against outcome, devices), one per device (or
-  one Devices tab with a dropdown above three devices) and Settings
-  (battery mode, planner settings); calls no service except
-  `number.set_value` / `select.select_option` on PowerPilot's own settings
+  one Devices tab with a dropdown above three devices; a heat pump's tab
+  has its schedule and its settings) and Settings (system-wide only:
+  battery mode, planner settings, battery covers EV); calls no service
+  except `number.set_value` / `select.select_option` / `switch.turn_on` /
+  `switch.turn_off` on PowerPilot's own settings
   (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
@@ -112,6 +119,21 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.11.0
+- PowerPilot page layout: each heat pump's settings (mode, Auto / Manual,
+  run hours, the week, outdoor limit) moved from the Settings tab to the
+  heat pump's own tab, below its schedule. The Settings tab keeps only
+  system-wide settings (battery mode, planner settings, battery covers EV).
+- The Devices card on the Overview shows when each device is planned to
+  run: a heat pump in Shadow with its planned hours, "planned until" and the
+  next run, an EV charger with its planned charging, each with a small
+  strip of the hours ahead. No controls on the Overview.
+- Heat pump schedule: "Planned today" is replaced by the planned hours over
+  every hour with a known price (at least a day ahead, so it grows when
+  tomorrow's prices arrive around 13:00), shown as "Planned until <day
+  time>". `sensor.powerpilot_<slug>_schedule` has new attributes
+  `planned_hours` and `planned_until` (`planned_today` stays).
 
 ### v0.10.0
 - An EV charger device can link a **charge plan** sensor (EV Smart
