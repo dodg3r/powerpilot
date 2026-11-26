@@ -183,3 +183,37 @@ def test_charge_and_discharge_have_their_own_limits():
     assert plan[0].battery_kwh <= 2 + 1e-6
     assert -plan[1].battery_kwh <= 1 + 1e-6
     assert plan[1].action == ACTION_DISCHARGE
+
+
+def test_battery_does_not_cover_the_car_by_default():
+    # Hour 1 is dear and only the car charges then.
+    hours = [
+        PlanHour(T0, 1.0, 0.0),
+        PlanHour(T0 + timedelta(hours=1), 3.0, 0.0, ev_kwh=5.0),
+        PlanHour(T0 + timedelta(hours=2), 1.0, 0.0),
+    ]
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=0)
+    plan = plan_battery(hours, 100, spec)
+    assert plan[1].action == ACTION_IDLE
+    assert plan[1].grid_kwh == 5.0
+    covered = plan_battery(hours, 100, BatterySpec(capacity_kwh=10, max_kw=5, min_soc=0, covers_ev=True))
+    assert covered[1].action == ACTION_DISCHARGE
+    assert covered[1].grid_kwh < 5.0
+
+
+def test_the_car_takes_solar_surplus_first():
+    hours = [PlanHour(T0 + timedelta(hours=12), 1.0, 1.0, solar_kwh=4.0, ev_kwh=2.0)]
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=0)
+    plan = plan_battery(hours, 50, spec)
+    # 3 kWh surplus: 2 to the car, about 1 can charge the battery.
+    assert plan[0].grid_kwh < 0.1
+    assert plan[0].battery_kwh <= 1.0 + 1e-6
+    assert hours[0].total_load_kwh == 3.0
+
+
+def test_saving_counts_the_car_in_the_base():
+    hours = [PlanHour(T0, 2.0, 1.0, ev_kwh=4.0)]
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=0)
+    plan = plan_battery(hours, 0, spec)
+    # The battery cannot help an empty hour: no saving, even with the car.
+    assert plan_saving(hours, plan, spec) == 0

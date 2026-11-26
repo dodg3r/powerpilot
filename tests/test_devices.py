@@ -69,6 +69,7 @@ def test_stored_devices_are_cleaned():
     assert device == {
         "name": "Garage", "type": "ev_charger", "slug": "garage",
         CONF_DEVICE_POWER: "sensor.ev", "charger_status": None, CONF_DEVICE_ENERGY: None,
+        "charge_plan": None,
     }
 
 

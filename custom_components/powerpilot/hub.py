@@ -39,6 +39,7 @@ from .const import (
 from .battery_plan import BatteryPlanner, PlanSnapshot
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config
+from .ev_plan import add_charging
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
@@ -239,6 +240,12 @@ class PowerPilotHub:
             self.refresh()
 
     @callback
+    def set_covers_ev(self, value: bool) -> None:
+        """The battery may / may not cover EV charging: plan again at once."""
+        if self.planner is not None and self.planner.set_covers_ev(value):
+            self.refresh()
+
+    @callback
     def set_planner_setting(self, key: str, value: float) -> None:
         """A planner setting changed (number entity): plan again at once."""
         if self.planner is not None and self.planner.set_setting(key, value):
@@ -279,12 +286,29 @@ class PowerPilotHub:
             except Exception:  # noqa: BLE001 - a schedule must never stop the hub
                 _LOGGER.exception("Heat pump schedule failed")
         if self.planner is not None:
+            ev_kwh, ev_w = self._ev_charging()
             try:
-                self.planner.update(now, self.house_snapshot, prices, current_hour)
+                self.planner.update(
+                    now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w
+                )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
         for listener in list(self._listeners):
             listener()
+
+    def _ev_charging(self) -> tuple[dict[datetime, float], float | None]:
+        """Planned EV charging of every charger with a charge plan, and what
+        those chargers draw now (W, None when none of them has a power)."""
+        planned: dict[datetime, float] = {}
+        power: float | None = None
+        for device in self.devices:
+            snap = device.snapshot
+            if getattr(snap, "planned", None) is None:
+                continue
+            planned = add_charging(planned, snap.planned)
+            if snap.power_w is not None:
+                power = (power or 0.0) + snap.power_w
+        return planned, power
 
     @callback
     def _async_state_changed(self, event: Event) -> None:

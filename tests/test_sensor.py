@@ -1,7 +1,7 @@
 """Sensors follow the mapped entities."""
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -392,3 +392,43 @@ async def test_finished_hour_goes_into_the_day(hass):
     assert day["actual"] == 3.0
     assert day["planned"] == 2.5
     assert planner._history[-1]["saving_actual"] == 3.0
+
+
+async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass):
+    now_hour = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    # The dear hours 17-19 tomorrow are planned charging hours of the car.
+    tomorrow = now_hour.replace(hour=0) + timedelta(days=1)
+    planned = [(tomorrow + timedelta(hours=h)).isoformat() for h in (17, 18)]
+    hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "sensor.evsc_night_charge_plan", "planned", {"planned": planned, "power_kw": 7.0}
+    )
+    await _setup_planner(hass, **{CONF_DEVICES: [
+        {"name": "Garage", "type": "ev_charger", "slug": "garage",
+         CONF_DEVICE_POWER: "sensor.ev_power", "charge_plan": "sensor.evsc_night_charge_plan"},
+    ]})
+    await _shadow(hass)
+    covers = hass.states.get("switch.powerpilot_battery_covers_ev")
+    assert covers.state == "off"
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["covers_ev"] is False
+    assert plan.attributes["ev_kwh"] == 14.0
+    by_start = {datetime.fromisoformat(h["start"]): h for h in plan.attributes["hours"]}
+    for start in planned:
+        assert by_start[datetime.fromisoformat(start)]["ev_kwh"] == 7.0
+    assert sum(h["ev_kwh"] for h in plan.attributes["hours"]) == 14.0
+    garage = hass.states.get("sensor.powerpilot_garage_status")
+    assert garage.attributes["planned_hours"] == planned
+    assert garage.attributes["planned_kwh"] == 14.0
+
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.powerpilot_battery_covers_ev"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_battery_plan").attributes["covers_ev"] is True
+
+    # A new plan from the charger is used at once.
+    hass.states.async_set("sensor.evsc_night_charge_plan", "planned", {"planned": [], "power_kw": 7.0})
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_battery_plan").attributes["ev_kwh"] is None

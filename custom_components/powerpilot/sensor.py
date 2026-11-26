@@ -211,6 +211,8 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "load_profile": snap.load_profile,
             "saving": snap.saving,
             "solar_kwh": snap.solar_kwh,
+            "ev_kwh": snap.ev_kwh,
+            "covers_ev": planner.covers_ev if planner else None,
             "unit": self.hub.price_unit,
             "updated": snap.updated.isoformat() if snap.updated else None,
             "hours": snap.hours,
@@ -270,6 +272,10 @@ class DeviceStatusSensor(DeviceEntity):
             )
         else:
             attributes["charger_status"] = snap.charger_status
+            if snap.planned is not None:
+                starts = sorted(snap.planned)
+                attributes["planned_hours"] = [s.isoformat() for s in starts]
+                attributes["planned_kwh"] = round(sum(snap.planned.values()), 2)
         attributes.update(
             {
                 "power_w": snap.power_w,

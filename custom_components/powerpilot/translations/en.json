@@ -103,12 +103,14 @@
         "data": {
           "device_power": "Charging power",
           "charger_status": "Charger status",
-          "device_energy": "Energy meter"
+          "device_energy": "Energy meter",
+          "charge_plan": "Charge plan"
         },
         "data_description": {
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them."
         }
       },
       "device_other": {
@@ -239,12 +241,14 @@
         "data": {
           "device_power": "Charging power",
           "charger_status": "Charger status",
-          "device_energy": "Energy meter"
+          "device_energy": "Energy meter",
+          "charge_plan": "Charge plan"
         },
         "data_description": {
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them."
         }
       },
       "device_other": {
