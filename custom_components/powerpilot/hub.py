@@ -151,6 +151,12 @@ class PowerPilotHub:
         return state.attributes.get("unit_of_measurement")
 
     @callback
+    def set_planner_setting(self, key: str, value: float) -> None:
+        """A planner setting changed (number entity): plan again at once."""
+        if self.planner is not None and self.planner.set_setting(key, value):
+            self.refresh()
+
+    @callback
     def refresh(self) -> None:
         if self.heat_pump is not None:
             self.heat_pump_snapshot = self.heat_pump.read()

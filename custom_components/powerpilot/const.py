@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.5.0"
+VERSION = "0.6.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
-PLATFORMS = ["sensor"]
+PLATFORMS = ["sensor", "number"]
 
 # Sidebar panel (v0.2.0).
 PANEL_URL_PATH = "powerpilot"
@@ -45,9 +45,13 @@ PRICE_REFRESH_SECONDS = 10 * 60
 
 # Battery planner (v0.3.0, shadow mode: plans, never commands).
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"   # 0 = no planner
-CONF_BATTERY_MAX_POWER = "battery_max_kw"        # charge / discharge limit
+CONF_BATTERY_MAX_POWER = "battery_max_kw"        # v0.3.0-v0.5.0: one limit for both
+CONF_BATTERY_MAX_CHARGE = "battery_max_charge_kw"        # v0.6.0
+CONF_BATTERY_MAX_DISCHARGE = "battery_max_discharge_kw"  # v0.6.0
+# Planner settings. Since v0.6.0 these are number entities changed from the
+# dashboard; a value stored in the config entry (v0.3.0-v0.5.0) is only the
+# start value.
 CONF_BATTERY_MIN_SOC = "battery_min_soc"         # percent the plan keeps
-# User limits (v0.5.0).
 CONF_BATTERY_MAX_CYCLES = "battery_max_cycles"   # per calendar day, 0 = no limit
 CONF_BATTERY_MIN_SPREAD = "battery_min_spread"   # per kWh, 0 = none
 # Solar forecast: one sensor or a list (one per roof plane, v0.4.0), summed.
@@ -58,9 +62,14 @@ DEFAULT_BATTERY_MAX_POWER = 0.0
 DEFAULT_BATTERY_MIN_SOC = 10.0
 DEFAULT_BATTERY_MAX_CYCLES = 0.0
 DEFAULT_BATTERY_MIN_SPREAD = 0.0
+# Fixed facts in the setup step.
 BATTERY_NUMBER_KEYS = (
     CONF_BATTERY_CAPACITY,
-    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MAX_CHARGE,
+    CONF_BATTERY_MAX_DISCHARGE,
+)
+# Settings changed from the dashboard (number entities).
+PLANNER_SETTING_KEYS = (
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MIN_SPREAD,
@@ -117,11 +126,27 @@ def has_heat_pump(config: dict) -> bool:
     return bool(config.get(CONF_HP_RUNNING))
 
 
+def battery_powers(config: dict) -> tuple[float, float]:
+    """(largest charge kW, largest discharge kW).
+
+    A direction without its own value uses the single limit from v0.3.0-v0.5.0.
+    """
+    shared = float(config.get(CONF_BATTERY_MAX_POWER) or 0)
+
+    def pick(key: str) -> float:
+        value = config.get(key)
+        return shared if value is None else float(value or 0)
+
+    return pick(CONF_BATTERY_MAX_CHARGE), pick(CONF_BATTERY_MAX_DISCHARGE)
+
+
 def has_planner(config: dict) -> bool:
     """The battery planner runs with a size, a power, a level and prices."""
+    charge, discharge = battery_powers(config)
     return bool(
         float(config.get(CONF_BATTERY_CAPACITY) or 0) > 0
-        and float(config.get(CONF_BATTERY_MAX_POWER) or 0) > 0
+        and charge > 0
+        and discharge > 0
         and config.get(CONF_BATTERY_SOC)
         and config.get(CONF_PRICE_SENSOR)
     )

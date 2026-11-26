@@ -8,7 +8,7 @@ so the dashboard can show the plan against the outcome.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, timedelta
 import logging
 import math
@@ -21,7 +21,6 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_MAX_CYCLES,
-    CONF_BATTERY_MAX_POWER,
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MIN_SPREAD,
     CONF_SOLAR_FORECAST_TODAY,
@@ -31,6 +30,8 @@ from .const import (
     LOAD_AVERAGE_WEIGHT,
     PLAN_HISTORY_HOURS,
     PLAN_INTERVAL_SECONDS,
+    PLANNER_SETTING_KEYS,
+    battery_powers,
     entity_list,
 )
 from .heat_pump import _number, energy_to_kwh
@@ -121,9 +122,14 @@ class BatteryPlanner:
     def __init__(self, hass: HomeAssistant, config: dict) -> None:
         self.hass = hass
         self.config = config
+        charge_kw, discharge_kw = battery_powers(config)
+        # The settings start from the config entry (v0.3.0-v0.5.0 kept them
+        # there); the number entities set them from then on.
         self.spec = BatterySpec(
             capacity_kwh=float(config.get(CONF_BATTERY_CAPACITY) or 0),
-            max_kw=float(config.get(CONF_BATTERY_MAX_POWER) or 0),
+            max_kw=max(charge_kw, discharge_kw),
+            max_charge_kw=charge_kw,
+            max_discharge_kw=discharge_kw,
             min_soc=float(
                 config.get(CONF_BATTERY_MIN_SOC)
                 if config.get(CONF_BATTERY_MIN_SOC) is not None
@@ -143,6 +149,30 @@ class BatteryPlanner:
         self._planned_soc: float | None = None
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
+
+    def setting(self, key: str) -> float:
+        """The current value of a planner setting (see PLANNER_SETTING_KEYS)."""
+        return {
+            CONF_BATTERY_MIN_SOC: self.spec.min_soc,
+            CONF_BATTERY_MAX_CYCLES: self.spec.max_cycles,
+            CONF_BATTERY_MIN_SPREAD: self.spec.min_spread,
+        }[key]
+
+    def set_setting(self, key: str, value: float) -> bool:
+        """Change a planner setting; True when it changed (plan again)."""
+        if key not in PLANNER_SETTING_KEYS:
+            return False
+        value = max(0.0, float(value))
+        field_name = {
+            CONF_BATTERY_MIN_SOC: "min_soc",
+            CONF_BATTERY_MAX_CYCLES: "max_cycles",
+            CONF_BATTERY_MIN_SPREAD: "min_spread",
+        }[key]
+        if getattr(self.spec, field_name) == value:
+            return False
+        self.spec = replace(self.spec, **{field_name: value})
+        self._last_plan = None  # plan again on the next update
+        return True
 
     def restore(self, load_kw, history, load_profile=None) -> None:
         """Values the plan sensor kept over a restart.

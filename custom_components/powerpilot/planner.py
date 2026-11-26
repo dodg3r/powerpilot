@@ -60,12 +60,22 @@ _IDLE_KWH = 0.05
 @dataclass(frozen=True)
 class BatterySpec:
     capacity_kwh: float
-    max_kw: float
+    max_kw: float               # used when a direction has no own limit
     min_soc: float = 10.0       # percent
     max_soc: float = 100.0      # percent
     efficiency: float = 0.9     # round trip
     max_cycles: float = 0.0     # per calendar day, 0 = no limit
     min_spread: float = 0.0     # extra cost per kWh charged from the grid
+    max_charge_kw: float | None = None
+    max_discharge_kw: float | None = None
+
+    @property
+    def charge_kw(self) -> float:
+        return self.max_kw if self.max_charge_kw is None else self.max_charge_kw
+
+    @property
+    def discharge_kw(self) -> float:
+        return self.max_kw if self.max_discharge_kw is None else self.max_discharge_kw
 
 
 @dataclass(frozen=True)
@@ -131,7 +141,9 @@ def plan_battery(
     levels are coarser (20 instead of 40 steps), because the energy taken out
     is tracked too; this keeps one plan well under a tenth of a second.
     """
-    if not hours or spec.capacity_kwh <= 0 or spec.max_kw <= 0:
+    if not hours or spec.capacity_kwh <= 0 or (
+        spec.charge_kw <= 0 and spec.discharge_kw <= 0
+    ):
         return []
     if steps is None:
         steps = STEPS_LIMITED if spec.max_cycles > 0 else STEPS
@@ -140,7 +152,10 @@ def plan_battery(
     hi = math.floor(spec.max_soc / 100 * steps + 1e-9)
     hi = max(lo, min(steps, hi))
     levels = list(range(lo, hi + 1))
-    reach = max(1, int(spec.max_kw / step + 1e-9))  # levels per hour
+    # Levels per hour up (charge) and down (discharge).
+    reach_up = max(0, int(spec.charge_kw / step + 1e-9))
+    reach_down = max(0, int(spec.discharge_kw / step + 1e-9))
+    reach = max(reach_up, reach_down)
     eta = max(0.5, min(1.0, spec.efficiency))
     eta_in = eta_out = math.sqrt(eta)
     spread = max(0.0, spec.min_spread)
@@ -195,8 +210,10 @@ def plan_battery(
             pick = [0] * width
             for i in levels:
                 best_cost, best_j = math.inf, i
-                lo_j = max(lo, i - reach, i - (budget - u)) if limited else max(lo, i - reach)
-                for j in range(lo_j, min(hi, i + reach) + 1):
+                lo_j = max(lo, i - reach_down)
+                if limited:
+                    lo_j = max(lo_j, i - (budget - u))
+                for j in range(lo_j, min(hi, i + reach_up) + 1):
                     if same_day and j < i:
                         future = nxt_value[u + i - j][j - lo]
                     elif same_day:

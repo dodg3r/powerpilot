@@ -9,6 +9,8 @@ from homeassistant.util import dt as dt_util
 
 from custom_components.powerpilot.const import (
     CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_CHARGE,
+    CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_MAX_POWER,
     CONF_BATTERY_SOC,
     CONF_GRID_POWER,
@@ -229,3 +231,55 @@ async def test_discharged_today_counts_finished_hours_of_today(hass):
         {"start": (current - timedelta(days=1)).isoformat(), "battery_w": -3000},
     ]
     assert planner._discharged_today(current) == 2.0
+
+
+async def _setup_planner(hass, **extra):
+    _price_state(hass)
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "50")
+    return await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_BATTERY_CAPACITY: 10,
+        CONF_BATTERY_MAX_CHARGE: 3,
+        CONF_BATTERY_MAX_DISCHARGE: 5,
+        CONF_HP_RUNNING: None,
+        **extra,
+    })
+
+
+async def test_planner_settings_are_numbers(hass):
+    await _setup_planner(hass, battery_max_cycles=1.5)  # kept by v0.5.0
+    level = hass.states.get("number.powerpilot_min_battery_level")
+    cycles = hass.states.get("number.powerpilot_max_battery_cycles")
+    spread = hass.states.get("number.powerpilot_min_price_spread")
+    assert float(level.state) == 10
+    assert float(cycles.state) == 1.5
+    assert float(spread.state) == 0
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["max_charge_kw"] == 3
+    assert plan.attributes["max_discharge_kw"] == 5
+
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_min_price_spread", "value": 0.25},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_min_battery_level", "value": 20},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert float(hass.states.get("number.powerpilot_min_price_spread").state) == 0.25
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["min_spread"] == 0.25
+    assert plan.attributes["min_soc"] == 20
+    assert all(h["soc"] >= 20 for h in plan.attributes["hours"])
+
+
+async def test_no_setting_numbers_without_planner(hass):
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    assert hass.states.get("number.powerpilot_max_battery_cycles") is None

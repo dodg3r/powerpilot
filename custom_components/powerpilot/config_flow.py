@@ -20,10 +20,8 @@ from .const import (
     BATTERY_NUMBER_KEYS,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_INVERT,
-    CONF_BATTERY_MAX_CYCLES,
-    CONF_BATTERY_MAX_POWER,
-    CONF_BATTERY_MIN_SOC,
-    CONF_BATTERY_MIN_SPREAD,
+    CONF_BATTERY_MAX_CHARGE,
+    CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
     CONF_GRID_EXPORT,
@@ -41,9 +39,6 @@ from .const import (
     CONF_SOLAR_POWER,
     DEFAULT_BATTERY_CAPACITY,
     DEFAULT_BATTERY_MAX_POWER,
-    DEFAULT_BATTERY_MAX_CYCLES,
-    DEFAULT_BATTERY_MIN_SOC,
-    DEFAULT_BATTERY_MIN_SPREAD,
     DEFAULT_NAME,
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
@@ -55,15 +50,14 @@ from .const import (
     HP_RUNNING_DOMAINS,
     SENSOR_DOMAINS,
     SOLAR_FORECAST_KEYS,
+    battery_powers,
     entity_list,
 )
 
 _BATTERY_NUMBERS = {
     CONF_BATTERY_CAPACITY: (DEFAULT_BATTERY_CAPACITY, 0, 100, 0.1),
-    CONF_BATTERY_MAX_POWER: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
-    CONF_BATTERY_MIN_SOC: (DEFAULT_BATTERY_MIN_SOC, 0, 90, 1),
-    CONF_BATTERY_MAX_CYCLES: (DEFAULT_BATTERY_MAX_CYCLES, 0, 10, 0.1),
-    CONF_BATTERY_MIN_SPREAD: (DEFAULT_BATTERY_MIN_SPREAD, 0, 10, 0.01),
+    CONF_BATTERY_MAX_CHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
+    CONF_BATTERY_MAX_DISCHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
 }
 
 _DOMAINS = {
@@ -153,12 +147,19 @@ def normalize_price(user_input: dict) -> dict:
 
 
 def battery_schema(current: dict | None = None) -> vol.Schema:
-    """Battery size, power and reserve for the planner, plus solar forecast."""
+    """The battery's fixed facts (size, charge and discharge power) and the
+    solar forecast. Settings that change over time are number entities."""
     current = current or {}
     fields: dict[Any, Any] = {}
+    charge, discharge = battery_powers(current)
+    filled = {
+        **current,
+        CONF_BATTERY_MAX_CHARGE: charge or None,
+        CONF_BATTERY_MAX_DISCHARGE: discharge or None,
+    }
     for key in BATTERY_NUMBER_KEYS:
         default, low, high, step = _BATTERY_NUMBERS[key]
-        value = current.get(key)
+        value = filled.get(key)
         fields[vol.Optional(key, default=default if value is None else value)] = (
             selector.NumberSelector(
                 selector.NumberSelectorConfig(
