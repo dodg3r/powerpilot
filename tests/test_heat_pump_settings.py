@@ -116,4 +116,4 @@ async def test_no_heat_pump_no_settings(hass):
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     assert hass.states.get("select.powerpilot_heat_pump_mode") is None
-    assert hass.states.async_entity_ids("switch") == []
+    assert hass.states.async_entity_ids("switch") == ["switch.powerpilot_debug_log"]

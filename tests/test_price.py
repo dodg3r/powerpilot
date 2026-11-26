@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from custom_components.powerpilot.price import (
     build_snapshot,
+    keep_known_prices,
     price_level,
     total_price,
     total_prices,
@@ -44,3 +45,17 @@ def test_snapshot_without_prices():
     snap = build_snapshot({}, datetime(2026, 11, 25, tzinfo=timezone.utc), None, "not_mapped")
     assert snap.hours == []
     assert snap.current is None
+
+
+def test_keep_known_prices():
+    now = datetime(2026, 11, 26, 20, tzinfo=timezone.utc)
+    yesterday = now - timedelta(days=1)
+    old = {yesterday: 9.0, now - timedelta(hours=2): 1.0, now: 2.0, now + timedelta(hours=5): 3.0}
+    # New prices always win.
+    assert keep_known_prices(old, {now: 5.0}, now) == ({now: 5.0}, False)
+    # An empty read keeps today and later, not yesterday.
+    kept, was_kept = keep_known_prices(old, {}, now)
+    assert was_kept is True
+    assert kept == {now - timedelta(hours=2): 1.0, now: 2.0, now + timedelta(hours=5): 3.0}
+    # Nothing known: nothing kept.
+    assert keep_known_prices({yesterday: 9.0}, {}, now) == ({}, False)

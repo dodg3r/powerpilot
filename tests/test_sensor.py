@@ -432,3 +432,34 @@ async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass):
     hass.states.async_set("sensor.evsc_night_charge_plan", "planned", {"planned": [], "power_kw": 7.0})
     await hass.async_block_till_done()
     assert hass.states.get("sensor.powerpilot_battery_plan").attributes["ev_kwh"] is None
+
+
+async def test_price_sensor_keeps_prices_on_an_empty_read(hass):
+    _price_state(hass)
+    await _setup(hass, {"name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.nordpool", CONF_HP_RUNNING: None})
+    hours = len(hass.states.get("sensor.powerpilot_price").attributes["hours"])
+    assert hours > 0
+    # The price sensor comes back without its price lists (not ready).
+    hass.states.async_set("sensor.nordpool", "unavailable", {})
+    await hass.async_block_till_done()
+    price = hass.states.get("sensor.powerpilot_price")
+    assert len(price.attributes["hours"]) == hours
+    assert price.attributes["source"] == "attributes"
+    assert price.attributes["price_sensor"] == "sensor.nordpool"
+
+
+async def test_price_sensor_late_start(hass):
+    await _setup(hass, {"name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.nordpool", CONF_HP_RUNNING: None})
+    price = hass.states.get("sensor.powerpilot_price")
+    assert price.attributes["source"] == "sensor_missing"
+    assert price.attributes["hours"] == []
+    _price_state(hass)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_price").attributes["hours"]
+
+
+async def test_debug_log_switch_off_by_default(hass):
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    switch = hass.states.get("switch.powerpilot_debug_log")
+    assert switch.state == "off"
+    assert switch.attributes["log_file"] is None

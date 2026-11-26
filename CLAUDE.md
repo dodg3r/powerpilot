@@ -19,7 +19,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   not offered in the UI yet. Reason: warranties of battery and heat pump.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
-  switches and `switch.powerpilot_battery_covers_ev`, `switch.py`) are not
+  switches, `switch.powerpilot_battery_covers_ev` and
+  `switch.powerpilot_debug_log`, `switch.py`) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -28,7 +29,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   run. The Overview shows only whole-house results (flows, price chart, plan
   against outcome, when each device is planned to run) and has no controls.
   The Settings tab holds only system-wide settings (battery mode, planner
-  settings, battery covers EV).
+  settings, battery covers EV, debug log).
 - Mode per device: Read (default) / Shadow. Control exists only as a
   constant and is never offered (`DEVICE_MODES_OFFERED`).
 - Fixed facts (battery size, charge / discharge power) belong in the config
@@ -51,7 +52,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (10 min, on change), builds snapshots, notifies entities
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
 - `price.py` — total price (price + addition) × (1 + VAT), levels, chart
-  snapshot; `price_source.py` (from EV Smart Charger) reads the sensor
+  snapshot, `keep_known_prices` (an empty read keeps today's known prices);
+  `price_source.py` (from EV Smart Charger) reads the sensor. The hub
+  re-reads every 30 s (up to 10 min), on Home Assistant started and on the
+  Nord Pool service registered while it has no prices at start (v0.12.0)
+- `debug_log.py` — pure debug log to a file (v0.12.0, like EV Smart
+  Charger): `custom_components/powerpilot/logs/<date>.log`, 14 days, written
+  from a `QueueListener` thread, HA's log keeps its level;
+  `switch.powerpilot_debug_log` turns it on (restored before the first
+  price read)
 - `load_profile.py` — pure house-use estimate per clock hour (24 values
   plus a shared average), kept in the plan sensor over restarts
 - `planner.py` — pure battery planner (dynamic programming over the stored
@@ -100,7 +109,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (house, price chart, plan against outcome, devices), one per device (or
   one Devices tab with a dropdown above three devices; a heat pump's tab
   has its schedule and its settings) and Settings (system-wide only:
-  battery mode, planner settings, battery covers EV); calls no service
+  battery mode, planner settings, battery covers EV, debug log); calls no service
   except `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on PowerPilot's own settings
   (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
@@ -119,6 +128,26 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.12.0
+- FIX: after a restart the price chart often said "No prices yet" although
+  the price sensor had prices. The sensor (Nord Pool, or one synced from
+  another Home Assistant) is often not ready when PowerPilot starts, and the
+  next read came only when the sensor changed or after 10 minutes. Now, as
+  long as there are no prices, PowerPilot re-reads every 30 seconds for up
+  to 10 minutes, when Home Assistant has started and when the Nord Pool
+  service appears.
+- An empty price read keeps the prices already known for today and later,
+  so a short drop does not blank the chart and the plans.
+- The page tells why there are no prices: no price sensor picked, waiting
+  for the sensor, or waiting for prices from it. `sensor.powerpilot_price`
+  has a new attribute `price_sensor`.
+- Debug log to a file, like EV Smart Charger: `switch.powerpilot_debug_log`
+  (Settings tab → Troubleshooting, off by default) writes everything
+  PowerPilot logs to `custom_components/powerpilot/logs/<YYYY-MM-DD>.log`,
+  one file per day, 14 days kept. Price reads, retries and changes of the
+  battery plan and heat pump schedules are logged. Home Assistant's own log
+  keeps its level.
 
 ### v0.11.0
 - PowerPilot page layout: each heat pump's settings (mode, Auto / Manual,

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.11.0"
+VERSION = "0.12.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -42,6 +42,10 @@ DEFAULT_PRICE_ADDITION = 0.0
 DEFAULT_PRICE_VAT = 0.0
 # Prices are re-read this often (and whenever the price sensor changes).
 PRICE_REFRESH_SECONDS = 10 * 60
+# Quick re-reads while the price sensor is not ready at start (v0.12.0):
+# every 30 s, at most 20 times (10 min), then the normal re-read.
+PRICE_RETRY_SECONDS = 30
+PRICE_RETRY_TRIES = 20
 
 # Battery planner (v0.3.0, shadow mode: plans, never commands).
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"   # 0 = no planner

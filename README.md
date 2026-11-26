@@ -79,6 +79,14 @@ shows the total price per kWh: (price + addition) × (1 + VAT / 100). Put
 energy tax, supplier markup and grid fee per kWh (excluding VAT) in the
 addition.
 
+At start the price sensor is often not ready yet (Nord Pool still loading,
+or a sensor synced from another Home Assistant not connected yet).
+PowerPilot then re-reads it every 30 seconds for up to 10 minutes, when
+Home Assistant has started and when the Nord Pool service appears. A read
+that comes back empty keeps the prices already known for today and later.
+The page says whether no sensor is picked or it is waiting for the sensor;
+`sensor.powerpilot_price` has the attributes `source` and `price_sensor`.
+
 ## Home battery planner (shadow mode)
 
 PowerPilot plans when the home battery should charge, rest or cover the
@@ -238,6 +246,16 @@ More entities:
 Change the mapping any time under the integration's **Configure**: it
 opens with a menu, **Devices** (only the device list) or **All settings**
 (house meters, price, battery planner).
+
+## Debug log
+
+`switch.powerpilot_debug_log` (PowerPilot page, Settings tab →
+Troubleshooting) writes everything PowerPilot logs, debug included, to
+`custom_components/powerpilot/logs/<YYYY-MM-DD>.log`: one file per day,
+the last 14 days are kept. Home Assistant's own log is not flooded. When it
+was on before a restart, it is on again before the first price read, so the
+start is in the file too. The path of today's file is the switch's
+`log_file` attribute. Off by default.
 
 ## License
 
