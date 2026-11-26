@@ -28,12 +28,6 @@ from .const import (
 from .house import describe
 from .hub import Device, PowerPilotHub
 
-_TYPE_MODELS = {
-    "heat_pump": "Heat pump",
-    "ev_charger": "EV charger",
-    "other": "Device",
-}
-
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
@@ -50,6 +44,8 @@ async def async_setup_entry(
             DevicePowerSensor(hub, entry, device),
             DeviceEnergyTodaySensor(hub, entry, device),
         ]
+        if device.settings is not None:
+            entities.append(HeatPumpScheduleSensor(hub, entry, device))
     async_add_entities(entities)
 
 
@@ -235,14 +231,7 @@ class DeviceEntity(PowerPilotEntity):
     ) -> None:
         super().__init__(hub, entry, f"{device.slug}_{what}")
         self.device = device
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, f"{entry.entry_id}_{device.slug}")},
-            name=device.name,
-            manufacturer=MANUFACTURER,
-            model=_TYPE_MODELS.get(device.type, "Device"),
-            sw_version=VERSION,
-            via_device=(DOMAIN, entry.entry_id),
-        )
+        self._attr_device_info = device.device_info(entry.entry_id)
 
 
 class DeviceStatusSensor(DeviceEntity):
@@ -350,6 +339,36 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         self._attr_extra_state_attributes = {
             "date": self._date,
             "baseline_kwh": self._baseline,
+        }
+
+
+class HeatPumpScheduleSensor(DeviceEntity):
+    """Would the heat pump run now (shadow mode): run / off; the hours ahead
+    and the settings are attributes. Nothing is sent to the heat pump."""
+
+    _attr_name = "Schedule"
+    _attr_icon = "mdi:calendar-clock"
+    _unrecorded_attributes = frozenset({"hours"})
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "schedule")
+
+    def _update_from_hub(self) -> None:
+        plan = self.device.plan
+        settings = self.device.settings
+        self._attr_native_value = plan.state if plan else None
+        self._attr_extra_state_attributes = {
+            "mode": settings.mode,
+            "schedule_mode": settings.schedule_mode,
+            "reason": plan.reason if plan else None,
+            "outdoor_limit": settings.outdoor_limit,
+            "max_outdoor_temperature": settings.max_outdoor_c,
+            "outdoor_temperature": getattr(self.device.snapshot, "outdoor_c", None),
+            "blocked": plan.blocked if plan else False,
+            "run_hours": settings.run_hours,
+            "planned_hours_today": plan.planned_hours_today if plan else 0.0,
+            "unit": self.hub.price_unit,
+            "hours": plan.hours if plan else [],
         }
 
 

@@ -17,6 +17,7 @@ car, heat).
 | --- | --- |
 | Generic heat pump | Read only (0.1) |
 | Devices: heat pumps, EV chargers and other devices, a tab each | Read only (0.8) |
+| Heat pump schedule: Auto (cheapest hours) / Manual (per weekday) | Shadow mode (0.9): shown, nothing is sent |
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (price + addition, VAT) | Read only (0.2) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
@@ -168,6 +169,30 @@ Works with any brand: you pick the entities its integration offers.
 - Eco is on when the state is on, or when a mode name contains `eco`.
 - Status: `off`, `on`, `eco` or `unknown`, with temperatures, power and
   energy as attributes.
+
+#### Schedule (shadow mode)
+
+Each heat pump has its own settings on the Settings tab of the PowerPilot
+page (also entities, kept over restarts):
+
+| Setting | Entity |
+| --- | --- |
+| Mode: Read (default) / Shadow | `select.powerpilot_<slug>_mode` |
+| Schedule: Auto / Manual | `select.powerpilot_<slug>_schedule_mode` |
+| Auto: run hours per day (on the day's cheapest hours) | `number.powerpilot_<slug>_run_hours` |
+| Manual: the weekday on / off | `switch.powerpilot_<slug>_monday` … `_sunday` |
+| Manual: start / stop time (every 15 minutes) | `select.powerpilot_<slug>_monday_start` / `_stop` … |
+| Only below outdoor temperature | `switch.powerpilot_<slug>_outdoor_limit` |
+| Outdoor temperature limit (°C) | `number.powerpilot_<slug>_max_outdoor_temp` |
+
+A stop before the start runs past midnight. The outdoor limit uses the
+heat pump's outdoor temperature now for every hour ahead.
+
+`sensor.powerpilot_<slug>_schedule` shows whether the heat pump would run
+now (`run` / `off`, nothing in Read), with the reason (`auto`, `manual`,
+`outdoor_limit`, `no_prices`), the hours ahead and the planned hours today.
+The heat pump's tab on the page draws the hours ahead. Nothing is sent to
+the heat pump.
 
 ### EV charger
 

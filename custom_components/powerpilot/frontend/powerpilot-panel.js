@@ -10,8 +10,9 @@
  *
  * Draws the house with its energy flows, the electricity price and the
  * battery planner's decisions (shadow mode) from PowerPilot's own sensors.
- * The only services it calls are number.set_value and select.select_option
- * on PowerPilot's own settings (number.powerpilot_*, select.powerpilot_*),
+ * The only services it calls are number.set_value, select.select_option and
+ * switch.turn_on / turn_off on PowerPilot's own settings (number.powerpilot_*,
+ * select.powerpilot_*, and since v0.9.0 a heat pump's switch.powerpilot_*),
  * like the EV Smart Charger dashboard; it never calls a service on a device. The price chart follows the design of
  * the EV Smart Charger price chart.
  */
@@ -19,6 +20,13 @@ const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const DEVICE_KEY = "powerpilot-device";
 const MAX_DEVICE_TABS = 3;
+const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+// A heat pump's own settings (v0.9.0): [domain, entity key].
+const HP_SETTINGS = [
+  ["select", "mode"], ["select", "schedule_mode"], ["number", "run_hours"],
+  ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
+  ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
+];
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
@@ -50,6 +58,28 @@ const TEXT = {
     devices: "Devices",
     devicesEmpty: "No devices. Add heat pumps, EV chargers and more under Configure → Devices.",
     energyToday: "Energy today",
+    hp: {
+      title: "Schedule",
+      mode: "Mode",
+      modeNote: "Read: PowerPilot only shows the heat pump. Shadow: it also shows when the heat pump would run. Nothing is ever sent to the heat pump.",
+      schedule: "Schedule",
+      schedules: { auto: "Auto", manual: "Manual" },
+      autoNote: "Auto: the heat pump would run the day's cheapest hours.",
+      manualNote: "Manual: start and stop per weekday. A stop before the start runs past midnight.",
+      runHours: "Run hours per day",
+      outdoorLimit: "Only below outdoor temperature",
+      maxOutdoor: "Outdoor temperature below",
+      days: { monday: "Mon", tuesday: "Tue", wednesday: "Wed", thursday: "Thu", friday: "Fri", saturday: "Sat", sunday: "Sun" },
+      start: "Start",
+      stop: "Stop",
+      wouldRun: "Would run now",
+      wouldRest: "Would not run now",
+      plannedToday: "Planned today",
+      readNote: "Read mode: no schedule. Pick Shadow on the Settings tab.",
+      reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet" },
+      legendRun: "Would run",
+      legendBlocked: "Stopped by the outdoor limit",
+    },
     chargerStatus: "Charger status",
     deviceState: {
       heat_pump: { off: "Off", on: "Running", eco: "Eco", unknown: "Unknown" },
@@ -149,6 +179,28 @@ const TEXT = {
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till värmepumpar, billaddare med mera under Konfigurera → Enheter.",
     energyToday: "Energi i dag",
+    hp: {
+      title: "Schema",
+      mode: "Läge",
+      modeNote: "Läsa: PowerPilot visar bara värmepumpen. Skugga: den visar också när värmepumpen skulle gå. Inget skickas någonsin till värmepumpen.",
+      schedule: "Schema",
+      schedules: { auto: "Auto", manual: "Manuellt" },
+      autoNote: "Auto: värmepumpen skulle gå dygnets billigaste timmar.",
+      manualNote: "Manuellt: start och stopp per veckodag. Ett stopp före starten går över midnatt.",
+      runHours: "Drifttimmar per dygn",
+      outdoorLimit: "Bara under utetemperatur",
+      maxOutdoor: "Utetemperatur under",
+      days: { monday: "Mån", tuesday: "Tis", wednesday: "Ons", thursday: "Tor", friday: "Fre", saturday: "Lör", sunday: "Sön" },
+      start: "Start",
+      stop: "Stopp",
+      wouldRun: "Skulle gå nu",
+      wouldRest: "Skulle inte gå nu",
+      plannedToday: "Planerat i dag",
+      readNote: "Läsläge: inget schema. Välj Skugga på fliken Inställningar.",
+      reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än" },
+      legendRun: "Skulle gå",
+      legendBlocked: "Stoppad av utetemperaturen",
+    },
     chargerStatus: "Laddarens status",
     deviceState: {
       heat_pump: { off: "Av", on: "Går", eco: "Eco", unknown: "Okänt" },
@@ -262,7 +314,10 @@ class PowerPilotPanel extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     const house = hass.states[HOUSE];
-    const deviceIds = this._devices(hass).flatMap((d) => [this._statusId(d), this._energyId(d)]);
+    const deviceIds = this._devices(hass).flatMap((d) => [
+      this._statusId(d), this._energyId(d),
+      ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
+    ]);
     const key = [HOUSE, PRICE, PLAN, MODE, ...SETTINGS.map((x) => x.id), ...deviceIds]
       .map((id) => {
         const s = hass.states[id];
@@ -297,6 +352,20 @@ class PowerPilotPanel extends HTMLElement {
 
   _energyId(d) {
     return `sensor.powerpilot_${d.slug}_energy_today`;
+  }
+
+  _scheduleId(d) {
+    return `sensor.powerpilot_${d.slug}_schedule`;
+  }
+
+  _hpId(d, domain, key) {
+    return `${domain}.powerpilot_${d.slug}_${key}`;
+  }
+
+  // Only a heat pump's own settings, of a heat pump PowerPilot lists.
+  _isHpSetting(entityId, domain) {
+    return this._devices().filter((d) => d.type === "heat_pump").some((d) =>
+      HP_SETTINGS.some(([dom, key]) => dom === domain && entityId === this._hpId(d, dom, key)));
   }
 
   // Tabs: overview, one per device (or one "devices" tab), settings.
@@ -384,7 +453,7 @@ class PowerPilotPanel extends HTMLElement {
     const device = this._tabDevice(devices);
     let body;
     if (this._tab === "settings") {
-      body = this._settingsTab(t, plan);
+      body = this._settingsTab(t, plan, devices);
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
@@ -441,6 +510,15 @@ class PowerPilotPanel extends HTMLElement {
         this._render();
       });
     }
+    this.shadowRoot.querySelectorAll("[data-select-entity]").forEach((node) => {
+      node.addEventListener("click", () => this._selectOption(node.dataset.selectEntity, node.dataset.option));
+    });
+    this.shadowRoot.querySelectorAll("[data-time-entity]").forEach((node) => {
+      node.addEventListener("change", () => this._selectOption(node.dataset.timeEntity, node.value));
+    });
+    this.shadowRoot.querySelectorAll("[data-toggle]").forEach((node) => {
+      node.addEventListener("click", () => this._toggle(node.dataset.toggle));
+    });
     this.shadowRoot.querySelectorAll("[data-mode]").forEach((node) => {
       node.addEventListener("click", () => this._setMode(node.dataset.mode));
     });
@@ -737,9 +815,11 @@ class PowerPilotPanel extends HTMLElement {
 
   /* ---------- settings tab ---------- */
 
-  _settingsTab(t, plan) {
-    if (!plan) return `<div class="card"><p class="muted">${t.planHint}</p></div>`;
-    return `${this._modeCard(t)}${this._settingsCard(t)}`;
+  _settingsTab(t, plan, devices) {
+    const pumps = devices.filter((d) => d.type === "heat_pump");
+    const battery = plan ? `${this._modeCard(t)}${this._settingsCard(t)}`
+      : pumps.length ? "" : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+    return battery + pumps.map((d) => this._hpSettingsCard(t, d)).join("");
   }
 
   _modeCard(t) {
@@ -832,7 +912,7 @@ class PowerPilotPanel extends HTMLElement {
   // One step up or down, rounded to the step's decimals (0.01 steps add
   // float noise), kept inside min / max. Only PowerPilot's own settings.
   async _stepSetting(entityId, direction) {
-    if (!this._hass || !SETTINGS.some((x) => x.id === entityId)) return;
+    if (!this._hass || !(SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     const current = Number(st.state);
@@ -844,6 +924,143 @@ class PowerPilotPanel extends HTMLElement {
     const next = Math.min(max, Math.max(min, Number((current + direction * step).toFixed(decimals))));
     if (next === current) return;
     await this._hass.callService("number", "set_value", { entity_id: entityId, value: next });
+  }
+
+  /* ---------- heat pump schedule (v0.9.0) ---------- */
+
+  _stepper(t, entityId, digits) {
+    const st = this._hass.states[entityId];
+    if (!st) return "–";
+    const value = this._hasPrice(st.state) ? this._num(Number(st.state), digits) : "–";
+    const unit = st.attributes.unit_of_measurement || "";
+    return `
+      <div class="stepper">
+        <button data-entity="${entityId}" data-step="-1" aria-label="−">−</button>
+        <b>${value}${unit ? ` <small>${unit}</small>` : ""}</b>
+        <button data-entity="${entityId}" data-step="1" aria-label="+">+</button>
+      </div>`;
+  }
+
+  _segmented(entityId, labels) {
+    const st = this._hass.states[entityId];
+    if (!st) return "";
+    const options = (st.attributes.options || []).filter((o) => labels[o]);
+    return `
+      <div class="segmented">
+        ${options.map((o) => `
+          <button data-select-entity="${entityId}" data-option="${o}" class="${st.state === o ? "on" : ""}">${labels[o]}</button>`).join("")}
+      </div>`;
+  }
+
+  _switchButton(entityId, label) {
+    const st = this._hass.states[entityId];
+    const on = st && st.state === "on";
+    return `<button class="toggle ${on ? "on" : ""}" data-toggle="${entityId}" role="switch"
+      aria-checked="${on}" aria-label="${this._esc(label)}" ${st ? "" : "disabled"}><i></i></button>`;
+  }
+
+  _timeSelect(entityId, label) {
+    const st = this._hass.states[entityId];
+    if (!st) return "";
+    return `<select class="time" data-time-entity="${entityId}" aria-label="${this._esc(label)}">
+      ${(st.attributes.options || []).map((o) => `<option ${o === st.state ? "selected" : ""}>${o}</option>`).join("")}
+    </select>`;
+  }
+
+  _hpSettingsCard(t, d) {
+    const h = t.hp;
+    const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
+    const manual = sched && sched.state === "manual";
+    const week = DAYS.map((day) => `
+      <div class="day-row">
+        <span class="day-name">${h.days[day]}</span>
+        ${this._switchButton(this._hpId(d, "switch", day), h.days[day])}
+        ${this._timeSelect(this._hpId(d, "select", `${day}_start`), `${h.days[day]} ${h.start}`)}
+        <span class="muted">–</span>
+        ${this._timeSelect(this._hpId(d, "select", `${day}_stop`), `${h.days[day]} ${h.stop}`)}
+      </div>`).join("");
+    return `
+      <div class="card">
+        <h2><ha-icon icon="${DEVICE_ICONS.heat_pump}" style="color:${DEVICE_COLORS.heat_pump}"></ha-icon>
+          ${this._esc(d.name)}</h2>
+        <div class="setting-block">
+          <span class="setting-name">${h.mode}</span>
+          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
+          <p class="muted small">${h.modeNote}</p>
+        </div>
+        <div class="setting-block">
+          <span class="setting-name">${h.schedule}</span>
+          ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
+          <p class="muted small">${manual ? h.manualNote : h.autoNote}</p>
+        </div>
+        ${manual ? `<div class="week">${week}</div>` : `
+          <div class="setting">
+            <span class="setting-name">${h.runHours}</span>
+            ${this._stepper(t, this._hpId(d, "number", "run_hours"), 0)}
+          </div>`}
+        <div class="setting">
+          <span class="setting-name">${h.outdoorLimit}</span>
+          ${this._switchButton(this._hpId(d, "switch", "outdoor_limit"), h.outdoorLimit)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${h.maxOutdoor}</span>
+          ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
+        </div>
+      </div>`;
+  }
+
+  // Only a heat pump's own selects, only options they offer.
+  async _selectOption(entityId, option) {
+    if (!this._hass || !this._isHpSetting(entityId, "select")) return;
+    const st = this._hass.states[entityId];
+    if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
+    await this._hass.callService("select", "select_option", { entity_id: entityId, option });
+  }
+
+  // Only a heat pump's own switches.
+  async _toggle(entityId) {
+    if (!this._hass || !this._isHpSetting(entityId, "switch")) return;
+    const st = this._hass.states[entityId];
+    if (!st) return;
+    await this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: entityId });
+  }
+
+  _scheduleCard(t, d) {
+    const h = t.hp;
+    const st = this._hass.states[this._scheduleId(d)];
+    if (!st) return "";
+    const a = st.attributes;
+    if (a.mode !== "shadow" || !Array.isArray(a.hours) || !a.hours.length) {
+      return `<div class="card"><h2>${h.title}</h2><p class="muted">${h.readNote}</p></div>`;
+    }
+    const cells = a.hours.map((hour, i) => {
+      const date = new Date(hour.start);
+      const run = Number(hour.run) || 0;
+      const blocked = !run && Number(hour.scheduled) > 0;
+      const tick = date.getHours() % 3 === 0
+        ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
+      return `<div class="sched-cell${i === 0 ? " now" : ""}${blocked ? " blocked" : ""}"
+        title="${this._hourLabel(hour.start)}">
+        <i style="height:${(run * 100).toFixed(0)}%"></i>${tick}</div>`;
+    }).join("");
+    const reason = h.reasons[a.reason] || "";
+    return `
+      <div class="card">
+        <h2>${h.title} <span class="shadow">${t.modes.shadow}</span></h2>
+        <div class="plan-now">
+          <b>${st.state === "run" ? h.wouldRun : h.wouldRest}</b>
+          ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
+        </div>
+        <div class="sched">${cells}</div>
+        <div class="np-legend">
+          <span><i class="dot a-charge"></i>${h.legendRun}</span>
+          ${a.outdoor_limit ? `<span><i class="dot blocked"></i>${h.legendBlocked}</span>` : ""}
+        </div>
+        <div class="stats">
+          <div><span>${h.plannedToday}</span><b>${this._num(Number(a.planned_hours_today) || 0, 1)} h</b></div>
+          ${a.schedule_mode === "auto" ? `<div><span>${h.runHours}</span><b>${this._num(Number(a.run_hours) || 0, 0)} h</b></div>` : ""}
+        </div>
+      </div>`;
   }
 
   /* ---------- devices ---------- */
@@ -877,7 +1094,8 @@ class PowerPilotPanel extends HTMLElement {
             ${this._esc(d.name)}</option>`).join("")}
         </select>
       </div>` : "";
-    return picker + this._deviceCard(t, device);
+    return picker + this._deviceCard(t, device)
+      + (device.type === "heat_pump" ? this._scheduleCard(t, device) : "");
   }
 
   _deviceCard(t, device) {
@@ -1062,6 +1280,31 @@ const STYLE = `
     background: var(--card-background-color, #fff); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); }
   .tabs { flex-wrap: wrap; }
+  .setting-block { padding: 6px 0 10px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
+  .setting-block .setting-name { display: block; margin-bottom: 6px; }
+  .week { padding: 6px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
+  .day-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .day-name { width: 40px; font-size: 14px; }
+  select.time { padding: 4px 6px; border-radius: 6px; font-size: 14px;
+    background: var(--card-background-color, #fff); color: var(--primary-text-color);
+    border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); }
+  .toggle { position: relative; width: 40px; height: 22px; border-radius: 11px; cursor: pointer; padding: 0;
+    border: none; background: color-mix(in srgb, var(--primary-text-color) 25%, transparent); flex: none; }
+  .toggle i { position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%;
+    background: #fff; transition: left 150ms ease; }
+  .toggle.on { background: var(--pp-indigo); }
+  .toggle.on i { left: 21px; }
+  .toggle:disabled { opacity: 0.4; cursor: default; }
+  .sched { display: flex; gap: 2px; height: 36px; margin: 10px 0 20px; }
+  .sched-cell { position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: flex-end;
+    border-radius: 3px; background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .sched-cell i { display: block; width: 100%; border-radius: 3px;
+    background: linear-gradient(180deg, var(--pp-purple), var(--pp-indigo)); }
+  .sched-cell.blocked { outline: 1px dashed var(--pp-solar); outline-offset: -1px; }
+  .sched-cell.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
+  .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
+    color: var(--secondary-text-color); }
+  .dot.blocked { background: none; outline: 1px dashed var(--pp-solar); }
 `;
 
 if (!customElements.get("powerpilot-panel")) {

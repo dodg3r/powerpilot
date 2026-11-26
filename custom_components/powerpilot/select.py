@@ -14,16 +14,35 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DEVICE_MODES_OFFERED, DOMAIN, MANUFACTURER, VERSION
-from .hub import PowerPilotHub
+from .device_settings import DAY_NAMES, DeviceSettingEntity, heat_pumps
+from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
+from .hub import Device, PowerPilotHub
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    if hub.planner is None:
-        return
-    async_add_entities([BatteryModeSelect(hub, entry)])
+    entities: list[SelectEntity] = []
+    if hub.planner is not None:
+        entities.append(BatteryModeSelect(hub, entry))
+    for device in heat_pumps(hub):
+        entities += [
+            DeviceSelect(hub, entry, device, "mode", "mode", "Mode",
+                         "mdi:eye-outline", list(DEVICE_MODES_OFFERED)),
+            DeviceSelect(hub, entry, device, "schedule_mode", "schedule_mode",
+                         "Schedule mode", "mdi:calendar-sync", list(SCHEDULE_MODES)),
+        ]
+        for day, name in DAY_NAMES.items():
+            for part, label, icon in (
+                ("start", "start", "mdi:clock-start"),
+                ("stop", "stop", "mdi:clock-end"),
+            ):
+                entities.append(
+                    DeviceSelect(hub, entry, device, f"{day}_{part}", f"{day}_{part}",
+                                 f"{name} {label}", icon, list(TIME_OPTIONS))
+                )
+    async_add_entities(entities)
 
 
 class BatteryModeSelect(SelectEntity, RestoreEntity):
@@ -64,3 +83,33 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         if last is not None and last.state in DEVICE_MODES_OFFERED:
             self.hub.set_battery_mode(last.state)
         self.async_write_ha_state()
+
+
+class DeviceSelect(DeviceSettingEntity, SelectEntity):
+    """A heat pump's mode (Read / Shadow; Control is not offered), its
+    schedule mode (Auto / Manual) or a start / stop time of a weekday."""
+
+    def __init__(
+        self,
+        hub: PowerPilotHub,
+        entry: ConfigEntry,
+        device: Device,
+        key: str,
+        setting: str,
+        name: str,
+        icon: str,
+        options: list[str],
+    ) -> None:
+        super().__init__(hub, entry, device, "select", key, setting, name, icon)
+        self._attr_options = options
+
+    @property
+    def current_option(self) -> str | None:
+        return self.setting_value
+
+    async def async_select_option(self, option: str) -> None:
+        if option in self.options:
+            self._store(option)
+
+    def _parse(self, state: str):
+        return state if state in self.options else None
