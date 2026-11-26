@@ -138,6 +138,9 @@ const TEXT = {
     outcome: "Outcome",
     cheap: "Cheap hour",
     socLine: "Battery level",
+    tempHour: "Outdoor",
+    outdoorNow: "Outdoor now",
+    tempEffect: "Use per °C colder",
     socPlanned: "Battery after the hour {soc} %",
     socMeasured: "Battery at the end of the hour {soc} %",
     saving: "Estimated saving",
@@ -283,6 +286,9 @@ const TEXT = {
     outcome: "Utfall",
     cheap: "Billig timme",
     socLine: "Batterinivå",
+    tempHour: "Ute",
+    outdoorNow: "Ute nu",
+    tempEffect: "Förbrukning per °C kallare",
     socPlanned: "Batteri efter timmen {soc} %",
     socMeasured: "Batteri vid timmens slut {soc} %",
     saving: "Beräknad besparing",
@@ -705,7 +711,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh,
+        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh, temp: h.temp,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -757,6 +763,7 @@ class PowerPilotPanel extends HTMLElement {
     // Details: the estimated house use and solar the plan counts on.
     if (this._details && !col.past) {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
+      if (this._hasPrice(col.temp)) parts.push(`<span class="muted">${t.tempHour} ${this._num(Number(col.temp), 0)} °C</span>`);
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
       if (Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     }
@@ -1295,6 +1302,10 @@ class PowerPilotPanel extends HTMLElement {
       tiles.push([t.level, a.level === null || a.level === undefined ? "–" : `${this._num(Number(a.level), 0)} %`]);
       const plan = this._hass.states[PLAN];
       if (plan && t.action[plan.state]) tiles.push([t.planNow, t.action[plan.state]]);
+      // The house use estimate follows the outdoor temperature (v0.14.0).
+      const pa = plan ? plan.attributes : {};
+      if (this._hasPrice(pa.outdoor_temperature)) tiles.push([t.outdoorNow, `${this._num(Number(pa.outdoor_temperature), 1)} °C`]);
+      if (Number(pa.load_slope_kw_per_c) > 0) tiles.push([t.tempEffect, `+${this._num(Number(pa.load_slope_kw_per_c), 2)} kW`]);
     }
     if (device.type === "solar") {
       const house = this._hass.states[HOUSE];

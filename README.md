@@ -73,6 +73,8 @@ panels and the home battery are devices (see below).
 | --- | --- |
 | Grid power | Net, W or kW. Plus = buying. Tick "shows plus when selling" if yours is the other way round |
 | Grid export power | Only if import and export are separate sensors |
+| Outdoor temperature | Optional. The house use estimate follows it (else the first heat pump's outdoor sensor) |
+| Weather forecast | Optional weather entity; the battery plan counts on more use in colder hours ahead |
 
 The house consumption is worked out: solar + grid − battery charging.
 `sensor.powerpilot_house` also has `solar_self_use_w` (solar used at home,
@@ -135,6 +137,16 @@ How it plans, for every known price hour from now on:
   The first measurement of an hour replaces the start value (1 kW), later
   ones weigh less and less, down to 20 %. Hours not measured yet use the
   average over all hours.
+- **Outdoor temperature** (0.14): the house uses more when it is cold. With
+  an outdoor temperature (the sensor picked in Configure → All settings,
+  else the first heat pump's outdoor sensor) PowerPilot also learns how
+  much more the house uses per degree colder than when each hour was learnt
+  (heating only, used once it has seen at least a day of hours with
+  different temperatures). With a weather entity (hourly forecast if the
+  integration offers one, e.g. Met.no; else daily) each hour ahead gets its
+  forecast temperature, so a cold snap raises the expected use before the
+  profile has caught up. `sensor.powerpilot_battery_plan` shows
+  `outdoor_temperature`, `load_slope_kw_per_c` and each hour's `temp`.
 - With a solar forecast, the day's total is spread over the daylight hours
   and solar beyond the house's use charges the battery for free.
 - **EV charging** (0.10): an EV charger device with a **charge plan**

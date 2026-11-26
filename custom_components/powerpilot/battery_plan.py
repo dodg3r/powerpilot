@@ -45,6 +45,7 @@ from .const import (
 from .heat_pump import _number, energy_to_kwh
 from .house import HouseSnapshot
 from .load_profile import LoadProfile
+from .weather import temps_ahead
 from .planner import (
     BatterySpec,
     PlanHour,
@@ -84,6 +85,10 @@ class PlanSnapshot:
     ev_kwh: float | None = None      # planned EV charging in the plan's hours
     days: list[dict] = field(default_factory=list)  # plan against outcome per day
     updated: datetime | None = None
+    # Outdoor temperature now and how much more the house uses per degree
+    # colder (v0.14.0).
+    outdoor_c: float | None = None
+    load_slope_kw_per_c: float = 0.0
 
 
 @dataclass
@@ -100,9 +105,20 @@ class _HourAverage:
     grid_s: float = 0.0
     house_s: float = 0.0
     ev_s: float = 0.0
+    temp: float = 0.0
+    temp_s: float = 0.0
 
-    def add(self, house: HouseSnapshot, seconds: float, ev_w: float | None = None) -> None:
+    def add(
+        self,
+        house: HouseSnapshot,
+        seconds: float,
+        ev_w: float | None = None,
+        temp_c: float | None = None,
+    ) -> None:
         self.seconds += seconds
+        if temp_c is not None:
+            self.temp += temp_c * seconds
+            self.temp_s += seconds
         if ev_w is not None:
             self.ev += ev_w * seconds
             self.ev_s += seconds
@@ -131,6 +147,10 @@ class _HourAverage:
     @property
     def house_w(self) -> float | None:
         return self._avg(self.house, self.house_s)
+
+    @property
+    def temp_c(self) -> float | None:
+        return self._avg(self.temp, self.temp_s)
 
     @property
     def base_w(self) -> float | None:
@@ -180,6 +200,8 @@ class BatteryPlanner:
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
+        self._outdoor_c: float | None = None
+        self._temp_forecast: dict[datetime, float] = {}
 
     @property
     def covers_ev(self) -> bool:
@@ -256,10 +278,14 @@ class BatteryPlanner:
         current_hour: datetime,
         ev_kwh: dict[datetime, float] | None = None,
         ev_w: float | None = None,
+        outdoor_c: float | None = None,
+        temp_forecast: dict[datetime, float] | None = None,
     ) -> None:
         """Record the reading; plan again on a new hour, new prices, a new
         charge plan or a timer."""
         self._ev_kwh = dict(ev_kwh or {})
+        self._outdoor_c = outdoor_c
+        self._temp_forecast = dict(temp_forecast or {})
         new_hour = self._sample(now, house, current_hour, prices, ev_w)
         price_key = hash(
             (tuple(sorted(prices.items())), tuple(sorted(self._ev_kwh.items())))
@@ -301,7 +327,7 @@ class BatteryPlanner:
                     _MAX_SAMPLE_SECONDS, (now - self._last_sample).total_seconds()
                 )
             # The first reading of an hour counts as one second.
-            self._hour.add(house, max(1.0, seconds), ev_w)
+            self._hour.add(house, max(1.0, seconds), ev_w, self._outdoor_c)
         self._last_sample = now
         return new_hour
 
@@ -312,7 +338,9 @@ class BatteryPlanner:
         prices: dict[datetime, float],
     ) -> None:
         if hour.base_w is not None and hour.seconds >= 600:
-            self.load.add(_clock_hour(hour.start), max(0.0, hour.base_w / 1000))
+            self.load.add(
+                _clock_hour(hour.start), max(0.0, hour.base_w / 1000), hour.temp_c
+            )
         actual = classify_actual(hour.battery_w, hour.grid_w)
         price = prices.get(hour.start)
         saved = actual_saving(
@@ -421,12 +449,16 @@ class BatteryPlanner:
         current_hour: datetime,
     ) -> None:
         snap = PlanSnapshot(
-            load_kw=round(self.load.estimate(_clock_hour(current_hour)), 2),
+            load_kw=round(
+                self.load.estimate(_clock_hour(current_hour), self._outdoor_c), 2
+            ),
             load_average_kw=round(self.load.average_kw, 2),
             load_profile=self.load.as_dict(),
             history=list(self._history),
             days=list(self._days),
             updated=now,
+            outdoor_c=self._outdoor_c,
+            load_slope_kw_per_c=round(self.load.slope_kw_per_c, 3),
         )
         upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
         soc = house.battery_soc if house else None
@@ -445,11 +477,13 @@ class BatteryPlanner:
 
         starts = [s for s, _ in upcoming]
         solar = self._solar_by_hour(starts)
+        # The house use follows the outdoor temperature ahead (v0.14.0).
+        temps = temps_ahead(starts, self._temp_forecast, self._outdoor_c)
         hours = [
             PlanHour(
                 start=s,
                 price=p,
-                load_kwh=self.load.estimate(_clock_hour(s)),
+                load_kwh=self.load.estimate(_clock_hour(s), temps.get(s)),
                 solar_kwh=solar.get(s, 0.0),
                 ev_kwh=self._ev_kwh.get(s, 0.0),
             )
@@ -474,6 +508,7 @@ class BatteryPlanner:
                 "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
                 "load_kwh": round(h.load_kwh, 2),
                 "ev_kwh": round(h.ev_kwh, 2),
+                "temp": temps.get(h.start),
             }
             for h, p in zip(hours, plan)
         ]

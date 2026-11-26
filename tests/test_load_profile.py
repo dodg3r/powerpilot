@@ -83,3 +83,65 @@ def test_entity_list():
     assert entity_list("") == []
     assert entity_list("sensor.a") == ["sensor.a"]
     assert entity_list(["sensor.a", "", None, "sensor.b"]) == ["sensor.a", "sensor.b"]
+
+
+def _cold_snap_profile():
+    """Learnt at 5 °C (1 kW every hour), then hours that use 0.2 kW more per
+    degree colder."""
+    profile = LoadProfile(average_kw=1.0)
+    for hour in range(24):
+        profile.add(hour, 1.0, 5.0)
+    for day in range(3):
+        for hour in range(24):
+            temp = 5.0 - 2 * ((hour + day) % 6)       # 5 ... -5 °C
+            profile.add(hour, 1.0 + 0.2 * (5.0 - temp), temp)
+    return profile
+
+
+def test_slope_is_learnt_from_colder_hours():
+    profile = _cold_snap_profile()
+    assert profile.slope_kw_per_c == pytest.approx(0.2, abs=0.05)
+    hour = 3
+    base = profile.estimate(hour)
+    learnt = profile.temps[hour]
+    # 10 degrees colder than the hour was learnt at: about 2 kW more.
+    assert profile.estimate(hour, learnt - 10) == pytest.approx(base + 10 * profile.slope_kw_per_c)
+    # Never below zero when it is much warmer.
+    assert profile.estimate(hour, 60) == 0.0
+    # Without a temperature: the plain estimate.
+    assert profile.estimate(hour, None) == base
+
+
+def test_no_slope_without_enough_varied_hours():
+    profile = LoadProfile(average_kw=1.0)
+    for hour in range(24):
+        profile.add(hour, 1.0, 5.0)
+        profile.add(hour, 1.5, 5.0)      # warmer or colder: no difference seen
+    assert profile.slope_kw_per_c == 0.0
+    assert profile.estimate(4, -20) == profile.estimate(4)
+    # Hours without a temperature leave the fit alone.
+    plain = LoadProfile(average_kw=1.0)
+    plain.add(2, 2.0)
+    assert plain.temps[2] is None and plain.temp_hours == 0
+
+
+def test_slope_ignores_more_use_when_warmer():
+    profile = LoadProfile(average_kw=1.0)
+    for hour in range(24):
+        profile.add(hour, 1.0, 0.0)
+    for day in range(3):
+        for hour in range(24):
+            temp = 2.0 * ((hour + day) % 6)
+            profile.add(hour, 1.0 + 0.3 * temp, temp)   # cooling, not heating
+    assert profile.slope_kw_per_c == 0.0
+
+
+def test_temperature_fit_is_kept():
+    profile = _cold_snap_profile()
+    again = LoadProfile.from_dict(profile.as_dict(), 1.0)
+    assert again.slope_kw_per_c == pytest.approx(profile.slope_kw_per_c, abs=0.01)
+    assert again.temps[5] == pytest.approx(profile.temps[5], abs=0.01)
+    assert again.average_temp == pytest.approx(profile.average_temp, abs=0.01)
+    # A profile kept before v0.14.0 has no temperatures.
+    old = LoadProfile.from_dict({"average_kw": 2.0, "hours": [1.0] * 24, "counts": [3] * 24}, 1.0)
+    assert old.temps == [None] * 24 and old.slope_kw_per_c == 0.0
