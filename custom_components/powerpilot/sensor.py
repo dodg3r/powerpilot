@@ -25,7 +25,6 @@ from .const import (
     MANUFACTURER,
     VERSION,
 )
-from .battery_plan import MODE_SHADOW
 from .house import describe
 from .hub import PowerPilotHub
 
@@ -152,14 +151,15 @@ class PriceSensor(PowerPilotEntity):
 class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
     """What the planner wants the battery to do now (shadow mode).
 
-    State: idle, charge (from the grid), solar or discharge.
+    State: idle, charge (from the grid), solar or discharge; none in read
+    mode (the battery mode select decides).
 
     The plan is only shown: nothing is sent to the battery.
     """
 
     _attr_name = "Battery plan"
     _attr_icon = "mdi:home-battery-outline"
-    _unrecorded_attributes = frozenset({"hours", "history", "load_profile"})
+    _unrecorded_attributes = frozenset({"hours", "history", "load_profile", "days"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "battery_plan")
@@ -171,6 +171,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
                 last.attributes.get("load_average_kw", last.attributes.get("load_kw")),
                 last.attributes.get("history"),
                 last.attributes.get("load_profile"),
+                last.attributes.get("days"),
             )
             self.hub.refresh()
         await super().async_added_to_hass()
@@ -183,7 +184,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
         self._attr_native_value = snap.action
         planner = self.hub.planner
         self._attr_extra_state_attributes = {
-            "mode": MODE_SHADOW,
+            "mode": self.hub.battery_mode,
             "reason": snap.reason,
             "capacity_kwh": planner.spec.capacity_kwh if planner else None,
             "max_charge_kw": planner.spec.charge_kw if planner else None,
@@ -201,6 +202,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "updated": snap.updated.isoformat() if snap.updated else None,
             "hours": snap.hours,
             "history": snap.history,
+            "days": snap.days,
         }
 
 

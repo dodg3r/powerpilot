@@ -1,17 +1,22 @@
 /*
- * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0).
+ * PowerPilot sidebar panel (v0.3.0, settings since v0.6.0, tabs since v0.7.0).
+ *
+ * Two tabs: Overview (house, price chart, plan against outcome, heat pump)
+ * and Settings (battery mode, planner settings), like EV Smart Charger.
  *
  * Draws the house with its energy flows, the electricity price and the
  * battery planner's decisions (shadow mode) from PowerPilot's own sensors.
- * The only service it calls is number.set_value on PowerPilot's own planner
- * settings (number.powerpilot_*), like the EV Smart Charger dashboard; it
- * never calls a service on a device. The price chart follows the design of
+ * The only services it calls are number.set_value and select.select_option
+ * on PowerPilot's own settings (number.powerpilot_*, select.powerpilot_*),
+ * like the EV Smart Charger dashboard; it never calls a service on a device. The price chart follows the design of
  * the EV Smart Charger price chart.
  */
 const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const HEAT_PUMP = "sensor.powerpilot_heat_pump_status";
 const PLAN = "sensor.powerpilot_battery_plan";
+const MODE = "select.powerpilot_battery_mode";
+const TAB_KEY = "powerpilot-tab";
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -80,7 +85,19 @@ const TEXT = {
       cycle_limit: "cycles for the day used",
       no_soc: "the battery level is missing",
       no_prices: "no prices yet",
+      read_mode: "read mode, no plan",
     },
+    tabs: { overview: "Overview", settings: "Settings" },
+    modeTitle: "Battery mode",
+    modeNote: "Read: PowerPilot only shows the battery. Shadow: it also plans and shows the plan. Nothing is ever sent to the battery.",
+    modes: { read: "Read", shadow: "Shadow" },
+    readBadge: "Read mode",
+    history: "Plan against outcome",
+    historyNote: "Per day: what the plan counted on saving and what the battery really saved (from the meters).",
+    historyEmpty: "Shows up after the first finished hours.",
+    planned: "Plan",
+    actualSaving: "Outcome",
+    total: "Total",
     off: "Off",
     on: "Running",
     eco: "Eco",
@@ -157,7 +174,19 @@ const TEXT = {
       cycle_limit: "dagens cykler är förbrukade",
       no_soc: "batterinivån saknas",
       no_prices: "inga priser än",
+      read_mode: "läsläge, ingen plan",
     },
+    tabs: { overview: "Översikt", settings: "Inställningar" },
+    modeTitle: "Batteriets läge",
+    modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: planen görs också och visas. Inget skickas någonsin till batteriet.",
+    modes: { read: "Läsa", shadow: "Skugga" },
+    readBadge: "Läsläge",
+    history: "Plan mot utfall",
+    historyNote: "Per dygn: vad planen räknade med att spara och vad batteriet faktiskt sparade (från mätarna).",
+    historyEmpty: "Visas efter de första hela timmarna.",
+    planned: "Plan",
+    actualSaving: "Utfall",
+    total: "Totalt",
     off: "Av",
     on: "Går",
     eco: "Eco",
@@ -190,18 +219,24 @@ class PowerPilotPanel extends HTMLElement {
   constructor() {
     super();
     this._details = false;
+    this._tab = "overview";
+    try {
+      if (window.localStorage.getItem(TAB_KEY) === "settings") this._tab = "settings";
+    } catch (err) {
+      // No storage (private window): start on the overview.
+    }
     this._key = "";
     this.attachShadow({ mode: "open" });
   }
 
   set hass(hass) {
     this._hass = hass;
-    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN, ...SETTINGS.map((x) => x.id)]
+    const key = [HOUSE, PRICE, HEAT_PUMP, PLAN, MODE, ...SETTINGS.map((x) => x.id)]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
       })
-      .join("#") + `#${hass.language}#${this._details}`;
+      .join("#") + `#${hass.language}#${this._details}#${this._tab}`;
     if (key === this._key) return;
     this._key = key;
     this._render();
@@ -248,11 +283,17 @@ class PowerPilotPanel extends HTMLElement {
         <div class="title">${t.title}</div>
         <span class="badge">${t.readOnly}</span>
       </div>
+      <div class="tabs" role="tablist">
+        ${["overview", "settings"].map((tab) => `
+          <button role="tab" data-tab="${tab}" class="${this._tab === tab ? "on" : ""}"
+            aria-selected="${this._tab === tab}">${t.tabs[tab]}</button>`).join("")}
+      </div>
       <div class="content">
-        ${this._houseCard(t, house)}
-        ${this._priceCard(t, price, plan)}
-        ${plan ? this._settingsCard(t) : ""}
-        ${hp ? this._heatPumpCard(t, hp) : ""}
+        ${this._tab === "settings" ? this._settingsTab(t, plan) : `
+          ${this._houseCard(t, house)}
+          ${this._priceCard(t, price, plan)}
+          ${plan ? this._historyCard(t, plan) : ""}
+          ${hp ? this._heatPumpCard(t, hp) : ""}`}
       </div>`;
     this._mountMenu();
     // Tap a column to read its price and decision (touch has no hover).
@@ -266,6 +307,21 @@ class PowerPilotPanel extends HTMLElement {
         const out = this.shadowRoot.querySelector("[data-readout]");
         if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
       });
+    });
+    this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._tab = node.dataset.tab;
+        try {
+          window.localStorage.setItem(TAB_KEY, this._tab);
+        } catch (err) {
+          // Not kept: fine.
+        }
+        this._key = "";
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-mode]").forEach((node) => {
+      node.addEventListener("click", () => this._setMode(node.dataset.mode));
     });
     this.shadowRoot.querySelectorAll("[data-step]").forEach((node) => {
       node.addEventListener("click", () => this._stepSetting(node.dataset.entity, Number(node.dataset.step)));
@@ -511,7 +567,9 @@ class PowerPilotPanel extends HTMLElement {
           <span class="plan-label">${t.batteryNow}</span>
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
           ${reason ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
-          <span class="shadow" title="${t.shadowNote}">${t.shadow}</span>
+          ${a.mode === "shadow"
+            ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
+            : `<span class="shadow">${t.readBadge}</span>`}
         </div>`;
     }
 
@@ -545,6 +603,73 @@ class PowerPilotPanel extends HTMLElement {
         <div class="np-legend">${legend}</div>
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
+      </div>`;
+  }
+
+  /* ---------- settings tab ---------- */
+
+  _settingsTab(t, plan) {
+    if (!plan) return `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+    return `${this._modeCard(t)}${this._settingsCard(t)}`;
+  }
+
+  _modeCard(t) {
+    const st = this._hass.states[MODE];
+    if (!st) return "";
+    const options = (st.attributes.options || []).filter((o) => t.modes[o]);
+    return `
+      <div class="card">
+        <h2>${t.modeTitle}</h2>
+        <div class="segmented">
+          ${options.map((o) => `
+            <button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
+        </div>
+        <p class="muted small">${t.modeNote}</p>
+      </div>`;
+  }
+
+  // Only PowerPilot's own mode entity, only the modes it offers.
+  async _setMode(option) {
+    const st = this._hass && this._hass.states[MODE];
+    if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
+    await this._hass.callService("select", "select_option", { entity_id: MODE, option });
+  }
+
+  /* ---------- plan against outcome ---------- */
+
+  _historyCard(t, plan) {
+    const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14);
+    const money = (plan.attributes.unit || "").split("/")[0];
+    if (!days.length) {
+      return `<div class="card"><h2>${t.history}</h2><p class="muted">${t.historyEmpty}</p></div>`;
+    }
+    const values = days.flatMap((d) => [d.planned, d.actual]).filter((v) => this._hasPrice(v)).map(Number);
+    const top = Math.max(0.01, ...values.map((v) => Math.abs(v)));
+    const bar = (v, cls) => {
+      if (!this._hasPrice(v)) return `<i class="hb ${cls} none"></i>`;
+      const h = Math.max(2, (Math.abs(Number(v)) / top) * 100);
+      return `<i class="hb ${cls}${Number(v) < 0 ? " neg" : ""}" style="height:${h.toFixed(1)}%"
+        title="${this._num(Number(v), 2)} ${money}"></i>`;
+    };
+    const sum = (k) => days.reduce((acc, d) => acc + (this._hasPrice(d[k]) ? Number(d[k]) : 0), 0);
+    const cols = days.map((d) => `
+      <div class="hcol">
+        <div class="hbars">${bar(d.planned, "plan")}${bar(d.actual, "out")}</div>
+        <span>${String(d.date).slice(8, 10)}</span>
+      </div>`).join("");
+    return `
+      <div class="card">
+        <h2>${t.history}</h2>
+        <div class="hchart">${cols}</div>
+        <div class="np-legend">
+          <span><i class="dot hplan"></i>${t.planned}</span>
+          <span><i class="dot hout"></i>${t.actualSaving}</span>
+        </div>
+        <div class="stats">
+          <div><span>${t.planned} · ${t.total}</span><b>${this._num(sum("planned"), 2)} ${money}</b></div>
+          <div><span>${t.actualSaving} · ${t.total}</span><b>${this._num(sum("actual"), 2)} ${money}</b></div>
+        </div>
+        <p class="muted small">${t.historyNote}</p>
       </div>`;
   }
 
@@ -620,6 +745,21 @@ const STYLE = `
   .title { font-size: 20px; flex: 1; }
   .badge { font-size: 12px; padding: 2px 10px; border-radius: 12px;
     background: rgba(255,255,255,0.18); }
+  .tabs { display: flex; gap: 4px; max-width: 760px; margin: 0 auto; padding: 12px 16px 0; }
+  .tabs button, .segmented button { flex: 1; padding: 8px 12px; border-radius: 10px; cursor: pointer;
+    font-size: 14px; border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); background: none;
+    color: var(--primary-text-color); }
+  .tabs button.on, .segmented button.on { background: var(--pp-indigo); border-color: var(--pp-indigo); color: #fff; }
+  .segmented { display: flex; gap: 6px; }
+  .hchart { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin: 8px 0; }
+  .hcol { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
+  .hcol span { font-size: 10px; color: var(--secondary-text-color); margin-top: 2px; }
+  .hbars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
+  .hb { display: block; width: 40%; max-width: 12px; border-radius: 3px 3px 0 0; }
+  .hb.plan, .dot.hplan { background: var(--pp-purple); }
+  .hb.out, .dot.hout { background: var(--pp-green); }
+  .hb.neg { opacity: 0.45; }
+  .hb.none { height: 0; }
   .content { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
   .card { background: var(--card-background-color, #fff); border-radius: 12px; padding: 16px;
     box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0,0,0,0.1)); }

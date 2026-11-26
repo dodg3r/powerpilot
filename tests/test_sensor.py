@@ -125,6 +125,15 @@ def _price_state(hass):
     )
 
 
+async def _shadow(hass):
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_mode", "option": "shadow"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+
 async def test_battery_plan_sensor(hass):
     _price_state(hass)
     hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
@@ -138,6 +147,13 @@ async def test_battery_plan_sensor(hass):
         CONF_BATTERY_MAX_POWER: 5,
         CONF_HP_RUNNING: None,
     })
+    # The battery starts in read mode: no plan until shadow is picked.
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["mode"] == "read"
+    assert plan.attributes["reason"] == "read_mode"
+    assert plan.attributes["hours"] == []
+    assert hass.states.get("select.powerpilot_battery_mode").state == "read"
+    await _shadow(hass)
     plan = hass.states.get("sensor.powerpilot_battery_plan")
     assert plan is not None
     assert plan.state in ("idle", "charge", "solar", "discharge")
@@ -164,6 +180,7 @@ async def test_battery_plan_without_level(hass):
         CONF_BATTERY_MAX_POWER: 5,
         CONF_HP_RUNNING: None,
     })
+    await _shadow(hass)
     plan = hass.states.get("sensor.powerpilot_battery_plan")
     assert plan.attributes["reason"] == "no_soc"
     assert plan.attributes["hours"] == []
@@ -252,6 +269,7 @@ async def _setup_planner(hass, **extra):
 
 async def test_planner_settings_are_numbers(hass):
     await _setup_planner(hass, battery_max_cycles=1.5)  # kept by v0.5.0
+    await _shadow(hass)
     level = hass.states.get("number.powerpilot_min_battery_level")
     cycles = hass.states.get("number.powerpilot_max_battery_cycles")
     spread = hass.states.get("number.powerpilot_min_price_spread")
@@ -283,3 +301,33 @@ async def test_planner_settings_are_numbers(hass):
 async def test_no_setting_numbers_without_planner(hass):
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     assert hass.states.get("number.powerpilot_max_battery_cycles") is None
+
+
+async def test_control_mode_is_not_offered(hass):
+    await _setup_planner(hass)
+    mode = hass.states.get("select.powerpilot_battery_mode")
+    assert mode.attributes["options"] == ["read", "shadow"]
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_mode", "option": "shadow"},
+        blocking=True,
+    )
+    assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
+
+
+async def test_finished_hour_goes_into_the_day(hass):
+    from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
+    from custom_components.powerpilot.house import HouseSnapshot
+
+    planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
+    start = dt_util.as_local(dt_util.parse_datetime("2026-11-26T18:00:00+01:00"))
+    hour = _HourAverage(start)
+    # Grid 500 W while the battery gives 1500 W: without it 2000 W.
+    hour.add(HouseSnapshot(grid_w=500, solar_w=None, battery_w=-1500, battery_soc=None, house_w=2000), 3600)
+    planner._planned_saving = 2.5
+    planner._close_hour(hour, None, {start: 2.0})
+    day = planner._days[-1]
+    assert day["date"] == start.date().isoformat()
+    assert day["actual"] == 3.0
+    assert day["planned"] == 2.5
+    assert planner._history[-1]["saving_actual"] == 3.0

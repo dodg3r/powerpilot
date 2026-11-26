@@ -17,9 +17,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   command to a device. Control code may be written, but only behind a per
   device mode (Read / Shadow / Control) that defaults to Read, and Control is
   not offered in the UI yet. Reason: warranties of battery and heat pump.
-- PowerPilot's own settings (planner number entities, `number.py`) are not
-  device control: the panel may call `number.set_value` on them, and on
-  nothing else. Fixed facts (battery size, charge / discharge power) belong
+- PowerPilot's own settings (planner number entities, `number.py`; the
+  battery mode select, `select.py`) are not device control: the panel may
+  call `number.set_value` / `select.select_option` on them, and on nothing
+  else. Settings live on the panel's Settings tab, never mixed into the
+  Overview.
+- Mode per device: Read (default) / Shadow. Control exists only as a
+  constant and is never offered (`DEVICE_MODES_OFFERED`). Fixed facts (battery size, charge / discharge power) belong
   in the config flow; settings that change over time are number entities.
 - Every brand keeps its own Home Assistant integration; PowerPilot only reads
   their entities and lets the user pick them in the config flow.
@@ -52,13 +56,19 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (merged over `entry.data`)
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
+- `select.py` — battery mode (Read / Shadow), restored over restarts; the
+  planner only plans in Shadow but keeps learning house use in Read
+- `savings.py` — pure plan against outcome per day (planned saving per hour,
+  actual saving from the meters, last 30 days)
 - `sensor.py` — house, price, battery plan, heat pump status / power /
   energy today
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan`, `sensor.powerpilot_heat_pump_status`;
-  calls no service except `number.set_value` on PowerPilot's own planner
-  settings (− / + like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
+  two tabs (Overview: house, price chart, plan against outcome, heat pump;
+  Settings: battery mode, planner settings); calls no service except
+  `number.set_value` / `select.select_option` on PowerPilot's own settings
+  (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
 
@@ -74,6 +84,23 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.7.0
+- PowerPilot page: two tabs, Overview and Settings (remembered per
+  browser). The planner settings moved to Settings; Overview only shows
+  the house, the price chart, plan against outcome and the heat pump.
+- Battery mode `select.powerpilot_battery_mode`: Read (default) or Shadow,
+  on the Settings tab. Read shows the battery without a plan (reason
+  `read_mode`) but keeps learning the house use; Shadow plans as before.
+  Control is not offered.
+- Plan against outcome per day: for each finished hour, what the plan
+  counted on saving and what the battery really saved from the meters
+  (grid cost without the battery minus the real grid cost). Last 30 days in
+  the plan sensor's `days` attribute (kept over restarts); a card on the
+  Overview shows the last 14 days. Past hours in `history` have
+  `saving_planned` and `saving_actual`.
+- `sensor.powerpilot_battery_plan` attribute `mode` follows the battery
+  mode.
 
 ### v0.6.0
 - Planner settings moved from Configure to number entities, changed on the

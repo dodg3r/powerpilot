@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.6.0"
+VERSION = "0.7.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
-PLATFORMS = ["sensor", "number"]
+PLATFORMS = ["sensor", "number", "select"]
 
 # Sidebar panel (v0.2.0).
 PANEL_URL_PATH = "powerpilot"
@@ -83,6 +83,16 @@ DEFAULT_HOUSE_LOAD_KW = 1.0
 LOAD_AVERAGE_WEIGHT = 0.2
 # Past hours kept for plan against outcome.
 PLAN_HISTORY_HOURS = 24
+
+# Mode per device (v0.7.0). Read: PowerPilot only reads and shows. Shadow:
+# it also plans and shows the plan. Control would send the plan to the
+# device; it exists only as a value and is never offered or acted on yet.
+DEVICE_MODE_READ = "read"
+DEVICE_MODE_SHADOW = "shadow"
+DEVICE_MODE_CONTROL = "control"
+# The modes the user can pick (Control is hidden on purpose).
+DEVICE_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW]
+DEFAULT_DEVICE_MODE = DEVICE_MODE_READ
 
 # Heat pump (generic, read only). Every role is an entity the user picks.
 CONF_HP_RUNNING = "heat_pump_running"
