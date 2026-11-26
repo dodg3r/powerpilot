@@ -9,11 +9,11 @@ from __future__ import annotations
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DEVICE_MODES_OFFERED, DOMAIN, MANUFACTURER, VERSION
+from .const import DEVICE_MODES_OFFERED, DOMAIN
 from .device_settings import DAY_NAMES, DeviceSettingEntity, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
@@ -59,13 +59,8 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         self.hub = hub
         self._attr_unique_id = f"{entry.entry_id}_battery_mode"
         self.entity_id = f"select.{DOMAIN}_battery_mode"
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer=MANUFACTURER,
-            model="PowerPilot",
-            sw_version=VERSION,
-        )
+        # On the home battery's own device (v0.13.0).
+        self._attr_device_info = hub.battery_device_info(entry.entry_id)
 
     @property
     def current_option(self) -> str | None:

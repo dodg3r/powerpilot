@@ -463,3 +463,67 @@ async def test_debug_log_switch_off_by_default(hass):
     switch = hass.states.get("switch.powerpilot_debug_log")
     assert switch.state == "off"
     assert switch.attributes["log_file"] is None
+
+
+async def test_old_solar_and_battery_are_devices(hass):
+    """v0.13.0: solar and battery set up before are devices; the battery's
+    settings and plan sit on the battery device and keep their entity ids."""
+    _price_state(hass)
+    hass.states.async_set("sensor.grid", "-1000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.solar", "3000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.batt", "1500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "60")
+    entry = await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_SOLAR_POWER: "sensor.solar",
+        "battery_power": "sensor.batt",
+        CONF_BATTERY_SOC: "sensor.soc",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_BATTERY_CAPACITY: 10,
+        CONF_BATTERY_MAX_POWER: 5,
+    })
+    battery = hass.states.get("sensor.powerpilot_battery_status")
+    assert battery.state == "charging"
+    assert battery.attributes["level"] == 60
+    assert hass.states.get("sensor.powerpilot_battery_energy_today") is None
+    solar = hass.states.get("sensor.powerpilot_solar_status")
+    assert solar.state == "producing"
+    house = hass.states.get("sensor.powerpilot_house")
+    assert [d["type"] for d in house.attributes["devices"]] == ["solar", "battery"]
+    assert house.attributes["has_battery"] is True
+    assert house.attributes["solar_self_use_w"] == 2000
+    assert house.attributes["export_w"] == 1000
+    assert hass.states.get("sensor.powerpilot_battery_plan") is not None
+    from homeassistant.helpers import device_registry as dr, entity_registry as er
+
+    ent = er.async_get(hass).async_get("select.powerpilot_battery_mode")
+    device = dr.async_get(hass).async_get(ent.device_id)
+    assert (DOMAIN, f"{entry.entry_id}_battery") in device.identifiers
+
+
+async def test_solar_without_battery(hass):
+    hass.states.async_set("sensor.grid", "-500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.roof", "2000", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.f_today", "12.5")
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        "house_devices_moved": True,
+        CONF_DEVICES: [
+            {"name": "Roof", "type": "solar", "slug": "roof",
+             CONF_SOLAR_POWER: "sensor.roof", CONF_SOLAR_FORECAST_TODAY: ["sensor.f_today"]},
+        ],
+    })
+    roof = hass.states.get("sensor.powerpilot_roof_status")
+    assert roof.state == "producing"
+    assert roof.attributes["forecast_today_kwh"] == 12.5
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["has_solar"] is True
+    assert house.attributes["has_battery"] is False
+    assert house.attributes["solar_w"] == 2000
+    assert house.attributes["solar_self_use_w"] == 1500
+    assert house.state == "1500.0"
+    assert hass.states.get("sensor.powerpilot_battery_plan") is None
+    assert hass.states.get("select.powerpilot_battery_mode") is None

@@ -4,14 +4,16 @@
  *
  * Tabs (layout rule since v0.11.0):
  * - Overview: only what the automation does for the whole house (energy
- *   flows, price chart with the battery plan, plan against outcome, when
- *   each device is planned to run). No settings.
+ *   flows, price chart with the battery plan, when each device is planned
+ *   to run). No settings. Solar and the battery are nodes of the house view
+ *   only when they exist (v0.13.0).
  * - One tab per device (a single Devices tab with a dropdown above
  *   MAX_DEVICE_TABS): everything about that device, its readings, its
- *   planned run and all its own settings (mode, Auto / Manual, schedule,
- *   outdoor limit).
- * - Settings: only system-wide settings (battery mode, planner settings,
- *   battery covers EV charging). The devices come from the house sensor's `devices`
+ *   planned run and all its own settings (heat pump: mode, Auto / Manual,
+ *   schedule, outdoor limit; home battery since v0.13.0: mode, planner
+ *   settings, plan against outcome; solar: forecast, self-use, export).
+ * - Settings: only what spans devices (battery covers EV charging, debug
+ *   log). The devices come from the house sensor's `devices`
  * attribute; each has sensor.powerpilot_<slug>_status / _energy_today.
  *
  * Draws the house with its energy flows, the electricity price and the
@@ -64,9 +66,16 @@ const TEXT = {
     grid: "Grid",
     battery: "Battery",
     heatPump: "Heat pump",
-    deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", other: "Device" },
+    deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", solar: "Solar panels", battery: "Home battery", other: "Device" },
+    level: "Level",
+    forecastToday: "Forecast today",
+    forecastTomorrow: "Forecast tomorrow",
+    selfUse: "Used at home now",
+    exportNow: "Sold now",
+    planNow: "Plan now",
+    systemTitle: "Whole system",
     devices: "Devices",
-    devicesEmpty: "No devices. Add heat pumps, EV chargers and more under Configure → Devices.",
+    devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
     energyToday: "Energy today",
     hp: {
       title: "Schedule",
@@ -97,6 +106,8 @@ const TEXT = {
     deviceState: {
       heat_pump: { off: "Off", on: "Running", eco: "Eco", unknown: "Unknown" },
       ev_charger: { charging: "Charging", idle: "Not charging", unknown: "Unknown" },
+      solar: { producing: "Producing", idle: "Idle", unknown: "Unknown" },
+      battery: { charging: "Charging", discharging: "Discharging", idle: "Resting", unknown: "Unknown" },
       other: { on: "On", off: "Off", unknown: "Unknown" },
     },
     import: "Buying",
@@ -118,7 +129,7 @@ const TEXT = {
     debugLog: "Debug log to file",
     debugNote: "Writes everything PowerPilot logs to custom_components/powerpilot/logs/, one file per day, the last 14 days kept.",
     noGrid: "Pick a grid meter under Configure to see the house.",
-    planHint: "Set the battery size under Configure to see the battery plan here.",
+    planHint: "Give the battery its size, both powers and its level (Configure → Devices) and pick a price sensor to see the battery plan here.",
     tapHint: "Tap a bar",
     batteryNow: "Battery now",
     shadow: "Shadow mode",
@@ -127,6 +138,8 @@ const TEXT = {
     outcome: "Outcome",
     cheap: "Cheap hour",
     socLine: "Battery level",
+    socPlanned: "Battery after the hour {soc} %",
+    socMeasured: "Battery at the end of the hour {soc} %",
     saving: "Estimated saving",
     load: "House use (estimate)",
     solarForecast: "Solar in the plan",
@@ -198,9 +211,16 @@ const TEXT = {
     grid: "Nät",
     battery: "Batteri",
     heatPump: "Värmepump",
-    deviceTypes: { heat_pump: "Värmepump", ev_charger: "Billaddare", other: "Enhet" },
+    deviceTypes: { heat_pump: "Värmepump", ev_charger: "Billaddare", solar: "Solceller", battery: "Hemmabatteri", other: "Enhet" },
+    level: "Nivå",
+    forecastToday: "Prognos idag",
+    forecastTomorrow: "Prognos imorgon",
+    selfUse: "Används hemma nu",
+    exportNow: "Säljs nu",
+    planNow: "Plan nu",
+    systemTitle: "Hela systemet",
     devices: "Enheter",
-    devicesEmpty: "Inga enheter. Lägg till värmepumpar, billaddare med mera under Konfigurera → Enheter.",
+    devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, billaddare med mera under Konfigurera → Enheter.",
     energyToday: "Energi i dag",
     hp: {
       title: "Schema",
@@ -231,6 +251,8 @@ const TEXT = {
     deviceState: {
       heat_pump: { off: "Av", on: "Går", eco: "Eco", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", idle: "Laddar inte", unknown: "Okänt" },
+      solar: { producing: "Producerar", idle: "Vilar", unknown: "Okänt" },
+      battery: { charging: "Laddar", discharging: "Laddar ur", idle: "Vilar", unknown: "Okänt" },
       other: { on: "På", off: "Av", unknown: "Okänt" },
     },
     import: "Köper",
@@ -252,7 +274,7 @@ const TEXT = {
     debugLog: "Debuglogg till fil",
     debugNote: "Skriver allt PowerPilot loggar till custom_components/powerpilot/logs/, en fil per dag, de senaste 14 dagarna sparas.",
     noGrid: "Välj en nätmätare under Konfigurera för att se huset.",
-    planHint: "Ange batteriets storlek under Konfigurera för att se batteriplanen här.",
+    planHint: "Ge batteriet storlek, båda effekterna och nivå (Konfigurera → Enheter) och välj en prissensor för att se batteriplanen här.",
     tapHint: "Tryck på en stapel",
     batteryNow: "Batteriet nu",
     shadow: "Skuggläge",
@@ -261,6 +283,8 @@ const TEXT = {
     outcome: "Utfall",
     cheap: "Billig timme",
     socLine: "Batterinivå",
+    socPlanned: "Batteri efter timmen {soc} %",
+    socMeasured: "Batteri vid timmens slut {soc} %",
     saving: "Beräknad besparing",
     load: "Husets förbrukning (uppskattad)",
     solarForecast: "Sol i planen",
@@ -327,8 +351,11 @@ const COLORS = {
   idle: "var(--disabled-text-color, #9e9e9e)",
 };
 
-const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", other: "#8b949e" };
-const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", other: "mdi:power-plug" };
+const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", solar: "#f5a623", battery: "#3fb950", other: "#8b949e" };
+const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", solar: "mdi:solar-power-variant",
+  battery: "mdi:home-battery", other: "mdi:power-plug" };
+// Solar and the battery are drawn as their own nodes in the house view.
+const HOUSE_NODE_TYPES = ["solar", "battery"];
 
 class PowerPilotPanel extends HTMLElement {
   constructor() {
@@ -489,14 +516,13 @@ class PowerPilotPanel extends HTMLElement {
     const device = this._tabDevice(devices);
     let body;
     if (this._tab === "settings") {
-      body = this._settingsTab(t, plan);
+      body = this._settingsTab(t);
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
       body = `
           ${this._houseCard(t, house, devices)}
           ${this._priceCard(t, price, plan)}
-          ${plan ? this._historyCard(t, plan) : ""}
           ${this._devicesCard(t, devices)}`;
     }
     this.shadowRoot.innerHTML = `
@@ -615,7 +641,7 @@ class PowerPilotPanel extends HTMLElement {
         COLORS.battery, battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0));
     }
     // Devices along the bottom (at most three; the rest are on their tabs).
-    const shown = (devices || []).slice(0, 3);
+    const shown = (devices || []).filter((d) => !HOUSE_NODE_TYPES.includes(d.type)).slice(0, 3);
     const xs = shown.length === 1 ? [50] : shown.length === 2 ? [30, 70] : [16, 50, 84];
     shown.forEach((d, i) => {
       const w = Number(d.power_w);
@@ -703,7 +729,7 @@ class PowerPilotPanel extends HTMLElement {
     return `${this._num(Number(v), 2)}${unit ? ` ${unit}` : ""}`;
   }
 
-  // "1,23 kr/kWh · Now 14:00 · Charge from grid · 65 %" for the tapped hour.
+  // "1,23 kr/kWh · Now 14:00 · Charge from grid · Battery after the hour 65 %".
   _readout(t, col, unit) {
     if (!col) return `<span class="hint">${t.tapHint}</span>`;
     const d = new Date(col.start);
@@ -722,7 +748,12 @@ class PowerPilotPanel extends HTMLElement {
     } else if (col.action) {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
     }
-    if (this._hasPrice(col.soc)) parts.push(`<span>${this._num(Number(col.soc), 0)} %</span>`);
+    // The battery level: planned at the end of a coming hour, measured at
+    // the end of a past one (v0.13.0, was a bare percentage).
+    if (this._hasPrice(col.soc)) {
+      const text = (col.past ? t.socMeasured : t.socPlanned).replace("{soc}", this._num(Number(col.soc), 0));
+      parts.push(`<span>${text}</span>`);
+    }
     // Details: the estimated house use and solar the plan counts on.
     if (this._details && !col.past) {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
@@ -864,11 +895,18 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- settings tab ---------- */
 
   // System-wide settings only; a device's own settings are on its tab.
-  _settingsTab(t, plan) {
-    const battery = plan
-      ? `${this._modeCard(t)}${this._settingsCard(t)}`
-      : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
-    return `${battery}${this._debugCard(t)}`;
+  // Only what spans devices (v0.13.0): battery covers EV, the debug log.
+  _settingsTab(t) {
+    const covers = this._hass.states[COVERS_EV] ? `
+      <div class="card">
+        <h2>${t.systemTitle}</h2>
+        <div class="setting">
+          <span class="setting-name">${t.coversEv}</span>
+          ${this._switchButton(COVERS_EV, t.coversEv)}
+        </div>
+        <p class="muted small">${t.coversEvNote}</p>
+      </div>` : "";
+    return `${covers}${this._debugCard(t)}`;
   }
 
   // The debug log to a file (v0.12.0, PowerPilot's own switch).
@@ -964,17 +1002,11 @@ class PowerPilotPanel extends HTMLElement {
         </div>`;
     }).join("");
     if (!rows.trim()) return "";
-    const covers = this._hass.states[COVERS_EV] ? `
-        <div class="setting">
-          <span class="setting-name">${t.coversEv}</span>
-          ${this._switchButton(COVERS_EV, t.coversEv)}
-        </div>` : "";
     return `
       <div class="card">
         <h2>${t.settings}</h2>
         ${rows}
-        ${covers}
-        <p class="muted small">${t.settingsNote}${covers ? ` ${t.coversEvNote}` : ""}</p>
+        <p class="muted small">${t.settingsNote}</p>
       </div>`;
   }
 
@@ -1162,6 +1194,15 @@ class PowerPilotPanel extends HTMLElement {
   // charger (charge plan). Null when it has no plan.
   _plannedRun(t, d) {
     const h = t.hp;
+    if (d.type === "battery") {
+      const plan = this._hass.states[PLAN];
+      return plan && t.action[plan.state] ? { text: `${t.planNow}: ${t.action[plan.state]}` } : null;
+    }
+    if (d.type === "solar") {
+      const st = this._hass.states[this._statusId(d)];
+      const v = st ? st.attributes.forecast_today_kwh : null;
+      return v === null || v === undefined ? null : { text: `${t.forecastToday}: ${this._num(Number(v), 1)} kWh` };
+    }
     if (d.type === "heat_pump") {
       const st = this._hass.states[this._scheduleId(d)];
       const a = st ? st.attributes : null;
@@ -1223,9 +1264,17 @@ class PowerPilotPanel extends HTMLElement {
             ${this._esc(d.name)}</option>`).join("")}
         </select>
       </div>` : "";
-    return picker + this._deviceCard(t, device)
-      + (device.type === "heat_pump"
-        ? this._scheduleCard(t, device) + this._hpSettingsCard(t, device) : "");
+    let extra = "";
+    if (device.type === "heat_pump") {
+      extra = this._scheduleCard(t, device) + this._hpSettingsCard(t, device);
+    } else if (device.type === "battery") {
+      // The battery's own mode, plan settings and plan against outcome (v0.13.0).
+      const plan = this._hass.states[PLAN];
+      extra = plan
+        ? `${this._modeCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+    }
+    return picker + this._deviceCard(t, device) + extra;
   }
 
   _deviceCard(t, device) {
@@ -1239,8 +1288,20 @@ class PowerPilotPanel extends HTMLElement {
     const tiles = [
       [t.deviceTypes[device.type] || "", this._deviceStateText(t, device.type, state)],
       [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
-      [t.energyToday, kwh],
     ];
+    if (device.type !== "battery") tiles.push([t.energyToday, kwh]);
+    const kwhOf = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "–" : `${this._num(Number(v), 1)} kWh`);
+    if (device.type === "battery") {
+      tiles.push([t.level, a.level === null || a.level === undefined ? "–" : `${this._num(Number(a.level), 0)} %`]);
+      const plan = this._hass.states[PLAN];
+      if (plan && t.action[plan.state]) tiles.push([t.planNow, t.action[plan.state]]);
+    }
+    if (device.type === "solar") {
+      const house = this._hass.states[HOUSE];
+      const h = house ? house.attributes : {};
+      tiles.push([t.forecastToday, kwhOf(a.forecast_today_kwh)], [t.forecastTomorrow, kwhOf(a.forecast_tomorrow_kwh)]);
+      if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)], [t.exportNow, this._power(h.export_w)]);
+    }
     if (device.type === "heat_pump") {
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
     }

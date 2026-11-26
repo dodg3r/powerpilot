@@ -85,3 +85,16 @@ async def test_reader_export_sensor_and_invert(hass):
     hass.states.async_set("sensor.net", "700")
     snap = HouseReader(hass, {CONF_GRID_POWER: "sensor.net", CONF_GRID_INVERT: True}).read()
     assert snap.grid_w == -700
+
+
+async def test_reader_adds_up_several_solar_devices(hass):
+    """Several solar devices (v0.13.0): their power is summed."""
+    hass.states.async_set("sensor.grid", "0")
+    hass.states.async_set("sensor.roof", "2.0", {"unit_of_measurement": "kW"})
+    hass.states.async_set("sensor.garage", "500", {"unit_of_measurement": "W"})
+    reader = HouseReader(hass, {
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_SOLAR_POWER: ["sensor.roof", "sensor.garage", "sensor.missing"],
+    })
+    assert reader.read().solar_w == 2500
+    assert "sensor.garage" in reader.entities()

@@ -1,13 +1,15 @@
 """Config flow for PowerPilot.
 
-Steps: name -> house meters -> electricity price -> battery planner ->
-devices. Every house entity is optional: PowerPilot shows what is mapped.
+Steps: name -> grid meter -> electricity price -> devices. Everything is
+optional: PowerPilot shows what is mapped.
 
 Devices (v0.8.0) work like the cars in EV Smart Charger: a list where a
 device is added (name -> type -> that type's entities), changed or removed.
+Since v0.13.0 solar and the home battery are devices too (the battery with
+its size and powers), so nothing needs solar or a battery.
 
 The options flow opens with a menu: Devices (only the list) or All settings
-(house -> price -> battery). Both store the result in ``entry.options``.
+(grid -> price). Both store the result in ``entry.options``.
 """
 from __future__ import annotations
 
@@ -21,13 +23,12 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
-    BATTERY_NUMBER_KEYS,
     CONF_BATTERY_CAPACITY,
-    CONF_BATTERY_INVERT,
     CONF_BATTERY_MAX_CHARGE,
     CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
+    CONF_HOUSE_DEVICES_MOVED,
     CONF_CHARGER_STATUS,
     CONF_CHARGE_PLAN,
     CONF_DEVICE_ENERGY,
@@ -54,7 +55,10 @@ from .const import (
     DEFAULT_NAME,
     DEFAULT_PRICE_ADDITION,
     DEFAULT_PRICE_VAT,
+    DEVICE_TYPE_BOOL_KEYS,
     DEVICE_TYPE_KEYS,
+    DEVICE_TYPE_LIST_KEYS,
+    DEVICE_TYPE_NUMBER_KEYS,
     DEVICE_TYPES,
     DOMAIN,
     HEAT_PUMP_KEYS,
@@ -62,9 +66,9 @@ from .const import (
     HOUSE_ENTITY_KEYS,
     HP_ECO_DOMAINS,
     HP_RUNNING_DOMAINS,
+    LEGACY_BATTERY_KEYS,
+    LEGACY_SOLAR_KEYS,
     SENSOR_DOMAINS,
-    SOLAR_FORECAST_KEYS,
-    battery_powers,
     entity_list,
 )
 from .devices import (
@@ -73,6 +77,7 @@ from .devices import (
     devices_from_config,
     make_slug,
     name_error,
+    type_error,
 )
 
 _BATTERY_NUMBERS = {
@@ -92,6 +97,9 @@ _DOMAINS = {
     CONF_DEVICE_ENERGY: SENSOR_DOMAINS,
     CONF_CHARGER_STATUS: ["sensor", "binary_sensor", "select"],
     CONF_CHARGE_PLAN: SENSOR_DOMAINS,
+    CONF_SOLAR_POWER: SENSOR_DOMAINS,
+    CONF_BATTERY_POWER: SENSOR_DOMAINS,
+    CONF_BATTERY_SOC: ["sensor", "number", "input_number"],
 }
 
 # Labels in the device list and the type picker (selector labels cannot be
@@ -106,6 +114,8 @@ _LABELS = {
         "remove": "Remove {name}",
         "heat_pump": "Heat pump",
         "ev_charger": "EV charger",
+        "solar": "Solar panels",
+        "battery": "Home battery",
         "other": "Other",
         "none": "No devices yet.",
     },
@@ -117,6 +127,8 @@ _LABELS = {
         "remove": "Ta bort {name}",
         "heat_pump": "Värmepump",
         "ev_charger": "Billaddare",
+        "solar": "Solceller",
+        "battery": "Hemmabatteri",
         "other": "Annat",
         "none": "Inga enheter än.",
     },
@@ -141,17 +153,6 @@ def house_schema(current: dict | None = None) -> vol.Schema:
     fields[vol.Optional(CONF_GRID_INVERT, default=bool(current.get(CONF_GRID_INVERT)))] = (
         selector.BooleanSelector()
     )
-    marker, sel = _entity_field(CONF_SOLAR_POWER, current, SENSOR_DOMAINS)
-    fields[marker] = sel
-    marker, sel = _entity_field(CONF_BATTERY_POWER, current, SENSOR_DOMAINS)
-    fields[marker] = sel
-    fields[
-        vol.Optional(CONF_BATTERY_INVERT, default=bool(current.get(CONF_BATTERY_INVERT)))
-    ] = selector.BooleanSelector()
-    marker, sel = _entity_field(
-        CONF_BATTERY_SOC, current, ["sensor", "number", "input_number"]
-    )
-    fields[marker] = sel
     return vol.Schema(fields)
 
 
@@ -197,48 +198,6 @@ def normalize_price(user_input: dict) -> dict:
         ),
         CONF_PRICE_VAT: float(user_input.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
     }
-
-
-def battery_schema(current: dict | None = None) -> vol.Schema:
-    """The battery's fixed facts (size, charge and discharge power) and the
-    solar forecast. Settings that change over time are number entities."""
-    current = current or {}
-    fields: dict[Any, Any] = {}
-    charge, discharge = battery_powers(current)
-    filled = {
-        **current,
-        CONF_BATTERY_MAX_CHARGE: charge or None,
-        CONF_BATTERY_MAX_DISCHARGE: discharge or None,
-    }
-    for key in BATTERY_NUMBER_KEYS:
-        default, low, high, step = _BATTERY_NUMBERS[key]
-        value = filled.get(key)
-        fields[vol.Optional(key, default=default if value is None else value)] = (
-            selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=low, max=high, step=step, mode=selector.NumberSelectorMode.BOX
-                )
-            )
-        )
-    for key in SOLAR_FORECAST_KEYS:
-        # Several sensors (one per roof plane) are summed.
-        value = entity_list(current.get(key))
-        description = {"suggested_value": value} if value else None
-        fields[vol.Optional(key, description=description)] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=SENSOR_DOMAINS, multiple=True)
-        )
-    return vol.Schema(fields)
-
-
-def normalize_battery(user_input: dict) -> dict:
-    data: dict[str, Any] = {}
-    for key in BATTERY_NUMBER_KEYS:
-        default = _BATTERY_NUMBERS[key][0]
-        value = user_input.get(key)
-        data[key] = float(default if value is None else value)
-    for key in SOLAR_FORECAST_KEYS:
-        data[key] = entity_list(user_input.get(key)) or None
-    return data
 
 
 def _labels(hass) -> dict:
@@ -299,18 +258,48 @@ def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
 
 
 def device_entities_schema(device_type: str, current: dict | None = None) -> vol.Schema:
-    """The entities of a device type, prefilled with the current mapping."""
+    """The entities (and for a battery its fixed facts) of a device type,
+    prefilled with the current mapping."""
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in DEVICE_TYPE_KEYS[device_type]:
         marker, sel = _entity_field(key, current, _DOMAINS[key])
         fields[marker] = sel
+    for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
+        fields[vol.Optional(key, default=bool(current.get(key)))] = selector.BooleanSelector()
+    for key in DEVICE_TYPE_LIST_KEYS.get(device_type, ()):
+        # Several sensors (one per roof plane) are summed.
+        value = entity_list(current.get(key))
+        description = {"suggested_value": value} if value else None
+        fields[vol.Optional(key, description=description)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=SENSOR_DOMAINS, multiple=True)
+        )
+    for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
+        default, low, high, step = _BATTERY_NUMBERS[key]
+        value = current.get(key)
+        fields[vol.Optional(key, default=default if value is None else value)] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=low, max=high, step=step, mode=selector.NumberSelectorMode.BOX
+                )
+            )
+        )
     return vol.Schema(fields)
 
 
 def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict, dict]:
     """Return (entities, errors). Cleared fields are stored as None."""
-    data = {key: user_input.get(key) or None for key in DEVICE_TYPE_KEYS[device_type]}
+    data: dict[str, Any] = {
+        key: user_input.get(key) or None for key in DEVICE_TYPE_KEYS[device_type]
+    }
+    for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
+        data[key] = bool(user_input.get(key))
+    for key in DEVICE_TYPE_LIST_KEYS.get(device_type, ()):
+        data[key] = entity_list(user_input.get(key)) or None
+    for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
+        default = _BATTERY_NUMBERS[key][0]
+        value = user_input.get(key)
+        data[key] = float(default if value is None else value)
     return data, device_errors(device_type, data)
 
 
@@ -335,9 +324,12 @@ class _DeviceSteps:
 
     def _device_data(self) -> dict:
         """The device list for the entry. The single heat pump keys of
-        v0.1.0-v0.7.0 are cleared: the list holds it now."""
+        v0.1.0-v0.7.0 and the solar / battery keys of v0.2.0-v0.12.0 are
+        cleared: the list holds them now."""
         data: dict[str, Any] = {CONF_DEVICES: list(self._seed_devices())}
         data.update({key: None for key in HEAT_PUMP_KEYS})
+        data.update({key: None for key in LEGACY_SOLAR_KEYS + LEGACY_BATTERY_KEYS})
+        data[CONF_HOUSE_DEVICES_MOVED] = True
         return data
 
     async def async_step_devices(self, user_input: dict | None = None):
@@ -380,6 +372,8 @@ class _DeviceSteps:
                 errors[CONF_DEVICE_NAME] = error
             if device_type not in DEVICE_TYPES:
                 errors[CONF_DEVICE_TYPE] = "type_required"
+            elif type_error(device_type, devices, self._editing):
+                errors[CONF_DEVICE_TYPE] = type_error(device_type, devices, self._editing)
             if not errors:
                 self._pending = {CONF_DEVICE_NAME: name, CONF_DEVICE_TYPE: device_type}
                 return await self._async_step_entities(None)
@@ -433,6 +427,12 @@ class _DeviceSteps:
     async def async_step_device_other(self, user_input: dict | None = None):
         return await self._async_step_entities(user_input)
 
+    async def async_step_device_solar(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
+    async def async_step_device_battery(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
 
 class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAIN):
     """Set up PowerPilot."""
@@ -464,14 +464,8 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
     async def async_step_price(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_price(user_input))
-            return await self.async_step_battery()
-        return self.async_show_form(step_id="price", data_schema=price_schema())
-
-    async def async_step_battery(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_battery(user_input))
             return await self.async_step_devices()
-        return self.async_show_form(step_id="battery", data_schema=battery_schema())
+        return self.async_show_form(step_id="price", data_schema=price_schema())
 
     def _base(self) -> dict:
         return self._data
@@ -526,15 +520,7 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
     async def async_step_price(self, user_input: dict | None = None):
         if user_input is not None:
             self._data.update(normalize_price(user_input))
-            return await self.async_step_battery()
-        return self.async_show_form(
-            step_id="price", data_schema=price_schema(self._current())
-        )
-
-    async def async_step_battery(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_battery(user_input))
             return self._save(self._data)
         return self.async_show_form(
-            step_id="battery", data_schema=battery_schema(self._current())
+            step_id="price", data_schema=price_schema(self._current())
         )

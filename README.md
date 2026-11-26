@@ -17,6 +17,7 @@ car, heat).
 | --- | --- |
 | Generic heat pump | Read only (0.1) |
 | Devices: heat pumps, EV chargers and other devices, a tab each | Read only (0.8) |
+| Solar panels and the home battery as devices; nothing needs them | Read only (0.13) |
 | Heat pump schedule: Auto (cheapest hours) / Manual (per weekday) | Shadow mode (0.9): shown, nothing is sent |
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (price + addition, VAT) | Read only (0.2) |
@@ -50,26 +51,32 @@ PowerPilot adds its own page to the sidebar:
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
   for that device: status, power, energy today, its planned run and, for a
-  heat pump, its schedule and settings. With more than three devices there
-  is one **Devices** tab with a dropdown instead.
-- **Settings**: only system-wide settings (battery mode, planner settings,
-  battery covers EV).
+  heat pump, its schedule and settings, for the home battery its mode,
+  planner settings and plan against outcome, for solar its forecast,
+  self-use and export. With more than three devices there is one
+  **Devices** tab with a dropdown instead. Solar and the battery are drawn
+  in the house view only when they exist.
+- **Settings**: only what spans devices (battery covers EV, debug log).
 
 Only what you map is shown.
 
-## House meters
+## Grid meter
 
-All optional; the house view needs the grid meter.
+PowerPilot is modular: the only thing it needs for its price chart is a
+price sensor. Everything else is added only if you have it, and the page
+and the planners adapt (solar without a battery, a battery without solar,
+only an EV charger, ...). The base setup is the price and, optionally, the
+grid (or main fuse) meter; the house view needs the grid meter. Solar
+panels and the home battery are devices (see below).
 
 | Role | Notes |
 | --- | --- |
 | Grid power | Net, W or kW. Plus = buying. Tick "shows plus when selling" if yours is the other way round |
 | Grid export power | Only if import and export are separate sensors |
-| Solar power | W or kW |
-| Battery power | W or kW, plus = charging (or tick the invert box) |
-| Battery level | % |
 
 The house consumption is worked out: solar + grid − battery charging.
+`sensor.powerpilot_house` also has `solar_self_use_w` (solar used at home,
+solar minus what is sold) and `export_w`, with or without a battery.
 
 ## Electricity price
 
@@ -93,18 +100,12 @@ PowerPilot plans when the home battery should charge, rest or cover the
 house, from the electricity price. **Shadow mode: the plan is only shown;
 nothing is sent to the battery.** The battery's own app keeps control.
 
-Needs the battery level (house step), a price sensor and, in the battery
-step:
-
-| Setting | Notes |
-| --- | --- |
-| Battery size (kWh) | Usable capacity. 0 = no planner |
-| Largest charge power (kW) | The lower of the battery's and the inverter's limit when charging |
-| Largest discharge power (kW) | The same when discharging |
-| Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …). Pick one sensor per roof direction; they are added up |
+It runs when there is a **home battery device** with its level, size and
+both powers, and a price sensor (see Home battery below). Solar forecasts
+come from the solar devices.
 
 Settings that change over time are number entities, changed on the
-PowerPilot page's Settings tab (− / +) or anywhere in Home Assistant. They are kept over
+battery's tab of the PowerPilot page (− / +) or anywhere in Home Assistant. They are kept over
 restarts and the plan uses a change at once:
 
 | Entity | Notes |
@@ -112,13 +113,13 @@ restarts and the plan uses a change at once:
 | `number.powerpilot_min_battery_level` | Lowest level the plan keeps (%). Default 10 |
 | `number.powerpilot_max_battery_cycles` | At most this many times the battery size taken out per calendar day, counting what was already taken out today. 0 = no limit |
 | `number.powerpilot_min_price_spread` | Per kWh. Grid charging only when the dearer hour it covers saves at least this much after losses. Solar surplus is not affected. 0 = off |
-| `switch.powerpilot_battery_covers_ev` | May the battery discharge into the car in planned charging hours (see below). Default off |
+| `switch.powerpilot_battery_covers_ev` | May the battery discharge into the car in planned charging hours (see below). Default off. On the Settings tab, since it spans two devices |
 
-The battery's mode is `select.powerpilot_battery_mode`, also on the
-Settings tab: **Read** (default) only shows the battery, **Shadow** plans
+The battery's mode is `select.powerpilot_battery_mode`, on the battery's
+tab: **Read** (default) only shows the battery, **Shadow** plans
 and shows the plan. Control is not offered; nothing is sent to the battery.
 
-The Overview tab shows **plan against outcome** for the last 14 days: what
+The battery's tab shows **plan against outcome** for the last 14 days: what
 the plan counted on saving and what the battery really saved, from the
 meters (grid cost without the battery minus the real grid cost).
 
@@ -154,8 +155,8 @@ past hours, the estimated house use and the estimated saving as attributes.
 
 ## Devices
 
-Heat pumps, EV chargers and other devices are added under **Configure →
-Devices**, like the cars in EV Smart Charger: **Add a device** → a name and a
+Solar panels, the home battery, heat pumps, EV chargers and other devices
+are added under **Configure → Devices**, like the cars in EV Smart Charger: **Add a device** → a name and a
 type → the entities of that type. Devices can be changed or removed in the
 same list. Each device becomes its own device in Home Assistant with three
 sensors, named from a slug made of the name when the device is added (the
@@ -170,7 +171,42 @@ Without a power sensor the power is derived from the energy meter.
 
 The heat pump set up before 0.8.0 becomes the device "Heat pump" with the
 slug `heat_pump`, so its entities (`sensor.powerpilot_heat_pump_status` ...)
-keep their ids and history.
+keep their ids and history. Solar and the battery set up before 0.13.0
+become the devices "Solar" (slug `solar`) and "Battery" (slug `battery`);
+the battery's mode, planner settings and plan keep their entity ids
+(`select.powerpilot_battery_mode`, `number.powerpilot_min_battery_level`,
+`sensor.powerpilot_battery_plan` ...) and move to the battery device.
+
+### Solar panels
+
+Several solar devices are allowed (panels on several inverters); their
+power and forecasts are added up. A hybrid inverter is one solar device and
+one battery device from the same integration.
+
+| Role | Entity | Required |
+| --- | --- | --- |
+| Solar power (W or kW) | sensor | Power or energy |
+| Energy (kWh, increasing production meter) | sensor | Power or energy |
+| Solar forecast today / tomorrow (kWh for the whole day, e.g. Forecast.Solar or Solcast) | one sensor per roof direction, added up | No |
+
+Status: `producing` (above 30 W), `idle` or `unknown`, with
+`forecast_today_kwh` and `forecast_tomorrow_kwh`. The solar tab shows the
+forecast, the solar used at home now and what is sold now.
+
+### Home battery
+
+One home battery. Its fixed facts are set with its entities:
+
+| Role | Entity / value | Required |
+| --- | --- | --- |
+| Battery power (W or kW, plus = charging; tick the invert box if yours is the other way round) | sensor | Power or level |
+| Battery level (%) | sensor, number | Power or level; the planner needs it |
+| Battery size (kWh) | usable capacity, 0 = no plan | For the planner |
+| Largest charge / discharge power (kW) | the lower of the battery's and the inverter's limit | For the planner |
+
+Status: `charging`, `discharging`, `idle` or `unknown`, with `level`. No
+energy-today sensor. The battery's tab has its mode, planner settings and
+plan against outcome (see Home battery planner above).
 
 ### Heat pump
 
@@ -245,7 +281,7 @@ More entities:
 
 Change the mapping any time under the integration's **Configure**: it
 opens with a menu, **Devices** (only the device list) or **All settings**
-(house meters, price, battery planner).
+(grid meter, price).
 
 ## Debug log
 
