@@ -58,8 +58,8 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
           "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
           "battery_min_soc": "Reserv som planen aldrig går under.",
-          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Solen kan då ladda batteriet i planen.",
-          "solar_forecast_tomorrow": "Valfri. Samma för i morgon."
+          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Har du paneler åt flera håll väljer du en sensor per riktning, så läggs de ihop. Solen kan då ladda batteriet i planen.",
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
       },
       "heat_pump": {
@@ -142,8 +142,8 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen planering.",
           "battery_max_kw": "Den lägsta av batteriets och växelriktarens gräns.",
           "battery_min_soc": "Reserv som planen aldrig går under.",
-          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Solen kan då ladda batteriet i planen.",
-          "solar_forecast_tomorrow": "Valfri. Samma för i morgon."
+          "solar_forecast_today": "Valfri. Väntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Har du paneler åt flera håll väljer du en sensor per riktning, så läggs de ihop. Solen kan då ladda batteriet i planen.",
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per riktning)."
         }
       },
       "heat_pump": {

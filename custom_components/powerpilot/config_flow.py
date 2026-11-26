@@ -51,6 +51,7 @@ from .const import (
     HP_RUNNING_DOMAINS,
     SENSOR_DOMAINS,
     SOLAR_FORECAST_KEYS,
+    entity_list,
 )
 
 _BATTERY_NUMBERS = {
@@ -160,8 +161,12 @@ def battery_schema(current: dict | None = None) -> vol.Schema:
             )
         )
     for key in SOLAR_FORECAST_KEYS:
-        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
-        fields[marker] = sel
+        # Several sensors (one per roof plane) are summed.
+        value = entity_list(current.get(key))
+        description = {"suggested_value": value} if value else None
+        fields[vol.Optional(key, description=description)] = selector.EntitySelector(
+            selector.EntitySelectorConfig(domain=SENSOR_DOMAINS, multiple=True)
+        )
     return vol.Schema(fields)
 
 
@@ -172,7 +177,7 @@ def normalize_battery(user_input: dict) -> dict:
         value = user_input.get(key)
         data[key] = float(default if value is None else value)
     for key in SOLAR_FORECAST_KEYS:
-        data[key] = user_input.get(key) or None
+        data[key] = entity_list(user_input.get(key)) or None
     return data
 
 

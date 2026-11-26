@@ -83,7 +83,7 @@ step:
 | Battery size (kWh) | Usable capacity. 0 = no planner |
 | Largest charge / discharge power (kW) | The lower of the battery's and the inverter's limit |
 | Lowest level the plan keeps (%) | Default 10 |
-| Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …) |
+| Solar forecast today / tomorrow | Optional, kWh for the whole day (Forecast.Solar, Solcast, …). Pick one sensor per roof direction; they are added up |
 
 How it plans, for every known price hour from now on:
 
@@ -93,7 +93,10 @@ How it plans, for every known price hour from now on:
   battery is neither emptied nor filled up just because the price list
   ends.
 - Discharging only covers the house's own use; nothing is sold.
-- The house's use is estimated from the measured hours (starts at 1 kW).
+- The house's use is estimated per hour of the day from the measured hours.
+  The first measurement of an hour replaces the start value (1 kW), later
+  ones weigh less and less, down to 20 %. Hours not measured yet use the
+  average over all hours.
 - With a solar forecast, the day's total is spread over the daylight hours
   and solar beyond the house's use charges the battery for free.
 - The plan is made again every 5 minutes, on a new hour and on new prices.
