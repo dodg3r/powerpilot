@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -47,16 +47,23 @@ PRICE_REFRESH_SECONDS = 10 * 60
 CONF_BATTERY_CAPACITY = "battery_capacity_kwh"   # 0 = no planner
 CONF_BATTERY_MAX_POWER = "battery_max_kw"        # charge / discharge limit
 CONF_BATTERY_MIN_SOC = "battery_min_soc"         # percent the plan keeps
+# User limits (v0.5.0).
+CONF_BATTERY_MAX_CYCLES = "battery_max_cycles"   # per calendar day, 0 = no limit
+CONF_BATTERY_MIN_SPREAD = "battery_min_spread"   # per kWh, 0 = none
 # Solar forecast: one sensor or a list (one per roof plane, v0.4.0), summed.
 CONF_SOLAR_FORECAST_TODAY = "solar_forecast_today"        # kWh for today
 CONF_SOLAR_FORECAST_TOMORROW = "solar_forecast_tomorrow"  # kWh for tomorrow
 DEFAULT_BATTERY_CAPACITY = 0.0
 DEFAULT_BATTERY_MAX_POWER = 0.0
 DEFAULT_BATTERY_MIN_SOC = 10.0
+DEFAULT_BATTERY_MAX_CYCLES = 0.0
+DEFAULT_BATTERY_MIN_SPREAD = 0.0
 BATTERY_NUMBER_KEYS = (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_MAX_POWER,
     CONF_BATTERY_MIN_SOC,
+    CONF_BATTERY_MAX_CYCLES,
+    CONF_BATTERY_MIN_SPREAD,
 )
 SOLAR_FORECAST_KEYS = (CONF_SOLAR_FORECAST_TODAY, CONF_SOLAR_FORECAST_TOMORROW)
 # The plan is computed again this often (and on a new hour or new prices).

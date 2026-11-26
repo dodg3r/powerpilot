@@ -8,7 +8,9 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.powerpilot.const import (
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_INVERT,
+    CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MIN_SPREAD,
     CONF_BATTERY_MIN_SOC,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
@@ -72,6 +74,8 @@ async def test_full_flow_creates_entry(hass):
         {
             CONF_BATTERY_CAPACITY: 10.6,
             CONF_BATTERY_MAX_POWER: 5,
+            CONF_BATTERY_MAX_CYCLES: 1.5,
+            CONF_BATTERY_MIN_SPREAD: 0.3,
             CONF_SOLAR_FORECAST_TODAY: ["sensor.forecast_east", "sensor.forecast_west"],
         },
     )
@@ -93,6 +97,8 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_BATTERY_CAPACITY] == 10.6
     assert result["data"][CONF_BATTERY_MAX_POWER] == 5
     assert result["data"][CONF_BATTERY_MIN_SOC] == 10
+    assert result["data"][CONF_BATTERY_MAX_CYCLES] == 1.5
+    assert result["data"][CONF_BATTERY_MIN_SPREAD] == 0.3
     assert result["data"][CONF_SOLAR_FORECAST_TODAY] == [
         "sensor.forecast_east",
         "sensor.forecast_west",
@@ -105,6 +111,8 @@ async def test_battery_step_defaults_to_no_planner(hass):
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
     assert result["data"][CONF_BATTERY_CAPACITY] == 0
     assert result["data"][CONF_BATTERY_MAX_POWER] == 0
+    assert result["data"][CONF_BATTERY_MAX_CYCLES] == 0
+    assert result["data"][CONF_BATTERY_MIN_SPREAD] == 0
 
 
 async def test_running_required_with_other_fields(hass):

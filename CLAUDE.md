@@ -68,6 +68,19 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.5.0
+- Battery planner settings: **max battery cycles per day** (the plan takes
+  at most cycles × battery size out of the battery per calendar day,
+  counting what the battery already delivered today; 0 = no limit) and
+  **minimum price spread** for grid charging (each kWh charged from the
+  grid costs this much more in the plan, so small price gaps are skipped;
+  solar surplus is not affected; 0 = off).
+- With a cycle limit the planner also tracks the energy taken out so far in
+  the day, on 20 battery levels instead of 40 to stay fast.
+- New reason `cycle_limit` when the plan rests because the day's cycles are
+  used. `sensor.powerpilot_battery_plan` has new attributes `max_cycles`,
+  `min_spread` and `discharged_today_kwh`.
+
 ### v0.4.0
 - The battery planner estimates the house's use per hour of the day
   instead of one average for all hours. The first measured hour replaces
