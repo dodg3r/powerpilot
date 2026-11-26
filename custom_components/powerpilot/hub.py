@@ -32,6 +32,7 @@ from .const import (
     CONF_DEVICE_NAME,
     CONF_DEVICE_SLUG,
     CONF_DEVICE_TYPE,
+    DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_HEAT_PUMP,
     DOMAIN,
     MANUFACTURER,
@@ -41,7 +42,7 @@ from .const import (
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot
 from .device_reader import DeviceReader, DeviceSnapshot
-from .devices import devices_from_config
+from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
@@ -55,6 +56,8 @@ _LOGGER = logging.getLogger(__name__)
 _TYPE_MODELS = {
     "heat_pump": "Heat pump",
     "ev_charger": "EV charger",
+    "solar": "Solar",
+    "battery": "Home battery",
     "other": "Device",
 }
 
@@ -106,10 +109,11 @@ class PowerPilotHub:
     def __init__(self, hass: HomeAssistant, entry_id: str, config: dict) -> None:
         self.hass = hass
         self.entry_id = entry_id
+        device_configs = devices_from_config(config)
+        # Solar and battery keys come from the devices (v0.13.0).
+        config = effective_config(config, device_configs)
         self.config = config
-        self.devices: list[Device] = [
-            Device(hass, device) for device in devices_from_config(config)
-        ]
+        self.devices: list[Device] = [Device(hass, device) for device in device_configs]
         self.house = HouseReader(hass, config)
         self.planner: BatteryPlanner | None = (
             BatteryPlanner(hass, config) if has_planner(config) else None
@@ -133,6 +137,23 @@ class PowerPilotHub:
     @property
     def heat_pumps(self) -> list[Device]:
         return [d for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP]
+
+    @property
+    def battery(self) -> Device | None:
+        """The home battery device (one at most)."""
+        return next((d for d in self.devices if d.type == DEVICE_TYPE_BATTERY), None)
+
+    def battery_device_info(self, entry_id: str) -> DeviceInfo:
+        """The battery's settings and plan sit on the battery device."""
+        battery = self.battery
+        if battery is not None:
+            return battery.device_info(entry_id)
+        return DeviceInfo(
+            identifiers={(DOMAIN, entry_id)},
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
 
     def device(self, slug: str) -> Device | None:
         return next((d for d in self.devices if d.slug == slug), None)
@@ -163,7 +184,7 @@ class PowerPilotHub:
         entities = self.house.entities()
         for device in self.devices:
             entities += device.reader.entities()
-        return entities
+        return list(dict.fromkeys(entities))
 
     async def async_setup(self) -> None:
         await self._async_restore_debug_log()

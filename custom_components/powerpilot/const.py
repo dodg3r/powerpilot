@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.12.0"
+VERSION = "0.13.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -16,7 +16,10 @@ PANEL_COMPONENT = "powerpilot-panel"
 FRONTEND_URL_BASE = "/powerpilot_static"
 PANEL_FILENAME = "powerpilot-panel.js"
 
-# House meters (v0.2.0, all optional, read only).
+# House meters (v0.2.0, all optional, read only). Since v0.13.0 only the
+# grid meter is set up here; solar and the home battery are devices. The
+# solar / battery keys stay as the flat names the readers and the planner
+# use (``devices.effective_config`` fills them from the devices).
 CONF_GRID_POWER = "grid_power"          # net grid power, + = import
 CONF_GRID_EXPORT = "grid_export_power"  # optional separate export sensor
 CONF_GRID_INVERT = "grid_invert"        # sensor reports + = export
@@ -25,14 +28,8 @@ CONF_BATTERY_POWER = "battery_power"    # + = charging
 CONF_BATTERY_INVERT = "battery_invert"  # sensor reports + = discharging
 CONF_BATTERY_SOC = "battery_soc"
 
-HOUSE_ENTITY_KEYS = (
-    CONF_GRID_POWER,
-    CONF_GRID_EXPORT,
-    CONF_SOLAR_POWER,
-    CONF_BATTERY_POWER,
-    CONF_BATTERY_SOC,
-)
-HOUSE_BOOL_KEYS = (CONF_GRID_INVERT, CONF_BATTERY_INVERT)
+HOUSE_ENTITY_KEYS = (CONF_GRID_POWER, CONF_GRID_EXPORT)
+HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)
 
 # Electricity price (v0.2.0).
 CONF_PRICE_SENSOR = "price_sensor"
@@ -150,7 +147,16 @@ CONF_DEVICE_SLUG = "slug"
 DEVICE_TYPE_HEAT_PUMP = "heat_pump"
 DEVICE_TYPE_EV_CHARGER = "ev_charger"
 DEVICE_TYPE_OTHER = "other"
-DEVICE_TYPES = [DEVICE_TYPE_HEAT_PUMP, DEVICE_TYPE_EV_CHARGER, DEVICE_TYPE_OTHER]
+# Solar and the home battery are devices since v0.13.0.
+DEVICE_TYPE_SOLAR = "solar"
+DEVICE_TYPE_BATTERY = "battery"
+DEVICE_TYPES = [
+    DEVICE_TYPE_HEAT_PUMP,
+    DEVICE_TYPE_EV_CHARGER,
+    DEVICE_TYPE_SOLAR,
+    DEVICE_TYPE_BATTERY,
+    DEVICE_TYPE_OTHER,
+]
 # Entities of an EV charger or another device.
 CONF_DEVICE_POWER = "device_power"
 CONF_DEVICE_ENERGY = "device_energy"
@@ -166,7 +172,43 @@ DEVICE_TYPE_KEYS = {
         CONF_CHARGE_PLAN,
     ),
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
+    DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
+    DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, CONF_BATTERY_SOC),
 }
+# Besides single entities (v0.13.0): entity lists, on / off facts and numbers.
+DEVICE_TYPE_LIST_KEYS = {DEVICE_TYPE_SOLAR: SOLAR_FORECAST_KEYS}
+DEVICE_TYPE_BOOL_KEYS = {DEVICE_TYPE_BATTERY: (CONF_BATTERY_INVERT,)}
+DEVICE_TYPE_NUMBER_KEYS = {DEVICE_TYPE_BATTERY: BATTERY_NUMBER_KEYS}
+# Every key a device of a type stores.
+def device_type_fields(device_type: str) -> tuple:
+    return (
+        tuple(DEVICE_TYPE_KEYS.get(device_type, ()))
+        + tuple(DEVICE_TYPE_LIST_KEYS.get(device_type, ()))
+        + tuple(DEVICE_TYPE_BOOL_KEYS.get(device_type, ()))
+        + tuple(DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()))
+    )
+
+
+# Solar and battery set up in the house / battery steps (v0.2.0-v0.12.0)
+# become the devices "Solar" and "Battery" (v0.13.0). Once the device list
+# has been saved this marker is set and the old keys are cleared.
+CONF_HOUSE_DEVICES_MOVED = "house_devices_moved"
+LEGACY_SOLAR_SLUG = "solar"
+LEGACY_SOLAR_NAME = "Solar"
+LEGACY_BATTERY_SLUG = "battery"
+LEGACY_BATTERY_NAME = "Battery"
+LEGACY_SOLAR_KEYS = (CONF_SOLAR_POWER,) + SOLAR_FORECAST_KEYS
+LEGACY_BATTERY_KEYS = (
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_SOC,
+    CONF_BATTERY_CAPACITY,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_MAX_CHARGE,
+    CONF_BATTERY_MAX_DISCHARGE,
+)
+# Below this a battery rests / solar is idle (meter noise).
+FLOW_IDLE_W = 30.0
 # The heat pump of v0.1.0-v0.7.0 becomes a device with this slug, so its
 # entity ids (sensor.powerpilot_heat_pump_*) stay the same.
 LEGACY_HEAT_PUMP_SLUG = "heat_pump"

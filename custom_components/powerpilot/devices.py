@@ -8,6 +8,11 @@ cars in EV Smart Charger:
 The slug is made from the name when the device is added and never changes
 afterwards, so a renamed device keeps its entity ids. A config entry from
 v0.1.0-v0.7.0 has no list; its heat pump becomes the device ``heat_pump``.
+
+Since v0.13.0 solar and the home battery are devices too. Solar and battery
+set up in the house / battery steps before become the devices ``solar`` and
+``battery`` until the list is saved. ``effective_config`` turns the devices
+back into the flat keys the house reader and the battery planner read.
 """
 from __future__ import annotations
 
@@ -15,6 +20,27 @@ import re
 import unicodedata
 
 from .const import (
+    BATTERY_NUMBER_KEYS,
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_MAX_POWER,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SOC,
+    CONF_HOUSE_DEVICES_MOVED,
+    CONF_SOLAR_POWER,
+    DEVICE_TYPE_BATTERY,
+    DEVICE_TYPE_BOOL_KEYS,
+    DEVICE_TYPE_LIST_KEYS,
+    DEVICE_TYPE_NUMBER_KEYS,
+    DEVICE_TYPE_SOLAR,
+    LEGACY_BATTERY_KEYS,
+    LEGACY_BATTERY_NAME,
+    LEGACY_BATTERY_SLUG,
+    LEGACY_SOLAR_KEYS,
+    LEGACY_SOLAR_NAME,
+    LEGACY_SOLAR_SLUG,
+    SOLAR_FORECAST_KEYS,
+    battery_powers,
+    entity_list,
     CONF_DEVICE_ENERGY,
     CONF_DEVICE_NAME,
     CONF_DEVICE_POWER,
@@ -66,6 +92,15 @@ def clean_device(device) -> dict | None:
     for key in DEVICE_TYPE_KEYS[device_type]:
         value = device.get(key)
         cleaned[key] = value if isinstance(value, str) and value else None
+    for key in DEVICE_TYPE_LIST_KEYS.get(device_type, ()):
+        cleaned[key] = entity_list(device.get(key)) or None
+    for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
+        cleaned[key] = bool(device.get(key))
+    for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
+        try:
+            cleaned[key] = max(0.0, float(device.get(key) or 0))
+        except (TypeError, ValueError):
+            cleaned[key] = 0.0
     return cleaned
 
 
@@ -76,24 +111,83 @@ def devices_from_config(config: dict) -> list[dict]:
     device ``heat_pump``, which keeps its entity ids.
     """
     stored = config.get(CONF_DEVICES)
+    devices: list[dict] = []
     if isinstance(stored, list):
-        devices, seen = [], set()
+        seen = set()
         for device in stored:
             cleaned = clean_device(device)
             if cleaned is None or cleaned[CONF_DEVICE_SLUG] in seen:
                 continue
             seen.add(cleaned[CONF_DEVICE_SLUG])
             devices.append(cleaned)
-        return devices
-    if has_heat_pump(config):
+    elif has_heat_pump(config):
         legacy = {
             CONF_DEVICE_NAME: LEGACY_HEAT_PUMP_NAME,
             CONF_DEVICE_TYPE: DEVICE_TYPE_HEAT_PUMP,
             CONF_DEVICE_SLUG: LEGACY_HEAT_PUMP_SLUG,
         }
         legacy.update({key: config.get(key) for key in HEAT_PUMP_KEYS})
-        return [clean_device(legacy)]
-    return []
+        devices.append(clean_device(legacy))
+    if not config.get(CONF_HOUSE_DEVICES_MOVED):
+        devices += legacy_house_devices(config, devices)
+    return devices
+
+
+def legacy_house_devices(config: dict, devices: list[dict]) -> list[dict]:
+    """Solar and battery from the house / battery steps (v0.2.0-v0.12.0) as
+    the devices ``solar`` and ``battery`` (v0.13.0), unless the list already
+    has a device of that type."""
+    types = {d[CONF_DEVICE_TYPE] for d in devices}
+    taken = [d[CONF_DEVICE_SLUG] for d in devices]
+    added: list[dict] = []
+    if DEVICE_TYPE_SOLAR not in types and (
+        config.get(CONF_SOLAR_POWER)
+        or any(entity_list(config.get(k)) for k in SOLAR_FORECAST_KEYS)
+    ):
+        solar = {
+            CONF_DEVICE_NAME: LEGACY_SOLAR_NAME,
+            CONF_DEVICE_TYPE: DEVICE_TYPE_SOLAR,
+            CONF_DEVICE_SLUG: make_slug(LEGACY_SOLAR_SLUG, DEVICE_TYPE_SOLAR, taken),
+        }
+        solar.update({key: config.get(key) for key in LEGACY_SOLAR_KEYS})
+        added.append(clean_device(solar))
+        taken.append(added[-1][CONF_DEVICE_SLUG])
+    capacity = float(config.get(BATTERY_NUMBER_KEYS[0]) or 0)
+    if DEVICE_TYPE_BATTERY not in types and (
+        config.get(CONF_BATTERY_POWER) or config.get(CONF_BATTERY_SOC) or capacity > 0
+    ):
+        charge, discharge = battery_powers(config)
+        battery = {
+            CONF_DEVICE_NAME: LEGACY_BATTERY_NAME,
+            CONF_DEVICE_TYPE: DEVICE_TYPE_BATTERY,
+            CONF_DEVICE_SLUG: make_slug(LEGACY_BATTERY_SLUG, DEVICE_TYPE_BATTERY, taken),
+        }
+        battery.update({key: config.get(key) for key in LEGACY_BATTERY_KEYS})
+        battery.update(
+            {BATTERY_NUMBER_KEYS[1]: charge, BATTERY_NUMBER_KEYS[2]: discharge}
+        )
+        added.append(clean_device(battery))
+    return added
+
+
+def effective_config(config: dict, devices: list[dict]) -> dict:
+    """The config with the solar and battery keys taken from the devices.
+
+    Solar: every solar device's power sensor and forecast sensors (lists,
+    summed by the readers). Battery: the first battery device. Without such
+    a device the keys are empty, so nothing needs solar or a battery.
+    """
+    out = dict(config)
+    solars = [d for d in devices if d[CONF_DEVICE_TYPE] == DEVICE_TYPE_SOLAR]
+    out[CONF_SOLAR_POWER] = [d[CONF_SOLAR_POWER] for d in solars if d.get(CONF_SOLAR_POWER)] or None
+    for key in SOLAR_FORECAST_KEYS:
+        out[key] = [e for d in solars for e in entity_list(d.get(key))] or None
+    battery = next((d for d in devices if d[CONF_DEVICE_TYPE] == DEVICE_TYPE_BATTERY), None)
+    for key in LEGACY_BATTERY_KEYS:
+        out[key] = battery.get(key) if battery else None
+    out[CONF_BATTERY_INVERT] = bool(battery and battery.get(CONF_BATTERY_INVERT))
+    out[CONF_BATTERY_MAX_POWER] = None
+    return out
 
 
 def device_errors(device_type: str, entities: dict) -> dict[str, str]:
@@ -101,6 +195,14 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
     if device_type == DEVICE_TYPE_HEAT_PUMP:
         if not entities.get(CONF_HP_RUNNING):
             return {CONF_HP_RUNNING: "running_required"}
+        return {}
+    if device_type == DEVICE_TYPE_SOLAR:
+        if not entities.get(CONF_SOLAR_POWER) and not entities.get(CONF_DEVICE_ENERGY):
+            return {CONF_SOLAR_POWER: "power_or_energy_required"}
+        return {}
+    if device_type == DEVICE_TYPE_BATTERY:
+        if not entities.get(CONF_BATTERY_POWER) and not entities.get(CONF_BATTERY_SOC):
+            return {CONF_BATTERY_POWER: "power_or_level_required"}
         return {}
     if not entities.get(CONF_DEVICE_POWER) and not entities.get(CONF_DEVICE_ENERGY):
         return {CONF_DEVICE_POWER: "power_or_energy_required"}
@@ -129,3 +231,33 @@ def device_status(power_w: float | None, threshold_w: float) -> str:
         return "unknown"
     return "on" if power_w > threshold_w else "off"
 
+
+
+def type_error(device_type: str, devices: list[dict], editing: int | None) -> str | None:
+    """None when a device of this type can be added, else the error key.
+    There is one home battery (the planner plans one)."""
+    if device_type == DEVICE_TYPE_BATTERY and any(
+        d[CONF_DEVICE_TYPE] == DEVICE_TYPE_BATTERY
+        for i, d in enumerate(devices)
+        if i != editing
+    ):
+        return "battery_exists"
+    return None
+
+
+def battery_status(power_w: float | None, threshold_w: float) -> str:
+    """The home battery: charging, discharging or idle (or unknown)."""
+    if power_w is None:
+        return "unknown"
+    if power_w > threshold_w:
+        return "charging"
+    if power_w < -threshold_w:
+        return "discharging"
+    return "idle"
+
+
+def solar_status(power_w: float | None, threshold_w: float) -> str:
+    """Solar: producing above the threshold, else idle (or unknown)."""
+    if power_w is None:
+        return "unknown"
+    return "producing" if power_w > threshold_w else "idle"

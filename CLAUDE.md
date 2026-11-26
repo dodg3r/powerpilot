@@ -25,11 +25,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
 - Panel layout (v0.11.0): a device's tab holds everything for that device
-  (mode, Auto / Manual, schedule, outdoor limit, run hours) and its planned
-  run. The Overview shows only whole-house results (flows, price chart, plan
-  against outcome, when each device is planned to run) and has no controls.
-  The Settings tab holds only system-wide settings (battery mode, planner
-  settings, battery covers EV, debug log).
+  (heat pump: mode, Auto / Manual, schedule, outdoor limit, run hours; home
+  battery: mode, planner settings, plan against outcome) and its planned
+  run. The Overview shows only whole-house results (flows, price chart,
+  when each device is planned to run) and has no controls. The Settings
+  tab holds only what spans devices (battery covers EV, debug log).
+- Modular (v0.13.0): nothing needs solar or a battery. The base setup is
+  the price sensor (needed for the price chart) and optionally the grid /
+  main fuse meter; solar panels, the home battery and everything else are
+  devices. The page and the planners show / run only what exists. Solar
+  without a battery is a common, first-class case.
+- When we make a change, include everything in the change backlog (user
+  rule; the backlog lives in project memory).
 - Mode per device: Read (default) / Shadow. Control exists only as a
   constant and is never offered (`DEVICE_MODES_OFFERED`).
 - Fixed facts (battery size, charge / discharge power) belong in the config
@@ -77,9 +84,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   with `BatterySpec.covers_ev` (`switch.powerpilot_battery_covers_ev`)
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
-  the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump`,
-  validation, statuses. `device_reader.py` — `DeviceReader` for EV chargers
-  and other devices (power / energy / charger status)
+  the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
+  solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
+  (until the list is saved, `CONF_HOUSE_DEVICES_MOVED`), validation,
+  statuses, `effective_config` (the devices back to the flat solar /
+  battery keys the house reader and planner read; solar powers and
+  forecasts as lists, summed). `device_reader.py` — `DeviceReader` for EV
+  chargers, solar, the home battery and other devices
 - `heat_pump_schedule.py` — pure heat pump schedule (v0.9.0):
   `ScheduleSettings` (mode, Auto / Manual, run hours, outdoor limit, start /
   stop per weekday), Auto = the day's cheapest hours, Manual = windows per
@@ -88,15 +99,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `device_settings.py` — base for a device's own setting entities (kept over
   restarts, `hub.set_device_setting`); `switch.py` — a heat pump's outdoor
   limit and weekday switches
-- `config_flow.py` — name → house → price → battery planner → devices (a
-  list: add / change / remove; name → type → that type's entities, like the
-  cars in EV Smart Charger). The options flow opens with a menu: Devices
-  (the list only) or All settings (house → price → battery); both store in
+- `config_flow.py` — name → grid meter → price → devices (a list: add /
+  change / remove; name → type → that type's entities, like the cars in EV
+  Smart Charger; types heat pump, EV charger, solar, home battery (one, with
+  its size and powers), other). The options flow opens with a menu: Devices
+  (the list only) or All settings (grid → price); both store in
   `entry.options` (merged over `entry.data`), keeping what they did not touch
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — battery mode (Read / Shadow), restored over restarts; the
-  planner only plans in Shadow but keeps learning house use in Read
+  planner only plans in Shadow but keeps learning house use in Read. The
+  battery mode, planner numbers and plan sensor keep their entity ids and
+  sit on the battery device (`hub.battery_device_info`, v0.13.0)
 - `savings.py` — pure plan against outcome per day (planned saving per hour,
   actual saving from the meters, last 30 days)
 - `sensor.py` — house (with the `devices` list), price, battery plan, and
@@ -106,10 +120,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
-  (house, price chart, plan against outcome, devices), one per device (or
-  one Devices tab with a dropdown above three devices; a heat pump's tab
-  has its schedule and its settings) and Settings (system-wide only:
-  battery mode, planner settings, battery covers EV, debug log); calls no service
+  (house, price chart, devices), one per device (or one Devices tab with a
+  dropdown above three devices; a heat pump's tab has its schedule and its
+  settings, the battery's tab its mode, planner settings and plan against
+  outcome, the solar tab its forecast, self-use and export) and Settings
+  (only what spans devices: battery covers EV, debug log); calls no service
   except `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on PowerPilot's own settings
   (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
@@ -128,6 +143,31 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.13.0
+- Modular: nothing needs solar panels or a home battery. The setup is name
+  → grid meter (optional) → price → devices; the house step only has the
+  grid meter and the battery step is gone.
+- **Solar panels** are a device type: power and / or energy meter, solar
+  forecast today / tomorrow (one sensor per roof direction). Several solar
+  devices are added up (a hybrid inverter is one solar and one battery
+  device). Status `producing` / `idle`, with the forecasts.
+- **Home battery** is a device type (one): power, level, invert, and its
+  fixed facts size, largest charge and discharge power. Status
+  `charging` / `discharging` / `idle`, with `level`. It plans when it has
+  the level, the size, both powers and a price sensor.
+- Solar and battery set up before become the devices "Solar" (`solar`) and
+  "Battery" (`battery`). The battery mode, planner settings and plan sensor
+  keep their entity ids and move to the battery device. Saving the device
+  list clears the old keys.
+- PowerPilot page: the battery's tab has its mode, planner settings and plan
+  against outcome (moved from the Settings tab and the Overview); the solar
+  tab shows the forecast, the solar used at home and what is sold. The
+  house view draws solar and the battery only when they exist, and the
+  Devices card shows the battery's plan now and the solar forecast. The
+  Settings tab keeps only battery covers EV and the debug log.
+- `sensor.powerpilot_house`: new attributes `solar_self_use_w` and
+  `export_w` (also without a battery).
 
 ### v0.12.0
 - FIX: after a restart the price chart often said "No prices yet" although

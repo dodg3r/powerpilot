@@ -9,25 +9,17 @@
         }
       },
       "house": {
-        "title": "House meters",
-        "description": "Pick what your meters and inverter integrations offer. Everything is optional, but the house view needs the grid meter. PowerPilot only reads.",
+        "title": "Grid meter",
+        "description": "The grid meter (or main fuse meter) is optional, but the house view needs it. Solar panels and a home battery are added as devices in the next step. PowerPilot only reads.",
         "data": {
           "grid_power": "Grid power",
           "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling",
-          "solar_power": "Solar power",
-          "battery_power": "Battery power",
-          "battery_invert": "Battery sensor shows plus when discharging",
-          "battery_soc": "Battery level"
+          "grid_invert": "Grid sensor shows plus when selling"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export.",
-          "solar_power": "Optional. W or kW.",
-          "battery_power": "Optional. W or kW, plus = charging.",
-          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
-          "battery_soc": "Optional. Percent."
+          "grid_invert": "Tick if your grid sensor is positive when you export."
         }
       },
       "price": {
@@ -44,27 +36,9 @@
           "price_vat": "0 if the sensor already includes VAT."
         }
       },
-      "battery": {
-        "title": "Home battery planner",
-        "description": "PowerPilot plans when the home battery should charge, rest or cover the house, from the electricity price. Shadow mode: the plan is only shown in the price chart, nothing is sent to the battery. Needs the battery level (house step) and a price sensor. Leave the size at 0 to turn the planner off. Lowest level, max cycles and minimum price spread are set on the PowerPilot page.",
-        "data": {
-          "battery_capacity_kwh": "Battery size (kWh)",
-          "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "solar_forecast_today": "Solar forecast today",
-          "solar_forecast_tomorrow": "Solar forecast tomorrow"
-        },
-        "data_description": {
-          "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
-          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
-        }
-      },
       "devices": {
         "title": "Devices",
-        "description": "Heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. PowerPilot only reads them.\n\n{devices}",
+        "description": "Solar panels, home battery, heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery. PowerPilot only reads them.\n\n{devices}",
         "data": {
           "action": "What do you want to do?"
         }
@@ -124,6 +98,42 @@
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
         }
+      },
+      "device_solar": {
+        "title": "Solar panels: {name}",
+        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
+        "data": {
+          "solar_power": "Solar power",
+          "device_energy": "Energy meter",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "solar_power": "W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "Optional. Increasing production meter in kWh.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+        }
+      },
+      "device_battery": {
+        "title": "Home battery: {name}",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
+        "data": {
+          "battery_power": "Battery power",
+          "battery_soc": "Battery level",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_charge_kw": "Largest charge power (kW)",
+          "battery_max_discharge_kw": "Largest discharge power (kW)"
+        },
+        "data_description": {
+          "battery_power": "W or kW, plus = charging.",
+          "battery_soc": "Percent.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+        }
       }
     },
     "error": {
@@ -131,7 +141,9 @@
       "power_or_energy_required": "Pick a power sensor or an energy meter.",
       "name_required": "Give the device a name.",
       "name_exists": "Another device already has this name.",
-      "type_required": "Pick a type."
+      "type_required": "Pick a type.",
+      "power_or_level_required": "Pick a power sensor or the battery level.",
+      "battery_exists": "There is already a home battery."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -147,25 +159,17 @@
         }
       },
       "house": {
-        "title": "House meters",
-        "description": "Pick what your meters and inverter integrations offer. Everything is optional, but the house view needs the grid meter. PowerPilot only reads.",
+        "title": "Grid meter",
+        "description": "The grid meter (or main fuse meter) is optional, but the house view needs it. Solar panels and a home battery are added as devices in the next step. PowerPilot only reads.",
         "data": {
           "grid_power": "Grid power",
           "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling",
-          "solar_power": "Solar power",
-          "battery_power": "Battery power",
-          "battery_invert": "Battery sensor shows plus when discharging",
-          "battery_soc": "Battery level"
+          "grid_invert": "Grid sensor shows plus when selling"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export.",
-          "solar_power": "Optional. W or kW.",
-          "battery_power": "Optional. W or kW, plus = charging.",
-          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
-          "battery_soc": "Optional. Percent."
+          "grid_invert": "Tick if your grid sensor is positive when you export."
         }
       },
       "price": {
@@ -182,27 +186,9 @@
           "price_vat": "0 if the sensor already includes VAT."
         }
       },
-      "battery": {
-        "title": "Home battery planner",
-        "description": "PowerPilot plans when the home battery should charge, rest or cover the house, from the electricity price. Shadow mode: the plan is only shown in the price chart, nothing is sent to the battery. Needs the battery level (house step) and a price sensor. Leave the size at 0 to turn the planner off. Lowest level, max cycles and minimum price spread are set on the PowerPilot page.",
-        "data": {
-          "battery_capacity_kwh": "Battery size (kWh)",
-          "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "solar_forecast_today": "Solar forecast today",
-          "solar_forecast_tomorrow": "Solar forecast tomorrow"
-        },
-        "data_description": {
-          "battery_capacity_kwh": "Usable capacity. 0 = no planner.",
-          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up. The sun can then charge the battery in the plan.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
-        }
-      },
       "devices": {
         "title": "Devices",
-        "description": "Heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. PowerPilot only reads them.\n\n{devices}",
+        "description": "Solar panels, home battery, heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery. PowerPilot only reads them.\n\n{devices}",
         "data": {
           "action": "What do you want to do?"
         }
@@ -262,6 +248,42 @@
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
         }
+      },
+      "device_solar": {
+        "title": "Solar panels: {name}",
+        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
+        "data": {
+          "solar_power": "Solar power",
+          "device_energy": "Energy meter",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "solar_power": "W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "Optional. Increasing production meter in kWh.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+        }
+      },
+      "device_battery": {
+        "title": "Home battery: {name}",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
+        "data": {
+          "battery_power": "Battery power",
+          "battery_soc": "Battery level",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_charge_kw": "Largest charge power (kW)",
+          "battery_max_discharge_kw": "Largest discharge power (kW)"
+        },
+        "data_description": {
+          "battery_power": "W or kW, plus = charging.",
+          "battery_soc": "Percent.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+        }
       }
     },
     "error": {
@@ -269,7 +291,9 @@
       "power_or_energy_required": "Pick a power sensor or an energy meter.",
       "name_required": "Give the device a name.",
       "name_exists": "Another device already has this name.",
-      "type_required": "Pick a type."
+      "type_required": "Pick a type.",
+      "power_or_level_required": "Pick a power sensor or the battery level.",
+      "battery_exists": "There is already a home battery."
     }
   }
 }

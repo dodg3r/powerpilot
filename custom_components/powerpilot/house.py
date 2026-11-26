@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    entity_list,
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SOC,
@@ -100,11 +101,26 @@ class HouseReader:
         keys = (
             CONF_GRID_POWER,
             CONF_GRID_EXPORT,
-            CONF_SOLAR_POWER,
             CONF_BATTERY_POWER,
             CONF_BATTERY_SOC,
         )
-        return [self.config[key] for key in keys if self.config.get(key)]
+        found = [self.config[key] for key in keys if self.config.get(key)]
+        return found + entity_list(self.config.get(CONF_SOLAR_POWER))
+
+    def _solar(self) -> float | None:
+        """Every solar device's power, added up (v0.13.0); None when none of
+        them reads."""
+        values = []
+        for entity_id in entity_list(self.config.get(CONF_SOLAR_POWER)):
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                continue
+            value = power_to_w(
+                _number(state.state), state.attributes.get("unit_of_measurement")
+            )
+            if value is not None:
+                values.append(max(0.0, value))
+        return sum(values) if values else None
 
     def _power(self, key: str) -> float | None:
         entity_id = self.config.get(key)
@@ -126,9 +142,7 @@ class HouseReader:
             self._power(CONF_GRID_EXPORT),
             bool(self.config.get(CONF_GRID_INVERT)),
         )
-        solar = self._power(CONF_SOLAR_POWER)
-        if solar is not None:
-            solar = max(0.0, solar)
+        solar = self._solar()
         battery = self._power(CONF_BATTERY_POWER)
         if battery is not None and self.config.get(CONF_BATTERY_INVERT):
             battery = -battery

@@ -42,8 +42,10 @@ async def async_setup_entry(
         entities += [
             DeviceStatusSensor(hub, entry, device),
             DevicePowerSensor(hub, entry, device),
-            DeviceEnergyTodaySensor(hub, entry, device),
         ]
+        # A battery has no energy meter (its level is on the status sensor).
+        if device.type != "battery":
+            entities.append(DeviceEnergyTodaySensor(hub, entry, device))
         if device.settings is not None:
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
     async_add_entities(entities)
@@ -103,8 +105,16 @@ class HouseSensor(PowerPilotEntity):
             "battery_w": house.battery_w if house else None,
             "battery_soc": house.battery_soc if house else None,
             "situation": describe(house) if house else None,
+            # Solar used in the house and sold (v0.13.0), also without a battery.
+            "solar_self_use_w": _self_use(house),
+            "export_w": (
+                round(max(0.0, -house.grid_w), 1)
+                if house and house.grid_w is not None else None
+            ),
             "has_grid": bool(self.hub.config.get(CONF_GRID_POWER)),
-            "has_solar": bool(self.hub.config.get(CONF_SOLAR_POWER)),
+            # From the devices (v0.13.0): nothing needs solar or a battery.
+            "has_solar": bool(self.hub.config.get(CONF_SOLAR_POWER))
+            or any(d.type == "solar" for d in self.hub.devices),
             "has_battery": bool(
                 self.hub.config.get(CONF_BATTERY_POWER)
                 or self.hub.config.get(CONF_BATTERY_SOC)
@@ -177,6 +187,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "battery_plan")
+        self._attr_device_info = hub.battery_device_info(entry.entry_id)
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -239,7 +250,9 @@ class DeviceEntity(PowerPilotEntity):
 
 class DeviceStatusSensor(DeviceEntity):
     """Heat pump: off, on, eco or unknown. EV charger: charging, idle or
-    unknown. Other: on, off or unknown. The readings are attributes."""
+    unknown. Solar: producing, idle or unknown. Battery: charging,
+    discharging, idle or unknown. Other: on, off or unknown. The readings are
+    attributes."""
 
     _attr_name = "Status"
 
@@ -248,6 +261,8 @@ class DeviceStatusSensor(DeviceEntity):
         self._attr_icon = {
             "heat_pump": "mdi:heat-pump",
             "ev_charger": "mdi:ev-station",
+            "solar": "mdi:solar-power-variant",
+            "battery": "mdi:home-battery",
         }.get(device.type, "mdi:power-plug")
 
     def _update_from_hub(self) -> None:
@@ -271,6 +286,11 @@ class DeviceStatusSensor(DeviceEntity):
                     "outdoor_temperature": snap.outdoor_c,
                 }
             )
+        elif self.device.type == "battery":
+            attributes["level"] = snap.level
+        elif self.device.type == "solar":
+            attributes["forecast_today_kwh"] = snap.forecast_today_kwh
+            attributes["forecast_tomorrow_kwh"] = snap.forecast_tomorrow_kwh
         else:
             attributes["charger_status"] = snap.charger_status
             if snap.planned is not None:
@@ -381,6 +401,14 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }
+
+
+def _self_use(house) -> float | None:
+    """Solar the house (and battery) uses itself: solar minus what is sold."""
+    if house is None or house.solar_w is None:
+        return None
+    export = max(0.0, -(house.grid_w or 0.0))
+    return round(max(0.0, house.solar_w - export), 1)
 
 
 def _start_of_day(now: datetime) -> datetime:

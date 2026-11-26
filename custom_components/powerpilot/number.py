@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import DeviceInfo, EntityCategory
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
@@ -19,8 +19,6 @@ from .const import (
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MIN_SPREAD,
     DOMAIN,
-    MANUFACTURER,
-    VERSION,
 )
 from .device_settings import DeviceSettingEntity, heat_pumps
 from .hub import Device, PowerPilotHub
@@ -104,13 +102,8 @@ class PlannerSettingNumber(NumberEntity, RestoreEntity):
         if definition.setting == CONF_BATTERY_MIN_SPREAD:
             unit = hub.price_unit  # the price's own unit, e.g. SEK/kWh
         self._attr_native_unit_of_measurement = unit
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, entry.entry_id)},
-            name=entry.title,
-            manufacturer=MANUFACTURER,
-            model="PowerPilot",
-            sw_version=VERSION,
-        )
+        # On the home battery's own device (v0.13.0).
+        self._attr_device_info = hub.battery_device_info(entry.entry_id)
 
     @property
     def native_value(self) -> float | None:
