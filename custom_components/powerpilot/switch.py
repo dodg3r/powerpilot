@@ -17,6 +17,16 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import DOMAIN, MANUFACTURER, VERSION
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .hub import Device, PowerPilotHub
+from .notices import EVENTS as NOTIFY_EVENTS
+
+NOTIFY_NAMES = {
+    "charging": ("Notify charging started / stopped", "mdi:ev-plug-type2"),
+    "target_reached": ("Notify car ready", "mdi:car-battery"),
+    "target_risk": ("Notify target at risk", "mdi:car-clock"),
+    "plug_in": ("Notify plug in the car", "mdi:power-plug-outline"),
+    "hard_trip": ("Notify main fuse stop", "mdi:fuse-alert"),
+    "prices_missing": ("Notify prices missing", "mdi:currency-usd-off"),
+}
 
 
 async def async_setup_entry(
@@ -24,6 +34,9 @@ async def async_setup_entry(
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
     entities: list[SwitchEntity] = [DebugLogSwitch(hub, entry)]
+    # One switch per kind of notification, once phones are picked (v0.22.0).
+    if hub.notify_services:
+        entities += [NotifySwitch(hub, entry, event) for event in NOTIFY_EVENTS]
     if hub.planner is not None:
         entities.append(BatteryCoversEvSwitch(hub, entry))
     for device in heat_pumps(hub):
@@ -184,3 +197,47 @@ class DebugLogSwitch(SwitchEntity, RestoreEntity):
     async def async_will_remove_from_hass(self) -> None:
         # A reload turns it on again from the kept state.
         await self.hub.async_set_debug_log(False)
+
+
+class NotifySwitch(SwitchEntity, RestoreEntity):
+    """One kind of notification to the mobile app on or off (v0.22.0, on by
+    default)."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, event: str) -> None:
+        self.hub = hub
+        self.event = event
+        name, icon = NOTIFY_NAMES.get(event, (f"Notify {event}", "mdi:bell-outline"))
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_unique_id = f"{entry.entry_id}_notify_{event}"
+        self.entity_id = f"switch.{DOMAIN}_notify_{event}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.hub.notify_enabled.get(self.event, True)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.hub.set_notify(self.event, True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.hub.set_notify(self.event, False)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self.hub.set_notify(self.event, last.state == "on")
+        self.async_write_ha_state()

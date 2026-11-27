@@ -231,7 +231,7 @@ async def test_single_instance(hass):
 async def _options_menu(hass, entry, choice):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert result["menu_options"] == ["devices", "cars", "house"]
+    assert result["menu_options"] == ["devices", "cars", "house", "notifications"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": choice}
     )
@@ -459,3 +459,23 @@ async def test_self_balancing_battery_needs_every_phase(hass):
     })
     assert result["step_id"] == "device_battery"
     assert result["errors"] == {"battery_phase_power_l3": "battery_phase_required"}
+
+
+async def test_options_notifications(hass):
+    """v0.22.0: the phones that get notifications."""
+    hass.services.async_register("notify", "mobile_app_pixel", lambda call: None)
+    hass.services.async_register("notify", "persistent_notification", lambda call: None)
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot"}, options={"kept": 1},
+    )
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "notifications")
+    assert result["step_id"] == "notifications"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"notify_services": ["mobile_app_pixel"]}
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options["notify_services"] == ["mobile_app_pixel"]
+    assert entry.options["kept"] == 1
+

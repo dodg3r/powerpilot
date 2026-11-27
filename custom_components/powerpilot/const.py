@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.21.0"
+VERSION = "0.22.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -372,3 +372,7 @@ def entity_list(value) -> list[str]:
 HOUSE_STYLE_GABLED = "gabled"
 HOUSE_STYLE_VILLA = "villa"
 HOUSE_STYLES = (HOUSE_STYLE_GABLED, HOUSE_STYLE_VILLA)
+
+# Notifications to the mobile app (v0.22.0): the notify services picked
+# under Configure -> Notifications (e.g. "mobile_app_pixel").
+CONF_NOTIFY_SERVICES = "notify_services"

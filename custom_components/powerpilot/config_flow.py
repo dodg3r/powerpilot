@@ -23,6 +23,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_NOTIFY_SERVICES,
     CONF_BATTERY_CAPACITY,
     CONF_BATTERY_MAX_CHARGE,
     CONF_BATTERY_MAX_DISCHARGE,
@@ -638,6 +639,24 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
         return PowerPilotOptionsFlow(config_entry)
 
 
+def mobile_notify_services(hass) -> list[str]:
+    """The mobile app notify services (like EV Smart Charger)."""
+    services = hass.services.async_services().get("notify", {})
+    return sorted(s for s in services if s.startswith("mobile_app_"))
+
+
+def notify_schema(hass, current: dict) -> vol.Schema:
+    chosen = [s for s in (current.get(CONF_NOTIFY_SERVICES) or []) if s]
+    options = sorted(set(mobile_notify_services(hass)) | set(chosen))
+    return vol.Schema({
+        vol.Optional(CONF_NOTIFY_SERVICES, default=chosen): selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=options, multiple=True, mode=selector.SelectSelectorMode.LIST,
+            )
+        ),
+    })
+
+
 class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
     """Configure: the devices, or all other settings."""
 
@@ -663,7 +682,7 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input: dict | None = None):
         return self.async_show_menu(
-            step_id="init", menu_options=["devices", "cars", "house"]
+            step_id="init", menu_options=["devices", "cars", "house", "notifications"]
         )
 
     async def async_step_cars(self, user_input: dict | None = None):
@@ -680,6 +699,14 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
             return await self.async_step_price()
         return self.async_show_form(
             step_id="house", data_schema=house_schema(self._current(), _labels(self.hass))
+        )
+
+    async def async_step_notifications(self, user_input: dict | None = None):
+        """The phones that get PowerPilot's notifications (v0.22.0)."""
+        if user_input is not None:
+            return self._save({CONF_NOTIFY_SERVICES: list(user_input.get(CONF_NOTIFY_SERVICES) or [])})
+        return self.async_show_form(
+            step_id="notifications", data_schema=notify_schema(self.hass, self._current())
         )
 
     async def async_step_price(self, user_input: dict | None = None):

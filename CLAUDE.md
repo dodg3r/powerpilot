@@ -22,7 +22,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
-  `switch.powerpilot_debug_log`, `switch.py`) are not
+  `switch.powerpilot_debug_log`, `switch.powerpilot_notify_<event>`,
+  `switch.py`) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -33,7 +34,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   when each device is planned to run); its only controls are the
   automation on / off switches per device (v0.20.0, the user's exception). The Settings
   tab holds only what spans devices (house picture, battery covers EV,
-  debug log).
+  notifications, debug log).
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
   the price sensor (needed for the price chart) and optionally the grid /
   main fuse meter; solar panels, the home battery and everything else are
@@ -91,6 +92,20 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   up to what the solar has left after the house, the rest the battery's)
   and `BatteryDay` (the battery used at home / sold today).
   The forecast spread is `battery_plan.solar_by_hour`
+- `history.py` — pure (v0.22.0): what is learnt and counted, kept over a
+  restart in HA storage (`Store`, `powerpilot.<entry>.history`): the hub's
+  `HourlyLoad` (with the hour in progress), the day counters (solar /
+  battery / grid, same day only), each heat pump's `PowerWhileRunning` and
+  each charger's `TargetLatch`. The hub asks for a save at most once a
+  minute (a delayed save restarts its timer on every call) and saves on
+  unload
+- `notices.py` — pure (v0.22.0, not `notify.py`: that is a notify platform
+  name): `Notifier.check(HouseView)` → notices (charging started / stopped,
+  target reached, target at risk, plug in, hard trip, prices missing), each
+  once, nothing for the state found at start; EN / SV texts. The hub sends
+  them to the `notify.mobile_app_*` services picked under Configure →
+  Notifications (`CONF_NOTIFY_SERVICES`), each kind behind
+  `switch.powerpilot_notify_<event>`
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -200,6 +215,23 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.22.0
+- History is kept over a restart (Home Assistant storage,
+  `powerpilot.<entry>.history`, written at most once a minute and when Home
+  Assistant stops): the house use per clock hour learnt without a battery
+  planner (also the hour in progress), today's counters (solar and battery
+  used at home, bought and sold; same day only), each heat pump's power
+  when it runs and each charger's target reached (`history.py`).
+- Notifications to the Home Assistant mobile app: pick the phones under
+  **Configure → Notifications**; each kind has
+  `switch.powerpilot_notify_<event>` (on by default) on the Settings tab:
+  charging started / stopped (held 60 s, at most every 10 min per
+  charger), car ready, target at risk (≥ 1 kWh short, once per ready time),
+  plug in the car (from 20:00, chargers with a status sensor), main fuse
+  stopped the chargers (hard limit) and tomorrow's prices missing (from
+  15:00). Nothing for the state found at start; EN / SV texts
+  (`notices.py`).
 
 ### v0.21.0
 - House picture: a new style **Villa** for the house on the Overview, drawn
