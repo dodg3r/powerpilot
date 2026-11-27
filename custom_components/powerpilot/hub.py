@@ -57,6 +57,17 @@ from .const import (
     CONF_CHARGE_PLAN,
     CONF_MAIN_FUSE,
     CONF_FUSE_MARGIN,
+    CONF_FUSE_MODE,
+    CONF_FUSE_HARD_TRIP,
+    DEFAULT_FUSE_HARD_TRIP,
+    FUSE_MODES,
+    FUSE_MODE_ADJUST,
+    FUSE_MODE_NONE,
+    FUSE_INCREASE_DELAY_SECONDS,
+    FUSE_BATTERY_BALANCE_GRACE_SECONDS,
+    CONF_BATTERY_SELF_BALANCING,
+    CONF_BATTERY_PHASE_POWERS,
+    CONF_BATTERY_PHASE_INVERT,
     CONF_PHASE_CURRENTS,
     DEFAULT_FUSE_MARGIN,
     HP_RUNNING_W,
@@ -71,7 +82,13 @@ from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
 from .ev_charge import (
+    REASON_BOOST,
     REASON_BOOST_DONE,
+    REASON_FORCE,
+    REASON_NO_CAR,
+    REASON_PLANNED,
+    REASON_READ_MODE,
+    REASON_STOPPED,
     EvCharger,
     EvPlan,
     EvSettings,
@@ -81,6 +98,7 @@ from .ev_charge import (
     passed_ready_days,
     plan_ev,
 )
+from .solar_charge import SolarCharge, SolarDecision, Spare, spare_power
 from .charger import ChargerMemory, ChargerState, car_connected, control_steps
 from .cars import CarAutoSelect, pick_charger, resolve_active
 from .fuse_math import FuseLimit, FuseLimiter, PhaseReading, compute_fuse_limit
@@ -102,6 +120,12 @@ from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_price
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
+
+# A plan reason that is not solar's: solar charging starts over after it.
+_SOLAR_RESET_REASONS = frozenset({
+    REASON_READ_MODE, REASON_STOPPED, REASON_NO_CAR, REASON_FORCE,
+    REASON_BOOST, REASON_BOOST_DONE, REASON_PLANNED,
+})
 
 _TYPE_MODELS = {
     "heat_pump": "Heat pump",
@@ -148,6 +172,7 @@ class Device:
         self.ev_plan: EvPlan | None = None
         self.limiter: FuseLimiter | None = None
         self.fuse_state: str | None = None
+        self.fuse_would_a: int | None = None   # the ceiling, also in "display"
         # The car chosen on this charger (v0.17.0), set by the hub: one of
         # the cars or the guest.
         self.car: CarChoice | None = None
@@ -157,13 +182,20 @@ class Device:
         self.sun = SunInfo()
         self.last_round: datetime | None = None
         self.busy = False                       # Control steps running
+        # Solar surplus like EV Smart Charger (v0.18.0).
+        self.solar = SolarCharge()
+        self.solar_decision: SolarDecision | None = None
+        self.spare: Spare | None = None
         if self.type == DEVICE_TYPE_EV_CHARGER:
             self.settings = EvSettings()
             self.ev = EvCharger.from_values(
                 config.get(CONF_CHARGER_PHASES), config.get(CONF_CHARGER_MIN_A),
                 config.get(CONF_CHARGER_MAX_A), 0.0, config.get(CONF_CHARGER_MODEL),
             )
-            self.limiter = FuseLimiter(self.ev.levels, self.ev.max_a)
+            self.limiter = FuseLimiter(
+                self.ev.levels, self.ev.max_a,
+                increase_delay_s=FUSE_INCREASE_DELAY_SECONDS,
+            )
         # The heat pump's power when it runs, for the solar surplus (v0.15.0).
         self.running_power = PowerWhileRunning()
 
@@ -257,7 +289,8 @@ class Device:
         prices: dict,
         surplus: dict,
         sell: dict,
-        export_w: float | None,
+        house: HouseSnapshot | None,
+        mono_now: float | None = None,
     ) -> list[str]:
         """Plan the charger; returns the settings the plan turned off
         (passed car-ready days, a finished Boost) for their entities."""
@@ -269,36 +302,60 @@ class Device:
                 if self.settings.set(f"ready_{day}", False):
                     changed.append(f"ready_{day}")
         self.last_round = now
-        spare = None
-        if export_w is not None:
-            spare = export_w + (self.charger_power_w or 0.0 if self.charging else 0.0)
+        mono = time.monotonic() if mono_now is None else mono_now
+        # What the car may take of the solar (v0.18.0, EV Smart Charger):
+        # what is sold, what the car takes and what the battery charges,
+        # unless the battery comes first.
+        self.spare = spare_power(
+            house.grid_w if house else None,
+            self.charger_power_w if self.charging else 0.0,
+            house.battery_w if house else None,
+            house.battery_soc if house else None,
+            self.settings.battery_first,
+        )
+        self.solar_decision = self.solar.update(
+            self.spare.watts, self.ev.levels, self.ev.phases, mono,
+            self.settings.solar_offset,
+        )
         car = self.car
         charger = replace(self.ev, capacity_kwh=car.capacity_kwh if car else 0.0)
         self.ev_plan = plan_ev(
             self.settings, charger, now, current_hour, prices, self.car_soc,
-            surplus=surplus, sell=sell, spare_w=spare,
+            surplus=surplus, sell=sell, spare_w=self.spare.watts,
             limit=car.limit if car else None, guest=car.guest if car else True,
             connected=self.connected, sun=self.sun, latch=self.latch,
+            solar_a=self.solar_decision.amps,
         )
+        if self.ev_plan.reason in _SOLAR_RESET_REASONS:
+            # Something else decides: solar starts over afterwards.
+            self.solar.reset()
         if self.ev_plan.reason == REASON_BOOST_DONE and self.settings.set("boost", False):
             changed.append("boost")
         return changed
 
-    def apply_fuse(self, limit: FuseLimit | None, mono_now: float) -> int | None:
+    def apply_fuse(
+        self, limit: FuseLimit | None, mono_now: float, adjust: bool = True,
+    ) -> int | None:
         """The main fuse's ceiling for this charger; returns the current it
-        uses of the room (A)."""
+        uses of the room (A). ``adjust`` False (load balancing "display",
+        v0.18.0): the ceiling is worked out and shown (``fuse_would_a``) but
+        the charger is not limited."""
         if self.ev_plan is None or self.ev is None:
             return None
         ceiling = None
+        self.fuse_would_a = None
         if limit is not None and self.limiter is not None:
             decision = self.limiter.update(
                 limit, mono_now, self.charging, current_a=self.setpoint_a
             )
             ceiling = decision.allowed_a
             self.fuse_state = decision.state
+            self.fuse_would_a = ceiling
         else:
             self.fuse_state = None
-        apply_ceiling(self.ev_plan, ceiling, self.ev)
+        apply_ceiling(self.ev_plan, ceiling if adjust else None, self.ev)
+        if not adjust:
+            return min(self.ev_plan.allowed_a, ceiling) if ceiling is not None else self.ev_plan.allowed_a
         return self.ev_plan.allowed_a
 
     @property
@@ -340,6 +397,15 @@ class PowerPilotHub:
         # Automatic car selection (v0.17.0).
         self._car_select = CarAutoSelect()
         self.devices: list[Device] = [Device(hass, device) for device in device_configs]
+        if self.battery_self_balances:
+            # The battery's power sensor can lag the meter: a decrease waits
+            # for it (EV Smart Charger v2.56.0). A hard trip never waits.
+            for device in self.ev_chargers:
+                device.limiter = FuseLimiter(
+                    device.ev.levels, device.ev.max_a,
+                    increase_delay_s=FUSE_INCREASE_DELAY_SECONDS,
+                    decrease_delay_s=FUSE_BATTERY_BALANCE_GRACE_SECONDS,
+                )
         self.house = HouseReader(hass, config)
         self.planner: BatteryPlanner | None = (
             BatteryPlanner(hass, config) if has_planner(config) else None
@@ -776,6 +842,50 @@ class PowerPilotHub:
         except (TypeError, ValueError):
             return 0.0
 
+    @property
+    def fuse_mode(self) -> str:
+        """Load balancing (v0.18.0): none / display / adjust."""
+        if self.fuse_a <= 0:
+            return FUSE_MODE_NONE
+        mode = self.config.get(CONF_FUSE_MODE)
+        return mode if mode in FUSE_MODES else FUSE_MODE_ADJUST
+
+    @property
+    def hard_limit_a(self) -> float:
+        """A phase above this stops the chargers at once (fuse + X)."""
+        extra = self.config.get(CONF_FUSE_HARD_TRIP)
+        try:
+            extra = DEFAULT_FUSE_HARD_TRIP if extra is None else max(0.0, float(extra))
+        except (TypeError, ValueError):
+            extra = DEFAULT_FUSE_HARD_TRIP
+        return self.fuse_a + extra
+
+    @property
+    def battery_self_balances(self) -> bool:
+        """The home battery balances against the fuse itself (v0.18.0):
+        the box and the power on every phase."""
+        battery = self.battery
+        if battery is None or not battery.config.get(CONF_BATTERY_SELF_BALANCING):
+            return False
+        return all(battery.config.get(k) for k in CONF_BATTERY_PHASE_POWERS)
+
+    def _battery_flexible_a(self, index: int) -> float | None:
+        """Current the self-balancing battery takes from the grid on a phase
+        (EV Smart Charger v2.53.0); it will lower that itself."""
+        if not self.battery_self_balances or index >= len(CONF_BATTERY_PHASE_POWERS):
+            return None
+        config = self.battery.config
+        state = self.hass.states.get(config.get(CONF_BATTERY_PHASE_POWERS[index]))
+        power = _number(state.state) if state is not None else None
+        if power is None:
+            return None
+        unit = str(state.attributes.get("unit_of_measurement") or "")
+        if unit.lower() == "kw":
+            power *= 1000
+        if config.get(CONF_BATTERY_PHASE_INVERT):
+            power = -power
+        return max(0.0, power) / 230.0
+
     def _fuse_readings(self) -> list[PhaseReading]:
         """One reading per phase: the phase current sensors (else the grid
         power split evenly) and what the chargers draw on each phase."""
@@ -810,6 +920,7 @@ class PowerPilotHub:
                     import_w=None if share is None else max(0.0, share),
                     export_w=None if share is None else max(0.0, -share),
                     charger_current_a=charger_a[n],
+                    flexible_a=self._battery_flexible_a(n),
                 )
             )
         return readings
@@ -864,16 +975,15 @@ class PowerPilotHub:
         chargers = self.ev_chargers
         self.fuse_limit = None
         house = self.house_snapshot
-        export = None
-        if house is not None and house.grid_w is not None:
-            export = max(0.0, -house.grid_w)
-        if self.fuse_a > 0:
+        mode = self.fuse_mode
+        if mode != FUSE_MODE_NONE:
             margin = self.config.get(CONF_FUSE_MARGIN)
             margin = DEFAULT_FUSE_MARGIN if margin is None else float(margin)
             commanded = sum(d.setpoint_a or 0.0 for d in chargers) or None
             self.fuse_limit = compute_fuse_limit(
                 self._fuse_readings(), self.fuse_a, margin,
                 commanded_a=commanded, charger_on=any(d.charging for d in chargers),
+                hard_limit_a=self.hard_limit_a,
             )
         if not chargers:
             return
@@ -882,14 +992,16 @@ class PowerPilotHub:
         for device in chargers:
             device.sun = self._sun_info(now, device)
             changed = device.update_ev(
-                now, current_hour, prices, self.surplus, self._raw_prices, export
+                now, current_hour, prices, self.surplus, self._raw_prices, house, mono
             )
             for key in changed:
                 _LOGGER.info("EV %s: %s turned off", device.slug, key)
             limit = self.fuse_limit
             if limit is not None and limit.valid and limit.limit_a is not None:
                 limit = replace(limit, limit_a=max(0.0, limit.limit_a - used))
-            used += device.apply_fuse(limit, mono) or 0
+            used += device.apply_fuse(
+                limit, mono, adjust=mode == FUSE_MODE_ADJUST
+            ) or 0
             plan = device.ev_plan
             if plan is not None:
                 self._log_change(

@@ -21,7 +21,9 @@
           "fuse_margin": "Säkringsmarginal (A)",
           "phase_current_l1": "Ström L1",
           "phase_current_l2": "Ström L2",
-          "phase_current_l3": "Ström L3"
+          "phase_current_l3": "Ström L3",
+          "fuse_mode": "Lastbalansering",
+          "fuse_hard_trip": "Hård gräns över säkringen (A)"
         },
         "data_description": {
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
@@ -33,7 +35,9 @@
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
-          "phase_current_l3": "Valfri."
+          "phase_current_l3": "Valfri.",
+          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
+          "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10)."
         }
       },
       "price": {
@@ -164,7 +168,12 @@
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
-          "battery_max_discharge_kw": "Största urladdningseffekt (kW)"
+          "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
+          "battery_phase_power_l1": "Batteriets näteffekt L1",
+          "battery_phase_power_l2": "Batteriets näteffekt L2",
+          "battery_phase_power_l3": "Batteriets näteffekt L3",
+          "battery_self_balancing": "Batteriet balanserar själv mot huvudsäkringen",
+          "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
         },
         "data_description": {
           "battery_power": "W eller kW, plus = laddar.",
@@ -172,7 +181,9 @@
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
-          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning."
+          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Kräver effekten på alla tre faser.",
+          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen."
         }
       },
       "device_car": {
@@ -203,7 +214,8 @@
       "power_or_level_required": "Välj en effektsensor eller batterinivån.",
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
-      "buttons_both_required": "Välj både start- och stoppknappen."
+      "buttons_both_required": "Välj både start- och stoppknappen.",
+      "battery_phase_required": "Välj batteriets effekt på alla tre faser."
     },
     "abort": {
       "already_configured": "PowerPilot är redan uppsatt."
@@ -232,7 +244,9 @@
           "fuse_margin": "Säkringsmarginal (A)",
           "phase_current_l1": "Ström L1",
           "phase_current_l2": "Ström L2",
-          "phase_current_l3": "Ström L3"
+          "phase_current_l3": "Ström L3",
+          "fuse_mode": "Lastbalansering",
+          "fuse_hard_trip": "Hård gräns över säkringen (A)"
         },
         "data_description": {
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
@@ -244,7 +258,9 @@
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
-          "phase_current_l3": "Valfri."
+          "phase_current_l3": "Valfri.",
+          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
+          "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10)."
         }
       },
       "price": {
@@ -375,7 +391,12 @@
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
-          "battery_max_discharge_kw": "Största urladdningseffekt (kW)"
+          "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
+          "battery_phase_power_l1": "Batteriets näteffekt L1",
+          "battery_phase_power_l2": "Batteriets näteffekt L2",
+          "battery_phase_power_l3": "Batteriets näteffekt L3",
+          "battery_self_balancing": "Batteriet balanserar själv mot huvudsäkringen",
+          "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
         },
         "data_description": {
           "battery_power": "W eller kW, plus = laddar.",
@@ -383,7 +404,9 @@
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
-          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning."
+          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Kräver effekten på alla tre faser.",
+          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen."
         }
       },
       "device_car": {
@@ -420,7 +443,8 @@
       "power_or_level_required": "Välj en effektsensor eller batterinivån.",
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
-      "buttons_both_required": "Välj både start- och stoppknappen."
+      "buttons_both_required": "Välj både start- och stoppknappen.",
+      "battery_phase_required": "Välj batteriets effekt på alla tre faser."
     }
   }
 }

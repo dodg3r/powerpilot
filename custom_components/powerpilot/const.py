@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.17.0"
+VERSION = "0.18.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -27,6 +27,15 @@ CONF_SOLAR_POWER = "solar_power"
 CONF_BATTERY_POWER = "battery_power"    # + = charging
 CONF_BATTERY_INVERT = "battery_invert"  # sensor reports + = discharging
 CONF_BATTERY_SOC = "battery_soc"
+# A home battery that balances against the main fuse itself (v0.18.0, EV
+# Smart Charger v2.53.0): its grid power per phase (+ = charging, invert
+# when the sensors say + = discharging). Its charging is credited back
+# before the chargers are limited.
+CONF_BATTERY_SELF_BALANCING = "battery_self_balancing"
+CONF_BATTERY_PHASE_POWERS = (
+    "battery_phase_power_l1", "battery_phase_power_l2", "battery_phase_power_l3",
+)
+CONF_BATTERY_PHASE_INVERT = "battery_phase_invert"
 
 # Outdoor temperature now and a weather entity with a forecast (v0.14.0,
 # optional): the house use estimate follows them.
@@ -39,11 +48,28 @@ CONF_MAIN_FUSE = "main_fuse"
 CONF_FUSE_MARGIN = "fuse_margin"
 CONF_PHASE_CURRENTS = ("phase_current_l1", "phase_current_l2", "phase_current_l3")
 DEFAULT_FUSE_MARGIN = 1.0
+# Load balancing (v0.18.0, like EV Smart Charger): none, display (computed
+# and shown, the chargers are not limited) or adjust (the chargers are
+# limited; Control carries it out). A phase above fuse + the hard limit
+# stops the chargers at once.
+CONF_FUSE_MODE = "fuse_mode"
+FUSE_MODE_NONE = "none"
+FUSE_MODE_DISPLAY = "display"
+FUSE_MODE_ADJUST = "adjust"
+FUSE_MODES = (FUSE_MODE_ADJUST, FUSE_MODE_DISPLAY, FUSE_MODE_NONE)
+CONF_FUSE_HARD_TRIP = "fuse_hard_trip"
+DEFAULT_FUSE_HARD_TRIP = 10.0
 HOUSE_ENTITY_KEYS = (
     CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_OUTDOOR_TEMP, CONF_WEATHER,
 ) + CONF_PHASE_CURRENTS
-HOUSE_NUMBER_KEYS = (CONF_MAIN_FUSE, CONF_FUSE_MARGIN)
+HOUSE_NUMBER_KEYS = (CONF_MAIN_FUSE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP)
 HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)
+HOUSE_CHOICE_KEYS = {CONF_FUSE_MODE: FUSE_MODES}
+# EV Smart Charger's fuse timing (v2.26.0 / v2.56.0): an increase waits
+# until the room has held this long; with a self-balancing battery a
+# decrease waits for the battery's power sensor.
+FUSE_INCREASE_DELAY_SECONDS = 60
+FUSE_BATTERY_BALANCE_GRACE_SECONDS = 15
 
 # Electricity price (v0.2.0).
 CONF_PRICE_SENSOR = "price_sensor"
@@ -248,11 +274,15 @@ DEVICE_TYPE_KEYS = {
     DEVICE_TYPE_CAR: CAR_KEYS,
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
     DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
-    DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, CONF_BATTERY_SOC),
+    DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, CONF_BATTERY_SOC, *CONF_BATTERY_PHASE_POWERS),
 }
 # Besides single entities (v0.13.0): entity lists, on / off facts and numbers.
 DEVICE_TYPE_LIST_KEYS = {DEVICE_TYPE_SOLAR: SOLAR_FORECAST_KEYS}
-DEVICE_TYPE_BOOL_KEYS = {DEVICE_TYPE_BATTERY: (CONF_BATTERY_INVERT,)}
+DEVICE_TYPE_BOOL_KEYS = {
+    DEVICE_TYPE_BATTERY: (
+        CONF_BATTERY_INVERT, CONF_BATTERY_SELF_BALANCING, CONF_BATTERY_PHASE_INVERT,
+    ),
+}
 # A choice among fixed values (v0.17.0: the charger model).
 DEVICE_TYPE_CHOICE_KEYS = {DEVICE_TYPE_EV_CHARGER: EV_CHOICE_KEYS}
 DEVICE_TYPE_NUMBER_KEYS = {

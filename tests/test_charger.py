@@ -93,3 +93,20 @@ def test_buttons():
     open_state = ChargerState(start_button="button.start", stop_button="button.stop",
                               status="charging", power_w=0)
     assert is_on(open_state, fresh, 0.0)
+
+
+def test_charged_today():
+    from custom_components.powerpilot.charger import ChargedToday
+
+    counter = ChargedToday()
+    assert counter.add(11000, 0.0, "2026-11-27") == 0
+    # 11 kW for 10 s.
+    assert counter.add(11000, 10.0, "2026-11-27") == 0.031
+    # A long gap counts 50 s at most.
+    assert counter.add(3600, 1000.0, "2026-11-27") == 0.081
+    # Midnight: start over.
+    assert counter.add(3600, 1010.0, "2026-11-28") == 0.01
+    # Restored value continues.
+    kept = ChargedToday("2026-11-28", 2.5)
+    kept.add(0, 0.0, "2026-11-28")
+    assert kept.add(3600, 10.0, "2026-11-28") == 2.51

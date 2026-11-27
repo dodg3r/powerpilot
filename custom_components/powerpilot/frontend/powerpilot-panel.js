@@ -50,6 +50,7 @@ const HP_SETTINGS = [
 const EV_SETTINGS = [
   ["select", "mode"], ["select", "profile"], ["select", "car"],
   ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
+  ["number", "solar_start_offset"], ["number", "battery_first"], ["sensor", "charged_today"],
   ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"], ["switch", "force"],
   ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
 ];
@@ -275,7 +276,20 @@ const TEXT = {
       planned: "Planned",
       wants: "Wants",
       fuseAllows: "Main fuse allows",
+      fuseWould: "Load balancing would allow",
       trip: "stop",
+      chargedToday: "Charged today",
+      solarStart: "Solar start threshold",
+      solarStartNote: "Moves the surplus needed to start (6.5 A per phase) and to keep charging (5.5 A). Negative: starts earlier, some power is bought.",
+      batteryFirst: "Home battery first up to",
+      batteryFirstNote: "Below this level the home battery keeps its solar charging and the car gets only what would be sold (0 = car first, 100 = battery always first).",
+      solarLine: "Solar surplus {w}, needs {need} to start",
+      batteryHolds: "home battery first ({soc})",
+      pending: {
+        start: "starts in {s}", increase: "raises in {s}", decrease: "lowers in {s}",
+        stop: "stops in {s}", deadband_start: "starts at the lowest current in {s}",
+        start_block: "start blocked for {s}",
+      },
       legendCharge: "Planned charging",
       car: "Car",
       guest: "Guest",
@@ -294,6 +308,10 @@ const TEXT = {
       room: "Room for the chargers",
       status: "Status",
       overloaded: "Over the fuse",
+      hardTrip: "Above the hard limit: chargers stopped",
+      mode: "Load balancing",
+      modes: { adjust: "shows and limits", display: "only shows", none: "off" },
+      battery: "The home battery balances itself; its grid charging is credited back",
       noData: "No current readings yet (phase current sensors or the grid meter).",
     },
     readBadge: "Read mode",
@@ -528,6 +546,19 @@ const TEXT = {
       planned: "Planerat",
       wants: "Vill ha",
       fuseAllows: "Säkringen tillåter",
+      fuseWould: "Lastbalanseringen skulle tillåta",
+      chargedToday: "Laddat i dag",
+      solarStart: "Solstartgräns",
+      solarStartNote: "Flyttar överskottet som behövs för att starta (6,5 A per fas) och för att fortsätta ladda (5,5 A). Negativ: startar tidigare, en del köps från nätet.",
+      batteryFirst: "Husbatteriet först upp till",
+      batteryFirstNote: "Under den här nivån behåller husbatteriet sin solladdning och bilen får bara det som annars skulle säljas (0 = bilen först, 100 = batteriet alltid först).",
+      solarLine: "Solöverskott {w}, behöver {need} för att starta",
+      batteryHolds: "husbatteriet först ({soc})",
+      pending: {
+        start: "startar om {s}", increase: "höjer om {s}", decrease: "sänker om {s}",
+        stop: "stoppar om {s}", deadband_start: "startar på lägsta ström om {s}",
+        start_block: "start spärrad i {s}",
+      },
       trip: "stopp",
       legendCharge: "Planerad laddning",
       car: "Bil",
@@ -547,6 +578,10 @@ const TEXT = {
       room: "Utrymme för laddarna",
       status: "Status",
       overloaded: "Över säkringen",
+      hardTrip: "Över den hårda gränsen: laddarna stoppade",
+      mode: "Lastbalansering",
+      modes: { adjust: "visar och begränsar", display: "bara visar", none: "av" },
+      battery: "Husbatteriet balanserar själv; dess laddning från nätet räknas tillbaka",
       noData: "Inga strömvärden än (fasströmsensorer eller nätmätaren).",
     },
     readBadge: "Läsläge",
@@ -1478,6 +1513,18 @@ class PowerPilotPanel extends HTMLElement {
           ${this._stepper(t, id("number", "solar_skip_kwh"), 0)}
         </div>
         <p class="muted small">${e.solarSkipNote}</p>
+        ${this._hass.states[id("number", "solar_start_offset")] ? `
+        <div class="setting">
+          <span class="setting-name">${e.solarStart}</span>
+          ${this._stepper(t, id("number", "solar_start_offset"), 1)}
+        </div>
+        <p class="muted small">${e.solarStartNote}</p>` : ""}
+        ${this._hass.states[id("number", "battery_first")] ? `
+        <div class="setting">
+          <span class="setting-name">${e.batteryFirst}</span>
+          ${this._stepper(t, id("number", "battery_first"), 0)}
+        </div>
+        <p class="muted small">${e.batteryFirstNote}</p>` : ""}
         <p class="muted small">${e.settingsNote}</p>
       </div>`;
   }
@@ -1530,8 +1577,19 @@ class PowerPilotPanel extends HTMLElement {
       [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
       [e.charger, a.connected === false ? e.noCar : this._esc(a.charger_status || (e.control[a.control] || "–"))],
       [e.wants, amps(a.want_a)],
-      [e.fuseAllows, a.fuse_state === "trip" ? e.trip : amps(a.current_a)],
     ];
+    const tripped = ["hard_trip", "stopped", "hold", "invalid_data_stop"].includes(a.fuse_state);
+    if (a.fuse_mode === "display") {
+      if (a.fuse_would_a !== null && a.fuse_would_a !== undefined) {
+        stats.push([e.fuseWould, tripped ? e.trip : amps(a.fuse_would_a)]);
+      }
+    } else if (a.fuse_mode === "adjust") {
+      stats.push([e.fuseAllows, tripped && !(Number(a.current_a) > 0) ? e.trip : amps(a.current_a)]);
+    }
+    const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
+    if (charged && this._hasPrice(charged.state)) {
+      stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
+    }
     if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
     return `
       <div class="card">
@@ -1541,6 +1599,7 @@ class PowerPilotPanel extends HTMLElement {
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
         <p class="muted small">${action}</p>
+        ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
         ${cells ? `<div class="sched">${cells}</div>
         <div class="np-legend">
@@ -1552,6 +1611,25 @@ class PowerPilotPanel extends HTMLElement {
           ${stats.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
       </div>`;
+  }
+
+  // Solar surplus (v0.18.0, like EV Smart Charger): what there is, what a
+  // start needs and what solar charging is about to do.
+  _solarLine(e, a) {
+    if (a.profile !== "solar_surplus" || a.spare_w === null || a.spare_w === undefined) return "";
+    if (["stopped", "no_car", "force", "boost", "planned"].includes(a.reason)) return "";
+    const kw = (w) => `${this._num(Math.max(0, Number(w) || 0) / 1000, 1)} kW`;
+    const parts = [];
+    if (!(Number(a.solar_a) > 0)) {
+      parts.push(e.solarLine.replace("{w}", kw(a.spare_w)).replace("{need}", kw(a.start_threshold_w)));
+    }
+    if (a.solar_pending && e.pending[a.solar_pending]) {
+      parts.push(e.pending[a.solar_pending].replace("{s}", `${this._num(Number(a.solar_pending_s) || 0, 0)} s`));
+    }
+    if (a.battery_first_active) {
+      parts.push(e.batteryHolds.replace("{soc}", `${this._num(Number(a.battery_first) || 0, 0)} %`));
+    }
+    return parts.length ? `<p class="muted small">${parts.join(" · ")}</p>` : "";
   }
 
   // Overview (v0.16.0): the current per phase against the main fuse and the
@@ -1591,7 +1669,10 @@ class PowerPilotPanel extends HTMLElement {
         <div class="stats">
           <div><span>${f.room}</span><b>${room}</b></div>
           ${a.overloaded ? `<div><span>${f.status}</span><b>${f.overloaded}</b></div>` : ""}
+          ${a.mode ? `<div><span>${f.mode}</span><b>${f.modes[a.mode] || a.mode}</b></div>` : ""}
         </div>
+        ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
+        ${a.battery_self_balancing ? `<p class="muted small">${f.battery}</p>` : ""}
       </div>`;
   }
 

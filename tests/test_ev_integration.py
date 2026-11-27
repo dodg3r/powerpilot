@@ -2,6 +2,7 @@
 (v0.16.0 / v0.17.0)."""
 from __future__ import annotations
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.powerpilot.const import (
@@ -46,7 +47,33 @@ def _car(name="Volvo", slug="volvo", **extra) -> dict:
     }
 
 
-async def _setup(hass, *, fuse=25, phases=False, grid="-8000", devices=None):
+class _Clock:
+    """The hub's monotonic clock, moved by the tests (solar delays)."""
+
+    def __init__(self) -> None:
+        self.t = 1000.0
+
+    def monotonic(self) -> float:
+        return self.t
+
+
+@pytest.fixture
+def clock(monkeypatch):
+    from custom_components.powerpilot import hub as hub_module
+
+    fake = _Clock()
+    monkeypatch.setattr(hub_module, "time", fake)
+    return fake
+
+
+async def _later(hass, clock, seconds, grid="-8000"):
+    """Move the clock and let the hub plan again (a new grid reading)."""
+    clock.t += seconds
+    hass.states.async_set("sensor.grid", grid, {"unit_of_measurement": "W", "n": clock.t})
+    await hass.async_block_till_done()
+
+
+async def _setup(hass, *, fuse=25, phases=False, grid="-8000", devices=None, **extra):
     hass.states.async_set("sensor.grid", grid, {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.volvo_soc", "40")
@@ -58,6 +85,7 @@ async def _setup(hass, *, fuse=25, phases=False, grid="-8000", devices=None):
         CONF_GRID_POWER: "sensor.grid",
         CONF_MAIN_FUSE: fuse,
         CONF_DEVICES: devices if devices is not None else [_charger(), _car()],
+        **extra,
     }
     if phases:
         for n, key in enumerate(CONF_PHASE_CURRENTS):
@@ -124,13 +152,15 @@ async def test_guest_is_always_there(hass):
     assert plan.attributes["reason"] == "no_ready_day"
 
 
-async def test_shadow_with_a_ready_day(hass):
+async def test_shadow_with_a_ready_day(hass, clock):
     current = async_mock_service(hass, "input_number", "set_value")
     switch = async_mock_service(hass, "input_boolean", "turn_on")
     await _setup(hass)
     for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
         await _switch(hass, f"switch.powerpilot_garage_{day}_ready")
     await _select(hass, MODE, "shadow")
+    # Solar starts once the surplus has held for 60 s (v0.18.0).
+    await _later(hass, clock, 61)
     plan = hass.states.get(PLAN)
     assert plan.attributes["mode"] == "shadow"
     assert plan.attributes["ready_day"] is not None
@@ -160,12 +190,12 @@ async def test_stop_and_boost(hass):
     assert hass.states.get("switch.powerpilot_garage_boost").state == "off"
 
 
-async def test_control_sets_the_charger(hass):
+async def test_control_sets_the_charger(hass, clock):
     current = async_mock_service(hass, "input_number", "set_value")
     switch = async_mock_service(hass, "input_boolean", "turn_on")
     await _setup(hass)
     await _select(hass, MODE, "control")
-    await hass.async_block_till_done()
+    await _later(hass, clock, 61)
     plan = hass.states.get(PLAN)
     assert plan.attributes["mode"] == "control"
     assert current, "the current was not set"
@@ -174,7 +204,7 @@ async def test_control_sets_the_charger(hass):
     assert switch and switch[-1].data["entity_id"] == "input_boolean.ev_switch"
 
 
-async def test_control_presses_buttons(hass):
+async def test_control_presses_buttons(hass, clock):
     press = async_mock_service(hass, "button", "press")
     async_mock_service(hass, "input_number", "set_value")
     hass.states.async_set("button.ev_start", "unknown")
@@ -187,7 +217,7 @@ async def test_control_presses_buttons(hass):
     await _setup(hass, devices=[charger, _car()])
     assert hass.states.get(PLAN).attributes["control"] == "buttons"
     await _select(hass, MODE, "control")
-    await hass.async_block_till_done()
+    await _later(hass, clock, 61)
     assert press and press[-1].data["entity_id"] == "button.ev_start"
 
 
@@ -265,3 +295,120 @@ async def test_main_fuse_sensor(hass):
 async def test_no_fuse_no_fuse_sensor(hass):
     await _setup(hass, fuse=0)
     assert hass.states.get(FUSE) is None
+
+
+async def test_solar_waits_for_a_stable_surplus(hass, clock):
+    await _setup(hass)
+    await _select(hass, MODE, "shadow")
+    plan = hass.states.get(PLAN)
+    assert plan.attributes["solar_pending"] == "start"
+    assert plan.attributes["spare_w"] == 8000
+    assert plan.attributes["start_threshold_a"] == 6.5
+    # 8 kW over three phases: 11.6 A, so 11 A.
+    assert plan.attributes["solar_target_a"] == 11
+    assert plan.attributes["current_a"] == 0
+    await _later(hass, clock, 61)
+    plan = hass.states.get(PLAN)
+    assert plan.state == "solar" and plan.attributes["current_a"] == 11
+    # The start offset moves the thresholds.
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_garage_solar_start_offset", "value": -2},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get(PLAN).attributes["stop_threshold_a"] == 3.5
+    # Buying: the charger stops after 30 s.
+    await _later(hass, clock, 1, grid="2000")
+    assert hass.states.get(PLAN).attributes["solar_pending"] == "stop"
+    await _later(hass, clock, 31, grid="2000")
+    assert hass.states.get(PLAN).attributes["current_a"] == 0
+    # Home battery first only with a home battery.
+    assert hass.states.get("number.powerpilot_garage_battery_first") is None
+    assert hass.states.get("sensor.powerpilot_garage_charged_today") is not None
+
+
+def _battery(**extra) -> dict:
+    return {"name": "Battery", "type": "battery", "slug": "battery",
+            "battery_power": "sensor.bat_power", "battery_soc": "sensor.bat_soc", **extra}
+
+
+async def test_battery_first(hass, clock):
+    hass.states.async_set("sensor.bat_power", "3500", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.bat_soc", "70")
+    await _setup(hass, grid="0", devices=[_charger(), _car(), _battery()])
+    await _select(hass, MODE, "shadow")
+    # The battery's charging counts for the car (car first).
+    assert hass.states.get(PLAN).attributes["spare_w"] == 3500
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_garage_battery_first", "value": 90},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    plan = hass.states.get(PLAN)
+    assert plan.attributes["battery_first_active"] is True
+    assert plan.attributes["battery_reserved_w"] == 3500
+    assert plan.attributes["spare_w"] == 0
+
+
+async def test_fuse_display_only_shows(hass):
+    await _setup(hass, fuse=20, phases=True, grid="6900", fuse_mode="display")
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    await _select(hass, MODE, "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    fuse = hass.states.get(FUSE)
+    assert fuse.attributes["mode"] == "display"
+    assert fuse.attributes["overloaded"] is True
+    plan = hass.states.get(PLAN)
+    assert plan.attributes["fuse_would_a"] == 0
+    assert plan.attributes["current_a"] == 16
+
+
+async def test_fuse_off(hass):
+    await _setup(hass, fuse=25, phases=True, fuse_mode="none")
+    assert hass.states.get(FUSE) is None
+    await _select(hass, MODE, "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    assert hass.states.get(PLAN).attributes["current_a"] == 16
+
+
+async def test_fuse_hard_trip(hass):
+    await _setup(hass, fuse=25, phases=True, grid="6900", fuse_hard_trip=5)
+    hass.states.async_set("sensor.l1", "31", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    await _select(hass, MODE, "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    fuse = hass.states.get(FUSE)
+    assert fuse.attributes["hard_limit_a"] == 30
+    assert fuse.attributes["hard_trip"] is True
+    plan = hass.states.get(PLAN)
+    assert plan.attributes["fuse_state"] == "hard_trip"
+    assert plan.attributes["current_a"] == 0
+
+
+async def test_self_balancing_battery_is_credited(hass, clock):
+    hass.states.async_set("sensor.bat_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.bat_soc", "50")
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.b{n}", "3450", {"unit_of_measurement": "W"})
+    battery = _battery(battery_self_balancing=True, **{
+        f"battery_phase_power_l{n}": f"sensor.b{n}" for n in (1, 2, 3)
+    })
+    await _setup(hass, fuse=20, phases=True, grid="6900", devices=[_charger(), _car(), battery])
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    await _select(hass, MODE, "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    fuse = hass.states.get(FUSE)
+    assert fuse.attributes["battery_self_balancing"] is True
+    assert fuse.attributes["phases"][0]["battery_flex_a"] == 15
+    assert fuse.attributes["overloaded"] is False
+    # A lower current waits 15 s for the battery's power sensor …
+    assert hass.states.get(PLAN).attributes["current_a"] == 16
+    # … then 20 - 1 margin - (24 - 15) = 10 A for the charger.
+    await _later(hass, clock, 16, grid="6900")
+    assert hass.states.get(PLAN).attributes["current_a"] == 10

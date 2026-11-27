@@ -1,0 +1,220 @@
+"""Charging on solar surplus like EV Smart Charger (pure, v0.18.0).
+
+EV Smart Charger's Solar Surplus (v2.56.0) in a form without Home
+Assistant:
+
+- What the car may take (``spare_power``): what is sold, plus what the car
+  already takes, plus what the home battery charges (the car comes first),
+  minus what it discharges. With "home battery first up to" (a level) the
+  battery's charging stays the battery's while its level is below it (at
+  100 % always).
+- Hysteresis (``SolarCharge``): the surplus per phase must reach 6.5 A to
+  start or raise and 5.5 A to keep charging, both moved by the start offset
+  (-4 ... +4 A). Between them (the dead band) a charger at its lowest
+  current keeps it, a higher current goes one level down, and a charger
+  that is off starts at the lowest current once the surplus has stayed
+  there for 120 s.
+- Delays: a start and every raise wait until the surplus has held for 60 s
+  (cloud protection), and a raise goes one level at a time. A lower current
+  or a stop waits 30 s (surplus drop delay). After a stop a new start waits
+  120 s.
+
+The caller passes a monotonic time in seconds, so every rule is testable.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+VOLTAGE = 230.0
+START_A = 6.5            # surplus per phase to start or raise
+STOP_A = 5.5             # surplus per phase to keep charging
+OFFSET_MIN = -4.0
+OFFSET_MAX = 4.0
+INCREASE_DELAY_S = 60.0  # a start / raise needs the surplus this long
+DROP_DELAY_S = 30.0      # a lower current / stop waits this long
+DEADBAND_START_S = 120.0  # dead band surplus this long starts at the lowest
+RESTART_BLOCK_S = 120.0  # no new start this long after a stop
+
+PENDING_START = "start"
+PENDING_INCREASE = "increase"
+PENDING_DECREASE = "decrease"
+PENDING_STOP = "stop"
+PENDING_DEADBAND = "deadband_start"
+PENDING_BLOCKED = "start_block"
+
+
+@dataclass(frozen=True)
+class Spare:
+    """What the car may take of the solar now."""
+
+    watts: float | None
+    battery_w: float = 0.0           # + = charging
+    reserved_w: float = 0.0          # battery charging kept for the battery
+    battery_first: bool = False      # the battery comes first now
+
+
+def battery_first_active(soc: float | None, first_soc: float | None) -> bool:
+    """Home battery first up to a level (0 = off, 100 = always)."""
+    limit = float(first_soc or 0.0)
+    if limit <= 0:
+        return False
+    return limit >= 100 or (soc is not None and soc < limit)
+
+
+def spare_power(
+    grid_w: float | None,
+    charger_w: float | None,
+    battery_w: float | None = None,
+    battery_soc: float | None = None,
+    first_soc: float | None = None,
+) -> Spare:
+    """The surplus the car may take (W; negative while buying).
+
+    ``grid_w``: + = buying. ``charger_w``: what the car takes now (it is part
+    of the surplus). ``battery_w``: + = charging.
+    """
+    if grid_w is None:
+        return Spare(None)
+    battery = float(battery_w or 0.0)
+    first = battery_first_active(battery_soc, first_soc)
+    reserved = battery if first and battery > 0 else 0.0
+    watts = -float(grid_w) + max(0.0, float(charger_w or 0.0)) + battery - reserved
+    return Spare(watts, battery, reserved, first)
+
+
+def _level_at_or_below(value: float, levels: list[int]) -> int:
+    best = 0
+    for level in levels:
+        if level <= value + 1e-6:
+            best = level
+    return best
+
+
+def _level_below(current: int, levels: list[int]) -> int:
+    lower = [level for level in levels if level < current]
+    return lower[-1] if lower else 0
+
+
+def _level_above(current: int, levels: list[int]) -> int:
+    higher = [level for level in levels if level > current]
+    return higher[0] if higher else current
+
+
+@dataclass(frozen=True)
+class SolarDecision:
+    """The current solar charging wants now and what it is waiting for."""
+
+    amps: int
+    surplus_a: float | None
+    start_a: float
+    stop_a: float
+    target_a: int = 0                # where the surplus points
+    pending: str | None = None
+    pending_s: int = 0               # seconds until the pending step
+
+
+class SolarCharge:
+    """The solar charging state of one charger (EV Smart Charger rules)."""
+
+    def __init__(self) -> None:
+        self.amps = 0
+        self._up_since: float | None = None
+        self._down_since: float | None = None
+        self._deadband_since: float | None = None
+        self._blocked_until = 0.0
+
+    def reset(self) -> None:
+        """Solar is not what charges (stop, Boost, a planned hour …)."""
+        self.amps = 0
+        self._up_since = self._down_since = self._deadband_since = None
+
+    @staticmethod
+    def thresholds(offset_a: float | None) -> tuple[float, float]:
+        offset = max(OFFSET_MIN, min(OFFSET_MAX, float(offset_a or 0.0)))
+        return START_A + offset, STOP_A + offset
+
+    def update(
+        self,
+        spare_w: float | None,
+        levels: list[int],
+        phases: int,
+        now: float,
+        offset_a: float | None = 0.0,
+    ) -> SolarDecision:
+        start, stop = self.thresholds(offset_a)
+        levels = sorted(levels)
+        if spare_w is None or not levels:
+            # No grid reading: no solar charging.
+            self.reset()
+            return SolarDecision(0, None, start, stop)
+        surplus_a = spare_w / (max(1, phases) * VOLTAGE)
+        floor = levels[0]
+        current = self.amps
+
+        def decision(pending: str | None = None, since: float | None = None,
+                     delay: float = 0.0, target: int = 0) -> SolarDecision:
+            left = 0
+            if pending is not None and since is not None:
+                left = max(0, int(delay - (now - since) + 0.999))
+            return SolarDecision(self.amps, round(surplus_a, 2), start, stop,
+                                 target, pending, left)
+
+        # Where the surplus points (EV Smart Charger's three cases).
+        if surplus_a >= start:
+            target = max(floor, _level_at_or_below(surplus_a, levels))
+            self._deadband_since = None
+        elif surplus_a >= stop:
+            if current == 0:
+                if self._deadband_since is None:
+                    self._deadband_since = now
+                if now - self._deadband_since < DEADBAND_START_S:
+                    self._up_since = self._down_since = None
+                    return decision(PENDING_DEADBAND, self._deadband_since,
+                                    DEADBAND_START_S, floor)
+                target = floor
+            elif current <= floor:
+                target = current
+            else:
+                target = max(floor, _level_below(current, levels))
+        else:
+            target = 0
+            self._deadband_since = None
+
+        if target == current:
+            self._up_since = self._down_since = None
+            return decision(target=target)
+
+        if target > current:
+            self._down_since = None
+            if current == 0 and now < self._blocked_until:
+                self._up_since = None
+                return decision(PENDING_BLOCKED, self._blocked_until - RESTART_BLOCK_S,
+                                RESTART_BLOCK_S, target)
+            # The dead band start has already waited its 120 s.
+            waited = self._deadband_since is not None and current == 0 and target == floor
+            if not waited:
+                if self._up_since is None:
+                    self._up_since = now
+                if now - self._up_since < INCREASE_DELAY_S:
+                    kind = PENDING_START if current == 0 else PENDING_INCREASE
+                    return decision(kind, self._up_since, INCREASE_DELAY_S, target)
+            self._up_since = None
+            self._deadband_since = None
+            # Start at what the surplus allows; raise one level at a time.
+            self.amps = target if current == 0 else min(target, _level_above(current, levels))
+            return decision(target=target)
+
+        # Lower or stop after the drop delay.
+        self._up_since = None
+        if self._down_since is None:
+            self._down_since = now
+        if now - self._down_since < DROP_DELAY_S:
+            kind = PENDING_STOP if target == 0 else PENDING_DECREASE
+            return decision(kind, self._down_since, DROP_DELAY_S, target)
+        self._down_since = None
+        if target == 0:
+            self.amps = 0
+            self._blocked_until = now + RESTART_BLOCK_S
+        else:
+            self.amps = max(target, _level_below(current, levels))
+        return decision(target=target)
