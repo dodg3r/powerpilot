@@ -55,6 +55,29 @@ def test_describe():
     assert describe(snap(1200, 0, 0)) == "grid"
 
 
+def test_describe_follows_the_largest_source():
+    snap = lambda g, s, b: HouseSnapshot(g, s, b, None, None)  # noqa: E731
+    # v0.15.1: 40 W of sun while the battery gives 2 kW is the battery.
+    assert describe(snap(10, 40, -2000)) == "battery_covers"
+    assert describe(snap(0, 800, -2000)) == "battery_solar"
+    assert describe(snap(900, 0, -2000)) == "battery_grid"
+    assert describe(snap(-1000, 0, -3000)) == "battery_export"
+    assert describe(snap(0, 2000, -800)) == "solar_battery_help"
+    assert describe(snap(1000, 2000, 0)) == "solar_grid"
+    assert describe(snap(2000, 800, 0)) == "grid_solar"
+    assert describe(snap(2000, 0, -800)) == "grid_battery_help"
+    # A small second source is not named.
+    assert describe(snap(100, 2000, 0)) == "solar_covers"
+
+
+def test_describe_grid_deadband():
+    snap = lambda g, s, b: HouseSnapshot(g, s, b, None, None)  # noqa: E731
+    # The grid rarely sits at 0: under 50 W it neither buys nor sells.
+    assert describe(snap(-40, 2000, 0)) == "solar_covers"
+    assert describe(snap(-60, 2000, 0)) == "solar_export"
+    assert describe(snap(40, 0, -1500)) == "battery_covers"
+
+
 async def test_reader_normalises(hass):
     hass.states.async_set("sensor.grid", "-0.8", {"unit_of_measurement": "kW"})
     hass.states.async_set("sensor.solar", "4200", {"unit_of_measurement": "W"})

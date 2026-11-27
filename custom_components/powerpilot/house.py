@@ -29,6 +29,10 @@ from .heat_pump import _number, power_to_w
 
 # Below this a flow is drawn as idle (meter noise).
 IDLE_W = 30.0
+# The grid buys / sells only from this much (v0.15.1).
+GRID_DEADBAND_W = 50.0
+# A second source is named from this share of the house's use (v0.15.1).
+SECOND_SOURCE_SHARE = 0.25
 
 
 @dataclass(frozen=True)
@@ -71,22 +75,58 @@ def flow_direction(value: float | None) -> int:
 
 
 def describe(snapshot: HouseSnapshot) -> str:
-    """A short machine code the dashboard turns into a sentence."""
-    grid = flow_direction(snapshot.grid_w)
-    solar = flow_direction(snapshot.solar_w)
-    battery = flow_direction(snapshot.battery_w)
+    """A short machine code the dashboard turns into a sentence.
+
+    Since v0.15.1 the source that gives the house the most names the
+    sentence (sun, battery or bought power); a second source is named only
+    when it gives at least ``SECOND_SOURCE_SHARE`` of the house's use. The
+    grid counts as buying / selling only from ``GRID_DEADBAND_W``, since it
+    rarely sits exactly at 0.
+    """
     if snapshot.grid_w is None:
         return "no_grid"
-    if solar > 0 and grid < 0:
-        return "solar_export"
-    if solar > 0 and battery > 0:
-        return "solar_battery"
-    if solar > 0 and grid <= 0:
+    grid = snapshot.grid_w
+    solar = max(0.0, snapshot.solar_w or 0.0)
+    battery = snapshot.battery_w or 0.0
+    buying = grid if grid >= GRID_DEADBAND_W else 0.0
+    selling = grid <= -GRID_DEADBAND_W
+    charging = battery >= IDLE_W
+    from_solar = solar if solar >= IDLE_W else 0.0
+    from_battery = -battery if battery <= -IDLE_W else 0.0
+    house = house_consumption_w(grid, solar, battery) or 0.0
+    second = max(IDLE_W, SECOND_SOURCE_SHARE * house)
+
+    sources = {"solar": from_solar, "battery": from_battery, "grid": buying}
+    main = max(sources, key=lambda k: (sources[k], k == "grid"))
+    if sources[main] <= 0:
+        # Nothing clearly gives: charging from the sun, else the grid.
+        if charging and from_solar:
+            return "solar_battery"
+        return "grid_battery" if charging else "grid"
+    if main == "solar":
+        if selling:
+            return "solar_export"
+        if charging:
+            return "solar_battery"
+        if from_battery >= second:
+            return "solar_battery_help"
+        if buying >= second:
+            return "solar_grid"
         return "solar_covers"
-    if battery < 0 and grid <= 0:
+    if main == "battery":
+        if selling:
+            return "battery_export"
+        if buying >= second:
+            return "battery_grid"
+        if from_solar >= second:
+            return "battery_solar"
         return "battery_covers"
-    if battery > 0 and grid > 0:
+    if charging:
         return "grid_battery"
+    if from_solar >= second:
+        return "grid_solar"
+    if from_battery >= second:
+        return "grid_battery_help"
     return "grid"
 
 
