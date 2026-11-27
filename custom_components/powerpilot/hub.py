@@ -88,7 +88,8 @@ from .history import HISTORY_VERSION, HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
 from .notices import EVENTS as NOTIFY_EVENTS
-from .notices import ChargerView, HouseView, Notifier
+from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
+from .notices import BatteryView, ChargerView, HouseView, Notifier
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
@@ -453,7 +454,9 @@ class PowerPilotHub:
         self._day_store = Store(hass, DAY_LOG_VERSION, f"{DOMAIN}.{entry_id}.days")
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
-        self.notify_enabled: dict[str, bool] = {e: True for e in NOTIFY_EVENTS}
+        self.notify_enabled: dict[str, bool] = {
+            e: e not in NOTIFY_OFF_BY_DEFAULT for e in NOTIFY_EVENTS
+        }
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -1018,13 +1021,38 @@ class PowerPilotHub:
             hard_limit_a=self.hard_limit_a if limit else None,
             has_price_sensor=bool(self.price_entity),
             tomorrow_prices=any(dt_util.as_local(s).date() == tomorrow for s in self._raw_prices),
+            battery=self._battery_view(),
         )
+
+    def _battery_view(self) -> BatteryView | None:
+        """The home battery for the notifications (v0.26.0)."""
+        if self.battery is None:
+            return None
+        house = self.house_snapshot
+        view = BatteryView(
+            power_w=house.battery_w if house else None,
+            soc=house.battery_soc if house else None,
+        )
+        snap = self.planner.snapshot if self.planner is not None else None
+        if snap is None or not snap.action or not snap.hours:
+            return view
+        view.action, view.reason = snap.action, snap.reason
+        view.price = _number(snap.hours[0].get("price"))
+        for hour in snap.hours[1:]:
+            if hour.get("action") != snap.action:
+                try:
+                    view.next_at = dt_util.as_local(datetime.fromisoformat(hour.get("start")))
+                except (TypeError, ValueError):
+                    break
+                view.next_action = hour.get("action")
+                break
+        return view
 
     def _send_notices(self, now: datetime) -> None:
         notices = self.notifier.check(self._house_view(now))
         services = self.notify_services
         for notice in notices:
-            if not self.notify_enabled.get(notice.event, True) or not services:
+            if not self.notify_enabled.get(notice.event, False) or not services:
                 continue
             _LOGGER.info("Notice %s: %s", notice.event, notice.title)
             for service in services:

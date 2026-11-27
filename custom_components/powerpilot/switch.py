@@ -26,6 +26,9 @@ NOTIFY_NAMES = {
     "plug_in": ("Notify plug in the car", "mdi:power-plug-outline"),
     "hard_trip": ("Notify main fuse stop", "mdi:fuse-alert"),
     "prices_missing": ("Notify prices missing", "mdi:currency-usd-off"),
+    "battery_plan": ("Notify battery plan changes", "mdi:home-battery-outline"),
+    "battery_mismatch": ("Notify battery not following the plan", "mdi:battery-alert-variant-outline"),
+    "battery_state": ("Notify battery charging / discharging", "mdi:battery-sync-outline"),
 }
 
 
@@ -201,7 +204,7 @@ class DebugLogSwitch(SwitchEntity, RestoreEntity):
 
 class NotifySwitch(SwitchEntity, RestoreEntity):
     """One kind of notification to the mobile app on or off (v0.22.0, on by
-    default)."""
+    default except ``EVENTS_OFF_BY_DEFAULT``)."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -225,7 +228,7 @@ class NotifySwitch(SwitchEntity, RestoreEntity):
 
     @property
     def is_on(self) -> bool:
-        return self.hub.notify_enabled.get(self.event, True)
+        return self.hub.notify_enabled.get(self.event, False)
 
     async def async_turn_on(self, **kwargs) -> None:
         self.hub.set_notify(self.event, True)
