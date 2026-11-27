@@ -1,3 +1,5 @@
+<img src="custom_components/powerpilot/brand/icon.png" alt="PowerPilot" width="96" align="right">
+
 # PowerPilot
 
 House energy overview and planner for Home Assistant.

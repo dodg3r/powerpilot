@@ -116,6 +116,14 @@ const TEXT = {
       surplusWorth: "{kwh} kWh: worth {sold} sold, {used} used at home",
       note: "Used at home saves the total price (with markup and VAT); sold earns the spot price. Heat pumps on Auto are placed on the surplus when that is cheaper.",
     },
+    batteryValue: {
+      title: "What the battery is worth",
+      homeNow: "Used at home now",
+      soldNow: "Sold now",
+      homeToday: "Used at home today",
+      soldToday: "Sold today",
+      note: "Used at home saves the total price (with markup and VAT); sold earns the spot price. Sold counts only what the solar could not have sold itself.",
+    },
     systemTitle: "Whole system",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
@@ -385,6 +393,14 @@ const TEXT = {
       surplus: "Överskott resten av dagen",
       surplusWorth: "{kwh} kWh: värt {sold} sålt, {used} använt hemma",
       note: "Använd hemma sparar hela priset (med påslag och moms); såld ger spotpriset. Värmepumpar på Auto läggs på överskottet när det blir billigare.",
+    },
+    batteryValue: {
+      title: "Vad batteriet är värt",
+      homeNow: "Används hemma nu",
+      soldNow: "Säljs nu",
+      homeToday: "Använt hemma idag",
+      soldToday: "Sålt idag",
+      note: "Använt hemma sparar hela priset (med påslag och moms); sålt ger spotpriset. Sålt räknar bara det som solen inte själv kunde ha sålt.",
     },
     systemTitle: "Hela systemet",
     devices: "Enheter",
@@ -1920,6 +1936,35 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  // Battery tab (v0.19.0): the battery used at home against sold, now and today.
+  _batteryValueCard(t) {
+    const house = this._hass.states[HOUSE];
+    if (!house) return "";
+    const h = house.attributes;
+    if (!h.has_grid || !h.battery_today) return "";
+    const b = t.batteryValue;
+    const price = this._hass.states[PRICE];
+    const unit = (price && price.attributes.unit_of_measurement) || "";
+    const money = unit.split("/")[0] || "";
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
+    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
+    const today = h.battery_today;
+    const tiles = [
+      [b.homeNow, this._power(h.battery_home_w)],
+      [b.soldNow, this._power(h.battery_export_w)],
+      [b.homeToday, `${kwh(today.self_use_kwh)} · ${kr(today.self_use_value)}`],
+      [b.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`],
+    ];
+    return `
+      <div class="card">
+        <h2>${b.title}</h2>
+        <div class="tiles">
+          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+        </div>
+        <p class="muted small">${b.note}</p>
+      </div>`;
+  }
+
   _miniStrip(cells, kind) {
     return `<span class="mini${kind ? ` ${kind}` : ""}">${cells.map(([, run]) =>
       `<i style="opacity:${run > 0 ? Math.max(0.35, run) : 1}" class="${run > 0 ? "on" : ""}"></i>`).join("")}</span>`;
@@ -1962,8 +2007,8 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._modeCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
-        : `<div class="card"><p class="muted">${t.planHint}</p></div>`;
+        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        : `${this._batteryValueCard(t)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
   }
@@ -1995,7 +2040,7 @@ class PowerPilotPanel extends HTMLElement {
       const house = this._hass.states[HOUSE];
       const h = house ? house.attributes : {};
       tiles.push([t.forecastToday, kwhOf(a.forecast_today_kwh)], [t.forecastTomorrow, kwhOf(a.forecast_tomorrow_kwh)]);
-      if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)], [t.exportNow, this._power(h.export_w)]);
+      if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)], [t.exportNow, this._power(h.solar_export_w !== undefined ? h.solar_export_w : h.export_w)]);
     }
     if (device.type === "heat_pump") {
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
