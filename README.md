@@ -372,7 +372,7 @@ PowerPilot assumes a car is plugged in.
   is sold, what it already takes and what the home battery charges, less
   what the battery discharges. It starts at 6.5 A per phase of surplus and
   keeps charging down to 5.5 A, both moved by
-  `number.powerpilot_<slug>_solar_start_threshold` (−4 … +4 A). A start and
+  `number.powerpilot_<slug>_solar_start_offset` (−4 … +4 A). A start and
   every raise wait 60 s (a raise goes one level at a time), a lower current
   or a stop waits 30 s, and after a stop a new start waits 120 s. Between
   the thresholds a charger at its lowest current keeps it, and a charger

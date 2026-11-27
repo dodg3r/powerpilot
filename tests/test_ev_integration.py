@@ -313,7 +313,7 @@ async def test_solar_waits_for_a_stable_surplus(hass, clock):
     # The start offset moves the thresholds.
     await hass.services.async_call(
         "number", "set_value",
-        {"entity_id": "number.powerpilot_garage_solar_start_threshold", "value": -2},
+        {"entity_id": "number.powerpilot_garage_solar_start_offset", "value": -2},
         blocking=True,
     )
     await hass.async_block_till_done()
@@ -389,7 +389,7 @@ async def test_fuse_hard_trip(hass):
     assert plan.attributes["current_a"] == 0
 
 
-async def test_self_balancing_battery_is_credited(hass):
+async def test_self_balancing_battery_is_credited(hass, clock):
     hass.states.async_set("sensor.bat_power", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.bat_soc", "50")
     for n in (1, 2, 3):
@@ -407,5 +407,8 @@ async def test_self_balancing_battery_is_credited(hass):
     assert fuse.attributes["battery_self_balancing"] is True
     assert fuse.attributes["phases"][0]["battery_flex_a"] == 15
     assert fuse.attributes["overloaded"] is False
-    # 20 - 1 margin - (24 - 15) = 10 A for the charger.
+    # A lower current waits 15 s for the battery's power sensor …
+    assert hass.states.get(PLAN).attributes["current_a"] == 16
+    # … then 20 - 1 margin - (24 - 15) = 10 A for the charger.
+    await _later(hass, clock, 16, grid="6900")
     assert hass.states.get(PLAN).attributes["current_a"] == 10

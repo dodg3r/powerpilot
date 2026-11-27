@@ -192,7 +192,7 @@ release (release notes in English).
   may take what is sold, what it already takes and what the home battery
   charges (less what it discharges). Start at 6.5 A per phase, keep
   charging down to 5.5 A, both moved by
-  `number.powerpilot_<slug>_solar_start_threshold` (−4 … +4 A, 0.5 A
+  `number.powerpilot_<slug>_solar_start_offset` (−4 … +4 A, 0.5 A
   steps). A start and every raise wait 60 s (one level at a time), a lower
   current or a stop 30 s, a new start 120 s after a stop; in the dead band
   a charger at its lowest current keeps it, one above it goes a level down
