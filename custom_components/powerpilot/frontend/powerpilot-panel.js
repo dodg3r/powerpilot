@@ -73,6 +73,24 @@ const TEXT = {
     selfUse: "Used at home now",
     exportNow: "Sold now",
     planNow: "Plan now",
+    auto: {
+      title: "Automation",
+      summary: "{n} on automation · drawing {power} now",
+      none: "No device is on automation yet. Set a heat pump or the home battery to Shadow on its tab.",
+      shadow: "Auto (shadow)",
+      evsc: "Auto (EV Smart Charger)",
+      readOnly: "Read only",
+      onSolar: "{h} h on solar",
+    },
+    solarValue: {
+      title: "What the solar is worth",
+      usedToday: "Used at home today",
+      soldToday: "Sold today",
+      priceNow: "Now: use {buy} · sell {sell}",
+      surplus: "Surplus left today",
+      surplusWorth: "{kwh} kWh: worth {sold} sold, {used} used at home",
+      note: "Used at home saves the total price (with markup and VAT); sold earns the spot price. Heat pumps on Auto are placed on the surplus when that is cheaper.",
+    },
     systemTitle: "Whole system",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
@@ -83,7 +101,7 @@ const TEXT = {
       modeNote: "Read: PowerPilot only shows the heat pump. Shadow: it also shows when the heat pump would run. Nothing is ever sent to the heat pump.",
       schedule: "Schedule",
       schedules: { auto: "Auto", manual: "Manual" },
-      autoNote: "Auto: the heat pump would run the day's cheapest hours.",
+      autoNote: "Auto: the heat pump would run the day's cheapest hours. An hour with forecast solar surplus counts at what the solar would sell for.",
       manualNote: "Manual: start and stop per weekday. A stop before the start runs past midnight.",
       runHours: "Run hours per day",
       outdoorLimit: "Only below outdoor temperature",
@@ -101,6 +119,8 @@ const TEXT = {
       reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet" },
       legendRun: "Would run",
       legendBlocked: "Stopped by the outdoor limit",
+      legendSolar: "On solar surplus",
+      solarHours: "On solar",
     },
     chargerStatus: "Charger status",
     deviceState: {
@@ -221,6 +241,24 @@ const TEXT = {
     selfUse: "Används hemma nu",
     exportNow: "Säljs nu",
     planNow: "Plan nu",
+    auto: {
+      title: "Automatik",
+      summary: "{n} på automatik · drar {power} nu",
+      none: "Ingen enhet går på automatik än. Sätt en värmepump eller hemmabatteriet på Skugga under dess flik.",
+      shadow: "Auto (skugga)",
+      evsc: "Auto (EV Smart Charger)",
+      readOnly: "Bara läsning",
+      onSolar: "{h} h på sol",
+    },
+    solarValue: {
+      title: "Vad solen är värd",
+      usedToday: "Använt hemma idag",
+      soldToday: "Sålt idag",
+      priceNow: "Nu: använda {buy} · sälja {sell}",
+      surplus: "Överskott resten av dagen",
+      surplusWorth: "{kwh} kWh: värt {sold} sålt, {used} använt hemma",
+      note: "Använd hemma sparar hela priset (med påslag och moms); såld ger spotpriset. Värmepumpar på Auto läggs på överskottet när det blir billigare.",
+    },
     systemTitle: "Hela systemet",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, billaddare med mera under Konfigurera → Enheter.",
@@ -231,7 +269,7 @@ const TEXT = {
       modeNote: "Läsa: PowerPilot visar bara värmepumpen. Skugga: den visar också när värmepumpen skulle gå. Inget skickas någonsin till värmepumpen.",
       schedule: "Schema",
       schedules: { auto: "Auto", manual: "Manuellt" },
-      autoNote: "Auto: värmepumpen skulle gå dygnets billigaste timmar.",
+      autoNote: "Auto: värmepumpen skulle gå dygnets billigaste timmar. En timme med prognostiserat solöverskott räknas till vad solelen skulle säljas för.",
       manualNote: "Manuellt: start och stopp per veckodag. Ett stopp före starten går över midnatt.",
       runHours: "Drifttimmar per dygn",
       outdoorLimit: "Bara under utetemperatur",
@@ -249,6 +287,8 @@ const TEXT = {
       reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än" },
       legendRun: "Skulle gå",
       legendBlocked: "Stoppad av utetemperaturen",
+      legendSolar: "På solöverskott",
+      solarHours: "På sol",
     },
     chargerStatus: "Laddarens status",
     deviceState: {
@@ -528,6 +568,7 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       body = `
           ${this._houseCard(t, house, devices)}
+          ${this._autoCard(t, devices)}
           ${this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
     }
@@ -1144,9 +1185,10 @@ class PowerPilotPanel extends HTMLElement {
       const date = new Date(hour.start);
       const run = Number(hour.run) || 0;
       const blocked = !run && Number(hour.scheduled) > 0;
+      const solar = run > 0 && Number(hour.surplus_kwh) > 0;
       const tick = date.getHours() % 3 === 0
         ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
-      return `<div class="sched-cell${i === 0 ? " now" : ""}${blocked ? " blocked" : ""}"
+      return `<div class="sched-cell${i === 0 ? " now" : ""}${blocked ? " blocked" : ""}${solar ? " solar" : ""}"
         title="${this._hourLabel(hour.start)}">
         <i style="height:${(run * 100).toFixed(0)}%"></i>${tick}</div>`;
     }).join("");
@@ -1161,12 +1203,14 @@ class PowerPilotPanel extends HTMLElement {
         <div class="sched">${cells}</div>
         <div class="np-legend">
           <span><i class="dot a-charge"></i>${h.legendRun}</span>
+          ${Number(a.solar_hours) > 0 ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : ""}
           ${a.outdoor_limit ? `<span><i class="dot blocked"></i>${h.legendBlocked}</span>` : ""}
         </div>
         <div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
             <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
           ${a.schedule_mode === "auto" ? `<div><span>${h.runHours}</span><b>${this._num(Number(a.run_hours) || 0, 0)} h</b></div>` : ""}
+          ${Number(a.solar_hours) > 0 ? `<div><span>${h.solarHours}</span><b>${this._num(Number(a.solar_hours), 1)} h</b></div>` : ""}
         </div>
       </div>`;
   }
@@ -1240,6 +1284,105 @@ class PowerPilotPanel extends HTMLElement {
     return null;
   }
 
+  // Overview (v0.15.0): the devices PowerPilot runs on automation (Shadow
+  // for now, nothing is sent), what they draw now and when they run. Read
+  // only, like the rest of the Overview.
+  _autoCard(t, devices) {
+    if (!devices.length) return "";
+    const a = t.auto;
+    const autoOf = (d) => {
+      if (d.type === "heat_pump") {
+        const m = this._hass.states[this._hpId(d, "select", "mode")];
+        return m && m.state === "shadow" ? a.shadow : null;
+      }
+      if (d.type === "battery") {
+        const m = this._hass.states[MODE];
+        return m && m.state === "shadow" ? a.shadow : null;
+      }
+      if (d.type === "ev_charger") {
+        const st = this._hass.states[this._statusId(d)];
+        return st && Array.isArray(st.attributes.planned_hours) ? a.evsc : null;
+      }
+      return null;
+    };
+    const auto = devices.map((d) => [d, autoOf(d)]).filter(([, label]) => label);
+    const rest = devices.filter((d) => !autoOf(d) && d.type !== "solar");
+    if (!auto.length) {
+      return `<div class="card"><h2>${a.title}</h2><p class="muted">${a.none}</p></div>`;
+    }
+    // Power drawn by the automated devices; a charging battery draws, a
+    // discharging one gives (shown, not added).
+    const drawn = auto.reduce((sum, [d]) => {
+      const w = Number(d.power_w);
+      if (!Number.isFinite(w) || (d.type === "battery" && d.status !== "charging")) return sum;
+      return sum + Math.max(0, w);
+    }, 0);
+    const rows = auto.map(([d, label]) => {
+      const run = this._plannedRun(t, d);
+      let solar = "";
+      if (d.type === "heat_pump") {
+        const st = this._hass.states[this._scheduleId(d)];
+        const h = st ? Number(st.attributes.solar_hours) : 0;
+        if (h > 0) solar = ` · ${a.onSolar.replace("{h}", this._num(h, 1))}`;
+      }
+      return `
+        <button class="device-row" data-open-device="${this._esc(d.slug)}">
+          <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
+            style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+          <span class="device-name">${this._esc(d.name)} <span class="shadow">${label}</span>
+            <small>${run ? run.text : ""}${solar}</small>
+            ${run && run.strip ? run.strip : ""}</span>
+          <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
+          <b>${this._power(d.power_w)}</b>
+        </button>`;
+    }).join("");
+    return `
+      <div class="card">
+        <h2>${a.title}</h2>
+        <p class="muted">${a.summary.replace("{n}", auto.length).replace("{power}", this._power(drawn))}</p>
+        ${rows}
+        ${rest.length ? `<p class="muted small">${a.readOnly}: ${rest.map((d) => this._esc(d.name)).join(", ")}</p>` : ""}
+      </div>`;
+  }
+
+  // Solar tab (v0.15.0): used at home against sold, today and ahead.
+  _solarValueCard(t) {
+    const house = this._hass.states[HOUSE];
+    if (!house) return "";
+    const h = house.attributes;
+    const s = t.solarValue;
+    const price = this._hass.states[PRICE];
+    const unit = (price && price.attributes.unit_of_measurement) || "";
+    const money = unit.split("/")[0] || "";
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
+    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
+    const today = h.solar_today || {};
+    const tiles = [];
+    if (h.has_grid) {
+      tiles.push([s.usedToday, `${kwh(today.self_use_kwh)} · ${kr(today.self_use_value)}`]);
+      tiles.push([s.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`]);
+    }
+    const sur = h.solar_surplus_today;
+    if (sur && Number(sur.kwh) > 0) {
+      tiles.push([s.surplus, s.surplusWorth.replace("{kwh}", this._num(Number(sur.kwh), 1))
+        .replace("{sold}", kr(sur.export_value)).replace("{used}", kr(sur.self_use_value))]);
+    }
+    const buy = price ? Number(price.state) : NaN;
+    const now = this._hasPrice(h.export_price) && Number.isFinite(buy)
+      ? s.priceNow.replace("{buy}", this._priceText(buy, unit)).replace("{sell}", this._priceText(h.export_price, unit))
+      : "";
+    if (!tiles.length && !now) return "";
+    return `
+      <div class="card">
+        <h2>${s.title}</h2>
+        ${now ? `<p class="muted">${now}</p>` : ""}
+        <div class="tiles">
+          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+        </div>
+        <p class="muted small">${s.note}</p>
+      </div>`;
+  }
+
   _miniStrip(cells, kind) {
     return `<span class="mini${kind ? ` ${kind}` : ""}">${cells.map(([, run]) =>
       `<i style="opacity:${run > 0 ? Math.max(0.35, run) : 1}" class="${run > 0 ? "on" : ""}"></i>`).join("")}</span>`;
@@ -1272,6 +1415,7 @@ class PowerPilotPanel extends HTMLElement {
         </select>
       </div>` : "";
     let extra = "";
+    if (device.type === "solar") extra = this._solarValueCard(t);
     if (device.type === "heat_pump") {
       extra = this._scheduleCard(t, device) + this._hpSettingsCard(t, device);
     } else if (device.type === "battery") {
@@ -1508,6 +1652,8 @@ const STYLE = `
   .sched-cell i { display: block; width: 100%; border-radius: 3px;
     background: linear-gradient(180deg, var(--pp-purple), var(--pp-indigo)); }
   .sched-cell.blocked { outline: 1px dashed var(--pp-solar); outline-offset: -1px; }
+  .sched-cell.solar i { background: linear-gradient(180deg, var(--pp-solar), #d4880f); }
+  .dot.a-solar { background: var(--pp-solar); }
   .sched-cell.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
   .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); }

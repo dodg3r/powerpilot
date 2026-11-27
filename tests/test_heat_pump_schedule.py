@@ -141,3 +141,27 @@ def test_settings_set_and_get():
     assert settings.set("outdoor_limit", True)
     assert not settings.set("unknown", 1)
     assert settings.set("schedule_mode", "manual")
+
+
+def test_auto_moves_to_solar_surplus():
+    # v0.15.0: night hours are cheapest by price, but a sunny noon hour
+    # costs only what the solar would sell for.
+    settings = ScheduleSettings(mode="shadow", run_hours=2)
+    prices = {MONDAY + timedelta(hours=h): 1.0 for h in range(24)}
+    prices[MONDAY + timedelta(hours=2)] = 0.5
+    prices[MONDAY + timedelta(hours=3)] = 0.6
+    noon = MONDAY + timedelta(hours=12)
+    effective = dict(prices)
+    effective[noon] = 0.3
+    plan = plan_heat_pump(settings, MONDAY, prices, None, effective, {noon: 3.0})
+    run = {MONDAY + timedelta(hours=i) for i, r in enumerate(plan.hours) if r["run"] > 0}
+    assert run == {MONDAY + timedelta(hours=2), noon}
+    assert plan.solar_hours == 1.0
+    assert plan.hours[12]["surplus_kwh"] == 3.0
+    assert plan.hours[12]["effective_price"] == 0.3
+    # Without the surplus the night wins.
+    plain = plan_heat_pump(settings, MONDAY, prices, None)
+    assert plain.solar_hours == 0.0
+    assert {MONDAY + timedelta(hours=i) for i, r in enumerate(plain.hours) if r["run"] > 0} == {
+        MONDAY + timedelta(hours=2), MONDAY + timedelta(hours=3)
+    }

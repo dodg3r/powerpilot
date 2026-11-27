@@ -528,6 +528,30 @@ async def test_solar_without_battery(hass):
     assert house.state == "1500.0"
     assert hass.states.get("sensor.powerpilot_battery_plan") is None
     assert hass.states.get("select.powerpilot_battery_mode") is None
+    # v0.15.0: solar's worth today, also without a battery.
+    assert house.attributes["solar_today"]["self_use_kwh"] == 0.0
+    assert isinstance(house.attributes["surplus_hours"], list)
+
+
+async def test_heat_pump_schedule_has_solar_hours(hass):
+    """v0.15.0: the schedule tells how many run hours sit on solar."""
+    _price_state(hass)
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        "house_devices_moved": True,
+        CONF_DEVICES: [
+            {"name": "Heat pump", "type": "heat_pump", "slug": "hp", CONF_HP_RUNNING: "switch.hp"},
+        ],
+    })
+    schedule = hass.states.get("sensor.powerpilot_hp_schedule")
+    assert schedule.attributes["solar_hours"] == 0.0
+    assert schedule.attributes["running_kw"] == 2.0
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["solar_today"] is None
+    assert house.attributes["export_price"] is not None
 
 
 async def test_plan_follows_the_outdoor_temperature(hass):

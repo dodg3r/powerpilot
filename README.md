@@ -48,6 +48,11 @@ PowerPilot adds its own page to the sidebar:
   **Details** adds the planned battery level as a line, the outcome of past
   hours (a strip under each bar), the lowest, average and highest price and
   the estimated saving.
+- **Automation** (0.15): a card on the Overview with the devices
+  PowerPilot runs on automation (a heat pump or the home battery in Shadow,
+  an EV charger with a charge plan from EV Smart Charger), what they draw
+  now in total and each one's planned run; the rest are listed as read
+  only. No controls on the Overview.
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
   for that device: status, power, energy today, its planned run and, for a
@@ -256,6 +261,18 @@ page, below the schedule (also entities, kept over restarts):
 
 A stop before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
+
+**Solar surplus** (0.15): with solar panels (a battery is not needed) Auto
+counts an hour with forecast solar surplus (the solar forecast minus the
+house use estimate) at what that solar would sell for (the spot price),
+for the part of the heat pump's power the surplus covers. So the heat pump
+is placed on the sun when that is cheaper than the cheapest grid hour. The
+heat pump's power is learnt from its power sensor (2 kW until then). The
+schedule shows those hours in yellow and `solar_hours` on the sensor; the
+solar tab shows the solar used at home (worth the total price) against the
+solar sold (worth the spot price), today and for the surplus left of the
+day (`sensor.powerpilot_house`: `solar_today`, `solar_surplus_today`,
+`export_price`, `surplus_hours`).
 
 `sensor.powerpilot_<slug>_schedule` shows whether the heat pump would run
 now (`run` / `off`, nothing in Read), with the reason (`auto`, `manual`,

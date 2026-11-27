@@ -4,7 +4,9 @@ Each heat pump has two ways to decide, like the charging in EV Smart
 Charger:
 
 - Auto: a number of run hours per calendar day, placed on the day's
-  cheapest hours (total price).
+  cheapest hours (total price). Since v0.15.0 an hour with forecast solar
+  surplus counts at what the surplus would have been sold for, so the heat
+  pump is placed on the sun when that is cheaper (``solar_surplus``).
 - Manual: a start and a stop time per weekday, each day switched on or off.
   A stop at or before the start runs past midnight into the next day.
 
@@ -175,6 +177,8 @@ class HeatPumpPlan:
     # least a day) and when that horizon ends (v0.11.0).
     planned_hours: float = 0.0
     planned_until: datetime | None = None
+    # Run hours placed on forecast solar surplus (v0.15.0).
+    solar_hours: float = 0.0
 
 
 def plan_heat_pump(
@@ -182,8 +186,15 @@ def plan_heat_pump(
     current_hour: datetime,
     prices: dict[datetime, float | None],
     outdoor_c: float | None,
+    effective: dict[datetime, float | None] | None = None,
+    surplus: dict[datetime, float] | None = None,
 ) -> HeatPumpPlan:
-    """Per hour from now on: would the heat pump run, and how much of it."""
+    """Per hour from now on: would the heat pump run, and how much of it.
+
+    ``effective``: the price per hour counting the solar surplus the heat
+    pump would use (Auto picks on it); ``surplus``: kWh per hour.
+    """
+    surplus = surplus or {}
     if settings.mode != "shadow":
         return HeatPumpPlan(None, REASON_READ_MODE, [])
     last_price = max((s for s, p in prices.items() if p is not None), default=None)
@@ -199,7 +210,11 @@ def plan_heat_pump(
         and outdoor_c >= settings.max_outdoor_c
     )
     auto = settings.schedule_mode != SCHEDULE_MANUAL
-    cheap = cheapest_hours(prices, settings.run_hours) if auto else set()
+    picked_on = prices
+    if effective:
+        # Only hours with a total price can be picked.
+        picked_on = {s: (effective.get(s, p) if p is not None else None) for s, p in prices.items()}
+    cheap = cheapest_hours(picked_on, settings.run_hours) if auto else set()
     rows = []
     for start in hours:
         if auto:
@@ -212,6 +227,8 @@ def plan_heat_pump(
                 "run": 0.0 if blocked else run,
                 "scheduled": run,
                 "price": prices.get(start),
+                "surplus_kwh": surplus.get(start, 0.0),
+                "effective_price": (effective or {}).get(start, prices.get(start)),
             }
         )
     today = current_hour.date()
@@ -231,4 +248,5 @@ def plan_heat_pump(
         round(planned_today, 2),
         round(sum(r["run"] for r in rows), 2),
         hours[-1] + timedelta(hours=1) if hours else None,
+        round(sum(r["run"] for r in rows if r["surplus_kwh"] > 0), 2),
     )

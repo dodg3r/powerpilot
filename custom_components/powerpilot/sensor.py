@@ -91,6 +91,7 @@ class HouseSensor(PowerPilotEntity):
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfPower.WATT
+    _unrecorded_attributes = frozenset({"devices", "surplus_hours"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "house")
@@ -112,6 +113,15 @@ class HouseSensor(PowerPilotEntity):
                 if house and house.grid_w is not None else None
             ),
             "has_grid": bool(self.hub.config.get(CONF_GRID_POWER)),
+            # Solar's worth and the surplus ahead (v0.15.0): used at home at
+            # the total price, sold at the spot price (``export_price``).
+            "export_price": self.hub.export_price,
+            "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
+            "solar_surplus_today": self.hub.surplus_today or None,
+            "surplus_hours": [
+                {"start": s.isoformat(), "kwh": kwh}
+                for s, kwh in sorted(self.hub.surplus.items())
+            ],
             # From the devices (v0.13.0): nothing needs solar or a battery.
             "has_solar": bool(self.hub.config.get(CONF_SOLAR_POWER))
             or any(d.type == "solar" for d in self.hub.devices),
@@ -400,6 +410,8 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "planned_until": (
                 plan.planned_until.isoformat() if plan and plan.planned_until else None
             ),
+            "solar_hours": plan.solar_hours if plan else 0.0,
+            "running_kw": self.device.running_power.kw,
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }
