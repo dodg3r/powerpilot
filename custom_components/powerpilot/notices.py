@@ -22,6 +22,14 @@ start.
   stopped (at most every 10 min).
 - ``prices_missing``: from 15:00 tomorrow's prices are still missing, once
   per day.
+- ``battery_plan`` (v0.26.0): the battery plan's decision for now changed
+  (Shadow), held 2 min, at most every 10 min (a change held back is sent
+  when the gap is over, if it still holds). Says what the battery does now
+  and when the plan changes next, so it can be checked by hand.
+- ``battery_mismatch`` (v0.26.0): the battery has not done what the plan
+  wants for 10 min, once per plan decision.
+- ``battery_state`` (v0.26.0, off by default): the battery itself started
+  charging / discharging / went idle, held 2 min, at most every 10 min.
 """
 from __future__ import annotations
 
@@ -34,10 +42,16 @@ EVENT_TARGET_RISK = "target_risk"
 EVENT_PLUG_IN = "plug_in"
 EVENT_HARD_TRIP = "hard_trip"
 EVENT_PRICES_MISSING = "prices_missing"
+EVENT_BATTERY_PLAN = "battery_plan"
+EVENT_BATTERY_MISMATCH = "battery_mismatch"
+EVENT_BATTERY_STATE = "battery_state"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
+    EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
 )
+# Kinds that start switched off (the battery itself flips often on its own).
+EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
 
 CHARGING_HOLD_S = 60.0
 CHARGING_GAP_S = 600.0
@@ -45,6 +59,44 @@ HARD_TRIP_GAP_S = 600.0
 RISK_MIN_KWH = 1.0
 PLUG_IN_HOUR = 20
 PRICES_HOUR = 15
+BATTERY_HOLD_S = 120.0
+BATTERY_GAP_S = 600.0
+MISMATCH_S = 600.0
+BATTERY_ACTIVE_W = 100.0       # below this the battery counts as idle
+
+# What the battery itself does, from its power (+ = charging).
+STATE_CHARGING = "charging"
+STATE_DISCHARGING = "discharging"
+STATE_IDLE = "idle"
+
+# The plan's actions (planner.py) and the states that follow them.
+_PLAN_OK = {
+    "charge": (STATE_CHARGING,),
+    "solar": (STATE_CHARGING, STATE_IDLE),   # the sun may give less than forecast
+    "discharge": (STATE_DISCHARGING,),
+    "idle": (STATE_IDLE,),
+}
+
+ACTIONS = {
+    "en": {"charge": "charge from the grid", "solar": "charge from solar",
+           "discharge": "cover the house", "idle": "rest"},
+    "sv": {"charge": "ladda från nätet", "solar": "ladda från solen",
+           "discharge": "täcka huset", "idle": "vila"},
+}
+REASONS = {
+    "en": {"cheap_hour": "cheap hour", "solar_surplus": "solar surplus",
+           "expensive_hour": "expensive hour", "hold": "saved for dearer hours",
+           "battery_low": "battery at its lowest level", "battery_full": "battery full",
+           "cycle_limit": "the day's cycles are used"},
+    "sv": {"cheap_hour": "billig timme", "solar_surplus": "solöverskott",
+           "expensive_hour": "dyr timme", "hold": "sparas till dyrare timmar",
+           "battery_low": "batteriet på lägsta nivån", "battery_full": "batteriet fullt",
+           "cycle_limit": "dagens cykler är använda"},
+}
+STATES = {
+    "en": {STATE_CHARGING: "charging", STATE_DISCHARGING: "discharging", STATE_IDLE: "idle"},
+    "sv": {STATE_CHARGING: "laddar", STATE_DISCHARGING: "laddar ur", STATE_IDLE: "vilar"},
+}
 
 TEXTS = {
     "en": {
@@ -57,6 +109,15 @@ TEXTS = {
         EVENT_HARD_TRIP: ("Main fuse: chargers stopped",
                           "A phase went above the hard limit ({amps} A). The chargers were stopped."),
         EVENT_PRICES_MISSING: ("Prices missing", "Tomorrow's electricity prices have not arrived yet."),
+        EVENT_BATTERY_PLAN: ("Battery: {action}", "The plan wants the battery to {action} now ({reason}{price}). {now} {check}{next}"),
+        EVENT_BATTERY_MISMATCH: ("Battery: not following the plan",
+                                 "Since {since} the battery is {state}{power}{soc}, but the plan wants it to {action}."),
+        EVENT_BATTERY_STATE: ("Battery: {state}", "The battery is {state}{power}{soc}."),
+        "now": "The battery is {state}{power}{soc}.",
+        "match": "That matches.",
+        "nomatch": "Check that it follows.",
+        "next": " Next change at {at}: {action}.",
+        "price": ", {price} kr/kWh",
     },
     "sv": {
         "started": ("{name}: laddar", "Laddningen startade med {kw} kW."),
@@ -68,6 +129,15 @@ TEXTS = {
         EVENT_HARD_TRIP: ("Huvudsäkring: laddarna stoppade",
                           "En fas gick över hårdgränsen ({amps} A). Laddarna stoppades."),
         EVENT_PRICES_MISSING: ("Priser saknas", "Morgondagens elpriser har inte kommit än."),
+        EVENT_BATTERY_PLAN: ("Batteri: {action}", "Planen vill att batteriet ska {action} nu ({reason}{price}). {now} {check}{next}"),
+        EVENT_BATTERY_MISMATCH: ("Batteri: följer inte planen",
+                                 "Sedan {since} {state} batteriet{power}{soc}, men planen vill att det ska {action}."),
+        EVENT_BATTERY_STATE: ("Batteri: {state}", "Batteriet {state}{power}{soc}."),
+        "now": "Batteriet {state}{power}{soc}.",
+        "match": "Det stämmer.",
+        "nomatch": "Kolla att det följer.",
+        "next": " Nästa ändring kl. {at}: {action}.",
+        "price": ", {price} kr/kWh",
     },
 }
 
@@ -92,6 +162,36 @@ class ChargerView:
 
 
 @dataclass
+class BatteryView:
+    """What the hub saw for the home battery this round."""
+
+    power_w: float | None = None           # + = charging
+    soc: float | None = None
+    action: str | None = None              # the plan's decision now (Shadow), else None
+    reason: str | None = None
+    price: float | None = None             # this hour's total price
+    next_action: str | None = None         # the plan's next different decision
+    next_at: datetime | None = None        # local
+
+
+def battery_state(power_w: float | None) -> str | None:
+    if power_w is None:
+        return None
+    if power_w > BATTERY_ACTIVE_W:
+        return STATE_CHARGING
+    if power_w < -BATTERY_ACTIVE_W:
+        return STATE_DISCHARGING
+    return STATE_IDLE
+
+
+def follows_plan(action: str | None, state: str | None) -> bool | None:
+    """Does the battery do what the plan wants? None when unknown."""
+    if action not in _PLAN_OK or state is None:
+        return None
+    return state in _PLAN_OK[action]
+
+
+@dataclass
 class HouseView:
     """What the hub saw this round."""
 
@@ -102,6 +202,7 @@ class HouseView:
     hard_limit_a: float | None = None
     has_price_sensor: bool = False
     tomorrow_prices: bool = True
+    battery: BatteryView | None = None
 
 
 @dataclass
@@ -129,9 +230,45 @@ class _ChargerMemory:
     seen: bool = False                     # past the first round
 
 
+@dataclass
+class _Held:
+    """A value told only once it has held for a while, with a gap between
+    two notices. A change held back by the gap is told after it."""
+
+    said: object = None
+    found: bool = False
+    pending: object = None
+    pending_since: float | None = None
+    last_sent: float | None = None
+
+    def step(self, value, mono: float, hold: float, gap: float) -> bool:
+        if not self.found:
+            self.found, self.said = True, value
+            return False
+        if value == self.said:
+            self.pending, self.pending_since = None, None
+            return False
+        if self.pending != value or self.pending_since is None:
+            self.pending, self.pending_since = value, mono
+        if mono - self.pending_since < hold:
+            return False
+        if self.last_sent is not None and mono - self.last_sent < gap:
+            return False
+        self.said, self.pending, self.pending_since = value, None, None
+        self.last_sent = mono
+        return True
+
+
 class Notifier:
     def __init__(self, language: str | None = "en") -> None:
-        self.texts = TEXTS["sv" if (language or "").lower().startswith("sv") else "en"]
+        self.lang = "sv" if (language or "").lower().startswith("sv") else "en"
+        self.texts = TEXTS[self.lang]
+        self._plan = _Held()
+        self._state = _Held()
+        self._mismatch_since: float | None = None
+        self._mismatch_at: datetime | None = None
+        self._mismatch_told = False
+        self._mismatch_action: str | None = None
         self._chargers: dict[str, _ChargerMemory] = {}
         self._trip = False
         self._trip_sent: float | None = None
@@ -139,7 +276,8 @@ class Notifier:
 
     def _notice(self, event: str, key: str, **values) -> Notice:
         title, message = self.texts[key]
-        return Notice(event, title.format(**values), message.format(**values))
+        message = " ".join(message.format(**values).split())
+        return Notice(event, title.format(**values), message)
 
     def check(self, view: HouseView) -> list[Notice]:
         out: list[Notice] = []
@@ -160,6 +298,53 @@ class Notifier:
         ):
             out.append(self._notice(EVENT_PRICES_MISSING, EVENT_PRICES_MISSING))
             self._prices_day = today
+        if view.battery is not None:
+            out += self._battery(view.battery, view)
+        return out
+
+    def _battery(self, b: BatteryView, view: HouseView) -> list[Notice]:
+        out: list[Notice] = []
+        state = battery_state(b.power_w)
+        actions, states = ACTIONS[self.lang], STATES[self.lang]
+        power = f" {abs(b.power_w) / 1000:.1f} kW" if state in (STATE_CHARGING, STATE_DISCHARGING) else ""
+        soc = f", {b.soc:.0f} %" if b.soc is not None else ""
+        state_text = states.get(state, "–")
+        action = b.action if b.action in _PLAN_OK else None
+        # The plan's decision for now (only while it plans).
+        if self._plan.step(action, view.mono, BATTERY_HOLD_S, BATTERY_GAP_S) and action:
+            ok = follows_plan(action, state)
+            nxt = ""
+            if b.next_action in _PLAN_OK and b.next_at is not None:
+                nxt = self.texts["next"].format(at=b.next_at.strftime("%H:%M"),
+                                                action=actions[b.next_action])
+            price = self.texts["price"].format(price=f"{b.price:.2f}") if b.price is not None else ""
+            out.append(self._notice(
+                EVENT_BATTERY_PLAN, EVENT_BATTERY_PLAN, action=actions[action],
+                reason=REASONS[self.lang].get(b.reason or "", b.reason or "–"), price=price,
+                now=self.texts["now"].format(state=state_text, power=power, soc=soc),
+                check=self.texts["match"] if ok else (self.texts["nomatch"] if ok is False else ""),
+                next=nxt,
+            ))
+        # Not following the plan for 10 min: once per plan decision.
+        if action != self._mismatch_action:
+            self._mismatch_action, self._mismatch_told = action, False
+            self._mismatch_since, self._mismatch_at = None, None
+        if follows_plan(action, state) is False:
+            if self._mismatch_since is None:
+                self._mismatch_since, self._mismatch_at = view.mono, view.now
+            elif not self._mismatch_told and view.mono - self._mismatch_since >= MISMATCH_S:
+                self._mismatch_told = True
+                out.append(self._notice(
+                    EVENT_BATTERY_MISMATCH, EVENT_BATTERY_MISMATCH, action=actions[action],
+                    since=(self._mismatch_at or view.now).strftime("%H:%M"),
+                    state=state_text, power=power, soc=soc,
+                ))
+        else:
+            self._mismatch_since, self._mismatch_at = None, None
+        # What the battery itself does.
+        if self._state.step(state, view.mono, BATTERY_HOLD_S, BATTERY_GAP_S) and state:
+            out.append(self._notice(EVENT_BATTERY_STATE, EVENT_BATTERY_STATE,
+                                    state=state_text, power=power, soc=soc))
         return out
 
     def _charger(self, c: ChargerView, view: HouseView) -> list[Notice]:

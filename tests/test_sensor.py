@@ -636,6 +636,10 @@ async def test_notifications_go_to_the_phones(hass):
     entry = await _setup(hass, {"name": "PowerPilot", CONF_GRID_POWER: "sensor.grid",
                                 "notify_services": ["mobile_app_pixel"]})
     assert hass.states.get("switch.powerpilot_notify_hard_trip").state == "on"
+    # v0.26.0: the battery plan kinds are on, the battery's own state is off.
+    assert hass.states.get("switch.powerpilot_notify_battery_plan").state == "on"
+    assert hass.states.get("switch.powerpilot_notify_battery_mismatch").state == "on"
+    assert hass.states.get("switch.powerpilot_notify_battery_state").state == "off"
     hub = hass.data[DOMAIN][entry.entry_id]
     hub.notifier.check = lambda view: [Notice("hard_trip", "Main fuse", "Stopped")]
     hub.refresh()

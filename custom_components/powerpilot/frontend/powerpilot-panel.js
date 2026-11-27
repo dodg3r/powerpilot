@@ -74,7 +74,7 @@ const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -175,6 +175,9 @@ const TEXT = {
         plug_in: "Plug in the car (from 20:00)",
         hard_trip: "Main fuse stopped the chargers",
         prices_missing: "Tomorrow's prices missing (from 15:00)",
+        battery_plan: "Battery plan changes (Shadow)",
+        battery_mismatch: "Battery not following the plan (10 min)",
+        battery_state: "Battery starts charging / discharging / rests",
       },
     },
     houseStyleTitle: "House picture",
@@ -500,6 +503,9 @@ const TEXT = {
         plug_in: "Koppla in bilen (från 20:00)",
         hard_trip: "Huvudsäkringen stoppade laddarna",
         prices_missing: "Morgondagens priser saknas (från 15:00)",
+        battery_plan: "Batteriplanen ändras (Skugga)",
+        battery_mismatch: "Batteriet följer inte planen (10 min)",
+        battery_state: "Batteriet börjar ladda / ladda ur / vilar",
       },
     },
     houseStyleTitle: "Husbild",

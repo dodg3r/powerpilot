@@ -112,8 +112,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hourly mean, powers in W; nothing without the recorder)
 - `notices.py` — pure (v0.22.0, not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
-  target reached, target at risk, plug in, hard trip, prices missing), each
-  once, nothing for the state found at start; EN / SV texts. The hub sends
+  target reached, target at risk, plug in, hard trip, prices missing; since
+  v0.26.0 the home battery: plan decision changed, not following the plan,
+  its own state, `BatteryView`), each once, nothing for the state found at
+  start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends
   them to the `notify.mobile_app_*` services picked under Configure →
   Notifications (`CONF_NOTIFY_SERVICES`), each kind behind
   `switch.powerpilot_notify_<event>`
@@ -226,6 +228,30 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.26.0
+- Notifications for the home battery, to check by hand that it does what
+  the plan wants while it is in Shadow (and run by hand):
+  - **Battery plan changes** (`switch.powerpilot_notify_battery_plan`, on):
+    the plan's decision for now changed (charge from the grid / charge
+    from solar / cover the house / rest). Says why (cheap hour, expensive
+    hour, …) and the price, what the battery does now (charging /
+    discharging / idle, kW, level) and whether that matches, and when the
+    plan changes next. Held 2 min, at most every 10 min; a change held
+    back by the gap is sent when it is over if it still holds. Only while
+    the battery is in Shadow.
+  - **Battery not following the plan**
+    (`switch.powerpilot_notify_battery_mismatch`, on): the battery has not
+    done what the plan wants for 10 min, once per plan decision. Charge
+    wants charging, cover the house wants discharging, rest wants idle;
+    charge from solar is also met by idle (less sun than forecast). Below
+    100 W the battery counts as idle.
+  - **Battery starts charging / discharging / rests**
+    (`switch.powerpilot_notify_battery_state`, **off** by default since a
+    battery on self-consumption flips often): held 2 min, at most every 10
+    min. Works in Read too.
+- Nothing for the state found at start; EN / SV texts. The battery stays
+  read only.
 
 ### v0.25.0
 - The PowerPilot page takes EV Smart Charger's design ("Liquid Aurora",

@@ -92,3 +92,123 @@ def test_hard_trip_and_prices():
     assert n.check(view) == []
     morning = HouseView(now=NOW.replace(hour=9), mono=20, has_price_sensor=True, tomorrow_prices=False)
     assert n.check(morning) == []
+
+
+# ---------- The home battery (v0.26.0) ----------
+
+from custom_components.powerpilot.notices import (  # noqa: E402
+    EVENT_BATTERY_MISMATCH,
+    EVENT_BATTERY_PLAN,
+    EVENT_BATTERY_STATE,
+    EVENTS,
+    EVENTS_OFF_BY_DEFAULT,
+    BatteryView,
+    battery_state,
+    follows_plan,
+)
+
+
+def _bview(mono, now=NOW, **battery):
+    base = dict(power_w=0.0, soc=50.0, action="idle", reason="hold", price=1.2)
+    base.update(battery)
+    return HouseView(now=now, mono=mono, battery=BatteryView(**base))
+
+
+def _events(out):
+    """Without battery_state (its own test; off by default in the hub)."""
+    return [x.event for x in out if x.event != EVENT_BATTERY_STATE]
+
+
+def test_battery_state_and_follows_plan():
+    assert battery_state(None) is None
+    assert battery_state(50) == "idle" and battery_state(-80) == "idle"
+    assert battery_state(2000) == "charging" and battery_state(-1500) == "discharging"
+    assert follows_plan("charge", "charging") is True
+    assert follows_plan("charge", "idle") is False
+    assert follows_plan("solar", "idle") is True          # less sun than forecast
+    assert follows_plan("discharge", "charging") is False
+    assert follows_plan("idle", "idle") is True
+    assert follows_plan(None, "idle") is None and follows_plan("idle", None) is None
+
+
+def test_battery_plan_change_held_and_not_at_start():
+    n = Notifier("en")
+    assert n.check(_bview(0)) == []                                   # found at start
+    assert n.check(_bview(10, action="charge", reason="cheap_hour")) == []
+    assert n.check(_bview(60, action="idle")) == []                   # a short flip is forgotten
+    assert n.check(_bview(70, action="charge", reason="cheap_hour")) == []
+    out = n.check(_bview(200, action="charge", reason="cheap_hour", price=0.85,
+                         next_action="idle", next_at=NOW.replace(hour=15)))
+    assert _events(out) == [EVENT_BATTERY_PLAN]
+    assert out[0].title == "Battery: charge from the grid"
+    msg = out[0].message
+    assert "(cheap hour, 0.85 kr/kWh)" in msg and "is idle, 50 %" in msg
+    assert "Check that it follows." in msg and "Next change at 15:00: rest." in msg
+    assert n.check(_bview(210, action="charge", reason="cheap_hour")) == []
+
+
+def test_battery_plan_gap_sends_later():
+    n = Notifier("en")
+    n.check(_bview(0))
+    n.check(_bview(10, action="discharge", reason="expensive_hour", power_w=-2000))
+    out = n.check(_bview(140, action="discharge", reason="expensive_hour", power_w=-2000))
+    out = [x for x in out if x.event != EVENT_BATTERY_STATE]
+    assert _events(out) == [EVENT_BATTERY_PLAN] and "That matches." in out[0].message
+    assert "discharging 2.0 kW" in out[0].message
+    # Back to idle soon after: held by the 10 min gap, told once it is over.
+    n.check(_bview(200))
+    assert _events(n.check(_bview(400))) == []
+    out = n.check(_bview(745))
+    out = [x for x in out if x.event != EVENT_BATTERY_STATE]
+    assert _events(out) == [EVENT_BATTERY_PLAN] and out[0].title == "Battery: rest"
+
+
+def test_battery_plan_silent_without_plan():
+    n = Notifier("en")
+    n.check(_bview(0, action=None, reason="read_mode"))
+    assert n.check(_bview(300, action=None)) == []
+    # Shadow switched on: the new decision is told once held.
+    n.check(_bview(400, action="charge", reason="cheap_hour", power_w=3000))
+    out = n.check(_bview(530, action="charge", reason="cheap_hour", power_w=3000))
+    assert _events(out) == [EVENT_BATTERY_PLAN]
+
+
+def test_battery_mismatch_once_per_decision():
+    n = Notifier("en")
+    args = dict(action="discharge", reason="expensive_hour", power_w=1500)  # charging instead
+    n.check(_bview(0, **args))
+    assert n.check(_bview(300, **args)) == []
+    out = n.check(_bview(610, now=NOW.replace(minute=10), **args))
+    assert _events(out) == [EVENT_BATTERY_MISMATCH]
+    assert out[0].message == ("Since 12:00 the battery is charging 1.5 kW, 50 %, "
+                              "but the plan wants it to cover the house.")
+    assert n.check(_bview(1300, **args)) == []                        # once per decision
+    # Following for a while resets the clock, not the once.
+    n2 = Notifier("en")
+    n2.check(_bview(0, **args))
+    n2.check(_bview(500, action="discharge", power_w=-1500))
+    assert n2.check(_bview(700, **args)) == []
+    assert _events(n2.check(_bview(1310, **args))) == [EVENT_BATTERY_MISMATCH]
+
+
+def test_battery_state_changes():
+    n = Notifier("sv")
+    n.check(_bview(0, action=None))
+    n.check(_bview(10, action=None, power_w=-2200))
+    out = n.check(_bview(140, action=None, power_w=-2200, soc=61))
+    assert [x.event for x in out] == [EVENT_BATTERY_STATE]
+    assert out[0].title == "Batteri: laddar ur" and out[0].message == "Batteriet laddar ur 2.2 kW, 61 %."
+
+
+def test_battery_swedish_plan_text():
+    n = Notifier("sv")
+    n.check(_bview(0))
+    n.check(_bview(10, action="solar", reason="solar_surplus", power_w=900, price=None))
+    out = n.check(_bview(140, action="solar", reason="solar_surplus", power_w=900, price=None))
+    assert out[0].title == "Batteri: ladda från solen"
+    assert out[0].message == ("Planen vill att batteriet ska ladda från solen nu (solöverskott). "
+                              "Batteriet laddar 0.9 kW, 50 %. Det stämmer.")
+
+
+def test_battery_state_kind_off_by_default():
+    assert EVENT_BATTERY_STATE in EVENTS and EVENTS_OFF_BY_DEFAULT == (EVENT_BATTERY_STATE,)
