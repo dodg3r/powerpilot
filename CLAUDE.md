@@ -157,6 +157,17 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.15.1
+- FIX: the sentence under the house said "The sun covers the house" when
+  the sun gave 40 W and the battery 2 kW. The source that gives the house
+  the most now names the sentence (sun, battery or bought power); a second
+  source is named only from a quarter of the house's use ("The battery
+  covers the house, the sun helps"). New situation codes
+  `solar_battery_help`, `solar_grid`, `battery_export`, `battery_grid`,
+  `battery_solar`, `grid_solar`, `grid_battery_help`.
+- The grid counts as buying / selling only from 50 W (the sentence and the
+  grid node), so it no longer flips around 0.
+
 ### v0.15.0
 - Solar surplus steers the heat pumps. With solar panels (with or without
   a battery) PowerPilot forecasts the surplus per hour (the solar forecast

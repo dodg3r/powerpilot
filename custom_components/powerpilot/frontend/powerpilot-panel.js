@@ -49,6 +49,8 @@ const SETTINGS = [
   { id: "number.powerpilot_min_price_spread", key: "minSpread", digits: 2 },
 ];
 const IDLE_W = 30;
+// The grid node says buying / selling only from this much (v0.15.1).
+const GRID_IDLE_W = 50;
 
 const TEXT = {
   en: {
@@ -217,6 +219,13 @@ const TEXT = {
       battery_covers: "The battery covers the house.",
       grid_battery: "The battery charges from the grid.",
       grid: "The house buys from the grid.",
+      solar_battery_help: "The sun covers the house, the battery helps.",
+      solar_grid: "The sun covers part of the house, the rest is bought.",
+      battery_export: "The battery covers the house and the rest is sold.",
+      battery_grid: "The battery covers most of the house, the rest is bought.",
+      battery_solar: "The battery covers the house, the sun helps.",
+      grid_solar: "The house buys from the grid, the sun helps.",
+      grid_battery_help: "The house buys from the grid, the battery helps.",
     },
   },
   sv: {
@@ -385,6 +394,13 @@ const TEXT = {
       battery_covers: "Batteriet täcker huset.",
       grid_battery: "Batteriet laddas från nätet.",
       grid: "Huset köper från nätet.",
+      solar_battery_help: "Solen täcker huset, batteriet hjälper till.",
+      solar_grid: "Solen täcker en del av huset, resten köps.",
+      battery_export: "Batteriet täcker huset och resten säljs.",
+      battery_grid: "Batteriet täcker det mesta av huset, resten köps.",
+      battery_solar: "Batteriet täcker huset, solen hjälper till.",
+      grid_solar: "Huset köper från nätet, solen hjälper till.",
+      grid_battery_help: "Huset köper från nätet, batteriet hjälper till.",
     },
   },
 };
@@ -676,9 +692,9 @@ class PowerPilotPanel extends HTMLElement {
     }
     nodes.push(this._node("grid", 16, 50, "mdi:transmission-tower", t.grid,
       this._power(grid),
-      grid > IDLE_W ? t.import : grid < -IDLE_W ? t.export : t.idle,
+      grid >= GRID_IDLE_W ? t.import : grid <= -GRID_IDLE_W ? t.export : t.idle,
       grid < 0 ? COLORS.gridOut : COLORS.gridIn,
-      grid > IDLE_W ? -1 : grid < -IDLE_W ? 1 : 0));
+      grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0));
     if (a.has_battery) {
       const soc = a.battery_soc === null || a.battery_soc === undefined
         ? "" : ` · ${this._num(Number(a.battery_soc), 0)} %`;
