@@ -249,6 +249,18 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.31.0
+- The charger's charge plan shows a **price chart** like the Overview's
+  instead of the bare hour strip (`_evChart`): bar height is the hour's
+  price with the price scale, planned charging filled purple (yellow on
+  solar), the cheapest hours only outlined so they no longer look like
+  planned charging, the sunny-day reserve striped, the hour now framed and
+  the chart ending at the ready time (said in the legend). Tap a bar (or
+  hover with a mouse) to read the price, the time, planned charging or
+  cheapest hour and the car's kWh. No Details here.
+- Hovering with a mouse over a bar also reads it in the Overview's price
+  chart.
+
 ### v0.30.0
 - **The charge plan is made before the car is plugged in.** The chosen
   car's level, target and ready time are known from its sensors, so
