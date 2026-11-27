@@ -1,0 +1,151 @@
+"""What PowerPilot has learnt and counted, kept over a restart (pure, v0.22.0).
+
+Before v0.22.0 a restart lost the house use learnt without a battery
+planner, today's counters (solar used at home, the battery used at home,
+bought and sold), each heat pump's power when it runs and each charger's
+target-reached latch. The battery planner already kept its own profile and
+plan against outcome in its sensor.
+
+``dump`` turns those objects into plain data for Home Assistant's storage
+and ``load`` puts it back. A day counter is only put back on the same day;
+anything broken falls back to a fresh start.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+from .const import DEFAULT_HOUSE_LOAD_KW, LOAD_AVERAGE_WEIGHT
+from .ev_charge import TargetLatch
+from .load_profile import LoadProfile
+from .solar_surplus import HourlyLoad, PowerWhileRunning, SolarDay
+
+HISTORY_VERSION = 1
+DAY_KEYS = ("self_use_kwh", "export_kwh", "self_use_value", "export_value")
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _when(value) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value)
+    except ValueError:
+        return None
+
+
+def dump_day(day: SolarDay) -> dict | None:
+    if day.day is None:
+        return None
+    return {"day": day.day.isoformat(), **{k: round(getattr(day, k), 4) for k in DAY_KEYS}}
+
+
+def load_day(day: SolarDay, data, today: date) -> bool:
+    """Today's counter back (only the same day). True if it was put back."""
+    if not isinstance(data, dict) or data.get("day") != today.isoformat():
+        return False
+    values = {k: _number(data.get(k)) for k in DAY_KEYS}
+    if any(v is None or v < 0 for v in values.values()):
+        return False
+    day.day = today
+    for key, value in values.items():
+        setattr(day, key, value)
+    # The next sample starts a new interval: the restart's gap is not counted.
+    day._last = None
+    return True
+
+
+def dump_load(load: HourlyLoad) -> dict:
+    return {
+        "profile": load.profile.as_dict(),
+        "hour": load._hour.isoformat() if load._hour else None,
+        "ws": round(load._ws, 1),
+        "seconds": round(load._seconds, 1),
+        "temp_s": round(load._temp_s, 1),
+        "temp_seconds": round(load._temp_seconds, 1),
+    }
+
+
+def load_load(data) -> HourlyLoad:
+    """The hub's house-use profile back; the hour in progress continues."""
+    load = HourlyLoad()
+    if not isinstance(data, dict):
+        return load
+    load.profile = LoadProfile.from_dict(
+        data.get("profile"), DEFAULT_HOUSE_LOAD_KW, LOAD_AVERAGE_WEIGHT
+    )
+    hour = _when(data.get("hour"))
+    parts = [_number(data.get(k)) for k in ("ws", "seconds", "temp_s", "temp_seconds")]
+    if hour is not None and all(p is not None and p >= 0 for p in parts[:2]):
+        load._hour = hour
+        load._ws, load._seconds = parts[0], parts[1]
+        if parts[2] is not None and parts[3] is not None and parts[3] >= 0:
+            load._temp_s, load._temp_seconds = parts[2], parts[3]
+    return load
+
+
+def dump_running(power: PowerWhileRunning) -> dict | None:
+    return {"kw": power.kw, "seen": power.seen} if power.seen else None
+
+
+def load_running(power: PowerWhileRunning, data) -> None:
+    if not isinstance(data, dict):
+        return
+    kw = _number(data.get("kw"))
+    if kw is not None and kw > 0 and data.get("seen") is True:
+        power.kw, power.seen = kw, True
+
+
+def dump_latch(latch: TargetLatch) -> dict | None:
+    if latch.deadline is None:
+        return None
+    return {"deadline": latch.deadline.isoformat(), "target": latch.target}
+
+
+def load_latch(latch: TargetLatch, data) -> None:
+    if not isinstance(data, dict):
+        return
+    deadline = _when(data.get("deadline"))
+    target = _number(data.get("target"))
+    if deadline is not None and target is not None:
+        latch.deadline, latch.target = deadline, target
+
+
+@dataclass
+class HistoryParts:
+    """The objects that are kept (the hub hands them in)."""
+
+    hourly_load: HourlyLoad
+    days: dict[str, SolarDay]                       # solar / battery / grid
+    running: dict[str, PowerWhileRunning] = field(default_factory=dict)  # slug
+    latches: dict[str, TargetLatch] = field(default_factory=dict)        # slug
+
+
+def dump(parts: HistoryParts) -> dict:
+    return {
+        "hourly_load": dump_load(parts.hourly_load),
+        "days": {k: d for k, d in ((k, dump_day(v)) for k, v in parts.days.items()) if d},
+        "running": {k: d for k, d in ((k, dump_running(v)) for k, v in parts.running.items()) if d},
+        "latches": {k: d for k, d in ((k, dump_latch(v)) for k, v in parts.latches.items()) if d},
+    }
+
+
+def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
+    """Put the stored data back into ``parts``; returns the house-use
+    learner to use (a fresh one when nothing was stored)."""
+    if not isinstance(data, dict):
+        return parts.hourly_load
+    for key, day in parts.days.items():
+        load_day(day, (data.get("days") or {}).get(key), today)
+    for slug, power in parts.running.items():
+        load_running(power, (data.get("running") or {}).get(slug))
+    for slug, latch in parts.latches.items():
+        load_latch(latch, (data.get("latches") or {}).get(slug))
+    if "hourly_load" in data:
+        return load_load(data.get("hourly_load"))
+    return parts.hourly_load

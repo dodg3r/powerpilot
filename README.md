@@ -456,6 +456,40 @@ Change the mapping any time under the integration's **Configure**: it
 opens with a menu, **Devices** (only the device list) or **All settings**
 (grid meter, price).
 
+## Notifications
+
+PowerPilot can send notifications to the Home Assistant mobile app (0.22).
+Pick the phones under **Configure → Notifications** (the `notify.mobile_app_…`
+services). Each kind can be turned off on the Settings tab
+(`switch.powerpilot_notify_<kind>`, all on by default):
+
+- **Charging started / stopped** (`charging`): an EV charger started or
+  stopped charging (held for a minute, at most every 10 minutes per charger).
+- **Car ready** (`target_reached`): the car reached its target before its
+  ready time.
+- **Target at risk** (`target_risk`): the planned hours before the ready time
+  can not give the car what it misses (at least 1 kWh short), once per ready
+  time.
+- **Plug in the car** (`plug_in`): from 20:00, the car is needed within a day,
+  misses energy and is not plugged in (chargers with a status sensor).
+- **Main fuse stopped the chargers** (`hard_trip`): a phase went above the
+  hard limit.
+- **Tomorrow's prices missing** (`prices_missing`): from 15:00, once a day.
+
+Nothing is sent for the state found at start, and texts follow Home
+Assistant's language (English or Swedish).
+
+## Kept over a restart
+
+Since 0.22 PowerPilot keeps what it has learnt and counted in Home
+Assistant's storage (`.storage/powerpilot.<entry>.history`, written at most
+once a minute and when Home Assistant stops): the house use per clock hour
+learnt without a battery planner (also the hour in progress), today's
+counters (solar and battery used at home, bought and sold; only on the same
+day), each heat pump's power when it runs and each charger's target
+reached. The battery planner keeps its own profile and plan against outcome
+in its sensor, as before.
+
 ## Debug log
 
 `switch.powerpilot_debug_log` (PowerPilot page, Settings tab →

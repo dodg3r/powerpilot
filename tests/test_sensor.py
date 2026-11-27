@@ -602,3 +602,50 @@ async def test_plan_follows_the_outdoor_temperature(hass):
     hours = plan.attributes["hours"]
     assert hours[0]["temp"] == -4.5          # the temperature now
     assert hours[2]["temp"] == -7            # the forecast
+
+
+async def test_history_is_kept_over_a_restart(hass, hass_storage):
+    """v0.22.0: today's counters come back from the storage."""
+    from homeassistant.util import dt as dt_util
+
+    today = dt_util.now().date().isoformat()
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+                            data={"name": "PowerPilot", CONF_GRID_POWER: "sensor.grid"})
+    hass_storage[f"{DOMAIN}.{entry.entry_id}.history"] = {
+        "version": 1, "key": f"{DOMAIN}.{entry.entry_id}.history",
+        "data": {"days": {"grid": {"day": today, "self_use_kwh": 4.5, "export_kwh": 2.0,
+                                   "self_use_value": 9.0, "export_value": 1.0}}},
+    }
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["grid_today"]["import_kwh"] == 4.5
+    assert house.attributes["grid_today"]["export_kwh"] == 2.0
+
+
+async def test_notifications_go_to_the_phones(hass):
+    """v0.22.0: a notice goes to each picked phone unless its kind is off."""
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from custom_components.powerpilot.notices import Notice
+
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel")
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    entry = await _setup(hass, {"name": "PowerPilot", CONF_GRID_POWER: "sensor.grid",
+                                "notify_services": ["mobile_app_pixel"]})
+    assert hass.states.get("switch.powerpilot_notify_hard_trip").state == "on"
+    hub = hass.data[DOMAIN][entry.entry_id]
+    hub.notifier.check = lambda view: [Notice("hard_trip", "Main fuse", "Stopped")]
+    hub.refresh()
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+    assert calls[0].data == {"title": "Main fuse", "message": "Stopped"}
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.powerpilot_notify_hard_trip"}, blocking=True
+    )
+    hub.refresh()
+    await hass.async_block_till_done()
+    assert len(calls) == 1
+

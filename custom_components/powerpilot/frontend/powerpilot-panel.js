@@ -68,6 +68,9 @@ const TAB_KEY = "powerpilot-tab";
 const AUTO_MODE_KEY = "powerpilot-auto-mode-";
 const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 const DEBUG_LOG = "switch.powerpilot_debug_log";
+// Notifications to the mobile app (v0.22.0): one switch per kind.
+const NOTIFY_PREFIX = "switch.powerpilot_notify_";
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -137,6 +140,19 @@ const TEXT = {
       note: "Bought costs the total price (with markup and VAT); sold earns the spot price. The meter can not tell whether the sun or the battery sells, so sold is shown for the whole house.",
     },
     systemTitle: "Whole system",
+    notify: {
+      title: "Notifications",
+      none: "No phones picked. Pick them under Configure → Notifications (the Home Assistant mobile app).",
+      note: "Sent to the phones picked under Configure → Notifications.",
+      events: {
+        charging: "Charging started / stopped",
+        target_reached: "Car ready",
+        target_risk: "Target at risk",
+        plug_in: "Plug in the car (from 20:00)",
+        hard_trip: "Main fuse stopped the chargers",
+        prices_missing: "Tomorrow's prices missing (from 15:00)",
+      },
+    },
     houseStyleTitle: "House picture",
     houseStyles: { gabled: "Gabled house", villa: "Villa" },
     houseStyleNote: "The house drawn on the Overview. Villa: a low house with a hipped roof, a basement floor and an outdoor stair, with snow from November to March.",
@@ -427,6 +443,19 @@ const TEXT = {
       note: "Köpt kostar hela priset (med påslag och moms); sålt ger spotpriset. Mätaren kan inte se om solen eller batteriet säljer, så sålt visas för hela huset.",
     },
     systemTitle: "Hela systemet",
+    notify: {
+      title: "Notiser",
+      none: "Inga telefoner valda. Välj dem under Konfigurera → Notiser (Home Assistants mobilapp).",
+      note: "Skickas till telefonerna som valts under Konfigurera → Notiser.",
+      events: {
+        charging: "Laddning startad / slutad",
+        target_reached: "Bilen är klar",
+        target_risk: "Målet hinns kanske inte",
+        plug_in: "Koppla in bilen (från 20:00)",
+        hard_trip: "Huvudsäkringen stoppade laddarna",
+        prices_missing: "Morgondagens priser saknas (från 15:00)",
+      },
+    },
     houseStyleTitle: "Husbild",
     houseStyles: { gabled: "Hus med sadeltak", villa: "Villa" },
     houseStyleNote: "Huset som ritas på Översikt. Villa: ett lågt hus med valmat tak, källarplan och yttertrappa, med snö från november till mars.",
@@ -1572,7 +1601,24 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small">${t.coversEvNote}</p>
       </div>` : "";
-    return `${this._houseStyleCard(t)}${covers}${this._debugCard(t)}`;
+    return `${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
+  }
+
+  // Notifications to the mobile app (v0.22.0): one switch per kind; the
+  // phones are picked under Configure -> Notifications.
+  _notifyCard(t) {
+    const n = t.notify;
+    const rows = NOTIFY_EVENTS.filter((e) => this._hass.states[`${NOTIFY_PREFIX}${e}`]).map((e) => `
+      <div class="setting">
+        <span class="setting-name">${n.events[e]}</span>
+        ${this._switchButton(`${NOTIFY_PREFIX}${e}`, n.events[e])}
+      </div>`).join("");
+    return `
+      <div class="card">
+        <h2>${n.title}</h2>
+        ${rows || `<p class="muted">${n.none}</p>`}
+        ${rows ? `<p class="muted small">${n.note}</p>` : ""}
+      </div>`;
   }
 
   // The house picture on the Overview (v0.21.0, PowerPilot's own select).
@@ -2046,7 +2092,8 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a heat pump's own switches.
   async _toggle(entityId) {
-    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG || this._isHpSetting(entityId, "switch"))) return;
+    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG
+      || NOTIFY_EVENTS.some((e) => entityId === `${NOTIFY_PREFIX}${e}`) || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     await this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: entityId });

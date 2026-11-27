@@ -228,7 +228,8 @@
         "menu_options": {
           "devices": "Devices",
           "cars": "Cars",
-          "house": "All settings"
+          "house": "All settings",
+          "notifications": "Notifications"
         }
       },
       "house": {
@@ -431,6 +432,13 @@
         "title": "Add a car",
         "data": {
           "name": "Name"
+        }
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop and prices missing. Each kind can be turned off on the Settings tab of the PowerPilot page. None picked = no notifications.",
+        "data": {
+          "notify_services": "Phones"
         }
       }
     },

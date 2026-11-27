@@ -16,6 +16,7 @@ import time
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
 from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_track_state_change_event,
     async_track_time_change,
@@ -24,6 +25,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_NOTIFY_SERVICES,
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
     CONF_OUTDOOR_TEMP,
@@ -81,6 +83,11 @@ from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
+from .history import HISTORY_VERSION, HistoryParts
+from .history import dump as dump_history
+from .history import load as load_history
+from .notices import EVENTS as NOTIFY_EVENTS
+from .notices import ChargerView, HouseView, Notifier
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
@@ -123,6 +130,8 @@ from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_price
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
+# The history is written at most once a minute (v0.22.0).
+HISTORY_SAVE_DELAY_SECONDS = 60
 
 # A plan reason that is not solar's: solar charging starts over after it.
 _SOLAR_RESET_REASONS = frozenset({
@@ -434,6 +443,12 @@ class PowerPilotHub:
         self.battery_day = BatteryDay()
         # Bought and sold today for the whole house (v0.20.0).
         self.grid_day = GridDay()
+        # What is learnt and counted, kept over a restart (v0.22.0).
+        self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
+        self._history_asked: float | None = None
+        # Notifications to the mobile app (v0.22.0); each kind can be off.
+        self.notifier = Notifier(getattr(hass.config, "language", "en"))
+        self.notify_enabled: dict[str, bool] = {e: True for e in NOTIFY_EVENTS}
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -499,6 +514,7 @@ class PowerPilotHub:
 
     async def async_setup(self) -> None:
         await self._async_restore_debug_log()
+        await self._async_restore_history()
         _LOGGER.debug(
             "Setup %s: price sensor %s, %d device(s), battery planner %s",
             VERSION, self.price_entity, len(self.devices),
@@ -553,6 +569,10 @@ class PowerPilotHub:
 
     async def async_unload(self) -> None:
         self._stop_price_retry()
+        try:
+            await self._store.async_save(self._history_data())
+        except Exception:  # noqa: BLE001 - unloading must not fail on it
+            _LOGGER.exception("Saving the history failed")
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -853,8 +873,109 @@ class PowerPilotHub:
                     current_hour.strftime("%H:%M"), snap.action, snap.reason,
                     len(snap.hours), snap.saving, snap.ev_kwh,
                 )
+        # Keep what was learnt and counted: at most once a minute (a delayed
+        # save restarts its timer on every call, so it is only asked for
+        # once a minute) and when Home Assistant stops.
+        mono = time.monotonic()
+        if self._history_asked is None or mono - self._history_asked >= HISTORY_SAVE_DELAY_SECONDS:
+            self._history_asked = mono
+            self._store.async_delay_save(self._history_data, 1)
+        try:
+            self._send_notices(now)
+        except Exception:  # noqa: BLE001 - notifications must never stop the hub
+            _LOGGER.exception("Notifications failed")
         for listener in list(self._listeners):
             listener()
+
+    # ---------- History over a restart (v0.22.0) ----------
+
+    def _history_parts(self) -> HistoryParts:
+        return HistoryParts(
+            hourly_load=self._hourly_load,
+            days={"solar": self.solar_day, "battery": self.battery_day, "grid": self.grid_day},
+            running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
+            latches={d.slug: d.latch for d in self.ev_chargers},
+        )
+
+    def _history_data(self) -> dict:
+        return dump_history(self._history_parts())
+
+    async def _async_restore_history(self) -> None:
+        try:
+            data = await self._store.async_load()
+        except Exception:  # noqa: BLE001 - a broken file is a fresh start
+            _LOGGER.exception("Reading the history failed")
+            return
+        if data:
+            self._hourly_load = load_history(self._history_parts(), data, dt_util.now().date())
+            _LOGGER.debug("History restored: %s", sorted(data))
+
+    # ---------- Notifications to the mobile app (v0.22.0) ----------
+
+    @property
+    def notify_services(self) -> list[str]:
+        services = self.config.get(CONF_NOTIFY_SERVICES) or []
+        if isinstance(services, str):
+            services = [services]
+        return [str(s).removeprefix("notify.") for s in services if s]
+
+    def set_notify(self, event: str, on: bool) -> None:
+        if event in self.notify_enabled:
+            self.notify_enabled[event] = bool(on)
+
+    def _house_view(self, now: datetime) -> HouseView:
+        chargers = []
+        for device in self.ev_chargers:
+            plan = device.ev_plan
+            deadline = plan.deadline if plan else None
+            today_state = self.hass.states.get(f"sensor.{DOMAIN}_{device.slug}_charged_today")
+            chargers.append(ChargerView(
+                slug=device.slug,
+                name=device.name,
+                charging=device.charging,
+                power_w=device.charger_power_w,
+                charged_today_kwh=_number(today_state.state) if today_state else None,
+                car=device.car.name if device.car else None,
+                target=plan.target_soc if plan else None,
+                deadline=dt_util.as_local(deadline) if deadline else None,
+                reached=deadline is not None and device.latch.deadline == deadline,
+                needed_kwh=plan.needed_kwh if plan else None,
+                planned_kwh=sum(plan.kwh_by_hour().values()) if plan and plan.planned else (0.0 if plan else None),
+                connected=device.connected,
+                has_status=bool(device.config.get(CONF_CHARGER_STATUS)),
+            ))
+        tomorrow = (now + timedelta(days=1)).date()
+        limit = self.fuse_limit
+        return HouseView(
+            now=now,
+            mono=time.monotonic(),
+            chargers=chargers,
+            hard_trip=bool(limit and limit.valid and limit.hard_trip),
+            hard_limit_a=self.hard_limit_a if limit else None,
+            has_price_sensor=bool(self.price_entity),
+            tomorrow_prices=any(dt_util.as_local(s).date() == tomorrow for s in self._raw_prices),
+        )
+
+    def _send_notices(self, now: datetime) -> None:
+        notices = self.notifier.check(self._house_view(now))
+        services = self.notify_services
+        for notice in notices:
+            if not self.notify_enabled.get(notice.event, True) or not services:
+                continue
+            _LOGGER.info("Notice %s: %s", notice.event, notice.title)
+            for service in services:
+                self.hass.async_create_task(self._async_notify(service, notice.title, notice.message))
+
+    async def _async_notify(self, service: str, title: str, message: str) -> None:
+        if not self.hass.services.has_service("notify", service):
+            _LOGGER.warning("Notify service notify.%s is missing", service)
+            return
+        try:
+            await self.hass.services.async_call(
+                "notify", service, {"title": title, "message": message}, blocking=False
+            )
+        except Exception:  # noqa: BLE001 - a failing phone must not stop the hub
+            _LOGGER.exception("Sending to notify.%s failed", service)
 
     # ---------- EV charging and the main fuse (v0.16.0) ----------
 

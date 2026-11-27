@@ -228,7 +228,8 @@
         "menu_options": {
           "devices": "Enheter",
           "cars": "Bilar",
-          "house": "Alla inställningar"
+          "house": "Alla inställningar",
+          "notifications": "Notiser"
         }
       },
       "house": {
@@ -431,6 +432,13 @@
         "title": "Lägg till bil",
         "data": {
           "name": "Namn"
+        }
+      },
+      "notifications": {
+        "title": "Notiser",
+        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / slutad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen och priser saknas. Varje sort kan stängas av under Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
+        "data": {
+          "notify_services": "Telefoner"
         }
       }
     },
