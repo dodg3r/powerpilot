@@ -114,7 +114,7 @@ async def test_charger_settings_and_read_mode(hass):
 
 
 async def test_guest_is_always_there(hass):
-    await _setup(hass, devices=[_charger()])
+    await _setup(hass, grid="500", devices=[_charger()])
     car = hass.states.get(CAR)
     assert car.state == "Guest"
     assert car.attributes["options"] == ["Guest"]
