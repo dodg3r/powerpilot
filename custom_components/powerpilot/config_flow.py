@@ -95,6 +95,13 @@ from .const import (
     CONF_PHASE_CURRENTS,
     DEFAULT_FUSE_MARGIN,
     HOUSE_NUMBER_KEYS,
+    CONF_FUSE_MODE,
+    CONF_FUSE_HARD_TRIP,
+    DEFAULT_FUSE_HARD_TRIP,
+    FUSE_MODES,
+    FUSE_MODE_ADJUST,
+    HOUSE_CHOICE_KEYS,
+    CONF_BATTERY_PHASE_POWERS,
 )
 from .devices import (
     clean_device,
@@ -130,6 +137,7 @@ _DOMAINS = {
     CONF_CHARGE_PLAN: SENSOR_DOMAINS,
     CONF_SOLAR_POWER: SENSOR_DOMAINS,
     CONF_BATTERY_POWER: SENSOR_DOMAINS,
+    **{key: SENSOR_DOMAINS for key in CONF_BATTERY_PHASE_POWERS},
     CONF_BATTERY_SOC: ["sensor", "number", "input_number"],
     CONF_CAR_SOC: ["sensor", "number", "input_number"],
     CONF_CHARGER_CURRENT: ["number", "input_number", "select", "input_select"],
@@ -165,6 +173,9 @@ _LABELS = {
         "no_cars": "No cars yet. Without a car the charger charges the guest.",
         "generic": "Generic (1 A steps, lowers the current while charging)",
         "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stop, set, start to lower)",
+        "fuse_adjust": "Show and limit the chargers",
+        "fuse_display": "Only show (the chargers are not limited)",
+        "fuse_none": "Off",
     },
     "sv": {
         "done": "Klar",
@@ -183,6 +194,9 @@ _LABELS = {
         "no_cars": "Inga bilar än. Utan bil laddar laddaren gästen.",
         "generic": "Generisk (steg om 1 A, sänker strömmen under laddning)",
         "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stopp, ändra, start för att sänka)",
+        "fuse_adjust": "Visa och begränsa laddarna",
+        "fuse_display": "Bara visa (laddarna begränsas inte)",
+        "fuse_none": "Av",
     },
 }
 
@@ -196,7 +210,7 @@ def _entity_field(key: str, current: dict, domains: list[str]) -> tuple:
     )
 
 
-def house_schema(current: dict | None = None) -> vol.Schema:
+def house_schema(current: dict | None = None, labels: dict | None = None) -> vol.Schema:
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in (CONF_GRID_POWER, CONF_GRID_EXPORT):
@@ -210,10 +224,21 @@ def house_schema(current: dict | None = None) -> vol.Schema:
     fields[marker] = sel
     marker, sel = _entity_field(CONF_WEATHER, current, ["weather"])
     fields[marker] = sel
-    # The main fuse (v0.16.0): size 0 = no load balancing.
+    # The main fuse (v0.16.0): size 0 = no load balancing; the mode and the
+    # hard limit (v0.18.0).
+    mode = current.get(CONF_FUSE_MODE)
+    fields[vol.Required(CONF_FUSE_MODE, default=mode if mode in FUSE_MODES else FUSE_MODE_ADJUST)] = (
+        selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[{"value": m, "label": (labels or {}).get(f"fuse_{m}", m)} for m in FUSE_MODES],
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
+    )
     for key, default, high, step in (
         (CONF_MAIN_FUSE, 0, 200, 1),
         (CONF_FUSE_MARGIN, DEFAULT_FUSE_MARGIN, 20, 0.5),
+        (CONF_FUSE_HARD_TRIP, DEFAULT_FUSE_HARD_TRIP, 30, 1),
     ):
         value = current.get(key)
         fields[vol.Optional(key, default=default if value is None else value)] = (
@@ -238,6 +263,11 @@ def normalize_house(user_input: dict) -> dict:
             data[key] = max(0.0, float(user_input.get(key) or 0))
         except (TypeError, ValueError):
             data[key] = 0.0
+    if user_input.get(CONF_FUSE_HARD_TRIP) is None:
+        data[CONF_FUSE_HARD_TRIP] = DEFAULT_FUSE_HARD_TRIP
+    for key, choices in HOUSE_CHOICE_KEYS.items():
+        value = user_input.get(key)
+        data[key] = value if value in choices else choices[0]
     return data
 
 
@@ -585,7 +615,9 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
         if user_input is not None:
             self._data.update(normalize_house(user_input))
             return await self.async_step_price()
-        return self.async_show_form(step_id="house", data_schema=house_schema())
+        return self.async_show_form(
+            step_id="house", data_schema=house_schema(labels=_labels(self.hass))
+        )
 
     async def async_step_price(self, user_input: dict | None = None):
         if user_input is not None:
@@ -647,7 +679,7 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
             self._data.update(normalize_house(user_input))
             return await self.async_step_price()
         return self.async_show_form(
-            step_id="house", data_schema=house_schema(self._current())
+            step_id="house", data_schema=house_schema(self._current(), _labels(self.hass))
         )
 
     async def async_step_price(self, user_input: dict | None = None):

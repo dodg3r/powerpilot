@@ -113,6 +113,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   limit, battery size, location, connection), the guest (`GUEST_CAR`,
   always there), the car chosen per charger (`resolve_active`) and
   automatic selection (`CarAutoSelect`, `pick_charger`)
+- `solar_charge.py` — pure (v0.18.0): EV Smart Charger's Solar Surplus.
+  `spare_power` (sold + the car's draw + the battery's charging, unless
+  "home battery first up to" holds it), `SolarCharge` (6.5 / 5.5 A per
+  phase plus the start offset, dead band, 60 s start / raise one level at a
+  time, 30 s lower / stop, 120 s dead band start and restart block). The
+  hub feeds `plan_ev(solar_a=...)` and resets it when something else decides
 - `charger.py` — pure (v0.17.0): EV Smart Charger's charger status words
   (no car, complete, session open / closed), model levels (generic / Tuya)
   and Control's steps (`control_steps`: switch or start / stop buttons,
@@ -180,6 +186,47 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.18.0
+- Solar surplus charging like EV Smart Charger (`solar_charge.py`): the car
+  may take what is sold, what it already takes and what the home battery
+  charges (less what it discharges). Start at 6.5 A per phase, keep
+  charging down to 5.5 A, both moved by
+  `number.powerpilot_<slug>_solar_start_threshold` (−4 … +4 A, 0.5 A
+  steps). A start and every raise wait 60 s (one level at a time), a lower
+  current or a stop 30 s, a new start 120 s after a stop; in the dead band
+  a charger at its lowest current keeps it, one above it goes a level down
+  and one that is off starts at the lowest after 120 s. With a home battery
+  `number.powerpilot_<slug>_battery_first` (0 %): below that level the
+  battery keeps its solar charging (100 = always).
+- Load balancing modes (grid step): **Show and limit** (default, as
+  before), **Only show** (the room is worked out and shown as
+  `fuse_would_a`, the chargers are not limited) and **Off** (no fuse sensor).
+  New hard limit above the fuse (`fuse_hard_trip`, 10 A): a phase above
+  fuse + it stops the chargers at once. An increase now waits until the room
+  has held for 60 s (EV Smart Charger v2.26.0).
+- Home battery: **balances against the main fuse itself** with its grid
+  power per phase L1-L3 (and an invert box); its grid charging is credited
+  back before the chargers are limited and a lower current waits 15 s for
+  its power sensor (EV Smart Charger v2.53.0 / v2.56.0). All three phases
+  are needed (`battery_phase_required`).
+- `sensor.powerpilot_<slug>_charged_today`: the charger's power integrated
+  every 10 s (a gap counts at most 50 s), from midnight, kept over a restart.
+- Charge plan sensor: new attributes `fuse_mode`, `fuse_would_a`,
+  `solar_offset`, `battery_first`, `spare_w`, `battery_reserved_w`,
+  `battery_first_active`, `surplus_a`, `solar_a`, `solar_target_a`,
+  `solar_pending`, `solar_pending_s`, `start_threshold_a` / `_w`,
+  `stop_threshold_a`. `sensor.powerpilot_main_fuse`: `mode`,
+  `hard_limit_a`, `hard_trip`, `battery_self_balancing`, per phase
+  `battery_flex_a`.
+- PowerPilot page: the charger's plan shows the solar surplus against what a
+  start needs, what solar charging is about to do with a countdown, "home
+  battery first", charged today and, in Only show, what load balancing
+  would allow; its settings have the solar start threshold and home battery
+  first. The main fuse card shows the mode, a hard limit trip and the
+  self-balancing battery.
+- FIX: the charger's plan said "stop" for the fuse only on a state that
+  never occurs; it now does for a hard trip, a fuse stop and its hold.
 
 ### v0.17.0
 - Cars, like EV Smart Charger's car profiles: a new device type **Car**

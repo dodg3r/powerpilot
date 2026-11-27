@@ -82,6 +82,15 @@ EV_SETTINGS = (
     SettingDef(f"{day}_target", f"target_{day}", f"{name} target",
                "mdi:battery-charging-80", 0, 100, 5, "%")
     for day, name in DAY_NAMES.items()
+) + (
+    # Solar surplus like EV Smart Charger (v0.18.0): the start offset.
+    SettingDef("solar_start_offset", "solar_offset", "Solar start threshold",
+               "mdi:tune-vertical", -4, 4, 0.5, "A"),
+)
+# "Home battery first up to" (v0.18.0), only with a home battery.
+EV_BATTERY_SETTINGS = (
+    SettingDef("battery_first", "battery_first", "Home battery first up to",
+               "mdi:home-battery-outline", 0, 100, 5, "%"),
 )
 
 
@@ -98,6 +107,8 @@ async def async_setup_entry(
         ]
     for device in ev_chargers(hub):
         entities += [DeviceNumber(hub, entry, device, d) for d in EV_SETTINGS]
+        if hub.battery is not None:
+            entities += [DeviceNumber(hub, entry, device, d) for d in EV_BATTERY_SETTINGS]
     async_add_entities(entities)
 
 

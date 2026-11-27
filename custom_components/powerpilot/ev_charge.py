@@ -114,6 +114,10 @@ class EvSettings:
     stop: bool = False
     force: bool = False
     car: str = ""                    # the active car's name (v0.17.0)
+    # Solar surplus like EV Smart Charger (v0.18.0): the start offset (A)
+    # and "home battery first up to" (%, 0 = off).
+    solar_offset: float = 0.0
+    battery_first: float = 0.0
     ready: dict = field(default_factory=lambda: {d: False for d in DAYS})
     ready_time: dict = field(default_factory=lambda: {d: DEFAULT_READY_TIME for d in DAYS})
     target: dict = field(default_factory=lambda: {d: DEFAULT_TARGET_SOC for d in DAYS})
@@ -158,6 +162,10 @@ class EvSettings:
             value = _clamp(value, 1, 80)
         elif key == "solar_skip_kwh":
             value = _clamp(value, 0, 200)
+        elif key == "solar_offset":
+            value = _clamp(value, -4, 4)
+        elif key == "battery_first":
+            value = _clamp(value, 0, 100)
         elif key in ("keep_weekly", "boost", "stop", "force"):
             value = bool(value)
         elif key == "profile":
@@ -362,6 +370,7 @@ def plan_ev(
     connected: bool = True,
     sun: SunInfo | None = None,
     latch: TargetLatch | None = None,
+    solar_a: int | None = None,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
@@ -369,7 +378,9 @@ def plan_ev(
     the car already takes). ``limit``: the car's own charge limit (%), which
     caps every target and counts as full. ``guest``: a car without a level
     gets the ``GUEST_HOURS`` cheapest hours. ``connected``: a car is plugged
-    in (charger status).
+    in (charger status). ``solar_a``: the current solar charging wants now
+    (``solar_charge.SolarCharge``, v0.18.0); without it the spare power is
+    turned into a current directly.
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -477,7 +488,10 @@ def plan_ev(
         return charge(REASON_BOOST, charger.level(settings.boost_amps) or charger.min_a)
     if current_hour in planned and deadline is not None and now < deadline:
         return charge(REASON_PLANNED, night_a)
-    solar_a = charger.amps_for(spare_w) if settings.profile == PROFILE_SOLAR and not full else 0
+    if settings.profile != PROFILE_SOLAR or full:
+        solar_a = 0
+    elif solar_a is None:
+        solar_a = charger.amps_for(spare_w)
     if solar_a:
         return charge(REASON_SOLAR, solar_a, EV_STATE_SOLAR)
     if deadline is None:

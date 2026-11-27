@@ -21,7 +21,9 @@
           "fuse_margin": "Fuse margin (A)",
           "phase_current_l1": "Current L1",
           "phase_current_l2": "Current L2",
-          "phase_current_l3": "Current L3"
+          "phase_current_l3": "Current L3",
+          "fuse_mode": "Load balancing",
+          "fuse_hard_trip": "Hard limit above the fuse (A)"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
@@ -33,7 +35,9 @@
           "fuse_margin": "Amps kept free below the fuse.",
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
-          "phase_current_l3": "Optional."
+          "phase_current_l3": "Optional.",
+          "fuse_mode": "Show and limit: the chargers get only the room the fuse leaves (carried out in Control). Only show: the room is worked out and shown, the chargers are not limited. Off: no load balancing.",
+          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
         }
       },
       "price": {
@@ -164,7 +168,12 @@
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)"
+          "battery_max_discharge_kw": "Largest discharge power (kW)",
+          "battery_phase_power_l1": "Battery grid power L1",
+          "battery_phase_power_l2": "Battery grid power L2",
+          "battery_phase_power_l3": "Battery grid power L3",
+          "battery_self_balancing": "The battery balances against the main fuse itself",
+          "battery_phase_invert": "Phase sensors show plus when discharging"
         },
         "data_description": {
           "battery_power": "W or kW, plus = charging.",
@@ -172,7 +181,9 @@
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
         }
       },
       "device_car": {
@@ -203,7 +214,8 @@
       "power_or_level_required": "Pick a power sensor or the battery level.",
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
-      "buttons_both_required": "Map both the start and the stop button."
+      "buttons_both_required": "Map both the start and the stop button.",
+      "battery_phase_required": "Map the battery's power on all three phases."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -232,7 +244,9 @@
           "fuse_margin": "Fuse margin (A)",
           "phase_current_l1": "Current L1",
           "phase_current_l2": "Current L2",
-          "phase_current_l3": "Current L3"
+          "phase_current_l3": "Current L3",
+          "fuse_mode": "Load balancing",
+          "fuse_hard_trip": "Hard limit above the fuse (A)"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
@@ -244,7 +258,9 @@
           "fuse_margin": "Amps kept free below the fuse.",
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
-          "phase_current_l3": "Optional."
+          "phase_current_l3": "Optional.",
+          "fuse_mode": "Show and limit: the chargers get only the room the fuse leaves (carried out in Control). Only show: the room is worked out and shown, the chargers are not limited. Off: no load balancing.",
+          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
         }
       },
       "price": {
@@ -375,7 +391,12 @@
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)"
+          "battery_max_discharge_kw": "Largest discharge power (kW)",
+          "battery_phase_power_l1": "Battery grid power L1",
+          "battery_phase_power_l2": "Battery grid power L2",
+          "battery_phase_power_l3": "Battery grid power L3",
+          "battery_self_balancing": "The battery balances against the main fuse itself",
+          "battery_phase_invert": "Phase sensors show plus when discharging"
         },
         "data_description": {
           "battery_power": "W or kW, plus = charging.",
@@ -383,7 +404,9 @@
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
         }
       },
       "device_car": {
@@ -420,7 +443,8 @@
       "power_or_level_required": "Pick a power sensor or the battery level.",
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
-      "buttons_both_required": "Map both the start and the stop button."
+      "buttons_both_required": "Map both the start and the stop button.",
+      "battery_phase_required": "Map the battery's power on all three phases."
     }
   }
 }

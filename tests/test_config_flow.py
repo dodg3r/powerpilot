@@ -256,6 +256,9 @@ async def test_options_change_mapping(hass):
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_GRID_INVERT] is True
     assert entry.options[CONF_PRICE_VAT] == 25
+    # Load balancing (v0.18.0): show and limit, hard limit 10 A by default.
+    assert entry.options["fuse_mode"] == "adjust"
+    assert entry.options["fuse_hard_trip"] == 10
     # The walk does not touch the devices or other stored options.
     assert entry.options["kept"] == 1
     assert CONF_DEVICES not in entry.options
@@ -436,3 +439,23 @@ async def test_charger_buttons_need_both(hass):
     (garage,) = entry.options[CONF_DEVICES]
     assert garage["charger_model"] == "tuya"
     assert garage["charger_stop_button"] == "button.halt"
+
+
+async def test_fuse_mode_display(hass):
+    result = await _to_devices(
+        hass, house={"main_fuse": 20, "fuse_mode": "display", "fuse_hard_trip": 5}
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"action": "done"})
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"]["fuse_mode"] == "display"
+    assert result["data"]["fuse_hard_trip"] == 5
+
+
+async def test_self_balancing_battery_needs_every_phase(hass):
+    result = await _to_devices(hass)
+    result = await _add_device(hass, result, "Batteri", "battery", {
+        CONF_BATTERY_SOC: "sensor.soc", "battery_self_balancing": True,
+        "battery_phase_power_l1": "sensor.b1", "battery_phase_power_l2": "sensor.b2",
+    })
+    assert result["step_id"] == "device_battery"
+    assert result["errors"] == {"battery_phase_power_l3": "battery_phase_required"}

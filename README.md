@@ -26,7 +26,8 @@ car, heat).
 | EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
 | Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
-| Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current |
+| Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
+| Solar surplus charging like EV Smart Charger (thresholds, delays, home battery first), charged today | 0.18 |
 
 ## Installation
 
@@ -85,15 +86,21 @@ panels and the home battery are devices (see below).
 | Weather forecast | Optional weather entity; the battery plan counts on more use in colder hours ahead |
 | Main fuse (A) | Optional (0.16). 0 = no load balancing |
 | Fuse margin (A) | Room kept below the fuse, default 1 A |
+| Load balancing | Show and limit (default), only show, or off (0.18) |
+| Hard limit above the fuse (A) | A phase this far above the fuse stops the chargers at once, default 10 A (0.18) |
 | Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
 
 **Load balancing** (0.16): with a main fuse, `sensor.powerpilot_main_fuse`
 shows the highest phase current, each phase, the room left for the EV
 chargers and whether a phase is over the fuse. The chargers share the room
 in their order in the device list. An overload lowers the current at once,
-a phase far over the fuse stops charging, more current comes back slowly
-(one step every 20 s) and data that goes missing drops the charger to its
-minimum, then stops it (the fuse logic of EV Smart Charger).
+a phase above fuse + the hard limit stops charging at once (with a 120 s
+hold), more current comes back only once the room has held for 60 s (in one
+step, to the lowest room seen meanwhile) and data that goes missing drops
+the charger to its minimum, then stops it (the fuse logic of EV Smart
+Charger). With **Only show** (0.18) the room is worked out and shown
+(`fuse_would_a` on the charge plan) but the chargers are not limited;
+**Off** has no load balancing and no fuse sensor.
 
 The house consumption is worked out: solar + grid − battery charging.
 `sensor.powerpilot_house` also has `solar_self_use_w` (solar used at home,
@@ -236,6 +243,13 @@ One home battery. Its fixed facts are set with its entities:
 | Battery size (kWh) | usable capacity, 0 = no plan | For the planner |
 | Largest charge / discharge power (kW) | the lower of the battery's and the inverter's limit | For the planner |
 
+**Balances against the main fuse itself** (0.18, like EV Smart Charger):
+tick it for a battery with its own fuse control and map its grid power per
+phase (L1-L3, plus = charging from the grid; an invert box for the other
+way round). Its grid charging is credited back before the chargers are
+limited (it will lower that itself), and a lower charger current waits
+15 s for the battery's power sensor. A hard limit trip never waits.
+
 Status: `charging`, `discharging`, `idle` or `unknown`, with `level`. No
 energy-today sensor. The battery's tab has its mode, planner settings and
 plan against outcome (see Home battery planner above).
@@ -353,8 +367,20 @@ PowerPilot assumes a car is plugged in.
   not restart); raising the target re-opens it. A car without a level (the
   guest) gets the 5 cheapest hours.
 - `select.powerpilot_<slug>_profile`: `solar_surplus` (default; the car
-  takes live solar surplus outside the planned hours, from the lowest
-  current up) or `manual`.
+  takes live solar surplus outside the planned hours) or `manual`.
+- **Solar surplus** (0.18, EV Smart Charger's rules): the car may take what
+  is sold, what it already takes and what the home battery charges, less
+  what the battery discharges. It starts at 6.5 A per phase of surplus and
+  keeps charging down to 5.5 A, both moved by
+  `number.powerpilot_<slug>_solar_start_threshold` (−4 … +4 A). A start and
+  every raise wait 60 s (a raise goes one level at a time), a lower current
+  or a stop waits 30 s, and after a stop a new start waits 120 s. Between
+  the thresholds a charger at its lowest current keeps it, and a charger
+  that is off starts at the lowest current after 120 s. With a home battery,
+  `number.powerpilot_<slug>_battery_first` (0 %) keeps the battery's solar
+  charging for the battery while its level is below it (100 = always).
+- `sensor.powerpilot_<slug>_charged_today` (0.18): the charger's power
+  integrated every 10 s from midnight (kWh), kept over a restart.
 - `switch.powerpilot_<slug>_stop` (Stop charging), `_force` (Force charging,
   the highest current) and `_boost` (Boost: `number.powerpilot_<slug>_boost_amps`
   until `_boost_target`, then it turns itself off; without a car level until
@@ -366,8 +392,11 @@ PowerPilot assumes a car is plugged in.
   main fuse), `idle`; attributes `reason`, `car`, `car_soc`, `target_soc`,
   `ready_day`, `needed_kwh`, `deadline`, `plan_active`, `solar_skip`,
   `planned_hours`, `cheapest_hours`, `planned_kwh`, `want_a` (before the
-  fuse), `current_a` (after it), `fuse_state`, `connected`, `control`
-  (switch / buttons), `model`, `week` and `hours`.
+  fuse), `current_a` (after it), `fuse_state`, `fuse_mode`, `fuse_would_a`,
+  `connected`, `control` (switch / buttons), `model`, `week`, `hours` and
+  the solar surplus (`spare_w`, `surplus_a`, `solar_a`, `solar_pending`,
+  `solar_pending_s`, `start_threshold_a`, `stop_threshold_a`,
+  `battery_reserved_w`, `battery_first_active`).
 - Shadow shows what PowerPilot would set. Control sets the charger's current
   (a lower current at once, a higher one at most every 30 s; Tuya lowers
   with stop, set, start) and turns it on and off with the switch or the

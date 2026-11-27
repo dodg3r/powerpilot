@@ -28,6 +28,8 @@ from .const import (
     CONF_HOUSE_DEVICES_MOVED,
     CONF_SOLAR_POWER,
     DEVICE_TYPE_BATTERY,
+    CONF_BATTERY_SELF_BALANCING,
+    CONF_BATTERY_PHASE_POWERS,
     DEVICE_TYPE_BOOL_KEYS,
     DEVICE_TYPE_CHOICE_KEYS,
     DEVICE_TYPE_EV_CHARGER,
@@ -249,6 +251,11 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
     if device_type == DEVICE_TYPE_BATTERY:
         if not entities.get(CONF_BATTERY_POWER) and not entities.get(CONF_BATTERY_SOC):
             return {CONF_BATTERY_POWER: "power_or_level_required"}
+        # Balancing against the fuse itself needs the power on every phase.
+        if entities.get(CONF_BATTERY_SELF_BALANCING):
+            for key in CONF_BATTERY_PHASE_POWERS:
+                if not entities.get(key):
+                    return {key: "battery_phase_required"}
         return {}
     if device_type == DEVICE_TYPE_CAR:
         return {}  # a car without sensors still has its name and size

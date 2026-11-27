@@ -224,3 +224,28 @@ def control_steps(
     if not on:
         steps += _on_steps(state, memory, now)
     return steps
+
+
+# Charged today (v0.18.0, EV Smart Charger v2.44.0): the charger's power
+# integrated every few seconds; a longer gap counts at most this long.
+CHARGED_TODAY_INTERVAL_SECONDS = 10
+CHARGED_TODAY_MAX_GAP_SECONDS = 50
+
+
+class ChargedToday:
+    """Energy the charger delivered today (kWh), from its power."""
+
+    def __init__(self, day: str | None = None, kwh: float = 0.0) -> None:
+        self.day = day
+        self.kwh = kwh
+        self._last: float | None = None
+
+    def add(self, power_w: float | None, now: float, day: str) -> float:
+        """One reading at ``now`` (seconds); a new day starts at 0."""
+        if day != self.day:
+            self.day, self.kwh = day, 0.0
+        if self._last is not None:
+            gap = min(max(0.0, now - self._last), CHARGED_TODAY_MAX_GAP_SECONDS)
+            self.kwh += max(0.0, power_w or 0.0) * gap / 3_600_000
+        self._last = now
+        return round(self.kwh, 3)

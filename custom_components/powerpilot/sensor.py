@@ -1,7 +1,8 @@
 """Sensors for PowerPilot (read only)."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
+import time
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -13,11 +14,13 @@ from homeassistant.const import UnitOfEnergy, UnitOfPower
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_BATTERY_POWER,
+    FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
     CONF_GRID_POWER,
     CONF_SOLAR_POWER,
@@ -26,6 +29,7 @@ from .const import (
     VERSION,
 )
 from .house import describe
+from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .hub import Device, PowerPilotHub
 
 
@@ -51,7 +55,8 @@ async def async_setup_entry(
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
         if device.is_ev:
             entities.append(ChargePlanSensor(hub, entry, device))
-    if hub.fuse_a > 0:
+            entities.append(ChargedTodaySensor(hub, entry, device))
+    if hub.fuse_mode != FUSE_MODE_NONE:
         entities.append(MainFuseSensor(hub, entry))
     async_add_entities(entities)
 
@@ -405,6 +410,50 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         }
 
 
+class ChargedTodaySensor(DeviceEntity, RestoreEntity):
+    """Energy the charger delivered today (v0.18.0, like EV Smart Charger):
+    its power integrated every 10 s, from midnight; kept over a restart."""
+
+    _attr_name = "Charged today"
+    _attr_icon = "mdi:battery-charging"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "charged_today")
+        self._counter = ChargedToday()
+
+    async def async_added_to_hass(self) -> None:
+        last = await self.async_get_last_state()
+        today = dt_util.now().date().isoformat()
+        if last is not None and last.attributes.get("date") == today:
+            try:
+                self._counter = ChargedToday(today, float(last.state))
+            except (TypeError, ValueError):
+                pass
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_track_time_interval(
+                self.hass, self._tick, timedelta(seconds=CHARGED_TODAY_INTERVAL_SECONDS)
+            )
+        )
+
+    @callback
+    def _tick(self, _now=None) -> None:
+        self._update_from_hub()
+        self.async_write_ha_state()
+
+    def _update_from_hub(self) -> None:
+        now = dt_util.now()
+        power = self.device.charger_power_w if self.device.charging else 0.0
+        self._attr_native_value = self._counter.add(
+            power, time.monotonic(), now.date().isoformat()
+        )
+        self._attr_last_reset = _start_of_day(now)
+        self._attr_extra_state_attributes = {"date": self._counter.day}
+
+
 class HeatPumpScheduleSensor(DeviceEntity):
     """Would the heat pump run now (shadow mode): run / off; the hours ahead
     and the settings are attributes. Nothing is sent to the heat pump."""
@@ -517,7 +566,11 @@ class ChargePlanSensor(DeviceEntity):
             "want_a": plan.want_a if plan else 0,
             "current_a": plan.allowed_a if plan else 0,
             "fuse_state": self.device.fuse_state,
+            "fuse_mode": self.hub.fuse_mode,
+            "fuse_would_a": self.device.fuse_would_a,
             "setpoint_a": self.device.setpoint_a,
+            # Solar surplus like EV Smart Charger (v0.18.0).
+            **self._solar(),
             "phases": ev.phases,
             "min_a": ev.min_a,
             "max_a": ev.max_a,
@@ -526,6 +579,34 @@ class ChargePlanSensor(DeviceEntity):
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }
+
+
+    def _solar(self) -> dict:
+        settings = self.device.settings
+        spare = self.device.spare
+        solar = self.device.solar_decision
+        return {
+            "solar_offset": settings.solar_offset,
+            "battery_first": settings.battery_first,
+            "spare_w": round(spare.watts) if spare and spare.watts is not None else None,
+            "battery_reserved_w": round(spare.reserved_w) if spare else 0,
+            "battery_first_active": spare.battery_first if spare else False,
+            "surplus_a": solar.surplus_a if solar else None,
+            "solar_a": solar.amps if solar else 0,
+            "solar_target_a": solar.target_a if solar else 0,
+            "solar_pending": solar.pending if solar else None,
+            "solar_pending_s": solar.pending_s if solar else 0,
+            "start_threshold_a": solar.start_a if solar else None,
+            "stop_threshold_a": solar.stop_a if solar else None,
+            "start_threshold_w": (
+                round(solar.start_a * ev_phase_watts(self.device)) if solar else None
+            ),
+        }
+
+
+def ev_phase_watts(device: Device) -> float:
+    """Watts per amp of a charger (its phases at 230 V)."""
+    return (device.ev.phases if device.ev else 3) * 230.0
 
 
 class MainFuseSensor(PowerPilotEntity):
@@ -548,6 +629,10 @@ class MainFuseSensor(PowerPilotEntity):
         )
         self._attr_extra_state_attributes = {
             "fuse_a": self.hub.fuse_a,
+            "mode": self.hub.fuse_mode,
+            "hard_limit_a": self.hub.hard_limit_a,
+            "hard_trip": limit.hard_trip if limit else False,
+            "battery_self_balancing": self.hub.battery_self_balances,
             "valid": limit.valid if limit else False,
             "room_a": round(limit.limit_a, 1) if limit and limit.limit_a is not None else None,
             "bottleneck_phase": limit.bottleneck_phase if limit else None,
@@ -559,6 +644,7 @@ class MainFuseSensor(PowerPilotEntity):
                     "grid_a": None if r.grid_current_a is None else round(r.grid_current_a, 1),
                     "house_a": None if r.house_current_a is None else round(r.house_current_a, 1),
                     "charger_a": round(r.charger_current_a, 1),
+                    "battery_flex_a": round(r.flexible_a, 1),
                     "source": r.source,
                 }
                 for r in (limit.phases if limit else [])
