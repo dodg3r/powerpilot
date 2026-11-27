@@ -30,6 +30,7 @@ from .const import (
     VERSION,
 )
 from .house import describe
+from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .hub import Device, PowerPilotHub
 
@@ -268,7 +269,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "unit": self.hub.price_unit,
             "updated": snap.updated.isoformat() if snap.updated else None,
             "hours": snap.hours,
-            "history": snap.history,
+            "history": with_followed(snap.history),
             "days": snap.days,
         }
 

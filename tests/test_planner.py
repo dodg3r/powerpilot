@@ -11,6 +11,8 @@ from custom_components.powerpilot.planner import (
     BatterySpec,
     PlanHour,
     classify_actual,
+    followed_plan,
+    with_followed,
     distribute_solar,
     plan_battery,
     plan_saving,
@@ -236,3 +238,44 @@ def test_saves_the_battery_for_a_dearer_evening():
     evening = sum(out.get(i, 0) for i in (11, 12, 13, 14))
     morning = sum(out.get(i, 0) for i in (1, 2, 3))
     assert evening > morning
+
+
+def test_classify_actual_rest_limit_is_100_w():
+    # v0.30.0: below 100 W average the battery rested, like the notifications.
+    assert classify_actual(99) == ACTION_IDLE
+    assert classify_actual(-99) == ACTION_IDLE
+    assert classify_actual(150, 1000) == ACTION_CHARGE
+    assert classify_actual(-150) == ACTION_DISCHARGE
+    # Solar charging still means the grid stayed under 200 W.
+    assert classify_actual(1500, 150) == ACTION_SOLAR
+
+
+def test_followed_plan():
+    assert followed_plan(ACTION_CHARGE, ACTION_CHARGE) is True
+    assert followed_plan(ACTION_CHARGE, ACTION_SOLAR) is True
+    assert followed_plan(ACTION_CHARGE, ACTION_IDLE) is False
+    assert followed_plan(ACTION_CHARGE, ACTION_DISCHARGE) is False
+    assert followed_plan(ACTION_SOLAR, ACTION_IDLE) is True   # less sun than forecast
+    assert followed_plan(ACTION_SOLAR, ACTION_CHARGE) is True
+    assert followed_plan(ACTION_SOLAR, ACTION_DISCHARGE) is False
+    assert followed_plan(ACTION_DISCHARGE, ACTION_DISCHARGE) is True
+    assert followed_plan(ACTION_DISCHARGE, ACTION_CHARGE) is False
+    assert followed_plan(ACTION_DISCHARGE, ACTION_IDLE) is False
+    assert followed_plan(ACTION_IDLE, ACTION_IDLE) is True
+    assert followed_plan(ACTION_IDLE, ACTION_SOLAR) is False
+    assert followed_plan(None, ACTION_IDLE) is None
+    assert followed_plan(ACTION_IDLE, None) is None
+    assert followed_plan("unknown", ACTION_IDLE) is None
+
+
+def test_with_followed_adds_flag_without_changing_input():
+    hours = [
+        {"start": "a", "planned": ACTION_DISCHARGE, "actual": ACTION_CHARGE},
+        {"start": "b", "planned": ACTION_IDLE, "actual": ACTION_IDLE},
+        {"start": "c", "planned": None, "actual": ACTION_IDLE},
+        "junk",
+    ]
+    out = with_followed(hours)
+    assert [h["followed"] for h in out] == [False, True, None]
+    assert "followed" not in hours[0]
+    assert with_followed(None) == []
