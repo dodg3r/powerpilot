@@ -19,9 +19,9 @@
           "weather_entity": "Weather forecast",
           "main_fuse": "Main fuse (A)",
           "fuse_margin": "Fuse margin (A)",
-          "phase_current_l1": "Current L1",
-          "phase_current_l2": "Current L2",
-          "phase_current_l3": "Current L3",
+          "phase_current_l1": "Current (L1, or all phases)",
+          "phase_current_l2": "Current L2 (optional)",
+          "phase_current_l3": "Current L3 (optional)",
           "fuse_mode": "Load balancing",
           "fuse_hard_trip": "Hard limit above the fuse (A)"
         },
@@ -33,7 +33,7 @@
           "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead.",
           "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
           "fuse_margin": "Amps kept free below the fuse.",
-          "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 just below. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
           "fuse_mode": "Show and limit: the chargers get only the room the fuse leaves (carried out in Control). Only show: the room is worked out and shown, the chargers are not limited. Off: no load balancing.",
@@ -93,9 +93,9 @@
         "title": "EV charger: {name}",
         "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car the charger charges the guest.",
         "data": {
-          "device_power": "Charging power (L1, or the total) *",
-          "charging_power_l2": "Charging power L2",
-          "charging_power_l3": "Charging power L3",
+          "device_power": "Charging power (total, or L1) *",
+          "charging_power_l2": "Charging power L2 (optional)",
+          "charging_power_l3": "Charging power L3 (optional)",
           "charger_status": "Charger status",
           "device_energy": "Energy meter *",
           "charge_plan": "Charge plan",
@@ -104,15 +104,15 @@
           "charger_start_button": "Start charging (button)",
           "charger_stop_button": "Stop charging (button)",
           "charger_current": "Charging current setting",
-          "charger_current_l1": "Charger current L1 (or one sensor)",
-          "charger_current_l2": "Charger current L2",
-          "charger_current_l3": "Charger current L3",
+          "charger_current_l1": "Charger current (L1, or all phases)",
+          "charger_current_l2": "Charger current L2 (optional)",
+          "charger_current_l3": "Charger current L3 (optional)",
           "charger_phases": "Phases",
           "charger_min_a": "Lowest current (A)",
           "charger_max_a": "Highest current (A)"
         },
         "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
+          "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) gives each phase by itself. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
           "charging_power_l2": "Optional.",
           "charging_power_l3": "Optional.",
           "charger_status": "Optional. Tells whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
@@ -123,7 +123,7 @@
           "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
           "charger_stop_button": "Optional, with the start button.",
           "charger_current": "Optional. The number or select that sets the charging current (A). Only used in the mode Control.",
-          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part; one sensor counts for every phase.",
+          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. One sensor: its L1, L2 and L3 attributes if it has them, else it counts for every phase. Without it the current per phase comes from the charging power per phase.",
           "charger_current_l2": "Optional.",
           "charger_current_l3": "Optional.",
           "charger_phases": "1 or 3.",
@@ -163,27 +163,29 @@
         "title": "Home battery: {name}",
         "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
         "data": {
-          "battery_power": "Battery power *",
+          "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
           "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "battery_phase_power_l1": "Battery grid power L1",
-          "battery_phase_power_l2": "Battery grid power L2",
-          "battery_phase_power_l3": "Battery grid power L3",
+          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+          "battery_phase_power_l2": "Battery power L2 (optional)",
+          "battery_phase_power_l3": "Battery power L3 (optional)",
           "battery_self_balancing": "The battery balances against the main fuse itself",
-          "battery_phase_invert": "Phase sensors show plus when discharging"
+          "battery_phase_invert": "Older phase sensors show plus when discharging"
         },
         "data_description": {
-          "battery_power": "* This or the level is needed. W or kW, plus = charging.",
+          "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes gives each phase by itself; a sensor per phase: L1 here, L2 and L3 just below (summed).",
           "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+          "battery_phase_power_l2": "Optional.",
+          "battery_phase_power_l3": "Optional."
         }
       },
       "device_car": {
@@ -215,8 +217,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases.",
-      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
+      "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
+      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -244,9 +246,9 @@
           "weather_entity": "Weather forecast",
           "main_fuse": "Main fuse (A)",
           "fuse_margin": "Fuse margin (A)",
-          "phase_current_l1": "Current L1",
-          "phase_current_l2": "Current L2",
-          "phase_current_l3": "Current L3",
+          "phase_current_l1": "Current (L1, or all phases)",
+          "phase_current_l2": "Current L2 (optional)",
+          "phase_current_l3": "Current L3 (optional)",
           "fuse_mode": "Load balancing",
           "fuse_hard_trip": "Hard limit above the fuse (A)"
         },
@@ -258,7 +260,7 @@
           "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead.",
           "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
           "fuse_margin": "Amps kept free below the fuse.",
-          "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 just below. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
           "fuse_mode": "Show and limit: the chargers get only the room the fuse leaves (carried out in Control). Only show: the room is worked out and shown, the chargers are not limited. Off: no load balancing.",
@@ -318,9 +320,9 @@
         "title": "EV charger: {name}",
         "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car the charger charges the guest.",
         "data": {
-          "device_power": "Charging power (L1, or the total) *",
-          "charging_power_l2": "Charging power L2",
-          "charging_power_l3": "Charging power L3",
+          "device_power": "Charging power (total, or L1) *",
+          "charging_power_l2": "Charging power L2 (optional)",
+          "charging_power_l3": "Charging power L3 (optional)",
           "charger_status": "Charger status",
           "device_energy": "Energy meter *",
           "charge_plan": "Charge plan",
@@ -329,15 +331,15 @@
           "charger_start_button": "Start charging (button)",
           "charger_stop_button": "Stop charging (button)",
           "charger_current": "Charging current setting",
-          "charger_current_l1": "Charger current L1 (or one sensor)",
-          "charger_current_l2": "Charger current L2",
-          "charger_current_l3": "Charger current L3",
+          "charger_current_l1": "Charger current (L1, or all phases)",
+          "charger_current_l2": "Charger current L2 (optional)",
+          "charger_current_l3": "Charger current L3 (optional)",
           "charger_phases": "Phases",
           "charger_min_a": "Lowest current (A)",
           "charger_max_a": "Highest current (A)"
         },
         "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
+          "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) gives each phase by itself. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
           "charging_power_l2": "Optional.",
           "charging_power_l3": "Optional.",
           "charger_status": "Optional. Tells whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
@@ -348,7 +350,7 @@
           "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
           "charger_stop_button": "Optional, with the start button.",
           "charger_current": "Optional. The number or select that sets the charging current (A). Only used in the mode Control.",
-          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part; one sensor counts for every phase.",
+          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. One sensor: its L1, L2 and L3 attributes if it has them, else it counts for every phase. Without it the current per phase comes from the charging power per phase.",
           "charger_current_l2": "Optional.",
           "charger_current_l3": "Optional.",
           "charger_phases": "1 or 3.",
@@ -388,27 +390,29 @@
         "title": "Home battery: {name}",
         "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
         "data": {
-          "battery_power": "Battery power *",
+          "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
           "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "battery_phase_power_l1": "Battery grid power L1",
-          "battery_phase_power_l2": "Battery grid power L2",
-          "battery_phase_power_l3": "Battery grid power L3",
+          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+          "battery_phase_power_l2": "Battery power L2 (optional)",
+          "battery_phase_power_l3": "Battery power L3 (optional)",
           "battery_self_balancing": "The battery balances against the main fuse itself",
-          "battery_phase_invert": "Phase sensors show plus when discharging"
+          "battery_phase_invert": "Older phase sensors show plus when discharging"
         },
         "data_description": {
-          "battery_power": "* This or the level is needed. W or kW, plus = charging.",
+          "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes gives each phase by itself; a sensor per phase: L1 here, L2 and L3 just below (summed).",
           "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+          "battery_phase_power_l2": "Optional.",
+          "battery_phase_power_l3": "Optional."
         }
       },
       "device_car": {
@@ -453,8 +457,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases.",
-      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
+      "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
+      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
     }
   },
   "entity": {

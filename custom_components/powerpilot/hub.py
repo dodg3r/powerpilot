@@ -68,10 +68,9 @@ from .const import (
     FUSE_MODE_NONE,
     FUSE_INCREASE_DELAY_SECONDS,
     FUSE_BATTERY_BALANCE_GRACE_SECONDS,
+    CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SELF_BALANCING,
-    CONF_BATTERY_PHASE_POWERS,
-    CONF_BATTERY_PHASE_INVERT,
     CONF_PHASE_CURRENTS,
     DEFAULT_FUSE_MARGIN,
     HP_RUNNING_W,
@@ -83,7 +82,12 @@ from .const import (
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
-from .devices import battery_grid_charge_a, devices_from_config, effective_config
+from .devices import (
+    battery_grid_charge_a,
+    battery_phase_keys,
+    devices_from_config,
+    effective_config,
+)
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
 from .history import HISTORY_VERSION, HistoryParts
@@ -139,6 +143,7 @@ from .solar_surplus import (
     surplus_ahead,
     surplus_by_hour,
 )
+from .phases import PHASE_VOLTAGE, phase_attributes
 from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
@@ -1198,48 +1203,83 @@ class PowerPilotHub:
 
     @property
     def battery_balance_source(self) -> str | None:
-        """``phases`` (all three phase sensors), ``total`` (the battery's
-        power sensor, v0.27.0) or None (not balancing)."""
+        """``phases`` (a sensor per phase), ``attributes`` (the power
+        sensor's L1 / L2 / L3 attributes, v0.29.0), ``total`` (the battery's
+        power sensor split over three phases, v0.27.0) or None."""
         battery = self.battery
         if battery is None or not battery.config.get(CONF_BATTERY_SELF_BALANCING):
             return None
-        if all(battery.config.get(k) for k in CONF_BATTERY_PHASE_POWERS):
+        if battery_phase_keys(battery.config) is not None:
             return "phases"
+        if self._battery_attribute_phases() is not None:
+            return "attributes"
         if battery.config.get(CONF_BATTERY_POWER):
             return "total"
         return None
+
+    def _battery_attribute_phases(self) -> list[float] | None:
+        """The home battery's power per phase (W, + = charging) from its
+        power sensor's L1 / L2 / L3 attributes (v0.29.0)."""
+        battery = self.battery
+        entity = battery.config.get(CONF_BATTERY_POWER) if battery else None
+        state = self.hass.states.get(entity) if entity else None
+        if state is None:
+            return None
+        attrs = phase_attributes(state.attributes, _number(state.state))
+        if attrs is None or any(v is None for v in attrs):
+            return None
+        kw = str(state.attributes.get("unit_of_measurement") or "").lower() == "kw"
+        sign = -1 if battery.config.get(CONF_BATTERY_INVERT) else 1
+        return [sign * v * (1000 if kw else 1) for v in attrs]
 
     def _battery_flexible_a(self, index: int) -> float | None:
         """Current the self-balancing battery takes from the grid on a phase
         (EV Smart Charger v2.53.0); it will lower that itself."""
         source = self.battery_balance_source
-        if source is None or index >= len(CONF_BATTERY_PHASE_POWERS):
+        if source is None or index >= 3:
             return None
         if source == "total":
             house = self.house_snapshot
             return battery_grid_charge_a(
                 house.battery_w if house else None, house.grid_w if house else None
             )
+        if source == "attributes":
+            phases = self._battery_attribute_phases()
+            return None if phases is None else max(0.0, phases[index]) / PHASE_VOLTAGE
         config = self.battery.config
-        state = self.hass.states.get(config.get(CONF_BATTERY_PHASE_POWERS[index]))
+        keys, invert_key = battery_phase_keys(config)
+        state = self.hass.states.get(config.get(keys[index]))
         power = _number(state.state) if state is not None else None
         if power is None:
             return None
         unit = str(state.attributes.get("unit_of_measurement") or "")
         if unit.lower() == "kw":
             power *= 1000
-        if config.get(CONF_BATTERY_PHASE_INVERT):
+        if config.get(invert_key):
             power = -power
-        return max(0.0, power) / 230.0
+        return max(0.0, power) / PHASE_VOLTAGE
+
+    def _grid_phase_currents(self) -> list[float | None] | None:
+        """The main fuse's current per phase, None without phase sensors.
+        One sensor with L1 / L2 / L3 attributes gives all three (v0.29.0);
+        else each mapped sensor is one phase."""
+        mapped = [self.config[k] for k in CONF_PHASE_CURRENTS if self.config.get(k)]
+        if not mapped:
+            return None
+        states = [self.hass.states.get(e) for e in mapped]
+        if len(mapped) == 1 and states[0] is not None:
+            attrs = phase_attributes(states[0].attributes, _number(states[0].state))
+            if attrs is not None and all(v is not None for v in attrs):
+                return attrs
+        return [_number(st.state) if st is not None else None for st in states]
 
     def _fuse_readings(self) -> list[PhaseReading]:
         """One reading per phase: the phase current sensors (else the grid
         power split evenly) and what the chargers draw on each phase."""
         house = self.house_snapshot
         grid = house.grid_w if house else None
-        currents = [self.config.get(k) for k in CONF_PHASE_CURRENTS]
-        mapped = [c for c in currents if c]
-        phases = len(mapped) if mapped else 3
+        grid_currents = self._grid_phase_currents()
+        phases = len(grid_currents) if grid_currents is not None else 3
         charger_a = [0.0] * phases
         for device in self.ev_chargers:
             if not device.balanced:
@@ -1258,10 +1298,7 @@ class PowerPilotHub:
                 charger_a[n] += amps
         readings = []
         for n in range(phases):
-            current = None
-            if mapped:
-                state = self.hass.states.get(mapped[n])
-                current = _number(state.state) if state is not None else None
+            current = grid_currents[n] if grid_currents is not None else None
             share = None if grid is None else grid / phases
             readings.append(
                 PhaseReading(

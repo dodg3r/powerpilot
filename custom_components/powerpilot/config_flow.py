@@ -102,6 +102,7 @@ from .const import (
     FUSE_MODES,
     FUSE_MODE_ADJUST,
     HOUSE_CHOICE_KEYS,
+    CONF_BATTERY_PHASE_INVERT,
     CONF_BATTERY_PHASE_POWERS,
 )
 from .devices import (
@@ -391,10 +392,16 @@ def device_entities_schema(
     prefilled with the current mapping."""
     current = current or {}
     fields: dict[Any, Any] = {}
+    legacy_phases = bool(current.get(CONF_BATTERY_PHASE_POWERS[0]))
+    hidden = () if legacy_phases else (CONF_BATTERY_PHASE_POWERS[0], CONF_BATTERY_PHASE_INVERT)
     for key in DEVICE_TYPE_KEYS[device_type]:
+        if key in hidden:
+            continue
         marker, sel = _entity_field(key, current, _DOMAINS[key], key in REQUIRED_KEYS)
         fields[marker] = sel
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
+        if key in hidden:
+            continue
         fields[vol.Optional(key, default=bool(current.get(key)))] = selector.BooleanSelector()
     for key, choices in DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}).items():
         value = current.get(key) if current.get(key) in choices else choices[0]

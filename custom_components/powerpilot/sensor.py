@@ -563,6 +563,7 @@ class ChargePlanSensor(DeviceEntity):
             "charger_status": self.device.status_text,
             "charger_power_w": self.device.charger_power_w,
             "charger_phase_a": self.device.phase_currents,
+            "charger_phase_w": getattr(self.device.snapshot, "phase_power_w", None),
             "model": ev.model,
             "control": (
                 "buttons" if self.device.charger_state().uses_buttons

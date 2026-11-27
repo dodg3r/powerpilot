@@ -47,8 +47,15 @@ from .const import (
     CONF_CHARGING_POWER_L3,
 )
 from .cars import car_matches, car_status
-from .devices import battery_status, charger_status, device_status, solar_status
+from .devices import (
+    battery_extra_phases,
+    battery_status,
+    charger_status,
+    device_status,
+    solar_status,
+)
 from .heat_pump import _number
+from .phases import currents_from_powers, phase_attributes
 from .ev_plan import planned_charging
 from .heat_pump import HeatPumpReader, energy_to_kwh, power_to_w
 
@@ -76,8 +83,15 @@ class DeviceSnapshot:
     connection: str | None = None
     matches: bool = False
     # EV charger (v0.17.0): the measured current per phase (A), None
-    # without current sensors.
+    # without current sensors; since v0.29.0 also from the power per phase.
     phase_currents: list[float] | None = None
+    # EV charger (v0.29.0): the power per phase (W) from L2 / L3 sensors or
+    # the power sensor's L1 / L2 / L3 attributes, None without.
+    phase_power_w: list[float | None] | None = None
+
+
+# Below this the charger draws nothing: its phase attributes may be stale.
+CHARGER_PHASE_ZERO_W = 50.0
 
 
 class DeviceReader(HeatPumpReader):
@@ -117,17 +131,10 @@ class DeviceReader(HeatPumpReader):
         self._track_energy(energy, now)
         power = power_to_w(self._value(CONF_DEVICE_POWER), self._unit(CONF_DEVICE_POWER))
         phase_currents = None
+        phase_power = None
         if self.device_type == DEVICE_TYPE_EV_CHARGER:
-            # Three-phase chargers may report the power per phase (v0.17.0).
-            extra = [
-                power_to_w(self._value(k), self._unit(k))
-                for k in (CONF_CHARGING_POWER_L2, CONF_CHARGING_POWER_L3)
-                if self.config.get(k)
-            ]
-            extra = [v for v in extra if v is not None]
-            if extra:
-                power = (power or 0.0) + sum(extra)
-            phase_currents = self._phase_currents()
+            power, phase_power = self._charger_power(power)
+            phase_currents = self._phase_currents(phase_power)
         source = "sensor"
         if power is None:
             power, source = self._fallback_power(None, now)
@@ -151,21 +158,79 @@ class DeviceReader(HeatPumpReader):
             charger_status=raw,
             planned=planned,
             phase_currents=phase_currents,
+            phase_power_w=phase_power,
         )
 
-    def _phase_currents(self) -> list[float] | None:
-        """The charger's measured current per phase. One sensor counts for
-        every phase (EV Smart Charger v2.39.0); under 0.1 A reads 0."""
-        mapped = [k for k in CONF_CHARGER_CURRENTS if self.config.get(k)]
-        if not mapped:
+    def _phase_power_w(self, key: str) -> list[float | None] | None:
+        """A power sensor's L1 / L2 / L3 attributes in W (v0.29.0), None
+        when it has none."""
+        state = self._state(key)
+        if state is None:
             return None
-        values = []
-        for key in mapped:
-            value = self._value(key)
+        unit = state.attributes.get("unit_of_measurement")
+        value = power_to_w(_number(state.state), unit)
+        phases = phase_attributes(state.attributes, _number(state.state))
+        if phases is None:
+            return None
+        if value is not None and abs(value) < CHARGER_PHASE_ZERO_W:
+            return [0.0, 0.0, 0.0]
+        return [power_to_w(v, unit) for v in phases]
+
+    def _charger_power(
+        self, power: float | None
+    ) -> tuple[float | None, list[float | None] | None]:
+        """The charger's power (W) and its power per phase. L2 / L3 sensors
+        are added to the first one (v0.17.0); without them the first
+        sensor's L1 / L2 / L3 attributes give the phases (v0.29.0, OCPP)."""
+        extra_keys = [
+            k for k in (CONF_CHARGING_POWER_L2, CONF_CHARGING_POWER_L3) if self.config.get(k)
+        ]
+        if extra_keys:
+            extra = [power_to_w(self._value(k), self._unit(k)) for k in extra_keys]
+            known = [v for v in extra if v is not None]
+            if known:
+                power = (power or 0.0) + sum(known)
+            phases = [
+                power_to_w(self._value(CONF_DEVICE_POWER), self._unit(CONF_DEVICE_POWER)),
+                *extra,
+            ]
+            return power, phases if len(phases) == 3 else None
+        return power, self._phase_power_w(CONF_DEVICE_POWER)
+
+    def _phase_currents(self, phase_power: list[float | None] | None = None) -> list[float] | None:
+        """The charger's measured current per phase (A).
+
+        In order: current sensors L1-L3 each on its own; one current sensor
+        with L1 / L2 / L3 attributes (EV Smart Charger, OCPP current
+        import); the power per phase over 230 V (v0.29.0); one current
+        sensor counts for every phase (EV Smart Charger v2.39.0). Under
+        0.1 A reads 0."""
+        mapped = [k for k in CONF_CHARGER_CURRENTS if self.config.get(k)]
+        if len(mapped) > 1:
+            values = []
+            for key in mapped:
+                value = self._value(key)
+                if value is None:
+                    return None
+                values.append(0.0 if abs(value) < 0.1 else abs(value))
+            return values
+        if mapped:
+            state = self._state(mapped[0])
+            value = _number(state.state) if state is not None else None
+            attrs = phase_attributes(
+                state.attributes if state is not None else None, value, zero_below=0.1
+            )
+            if attrs is not None and all(v is not None for v in attrs):
+                return [0.0 if abs(v) < 0.1 else abs(v) for v in attrs]
+        from_power = currents_from_powers(phase_power)
+        if from_power is not None:
+            return [0.0 if v < 0.1 else v for v in from_power]
+        if mapped:
+            value = self._value(mapped[0])
             if value is None:
                 return None
-            values.append(0.0 if abs(value) < 0.1 else abs(value))
-        return values * 3 if len(values) == 1 else values
+            return [0.0 if abs(value) < 0.1 else abs(value)] * 3
+        return None
 
     def _read_car(self) -> DeviceSnapshot:
         location = self._state(CONF_CAR_LOCATION)
@@ -201,6 +266,14 @@ class DeviceReader(HeatPumpReader):
     def _read_battery(self) -> DeviceSnapshot:
         """+ = charging (the sensor's sign flipped when it says so)."""
         power = power_to_w(self._value(CONF_BATTERY_POWER), self._unit(CONF_BATTERY_POWER))
+        # L2 / L3 beside the power sensor are added (v0.29.0).
+        for entity_id in battery_extra_phases(self.config):
+            state = self.hass.states.get(entity_id)
+            value = None if state is None else power_to_w(
+                _number(state.state), state.attributes.get("unit_of_measurement")
+            )
+            if value is not None:
+                power = (power or 0.0) + value
         if power is not None and self.config.get(CONF_BATTERY_INVERT):
             power = -power
         power = None if power is None else round(power, 1)
