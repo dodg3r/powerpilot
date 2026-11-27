@@ -61,6 +61,10 @@ const FUSE = "sensor.powerpilot_main_fuse";
 const HOLD_MS = 3000;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
 const SELECT_HOLD_MS = 30000;
+// History per day (v0.24.0): how far back the arrows go (the day log keeps
+// 365 days) and when a fetched day is asked for again.
+const DAYS_BACK = 364;
+const DAY_REFRESH_MS = 10 * 60 * 1000;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
@@ -138,6 +142,26 @@ const TEXT = {
       soldToday: "Sold today",
       priceNow: "Now: buy {buy} · sell {sell}",
       note: "Bought costs the total price (with markup and VAT); sold earns the spot price. The meter can not tell whether the sun or the battery sells, so sold is shown for the whole house.",
+    },
+    day: {
+      today: "Today",
+      yesterday: "Yesterday",
+      prev: "Previous day",
+      next: "Next day",
+      backToday: "Back to today",
+      loading: "Loading…",
+      empty: "Nothing saved for this day.",
+      failed: "Could not load the day.",
+      bought: "Bought",
+      sold: "Sold",
+      net: "Net cost",
+      paid: "Average price paid",
+      saved: "Battery saved",
+      solar: "Solar",
+      house: "House used",
+      noteLog: "From PowerPilot's day log.",
+      noteStats: "Estimated from Home Assistant's hourly statistics.",
+      noteMixed: "From PowerPilot's day log, other hours estimated from Home Assistant's hourly statistics.",
     },
     systemTitle: "Whole system",
     notify: {
@@ -441,6 +465,26 @@ const TEXT = {
       soldToday: "Sålt idag",
       priceNow: "Nu: köpa {buy} · sälja {sell}",
       note: "Köpt kostar hela priset (med påslag och moms); sålt ger spotpriset. Mätaren kan inte se om solen eller batteriet säljer, så sålt visas för hela huset.",
+    },
+    day: {
+      today: "Idag",
+      yesterday: "Igår",
+      prev: "Föregående dag",
+      next: "Nästa dag",
+      backToday: "Tillbaka till idag",
+      loading: "Hämtar…",
+      empty: "Inget sparat för den här dagen.",
+      failed: "Kunde inte hämta dagen.",
+      bought: "Köpt",
+      sold: "Sålt",
+      net: "Nettokostnad",
+      paid: "Snittpris köpt",
+      saved: "Batteriet sparade",
+      solar: "Sol",
+      house: "Huset använde",
+      noteLog: "Från PowerPilots dagslogg.",
+      noteStats: "Uppskattat ur Home Assistants timstatistik.",
+      noteMixed: "Från PowerPilots dagslogg, övriga timmar uppskattade ur Home Assistants timstatistik.",
     },
     systemTitle: "Hela systemet",
     notify: {
@@ -758,6 +802,10 @@ class PowerPilotPanel extends HTMLElement {
       // No storage (private window): start on the overview.
     }
     this._device = this._device || "";
+    // The day the price chart and Bought and sold show (v0.24.0): null is
+    // today (live), else "YYYY-MM-DD"; past days are fetched once and kept.
+    this._day = null;
+    this._days = {};
     this._key = "";
     this.attachShadow({ mode: "open" });
     // A state change between press and release would replace the pressed
@@ -974,10 +1022,10 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       body = `
           ${this._houseCard(t, house, devices)}
-          ${this._gridValueCard(t)}
+          ${this._day ? this._gridDayCard(t) : this._gridValueCard(t)}
           ${this._fuseCard(t)}
           ${this._autoCard(t, devices)}
-          ${this._priceCard(t, price, plan)}
+          ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
     }
     this.shadowRoot.innerHTML = `
@@ -1044,6 +1092,12 @@ class PowerPilotPanel extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("[data-step]").forEach((node) => {
       node.addEventListener("click", () => this._stepSetting(node.dataset.entity, Number(node.dataset.step)));
+    });
+    this.shadowRoot.querySelectorAll("[data-day-step]").forEach((node) => {
+      node.addEventListener("click", () => this._shiftDay(Number(node.dataset.dayStep)));
+    });
+    this.shadowRoot.querySelectorAll("[data-day-today]").forEach((node) => {
+      node.addEventListener("click", () => this._shiftDay(0));
     });
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
@@ -1816,6 +1870,11 @@ class PowerPilotPanel extends HTMLElement {
       when = `${d.toLocaleDateString(lang, { weekday: "short" })} ${when}`;
     }
     const parts = [`<strong>${this._priceText(col.price, unit)}</strong>`, `<span>${when}</span>`];
+    if (col.day) {
+      const d2 = t.day;
+      if (this._hasPrice(col.imp)) parts.push(`<span>${d2.bought} ${this._num(Number(col.imp), 2)} kWh</span>`);
+      if (Number(col.exp) > 0) parts.push(`<span>${d2.sold} ${this._num(Number(col.exp), 2)} kWh</span>`);
+    }
     if (col.past) {
       if (col.action) parts.push(`<span class="act a-${col.action}">${t.planShort}: ${t.action[col.action] || col.action}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
@@ -1853,7 +1912,7 @@ class PowerPilotPanel extends HTMLElement {
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     if (!known.length) {
-      return `<div class="card"><h2>${t.price}</h2><p class="muted">${this._noPricesText(t, price)}</p></div>`;
+      return `<div class="card"><h2>${t.price}</h2>${this._dayNav(t)}<p class="muted">${this._noPricesText(t, price)}</p></div>`;
     }
     const min = Math.min(...known);
     const max = Math.max(...known);
@@ -1969,6 +2028,7 @@ class PowerPilotPanel extends HTMLElement {
           <h2>${t.price}</h2>
           <div class="price-now"><b>${current}</b> ${unit}</div>
         </div>
+        ${this._dayNav(t)}
         ${summary}
         <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
         <div class="np-chart${this._details ? " detailed" : ""}">
@@ -1978,6 +2038,206 @@ class PowerPilotPanel extends HTMLElement {
         <div class="np-legend">${legend}</div>
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
+      </div>`;
+  }
+
+  /* ---------- history per day (v0.24.0) ---------- */
+
+  _isoDay(d) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  _dateOf(iso) {
+    const [y, m, d] = iso.split("-").map(Number);
+    return new Date(y, m - 1, d);
+  }
+
+  // Step a day back (-1) or forward (+1); 0 = back to today. Today is live,
+  // and the furthest back is the day log's 365 days.
+  _shiftDay(step) {
+    let next = null;
+    if (step) {
+      const base = this._day ? this._dateOf(this._day) : new Date();
+      base.setDate(base.getDate() + step);
+      const oldest = new Date();
+      oldest.setDate(oldest.getDate() - DAYS_BACK);
+      if (base < this._dateOf(this._isoDay(oldest))) return;
+      next = this._isoDay(base) >= this._isoDay(new Date()) ? null : this._isoDay(base);
+    }
+    this._day = next;
+    this._sel = null;
+    this._key = "";
+    this._render();
+    if (next) this._loadDay(next);
+  }
+
+  async _loadDay(day) {
+    const known = this._days[day];
+    // A finished day does not change; yesterday may still get its last
+    // hours from the statistics, so it is asked again after 10 minutes.
+    if (known && (known.loading || (known.data && Date.now() - known.at < DAY_REFRESH_MS))) return;
+    this._days[day] = { ...(known || {}), loading: true };
+    let entry;
+    try {
+      const data = await this._hass.callWS({ type: "powerpilot/day", date: day });
+      entry = { data, at: Date.now() };
+    } catch (err) {
+      entry = { error: true, at: Date.now() };
+    }
+    this._days[day] = entry;
+    if (this._day === day) {
+      this._key = "";
+      this._render();
+    }
+  }
+
+  _dayLabel(t) {
+    if (!this._day) return t.day.today;
+    const d = this._dateOf(this._day);
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    if (this._day === this._isoDay(y)) return t.day.yesterday;
+    const lang = (this._hass && this._hass.language) || "en";
+    const opts = { weekday: "short", day: "numeric", month: "short" };
+    if (d.getFullYear() !== new Date().getFullYear()) opts.year = "numeric";
+    return d.toLocaleDateString(lang, opts);
+  }
+
+  _dayNav(t) {
+    const oldest = new Date();
+    oldest.setDate(oldest.getDate() - DAYS_BACK);
+    const atOldest = this._day && this._day <= this._isoDay(oldest);
+    return `
+      <div class="day-nav">
+        <button class="day-step" data-day-step="-1" aria-label="${t.day.prev}" title="${t.day.prev}"${atOldest ? " disabled" : ""}>‹</button>
+        ${this._day
+          ? `<button class="day-label" data-day-today title="${t.day.backToday}">${this._esc(this._dayLabel(t))}</button>`
+          : `<span class="day-label">${t.day.today}</span>`}
+        <button class="day-step" data-day-step="1" aria-label="${t.day.next}" title="${t.day.next}"${this._day ? "" : " disabled"}>›</button>
+      </div>`;
+  }
+
+  // The chosen day's answer, or a line saying it is loading / empty / failed.
+  _dayState(t) {
+    const entry = this._days[this._day];
+    if (!entry || (entry.loading && !entry.data)) return { msg: t.day.loading };
+    if (entry.error) return { msg: t.day.failed };
+    return { data: entry.data };
+  }
+
+  _dayNote(t, source) {
+    if (source === "log") return t.day.noteLog;
+    if (source === "stats") return t.day.noteStats;
+    if (source === "mixed") return t.day.noteMixed;
+    return "";
+  }
+
+  _priceDayCard(t) {
+    const { msg, data } = this._dayState(t);
+    const head = `<div class="price-head"><h2>${t.price}</h2></div>${this._dayNav(t)}`;
+    if (msg) return `<div class="card">${head}<p class="muted">${msg}</p></div>`;
+    const unit = data.unit || "";
+    const cols = (data.hours || []).map((h) => ({
+      start: h.start, price: h.price, level: h.level, past: true, day: true,
+      action: h.planned, actual: h.actual, soc: h.soc, imp: h.import_kwh, exp: h.export_kwh,
+    }));
+    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    if (!known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
+    const tot = data.totals || {};
+    const min = Math.min(...known);
+    const max = Math.max(...known);
+    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
+    const axisVals = max > min ? [max, (max + min) / 2, min] : [max];
+    const axis = axisVals.map((v) => `
+      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
+        <span class="np-axis">${this._num(v, 2)}</span>
+      </div>`).join("");
+    let selIdx = cols.findIndex((c) => c.start === this._sel);
+    if (selIdx < 0) selIdx = Math.max(0, cols.findIndex((c) => this._hasPrice(c.price)));
+    this._cols = { cols, unit };
+    const planned = cols.some((c) => c.action || c.actual);
+    const bars = cols.map((c, idx) => {
+      const has = this._hasPrice(c.price);
+      const h = has ? Math.round(pct(Number(c.price))) : 6;
+      const shown = c.actual || c.action;
+      const cls = [
+        "np-bar",
+        planned && shown ? `a-${shown}` : "",
+        !planned && c.level === "low" ? "cheap" : "",
+        has ? "" : "unknown",
+      ].filter(Boolean).join(" ");
+      const label = idx % 3 === 0 ? this._hourLabel(c.start) : "";
+      const outcome = planned ? `<i class="np-outcome${c.actual ? ` a-${c.actual}` : ""}"></i>` : "";
+      return `
+        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
+          title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
+          <div class="${cls}" style="height:${h}%"></div>
+          ${outcome}
+          <span class="np-tick">${label}</span>
+        </div>`;
+    }).join("");
+    const legend = planned
+      ? ["charge", "solar", "discharge", "idle"].map((k) =>
+        `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
+        + `<span><i class="dot strip"></i>${t.stripLegend}</span>`
+      : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
+    const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+    const kwh = (v) => `${this._num(Number(v), 1)} kWh`;
+    return `
+      <div class="card">
+        <div class="price-head">
+          <h2>${t.price}</h2>
+          <div class="price-now"><b>${this._priceText(tot.price_avg, "")}</b> ${unit}</div>
+        </div>
+        ${this._dayNav(t)}
+        <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
+        <div class="np-chart detailed">
+          <div class="np-grid" aria-hidden="true">${axis}</div>
+          ${bars}
+        </div>
+        <div class="np-legend">${legend}</div>
+        <div class="stats">
+          ${stat(t.min, this._priceText(tot.price_min, ""))}
+          ${stat(t.avg, this._priceText(tot.price_avg, ""))}
+          ${stat(t.max, this._priceText(tot.price_max, ""))}
+          ${this._hasPrice(tot.house_kwh) ? stat(t.day.house, kwh(tot.house_kwh)) : ""}
+          ${Number(tot.solar_kwh) > 0 ? stat(t.day.solar, kwh(tot.solar_kwh)) : ""}
+        </div>
+        <p class="muted small">${this._dayNote(t, data.source)}</p>
+      </div>`;
+  }
+
+  _gridDayCard(t) {
+    const house = this._hass.states[HOUSE];
+    if (!house || !house.attributes.has_grid) return "";
+    const g = t.gridValue;
+    const { msg, data } = this._dayState(t);
+    if (msg) return `<div class="card"><h2>${g.title}</h2>${this._dayNav(t)}<p class="muted">${msg}</p></div>`;
+    const tot = data.totals || {};
+    const unit = data.unit || "";
+    const money = unit.split("/")[0] || "";
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
+    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
+    if (!this._hasPrice(tot.import_kwh) && !this._hasPrice(tot.export_kwh)) {
+      return `<div class="card"><h2>${g.title}</h2>${this._dayNav(t)}<p class="muted">${t.day.empty}</p></div>`;
+    }
+    const net = this._hasPrice(tot.import_cost)
+      ? Number(tot.import_cost) - (Number(tot.export_value) || 0) : null;
+    const tiles = [
+      [t.day.bought, `${kwh(tot.import_kwh)} · ${kr(tot.import_cost)}`],
+      [t.day.sold, `${kwh(tot.export_kwh)} · ${kr(tot.export_value)}`],
+      [t.day.net, kr(net)],
+      [t.day.paid, this._priceText(tot.price_paid, unit)],
+    ];
+    if (this._hasPrice(tot.saving_actual)) tiles.push([t.day.saved, kr(tot.saving_actual)]);
+    return `
+      <div class="card">
+        <h2>${g.title}</h2>
+        ${this._dayNav(t)}
+        <div class="tiles">
+          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+        </div>
+        <p class="muted small">${this._dayNote(t, data.source)} ${g.note}</p>
       </div>`;
   }
 
@@ -2792,6 +3052,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="card">
         <h2>${g.title}</h2>
+        ${this._dayNav(t)}
         ${now ? `<p class="muted">${now}</p>` : ""}
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
@@ -3052,6 +3313,13 @@ const STYLE = `
   }
 
   .price-head { display: flex; justify-content: space-between; align-items: baseline; }
+  .day-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 8px; }
+  .day-step { width: 34px; height: 30px; border-radius: 15px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+    background: none; color: var(--primary-text-color); font-size: 20px; line-height: 1; cursor: pointer; }
+  .day-step:disabled { opacity: .3; cursor: default; }
+  .day-label { min-width: 120px; text-align: center; font-weight: 600; font-size: 14px; background: none; border: none;
+    color: var(--primary-text-color); padding: 4px 8px; font-family: inherit; }
+  button.day-label { cursor: pointer; color: var(--primary-color); }
   .price-now b { font-size: 22px; }
   .np-chart { position: relative; display: flex; align-items: flex-end; gap: 3px;
     height: 120px; padding: 8px 40px 18px 6px; margin: 2px 0 6px; border-radius: 14px;

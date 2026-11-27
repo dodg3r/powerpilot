@@ -56,6 +56,12 @@ PowerPilot adds its own page to the sidebar:
   bought at the total price, sold at the spot price) for the whole house,
   since the meter can not tell whether the sun or the battery sells
   (`sensor.powerpilot_house`: `grid_today`).
+- **History per day** (0.24): the arrows on Bought and sold and the price
+  chart step back day by day (up to 365 days). A past day shows each hour's
+  price and what the battery did, and the day's bought and sold, net cost,
+  average price paid and battery saving. PowerPilot keeps a day log from
+  0.24 on; older days come from Home Assistant's long-term statistics
+  (estimated from hourly means).
 - **The electricity price** from the current hour on, with a price scale
   (highest / middle / lowest) on the right. Tap a bar to read its price.
   With the battery planner each bar has the colour of the plan's decision:

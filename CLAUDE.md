@@ -99,6 +99,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   each charger's `TargetLatch`. The hub asks for a save at most once a
   minute (a delayed save restarts its timer on every call) and saves on
   unload
+- `day_history.py` — pure (v0.24.0): history per day. `HourMeter`
+  measures the hour in progress (bought / sold kWh and money, solar, house,
+  battery, level), `DayLog` keeps every finished hour per local day for 365
+  days (HA storage `powerpilot.<entry>.days`, saved after each hour and on
+  unload), with the battery planner's planned / actual / saving for the
+  hour. `stats_hours` builds hours from Home Assistant's hourly statistic
+  means (price and house sensors, grid / solar / battery meters; bought and
+  sold estimated), `build_day` merges them (the log's hour wins from half an
+  hour covered). `day_view.py` — websocket command `powerpilot/day`
+  (`date`), reads the recorder's statistics (`statistics_during_period`,
+  hourly mean, powers in W; nothing without the recorder)
 - `notices.py` — pure (v0.22.0, not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
   target reached, target at risk, plug in, hard trip, prices missing), each
@@ -215,6 +226,27 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.24.0
+- History per day: the price chart and **Bought and sold** on the Overview
+  have arrows to step back day by day (up to 365 days) and forward to
+  today; tap the date to go back to today. A past day shows each hour's
+  price (bars coloured by what the battery did, the outcome strip under
+  them), the day's lowest / average / highest price, house use and solar,
+  and bought and sold (kWh and money), the net cost, the average price paid
+  and what the battery saved. Today stays the live view.
+- PowerPilot keeps a day log (`day_history.py`, HA storage
+  `powerpilot.<entry>.days`, 365 days): every finished hour with its
+  price, bought and sold, solar, house use, the battery and what the plan
+  planned and the battery did.
+- Days before the day log (and hours it missed) come from Home Assistant's
+  long-term statistics: the hourly means of `sensor.powerpilot_price`,
+  `sensor.powerpilot_house` and the mapped grid, solar and battery meters.
+  Bought and sold are estimated from them; the card says which source a
+  day comes from. Works with only a price sensor (the price chart then).
+- New websocket command `powerpilot/day` (`date`: YYYY-MM-DD) for the page.
+  The manifest adds `websocket_api` (dependency) and `recorder` (after
+  dependency).
 
 ### v0.23.0
 - House picture: the **Villa** is painted instead of drawn. Soft light and
