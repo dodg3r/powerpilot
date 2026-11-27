@@ -16,14 +16,24 @@
           "grid_export_power": "Grid export power",
           "grid_invert": "Grid sensor shows plus when selling",
           "outdoor_temp": "Outdoor temperature",
-          "weather_entity": "Weather forecast"
+          "weather_entity": "Weather forecast",
+          "main_fuse": "Main fuse (A)",
+          "fuse_margin": "Fuse margin (A)",
+          "phase_current_l1": "Current L1",
+          "phase_current_l2": "Current L2",
+          "phase_current_l3": "Current L3"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
           "grid_invert": "Tick if your grid sensor is positive when you export.",
           "outdoor_temp": "Optional. The house use estimate follows the outdoor temperature. Without it the first heat pump's outdoor sensor is used.",
-          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead."
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead.",
+          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+          "fuse_margin": "Amps kept free below the fuse.",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
+          "phase_current_l2": "Optional.",
+          "phase_current_l3": "Optional."
         }
       },
       "price": {
@@ -82,13 +92,27 @@
           "device_power": "Charging power",
           "charger_status": "Charger status",
           "device_energy": "Energy meter",
-          "charge_plan": "Charge plan"
+          "charge_plan": "Charge plan",
+          "car_soc": "Car battery level",
+          "charger_current": "Charging current setting",
+          "charger_switch": "Charging on / off",
+          "car_capacity": "Car battery size (kWh)",
+          "charger_phases": "Phases",
+          "charger_min_a": "Lowest current (A)",
+          "charger_max_a": "Highest current (A)"
         },
         "data_description": {
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
           "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them."
+          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them.",
+          "car_soc": "Optional. The car's level in % (from the car's integration). Needed for PowerPilot's own charge plan.",
+          "charger_current": "Optional. The number entity that sets the charging current (A). Only used in the mode Control.",
+          "charger_switch": "Optional. The switch that starts and stops charging. Only used in the mode Control.",
+          "car_capacity": "The car battery's usable size. 0 = no own charge plan (solar surplus and load balancing still work).",
+          "charger_phases": "1 or 3.",
+          "charger_min_a": "Usually 6.",
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16."
         }
       },
       "device_other": {
@@ -170,14 +194,24 @@
           "grid_export_power": "Grid export power",
           "grid_invert": "Grid sensor shows plus when selling",
           "outdoor_temp": "Outdoor temperature",
-          "weather_entity": "Weather forecast"
+          "weather_entity": "Weather forecast",
+          "main_fuse": "Main fuse (A)",
+          "fuse_margin": "Fuse margin (A)",
+          "phase_current_l1": "Current L1",
+          "phase_current_l2": "Current L2",
+          "phase_current_l3": "Current L3"
         },
         "data_description": {
           "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
           "grid_export_power": "Optional. Only if import and export are separate sensors.",
           "grid_invert": "Tick if your grid sensor is positive when you export.",
           "outdoor_temp": "Optional. The house use estimate follows the outdoor temperature. Without it the first heat pump's outdoor sensor is used.",
-          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead."
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then counts on more use in colder hours ahead.",
+          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+          "fuse_margin": "Amps kept free below the fuse.",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). Without them the grid power is split evenly over three phases.",
+          "phase_current_l2": "Optional.",
+          "phase_current_l3": "Optional."
         }
       },
       "price": {
@@ -236,13 +270,27 @@
           "device_power": "Charging power",
           "charger_status": "Charger status",
           "device_energy": "Energy meter",
-          "charge_plan": "Charge plan"
+          "charge_plan": "Charge plan",
+          "car_soc": "Car battery level",
+          "charger_current": "Charging current setting",
+          "charger_switch": "Charging on / off",
+          "car_capacity": "Car battery size (kWh)",
+          "charger_phases": "Phases",
+          "charger_min_a": "Lowest current (A)",
+          "charger_max_a": "Highest current (A)"
         },
         "data_description": {
           "device_power": "W or kW. Without it the power is derived from the energy meter.",
           "charger_status": "Optional. Shown as it is (e.g. connected, charging).",
           "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them."
+          "charge_plan": "Optional. EV Smart Charger's charge plan sensor (sensor.…evsc_night_charge_plan). Its planned hours count as a load in the battery plan; by default the home battery does not cover them.",
+          "car_soc": "Optional. The car's level in % (from the car's integration). Needed for PowerPilot's own charge plan.",
+          "charger_current": "Optional. The number entity that sets the charging current (A). Only used in the mode Control.",
+          "charger_switch": "Optional. The switch that starts and stops charging. Only used in the mode Control.",
+          "car_capacity": "The car battery's usable size. 0 = no own charge plan (solar surplus and load balancing still work).",
+          "charger_phases": "1 or 3.",
+          "charger_min_a": "Usually 6.",
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16."
         }
       },
       "device_other": {

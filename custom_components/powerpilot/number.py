@@ -20,7 +20,7 @@ from .const import (
     CONF_BATTERY_MIN_SPREAD,
     DOMAIN,
 )
-from .device_settings import DeviceSettingEntity, heat_pumps
+from .device_settings import DeviceSettingEntity, ev_chargers, heat_pumps
 from .hub import Device, PowerPilotHub
 
 
@@ -66,6 +66,15 @@ HEAT_PUMP_SETTINGS = (
 )
 
 
+# An EV charger's own number (v0.16.0).
+EV_SETTINGS = (
+    SettingDef(
+        "target_soc", "target_soc", "Target level", "mdi:battery-charging-80",
+        0, 100, 5, "%",
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
@@ -77,6 +86,8 @@ async def async_setup_entry(
         entities += [
             DeviceNumber(hub, entry, device, d) for d in HEAT_PUMP_SETTINGS
         ]
+    for device in ev_chargers(hub):
+        entities += [DeviceNumber(hub, entry, device, d) for d in EV_SETTINGS]
     async_add_entities(entities)
 
 

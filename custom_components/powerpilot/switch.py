@@ -15,7 +15,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN, MANUFACTURER, VERSION
-from .device_settings import DAY_NAMES, DeviceSettingEntity, heat_pumps
+from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .hub import Device, PowerPilotHub
 
 
@@ -36,6 +36,11 @@ async def async_setup_entry(
                 DeviceSwitch(hub, entry, device, day, f"{day}_enabled", name,
                              "mdi:calendar-today")
             )
+    for device in ev_chargers(hub):
+        entities.append(
+            DeviceSwitch(hub, entry, device, "solar_charging", "solar_charging",
+                         "Charge on solar surplus", "mdi:solar-power")
+        )
     async_add_entities(entities)
 
 

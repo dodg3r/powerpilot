@@ -7,9 +7,10 @@ and shows it in one place: a house with live energy flows and a price chart
 that marks what the planner would do (charge battery, discharge, idle, charge
 car, heat).
 
-> **Version 0.1 is read only.** PowerPilot never sends a command to any
-> device. Your existing apps and integrations keep control, so warranties are
-> not affected. Control will come later, device by device, when you decide.
+> **Read only by default.** PowerPilot sends nothing to a device unless you
+> pick the mode Control for it. Since 0.16 only EV chargers offer Control
+> (their current and on / off); the home battery and heat pumps stay read
+> only / shadow, so their warranties are not affected.
 
 ## Status
 
@@ -23,7 +24,8 @@ car, heat).
 | Price chart (price + addition, VAT) | Read only (0.2) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
 | EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
-| EV control | Planned (moves in from EV Smart Charger) |
+| EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
+| Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current |
 
 ## Installation
 
@@ -80,6 +82,17 @@ panels and the home battery are devices (see below).
 | Grid export power | Only if import and export are separate sensors |
 | Outdoor temperature | Optional. The house use estimate follows it (else the first heat pump's outdoor sensor) |
 | Weather forecast | Optional weather entity; the battery plan counts on more use in colder hours ahead |
+| Main fuse (A) | Optional (0.16). 0 = no load balancing |
+| Fuse margin (A) | Room kept below the fuse, default 1 A |
+| Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
+
+**Load balancing** (0.16): with a main fuse, `sensor.powerpilot_main_fuse`
+shows the highest phase current, each phase, the room left for the EV
+chargers and whether a phase is over the fuse. The chargers share the room
+in their order in the device list. An overload lowers the current at once,
+a phase far over the fuse stops charging, more current comes back slowly
+(one step every 20 s) and data that goes missing drops the charger to its
+minimum, then stops it (the fuse logic of EV Smart Charger).
 
 The house consumption is worked out: solar + grid − battery charging.
 `sensor.powerpilot_house` also has `solar_self_use_w` (solar used at home,
@@ -291,11 +304,40 @@ the heat pump.
 | Charger status | sensor, binary_sensor, select | No |
 | Energy (kWh, increasing meter) | sensor | Power or energy |
 | Charge plan (e.g. EV Smart Charger's `sensor.…evsc_night_charge_plan`) | sensor | No |
+| Car battery level (%) | sensor, number, input_number | For PowerPilot's own plan |
+| Charging current setting (A) | number, input_number | For Control |
+| Charger on / off | switch, input_boolean | For Control |
+
+Fixed facts: car battery size (kWh, 0 = no planned charging), phases (1 or
+3), lowest and highest current (A).
 
 Status: `charging` (above 100 W), `idle` or `unknown`; the charger's own
 status is the attribute `charger_status`. With a charge plan the status
 sensor also has `planned_hours` and `planned_kwh`, and the battery plan
 counts those hours as a load (see the battery planner).
+
+**PowerPilot's own charging** (0.16, from EV Smart Charger):
+
+- `select.powerpilot_<slug>_mode`: Read (default), Shadow or **Control**.
+- `number.powerpilot_<slug>_target_soc` (default 80 %),
+  `select.powerpilot_<slug>_ready_by` (default 07:00, every 15 minutes) and
+  `switch.powerpilot_<slug>_solar_charging` (on).
+- The energy the car misses to the target is placed on the cheapest hours
+  with a known price before the ready-by time, at the highest current. An
+  hour with forecast solar surplus counts at what the solar would sell for.
+  Outside those hours the car takes live solar surplus (what is sold now
+  plus what the car already takes), from the lowest current up.
+- The main fuse has the last word (see Grid meter).
+- `sensor.powerpilot_<slug>_charge_plan`: `charge` (planned hour), `solar`,
+  `paused` (the main fuse), `idle`; attributes `reason`, `car_soc`,
+  `needed_kwh`, `deadline`, `planned_hours`, `planned_kwh`, `solar_hours`,
+  `want_a` (before the fuse), `current_a` (after it), `fuse_state`,
+  `setpoint_a` and `hours`.
+- Shadow shows what PowerPilot would set. Control sets the charger's current
+  (a lower current at once, a higher one at most every 30 s) and turns it on
+  and off. Back to Read or Shadow, PowerPilot leaves the charger as it is.
+- Without a linked charge plan sensor, PowerPilot's own plan is the car's
+  load in the battery plan.
 
 ### Other
 

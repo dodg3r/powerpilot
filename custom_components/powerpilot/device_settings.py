@@ -77,4 +77,9 @@ class DeviceSettingEntity(RestoreEntity):
 
 
 def heat_pumps(hub: PowerPilotHub) -> list[Device]:
-    return [d for d in hub.devices if d.settings is not None]
+    return [d for d in hub.devices if d.settings is not None and not d.is_ev]
+
+
+def ev_chargers(hub: PowerPilotHub) -> list[Device]:
+    """EV chargers with PowerPilot's own charging (v0.16.0)."""
+    return hub.ev_chargers

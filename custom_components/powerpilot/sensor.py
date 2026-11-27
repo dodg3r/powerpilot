@@ -46,8 +46,12 @@ async def async_setup_entry(
         # A battery has no energy meter (its level is on the status sensor).
         if device.type != "battery":
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
-        if device.settings is not None:
+        if device.settings is not None and not device.is_ev:
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
+        if device.is_ev:
+            entities.append(ChargePlanSensor(hub, entry, device))
+    if hub.fuse_a > 0:
+        entities.append(MainFuseSensor(hub, entry))
     async_add_entities(entities)
 
 
@@ -427,3 +431,83 @@ def _self_use(house) -> float | None:
 
 def _start_of_day(now: datetime) -> datetime:
     return now.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+class ChargePlanSensor(DeviceEntity):
+    """PowerPilot's own EV charging (v0.16.0): charge (a planned hour), solar
+    (live surplus), paused (the main fuse), idle; the plan and the current
+    are attributes. Only the mode Control sends anything to the charger."""
+
+    _attr_name = "Charge plan"
+    _attr_icon = "mdi:ev-plug-type2"
+    _unrecorded_attributes = frozenset({"hours"})
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "charge_plan")
+
+    def _update_from_hub(self) -> None:
+        plan = self.device.ev_plan
+        settings = self.device.settings
+        ev = self.device.ev
+        self._attr_native_value = plan.state if plan else None
+        self._attr_extra_state_attributes = {
+            "mode": settings.mode,
+            "reason": plan.reason if plan else None,
+            "target_soc": settings.target_soc,
+            "ready_by": settings.ready_by,
+            "solar_charging": settings.solar_charging,
+            "car_soc": self.device.car_soc,
+            "needed_kwh": plan.needed_kwh if plan else None,
+            "deadline": plan.deadline.isoformat() if plan and plan.deadline else None,
+            "planned_hours": [s.isoformat() for s in plan.planned] if plan else [],
+            "planned_kwh": round(sum(plan.kwh_by_hour().values()), 2) if plan else 0.0,
+            "solar_hours": plan.solar_hours if plan else 0,
+            "want_a": plan.want_a if plan else 0,
+            "current_a": plan.allowed_a if plan else 0,
+            "fuse_state": self.device.fuse_state,
+            "setpoint_a": self.device.setpoint_a,
+            "phases": ev.phases,
+            "min_a": ev.min_a,
+            "max_a": ev.max_a,
+            "power_kw": plan.power_kw if plan else ev.power_kw(ev.max_a),
+            "unit": self.hub.price_unit,
+            "hours": plan.hours if plan else [],
+        }
+
+
+class MainFuseSensor(PowerPilotEntity):
+    """The main fuse (v0.16.0): the highest phase current now (A); each
+    phase, the room left for the chargers and whether it is overloaded are
+    attributes."""
+
+    _attr_name = "Main fuse"
+    _attr_icon = "mdi:fuse"
+    _attr_native_unit_of_measurement = "A"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "main_fuse")
+
+    def _update_from_hub(self) -> None:
+        limit = self.hub.fuse_limit
+        self._attr_native_value = (
+            round(limit.max_grid_a, 1) if limit is not None and limit.max_grid_a is not None else None
+        )
+        self._attr_extra_state_attributes = {
+            "fuse_a": self.hub.fuse_a,
+            "valid": limit.valid if limit else False,
+            "room_a": round(limit.limit_a, 1) if limit and limit.limit_a is not None else None,
+            "bottleneck_phase": limit.bottleneck_phase if limit else None,
+            "overloaded": limit.overloaded if limit else False,
+            "reason": limit.reason if limit else "no EV charger",
+            "phases": [
+                {
+                    "phase": r.phase,
+                    "grid_a": None if r.grid_current_a is None else round(r.grid_current_a, 1),
+                    "house_a": None if r.house_current_a is None else round(r.house_current_a, 1),
+                    "charger_a": round(r.charger_current_a, 1),
+                    "source": r.source,
+                }
+                for r in (limit.phases if limit else [])
+            ],
+        }

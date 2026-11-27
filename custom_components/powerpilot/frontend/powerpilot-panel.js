@@ -13,7 +13,14 @@
  *   schedule, outdoor limit; home battery since v0.13.0: mode, planner
  *   settings, plan against outcome; solar: forecast, self-use, export).
  * - Settings: only what spans devices (battery covers EV charging, debug
- *   log). The devices come from the house sensor's `devices`
+ *   log).
+ * - EV chargers (v0.16.0): mode Read / Shadow / Control, target level,
+ *   ready by, solar charging and the charge plan on the charger's tab; the
+ *   main fuse (current per phase, room for the chargers) on the Overview.
+ *   The panel only changes PowerPilot's own settings; Control is carried
+ *   out by the integration, never by the panel.
+ * - Renders are held while a pointer is down (v0.16.0), so a tap is never
+ *   lost to a re-render between press and release. The devices come from the house sensor's `devices`
  * attribute; each has sensor.powerpilot_<slug>_status / _energy_today.
  *
  * Draws the house with its energy flows, the electricity price and the
@@ -37,6 +44,13 @@ const HP_SETTINGS = [
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
+// An EV charger's own settings (v0.16.0): [domain, entity key].
+const EV_SETTINGS = [
+  ["select", "mode"], ["select", "ready_by"], ["number", "target_soc"], ["switch", "solar_charging"],
+];
+const FUSE = "sensor.powerpilot_main_fuse";
+// Longest a render is held for a pressed pointer (ms).
+const HOLD_MS = 3000;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
@@ -78,7 +92,8 @@ const TEXT = {
     auto: {
       title: "Automation",
       summary: "{n} on automation · drawing {power} now",
-      none: "No device is on automation yet. Set a heat pump or the home battery to Shadow on its tab.",
+      none: "No device is on automation yet. Set a heat pump, the home battery or an EV charger to Shadow on its tab.",
+      control: "Auto (control)",
       shadow: "Auto (shadow)",
       evsc: "Auto (EV Smart Charger)",
       readOnly: "Read only",
@@ -196,7 +211,47 @@ const TEXT = {
     tabs: { overview: "Overview", settings: "Settings", devices: "Devices" },
     modeTitle: "Battery mode",
     modeNote: "Read: PowerPilot only shows the battery. Shadow: it also plans and shows the plan. Nothing is ever sent to the battery.",
-    modes: { read: "Read", shadow: "Shadow" },
+    modes: { read: "Read", shadow: "Shadow", control: "Control" },
+    controlsEv: "Controls EV charging",
+    ev: {
+      title: "Charge plan",
+      readNote: "Read mode: no charge plan. Pick Shadow to see what PowerPilot would do, Control to let it charge the car.",
+      modeNotes: {
+        read: "Read: PowerPilot only shows the charger.",
+        shadow: "Shadow: PowerPilot plans the charging and shows what it would set. Nothing is sent to the charger.",
+        control: "Control: PowerPilot sets the charger's current and turns it on and off, within the main fuse.",
+      },
+      target: "Target level",
+      readyBy: "Ready by",
+      readyByShort: "Ready by",
+      solar: "Charge on solar surplus",
+      settingsNote: "The missing energy is placed on the cheapest hours before the ready-by time; an hour with forecast solar surplus counts at what the solar would sell for. Outside those hours the car can take live surplus.",
+      states: { charge: "Charging (planned hour)", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
+      reasons: {
+        planned: "cheap hour", solar_surplus: "solar surplus", target_reached: "target reached",
+        waiting: "planned later", no_car_level: "no car level", no_capacity: "no battery size set",
+        no_prices: "no prices yet", fuse_limit: "main fuse",
+      },
+      wouldSet: "Would set the charger to {a}",
+      sets: "Sets the charger to {a}",
+      off: "off",
+      carLevel: "Car level",
+      needed: "Energy needed",
+      planned: "Planned",
+      wants: "Wants",
+      fuseAllows: "Main fuse allows",
+      trip: "stop",
+      legendCharge: "Planned charging",
+    },
+    fuse: {
+      title: "Main fuse",
+      house: "House",
+      chargers: "EV chargers",
+      room: "Room for the chargers",
+      status: "Status",
+      overloaded: "Over the fuse",
+      noData: "No current readings yet (phase current sensors or the grid meter).",
+    },
     readBadge: "Read mode",
     history: "Plan against outcome",
     historyNote: "Per day: what the plan counted on saving and what the battery really saved (from the meters).",
@@ -253,7 +308,8 @@ const TEXT = {
     auto: {
       title: "Automatik",
       summary: "{n} på automatik · drar {power} nu",
-      none: "Ingen enhet går på automatik än. Sätt en värmepump eller hemmabatteriet på Skugga under dess flik.",
+      none: "Ingen enhet går på automatik än. Sätt en värmepump, hemmabatteriet eller en elbilsladdare på Skugga under dess flik.",
+      control: "Auto (styr)",
       shadow: "Auto (skugga)",
       evsc: "Auto (EV Smart Charger)",
       readOnly: "Bara läsning",
@@ -371,7 +427,47 @@ const TEXT = {
     tabs: { overview: "Översikt", settings: "Inställningar", devices: "Enheter" },
     modeTitle: "Batteriets läge",
     modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: planen görs också och visas. Inget skickas någonsin till batteriet.",
-    modes: { read: "Läsa", shadow: "Skugga" },
+    modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
+    controlsEv: "Styr elbilsladdning",
+    ev: {
+      title: "Laddplan",
+      readNote: "Läsläge: ingen laddplan. Välj Skugga för att se vad PowerPilot skulle göra, Styra för att låta den ladda bilen.",
+      modeNotes: {
+        read: "Läsa: PowerPilot visar bara laddaren.",
+        shadow: "Skugga: PowerPilot planerar laddningen och visar vad den skulle ställa in. Inget skickas till laddaren.",
+        control: "Styra: PowerPilot ställer in laddarens ström och slår på och av den, inom huvudsäkringen.",
+      },
+      target: "Målnivå",
+      readyBy: "Klar till",
+      readyByShort: "Klar till",
+      solar: "Ladda på solöverskott",
+      settingsNote: "Energin som saknas läggs på de billigaste timmarna före klar-tiden; en timme med prognosat solöverskott räknas till vad solelen skulle säljas för. Utanför de timmarna kan bilen ta överskott direkt.",
+      states: { charge: "Laddar (planerad timme)", solar: "Laddar på sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
+      reasons: {
+        planned: "billig timme", solar_surplus: "solöverskott", target_reached: "målet nått",
+        waiting: "planerad senare", no_car_level: "ingen bilnivå", no_capacity: "ingen batteristorlek angiven",
+        no_prices: "inga priser än", fuse_limit: "huvudsäkringen",
+      },
+      wouldSet: "Skulle ställa laddaren på {a}",
+      sets: "Ställer laddaren på {a}",
+      off: "av",
+      carLevel: "Bilens nivå",
+      needed: "Energi som behövs",
+      planned: "Planerat",
+      wants: "Vill ha",
+      fuseAllows: "Säkringen tillåter",
+      trip: "stopp",
+      legendCharge: "Planerad laddning",
+    },
+    fuse: {
+      title: "Huvudsäkring",
+      house: "Huset",
+      chargers: "Elbilsladdare",
+      room: "Utrymme för laddarna",
+      status: "Status",
+      overloaded: "Över säkringen",
+      noData: "Inga strömvärden än (fasströmsensorer eller nätmätaren).",
+    },
     readBadge: "Läsläge",
     history: "Plan mot utfall",
     historyNote: "Per dygn: vad planen räknade med att spara och vad batteriet faktiskt sparade (från mätarna).",
@@ -434,6 +530,30 @@ class PowerPilotPanel extends HTMLElement {
     this._device = this._device || "";
     this._key = "";
     this.attachShadow({ mode: "open" });
+    // A state change between press and release would replace the pressed
+    // button and the click would be lost (tabs needing two taps): hold
+    // renders while a pointer is down, catch up on release.
+    this._pointer = 0;
+    this._pending = false;
+    this.shadowRoot.addEventListener("pointerdown", () => { this._pointer = Date.now(); }, true);
+    this._release = () => {
+      if (!this._pointer) return;
+      this._pointer = 0;
+      if (!this._pending) return;
+      this._pending = false;
+      // After the click that follows the release.
+      setTimeout(() => { if (this._hass) this.hass = this._hass; }, 0);
+    };
+  }
+
+  connectedCallback() {
+    window.addEventListener("pointerup", this._release, true);
+    window.addEventListener("pointercancel", this._release, true);
+  }
+
+  disconnectedCallback() {
+    window.removeEventListener("pointerup", this._release, true);
+    window.removeEventListener("pointercancel", this._release, true);
   }
 
   set hass(hass) {
@@ -442,14 +562,19 @@ class PowerPilotPanel extends HTMLElement {
     const deviceIds = this._devices(hass).flatMap((d) => [
       this._statusId(d), this._energyId(d),
       ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
+      ...(d.type === "ev_charger" ? [this._chargePlanId(d), ...EV_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
     ]);
-    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, DEBUG_LOG, ...SETTINGS.map((x) => x.id), ...deviceIds]
+    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, DEBUG_LOG, FUSE, ...SETTINGS.map((x) => x.id), ...deviceIds]
       .map((id) => {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
       })
       .join("#") + `#${hass.language}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     if (key === this._key) return;
+    if (this._pointer && Date.now() - this._pointer < HOLD_MS) {
+      this._pending = true;
+      return;
+    }
     this._key = key;
     this._render();
   }
@@ -483,14 +608,29 @@ class PowerPilotPanel extends HTMLElement {
     return `sensor.powerpilot_${d.slug}_schedule`;
   }
 
+  _chargePlanId(d) {
+    return `sensor.powerpilot_${d.slug}_charge_plan`;
+  }
+
   _hpId(d, domain, key) {
     return `${domain}.powerpilot_${d.slug}_${key}`;
   }
 
-  // Only a heat pump's own settings, of a heat pump PowerPilot lists.
+  // Only a device's own PowerPilot settings: a heat pump's (v0.9.0) or an
+  // EV charger's (v0.16.0), of a device PowerPilot lists.
   _isHpSetting(entityId, domain) {
-    return this._devices().filter((d) => d.type === "heat_pump").some((d) =>
-      HP_SETTINGS.some(([dom, key]) => dom === domain && entityId === this._hpId(d, dom, key)));
+    const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS };
+    return this._devices().filter((d) => lists[d.type]).some((d) =>
+      lists[d.type].some(([dom, key]) => dom === domain && entityId === this._hpId(d, dom, key)));
+  }
+
+  // The EV chargers PowerPilot controls (mode Control).
+  _controlled(devices) {
+    return devices.filter((d) => {
+      if (d.type !== "ev_charger") return false;
+      const m = this._hass.states[this._hpId(d, "select", "mode")];
+      return m && m.state === "control";
+    });
   }
 
   // Tabs: overview, one per device (or one "devices" tab), settings.
@@ -584,6 +724,7 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       body = `
           ${this._houseCard(t, house, devices)}
+          ${this._fuseCard(t)}
           ${this._autoCard(t, devices)}
           ${this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
@@ -593,7 +734,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="toolbar">
         <span class="menu"></span>
         <div class="title">${t.title}</div>
-        <span class="badge">${t.readOnly}</span>
+        <span class="badge">${this._controlled(devices).length ? t.controlsEv : t.readOnly}</span>
       </div>
       <div class="tabs" role="tablist">
         ${tabs.map((tab) => `
@@ -1173,7 +1314,131 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  // Only a heat pump's own selects, only options they offer.
+  /* ---------- EV charging (v0.16.0) ---------- */
+
+  _evSettingsCard(t, d) {
+    const e = t.ev;
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const m = mode ? mode.state : "read";
+    return `
+      <div class="card">
+        <h2>${t.hp.settingsTitle}</h2>
+        <div class="setting-block">
+          <span class="setting-name">${t.hp.mode}</span>
+          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
+          <p class="muted small">${e.modeNotes[m] || e.modeNotes.read}</p>
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.target}</span>
+          ${this._stepper(t, this._hpId(d, "number", "target_soc"), 0)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.readyBy}</span>
+          ${this._timeSelect(this._hpId(d, "select", "ready_by"), e.readyBy)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.solar}</span>
+          ${this._switchButton(this._hpId(d, "switch", "solar_charging"), e.solar)}
+        </div>
+        <p class="muted small">${e.settingsNote}</p>
+      </div>`;
+  }
+
+  _evPlanCard(t, d) {
+    const e = t.ev;
+    const st = this._hass.states[this._chargePlanId(d)];
+    if (!st) return "";
+    const a = st.attributes;
+    if (a.mode === "read") {
+      return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p></div>`;
+    }
+    const hours = Array.isArray(a.hours) ? a.hours : [];
+    const cells = hours.map((hour, i) => {
+      const date = new Date(hour.start);
+      const on = hour.charge ? 1 : 0;
+      const solar = on && Number(hour.surplus_kwh) > 0;
+      const tick = date.getHours() % 3 === 0
+        ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
+      return `<div class="sched-cell ev${i === 0 ? " now" : ""}${solar ? " solar" : ""}"
+        title="${this._hourLabel(hour.start)}"><i style="height:${on * 100}%"></i>${tick}</div>`;
+    }).join("");
+    const control = a.mode === "control";
+    const now = e.states[st.state] || e.states.idle;
+    const reason = e.reasons[a.reason] || "";
+    const amps = (v) => `${this._num(Number(v) || 0, 0)} A`;
+    const action = Number(a.current_a) > 0
+      ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
+      : (control ? e.sets : e.wouldSet).replace("{a}", e.off);
+    const stats = [
+      [e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
+      [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
+      [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
+      [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
+      [e.wants, amps(a.want_a)],
+      [e.fuseAllows, a.fuse_state === "trip" ? e.trip : amps(a.current_a)],
+    ];
+    if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
+    return `
+      <div class="card">
+        <h2>${e.title} <span class="shadow">${t.modes[a.mode] || ""}</span></h2>
+        <div class="plan-now">
+          <b>${now}</b>
+          ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
+        </div>
+        <p class="muted small">${action}</p>
+        ${cells ? `<div class="sched">${cells}</div>
+        <div class="np-legend">
+          <span><i class="dot a-charge"></i>${e.legendCharge}</span>
+          ${Number(a.solar_hours) > 0 ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : ""}
+        </div>` : ""}
+        <div class="stats">
+          ${stats.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}
+        </div>
+      </div>`;
+  }
+
+  // Overview (v0.16.0): the current per phase against the main fuse and the
+  // room left for the chargers. Read only.
+  _fuseCard(t) {
+    const st = this._hass.states[FUSE];
+    if (!st) return "";
+    const f = t.fuse;
+    const a = st.attributes;
+    const fuse = Number(a.fuse_a) || 0;
+    if (!fuse) return "";
+    const phases = Array.isArray(a.phases) ? a.phases : [];
+    const rows = phases.map((p) => {
+      const grid = Number(p.grid_a);
+      const known = p.grid_a !== null && p.grid_a !== undefined && Number.isFinite(grid);
+      const pct = known ? Math.max(0, Math.min(100, (grid / fuse) * 100)) : 0;
+      const ev = known ? Math.max(0, Math.min(pct, (Number(p.charger_a) / fuse) * 100)) : 0;
+      const hot = known && grid > fuse;
+      return `
+        <div class="phase">
+          <span>L${this._esc(p.phase)}</span>
+          <div class="phase-bar${hot ? " hot" : ""}">
+            <i style="width:${(pct - ev).toFixed(1)}%"></i><i class="ev" style="width:${ev.toFixed(1)}%"></i>
+          </div>
+          <b>${known ? `${this._num(grid, 1)} A` : "–"}</b>
+        </div>`;
+    }).join("");
+    const room = a.room_a === null || a.room_a === undefined ? "–" : `${this._num(Number(a.room_a), 0)} A`;
+    return `
+      <div class="card">
+        <h2>${f.title} <span class="shadow">${this._num(fuse, 0)} A</span></h2>
+        ${a.valid ? rows : `<p class="muted">${f.noData}</p>`}
+        <div class="np-legend">
+          <span><i class="dot fuse-house"></i>${f.house}</span>
+          <span><i class="dot a-charge"></i>${f.chargers}</span>
+        </div>
+        <div class="stats">
+          <div><span>${f.room}</span><b>${room}</b></div>
+          ${a.overloaded ? `<div><span>${f.status}</span><b>${f.overloaded}</b></div>` : ""}
+        </div>
+      </div>`;
+  }
+
+  // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
     if (!this._hass || !this._isHpSetting(entityId, "select")) return;
     const st = this._hass.states[entityId];
@@ -1281,7 +1546,8 @@ class PowerPilotPanel extends HTMLElement {
       return { text, strip: this._miniStrip(a.hours.map((x) => [x.start, Number(x.run) || 0])) };
     }
     if (d.type === "ev_charger") {
-      const st = this._hass.states[this._statusId(d)];
+      const own = this._hass.states[this._chargePlanId(d)];
+      const st = own && own.attributes.mode !== "read" ? own : this._hass.states[this._statusId(d)];
       const planned = st && Array.isArray(st.attributes.planned_hours) ? st.attributes.planned_hours : null;
       if (!planned) return null;
       const now = Date.now();
@@ -1316,6 +1582,9 @@ class PowerPilotPanel extends HTMLElement {
         return m && m.state === "shadow" ? a.shadow : null;
       }
       if (d.type === "ev_charger") {
+        const m = this._hass.states[this._hpId(d, "select", "mode")];
+        if (m && m.state === "control") return a.control;
+        if (m && m.state === "shadow") return a.shadow;
         const st = this._hass.states[this._statusId(d)];
         return st && Array.isArray(st.attributes.planned_hours) ? a.evsc : null;
       }
@@ -1336,8 +1605,9 @@ class PowerPilotPanel extends HTMLElement {
     const rows = auto.map(([d, label]) => {
       const run = this._plannedRun(t, d);
       let solar = "";
-      if (d.type === "heat_pump") {
-        const st = this._hass.states[this._scheduleId(d)];
+      const solarOf = d.type === "heat_pump" ? this._scheduleId(d) : d.type === "ev_charger" ? this._chargePlanId(d) : null;
+      if (solarOf) {
+        const st = this._hass.states[solarOf];
         const h = st ? Number(st.attributes.solar_hours) : 0;
         if (h > 0) solar = ` · ${a.onSolar.replace("{h}", this._num(h, 1))}`;
       }
@@ -1432,6 +1702,9 @@ class PowerPilotPanel extends HTMLElement {
       </div>` : "";
     let extra = "";
     if (device.type === "solar") extra = this._solarValueCard(t);
+    if (device.type === "ev_charger" && this._hass.states[this._chargePlanId(device)]) {
+      extra = this._evPlanCard(t, device) + this._evSettingsCard(t, device);
+    }
     if (device.type === "heat_pump") {
       extra = this._scheduleCard(t, device) + this._hpSettingsCard(t, device);
     } else if (device.type === "battery") {
@@ -1512,6 +1785,15 @@ const STYLE = `
     color: var(--primary-text-color); }
   .tabs button.on, .segmented button.on { background: var(--pp-indigo); border-color: var(--pp-indigo); color: #fff; }
   .segmented { display: flex; gap: 6px; }
+  .phase { display: grid; grid-template-columns: 28px 1fr 64px; align-items: center; gap: 8px; margin: 6px 0; }
+  .phase span { font-size: 13px; color: var(--secondary-text-color); }
+  .phase b { text-align: right; font-size: 14px; }
+  .phase-bar { display: flex; height: 12px; border-radius: 6px; overflow: hidden;
+    background: var(--divider-color, rgba(0,0,0,0.12)); }
+  .phase-bar i { display: block; height: 100%; background: var(--pp-soc); }
+  .phase-bar i.ev { background: var(--pp-purple); }
+  .phase-bar.hot i { background: #f85149; }
+  .dot.fuse-house { background: var(--pp-soc); }
   .hchart { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin: 8px 0; }
   .hcol { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
   .hcol span { font-size: 10px; color: var(--secondary-text-color); margin-top: 2px; }

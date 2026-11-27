@@ -14,9 +14,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 ## Rules
 
 - **Read only until the maintainer decides otherwise.** No module sends a
-  command to a device. Control code may be written, but only behind a per
-  device mode (Read / Shadow / Control) that defaults to Read, and Control is
-  not offered in the UI yet. Reason: warranties of battery and heat pump.
+  command to a device, except an EV charger in the mode Control (decided by
+  the maintainer for v0.16.0: the charger's current and on / off only).
+  Control code lives behind a per device mode (Read / Shadow / Control) that
+  defaults to Read. The home battery and heat pumps never offer Control.
+  Reason: warranties of battery and heat pump.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
@@ -37,8 +39,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   without a battery is a common, first-class case.
 - When we make a change, include everything in the change backlog (user
   rule; the backlog lives in project memory).
-- Mode per device: Read (default) / Shadow. Control exists only as a
-  constant and is never offered (`DEVICE_MODES_OFFERED`).
+- Mode per device: Read (default) / Shadow. Control is offered only for EV
+  chargers (`EV_MODES_OFFERED`); heat pumps and the battery use
+  `DEVICE_MODES_OFFERED` (no Control). The panel never calls a device
+  service itself; Control is carried out by the hub.
 - Fixed facts (battery size, charge / discharge power) belong in the config
   flow; settings that change over time are number / select / switch
   entities. Home Assistant 2023.1 has no `time` platform: times are selects
@@ -94,6 +98,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   sensor's `planned` / `power_kw` attributes (EV Smart Charger, v0.10.0).
   `PlanHour.ev_kwh` takes solar surplus first; the battery covers it only
   with `BatterySpec.covers_ev` (`switch.powerpilot_battery_covers_ev`)
+- `ev_charge.py` — pure (v0.16.0): PowerPilot's own EV charging, brought in
+  from EV Smart Charger. `EvSettings` (mode, target level, ready by, solar
+  charging), `EvCharger` (phases, min / max A, car battery size),
+  `plan_ev` (missing energy on the cheapest hours before the deadline,
+  surplus hours at their effective price, else live solar surplus) and
+  `apply_ceiling` (the main fuse). `charge_planner.py` and `fuse_math.py`
+  are EV Smart Charger's (v2.56.0) planner and fuse logic, verbatim. The
+  hub reads the fuse (phase current sensors, else the grid power split
+  evenly), shares the room between chargers in list order and, in Control
+  only, sets the current (`number` / `input_number`) and on / off
+  (`switch` / `input_boolean`)
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
@@ -156,6 +171,44 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.16.0
+- EV charging moves in from EV Smart Charger. An EV charger device gets
+  its own mode Read (default) / Shadow / **Control**
+  (`select.powerpilot_<slug>_mode`), a target level
+  (`number.powerpilot_<slug>_target_soc`, 80 %), a ready-by time
+  (`select.powerpilot_<slug>_ready_by`, 07:00) and solar charging
+  (`switch.powerpilot_<slug>_solar_charging`, on). The energy the car
+  misses is placed on the cheapest hours before the ready-by time; an hour
+  with forecast solar surplus counts at what the solar would sell for, so
+  the car moves onto the sun when that is cheaper. Outside those hours the
+  car takes live solar surplus. New device fields: car battery level, the
+  charger's current setting and on / off, and the fixed facts car battery
+  size, phases, lowest and highest current.
+- Control is offered for EV chargers only (the maintainer's decision): it
+  sets the charger's current (lower at once, higher at most every 30 s)
+  and turns it on and off. Shadow shows what it would set. The home
+  battery and heat pumps stay read only.
+- Load balancing on the main fuse: new grid fields main fuse (A), fuse
+  margin (A, default 1) and phase current sensors L1-L3 (else the grid
+  power split over three phases). EV Smart Charger's fuse logic (lower at
+  once on an overload, stop far over the fuse, ramp up slowly, fail safe
+  on missing data) limits the chargers, which share the room in list
+  order. New `sensor.powerpilot_main_fuse`.
+- `sensor.powerpilot_<slug>_charge_plan`: state `charge` / `solar` /
+  `paused` / `idle`, with the reason, the plan, `want_a`, `current_a`,
+  `fuse_state` and the hours. Without a linked charge plan sensor the own
+  plan is the car's load in the battery plan.
+- PowerPilot page: the charger's tab has its charge plan (hours ahead,
+  car level, energy needed, what it wants and what the fuse allows, "would
+  set" / "sets") and its settings; the Overview has a main fuse card (each
+  phase's current against the fuse, the chargers' part, the room left) and
+  the Automation card lists chargers in Shadow / Control. The badge says
+  "Controls EV charging" when a charger is in Control.
+- FIX: switching tabs sometimes took two taps. A state change between
+  press and release re-rendered the page and replaced the pressed button;
+  renders now wait while a pointer is down (at most 3 s) and catch up on
+  release.
 
 ### v0.15.1
 - FIX: the sentence under the house said "The sun covers the house" when
