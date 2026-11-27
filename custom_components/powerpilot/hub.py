@@ -83,6 +83,7 @@ from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
+from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
 from .history import HISTORY_VERSION, HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
@@ -446,6 +447,10 @@ class PowerPilotHub:
         # What is learnt and counted, kept over a restart (v0.22.0).
         self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
         self._history_asked: float | None = None
+        # Every finished hour per day, ~365 days, to browse back (v0.24.0).
+        self.day_log = DayLog()
+        self._hour_meter = HourMeter()
+        self._day_store = Store(hass, DAY_LOG_VERSION, f"{DOMAIN}.{entry_id}.days")
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
         self.notify_enabled: dict[str, bool] = {e: True for e in NOTIFY_EVENTS}
@@ -515,6 +520,7 @@ class PowerPilotHub:
     async def async_setup(self) -> None:
         await self._async_restore_debug_log()
         await self._async_restore_history()
+        await self._async_restore_day_log()
         _LOGGER.debug(
             "Setup %s: price sensor %s, %d device(s), battery planner %s",
             VERSION, self.price_entity, len(self.devices),
@@ -573,6 +579,16 @@ class PowerPilotHub:
             await self._store.async_save(self._history_data())
         except Exception:  # noqa: BLE001 - unloading must not fail on it
             _LOGGER.exception("Saving the history failed")
+        try:
+            # The hour in progress so far; after a restart the rest of the
+            # hour is added to it.
+            meter = self._hour_meter
+            if meter.start is not None and meter.seconds > 0:
+                self.day_log.add(dt_util.as_local(meter.start), meter.finish())
+                self._hour_meter = HourMeter()
+            await self._day_store.async_save(self.day_log.dump())
+        except Exception:  # noqa: BLE001 - unloading must not fail on it
+            _LOGGER.exception("Saving the day log failed")
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -873,6 +889,10 @@ class PowerPilotHub:
                     current_hour.strftime("%H:%M"), snap.action, snap.reason,
                     len(snap.hours), snap.saving, snap.ev_kwh,
                 )
+        try:
+            self._update_day_log(now, current_hour, prices)
+        except Exception:  # noqa: BLE001 - the day log must never stop the hub
+            _LOGGER.exception("Day log failed")
         # Keep what was learnt and counted: at most once a minute (a delayed
         # save restarts its timer on every call, so it is only asked for
         # once a minute) and when Home Assistant stops.
@@ -909,6 +929,50 @@ class PowerPilotHub:
         if data:
             self._hourly_load = load_history(self._history_parts(), data, dt_util.now().date())
             _LOGGER.debug("History restored: %s", sorted(data))
+
+    # ---------- History per day (v0.24.0) ----------
+
+    def _update_day_log(
+        self, now: datetime, current_hour: datetime, prices: dict[datetime, float]
+    ) -> None:
+        """Measure the hour in progress; a finished hour goes into the day
+        log with what the battery planner planned and did in it."""
+        house = self.house_snapshot
+        grid = house.grid_w if house else None
+        values = {
+            "import": max(0.0, grid) if grid is not None else None,
+            "export": max(0.0, -grid) if grid is not None else None,
+            "solar": house.solar_w if house else None,
+            "house": house.house_w if house else None,
+            "battery": house.battery_w if house else None,
+        }
+        start = self._hour_meter.start
+        done = self._hour_meter.add(
+            now, current_hour, values, prices.get(current_hour),
+            self._raw_prices.get(current_hour),
+            house.battery_soc if house else None,
+        )
+        if done is None or start is None:
+            return
+        plan_hour = None
+        if self.planner is not None:
+            for h in list(getattr(self.planner, "_history", None) or []):
+                try:
+                    if datetime.fromisoformat(h.get("start")) == start:
+                        plan_hour = h
+                except (TypeError, ValueError):
+                    continue
+        self.day_log.add(dt_util.as_local(start), add_plan(done, plan_hour))
+        self.day_log.prune(dt_util.as_local(now).date())
+        self._day_store.async_delay_save(self.day_log.dump, 5)
+
+    async def _async_restore_day_log(self) -> None:
+        try:
+            data = await self._day_store.async_load()
+        except Exception:  # noqa: BLE001 - a broken file is a fresh start
+            _LOGGER.exception("Reading the day log failed")
+            return
+        self.day_log = DayLog.load(data, dt_util.now().date())
 
     # ---------- Notifications to the mobile app (v0.22.0) ----------
 

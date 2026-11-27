@@ -26,6 +26,7 @@ from .const import (
     PLATFORMS,
     VERSION,
 )
+from .day_view import async_register as async_register_day_view
 from .hub import PowerPilotHub
 
 _LOGGER = logging.getLogger(__name__)
@@ -40,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
+    async_register_day_view(hass)
     _remove_stale_devices(hass, entry, hub)
     _remove_old_ev_entities(hass, entry, hub)
     await _async_register_panel(hass, entry.data.get(CONF_NAME) or PANEL_TITLE)

@@ -1,0 +1,132 @@
+"""One past day for the page (v0.24.0): ``powerpilot/day`` over the websocket.
+
+The page asks for a date; the answer is that day's hours from PowerPilot's
+day log and Home Assistant's long-term statistics (``day_history`` does the
+math). Read only: nothing is written and no device is touched.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+import logging
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_POWER,
+    CONF_GRID_EXPORT,
+    CONF_GRID_INVERT,
+    CONF_GRID_POWER,
+    CONF_PRICE_ADDITION,
+    CONF_PRICE_VAT,
+    CONF_SOLAR_POWER,
+    DEFAULT_PRICE_ADDITION,
+    DEFAULT_PRICE_VAT,
+    DOMAIN,
+)
+from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
+from .devices import entity_list
+
+_LOGGER = logging.getLogger(__name__)
+WS_DAY = f"{DOMAIN}/day"
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    """Register the command once per Home Assistant start."""
+    data = hass.data.setdefault(DOMAIN, {})
+    if data.get("_ws_registered"):
+        return
+    websocket_api.async_register_command(hass, ws_day)
+    data["_ws_registered"] = True
+
+
+def _stat_ids(hass: HomeAssistant, hub) -> StatIds:
+    registry = er.async_get(hass)
+
+    def own(key: str) -> str | None:
+        return registry.async_get_entity_id("sensor", DOMAIN, f"{hub.entry_id}_{key}")
+
+    config = hub.config
+    return StatIds(
+        price=own("price"),
+        house=own("house"),
+        grid=config.get(CONF_GRID_POWER) or None,
+        grid_export=config.get(CONF_GRID_EXPORT) or None,
+        grid_invert=bool(config.get(CONF_GRID_INVERT)),
+        solar=entity_list(config.get(CONF_SOLAR_POWER)),
+        battery=config.get(CONF_BATTERY_POWER) or None,
+        battery_invert=bool(config.get(CONF_BATTERY_INVERT)),
+    )
+
+
+async def async_statistics(hass: HomeAssistant, ids: list[str], start, end) -> dict:
+    """Hourly means from the recorder (powers in W); {} without it."""
+    if not ids or "recorder" not in hass.config.components:
+        return {}
+    try:
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import (
+            statistics_during_period,
+        )
+
+        return await get_instance(hass).async_add_executor_job(
+            statistics_during_period,
+            hass, start, end, set(ids), "hour", {"power": "W"}, {"mean"},
+        ) or {}
+    except Exception:  # noqa: BLE001 - statistics are a bonus, never an error
+        _LOGGER.debug("Reading statistics failed", exc_info=True)
+        return {}
+
+
+async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
+    tz = dt_util.get_time_zone(hass.config.time_zone) or dt_util.DEFAULT_TIME_ZONE
+    starts = day_starts(day, tz)
+    ids = _stat_ids(hass, hub)
+    rows = {}
+    if starts:
+        rows = await async_statistics(
+            hass, ids.all(), starts[0], starts[-1] + timedelta(hours=1)
+        )
+    addition = float(hub.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION)
+    vat = float(hub.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT)
+    stat_hours = stats_hours(starts, rows, ids, addition, vat)
+    result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
+    today = dt_util.now().date()
+    result.update(
+        {
+            "today": day == today,
+            "unit": hub.price_unit,
+            "first_log_day": hub.day_log.first_day,
+            "oldest_day": (today - timedelta(days=DAYS_KEPT - 1)).isoformat(),
+            "has_grid": bool(hub.config.get(CONF_GRID_POWER)),
+        }
+    )
+    return result
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_DAY,
+        vol.Required("date"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_day(hass: HomeAssistant, connection, msg: dict) -> None:
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    hub = hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    try:
+        day = date.fromisoformat(msg["date"])
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", "date must be YYYY-MM-DD")
+        return
+    connection.send_result(msg["id"], await async_day(hass, hub, day))

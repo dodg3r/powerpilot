@@ -1,0 +1,445 @@
+"""History per day: browse back day by day (pure, v0.24.0).
+
+Two sources make up a past day:
+
+- PowerPilot's own day log: every finished hour is kept with what it cost
+  and what the battery planned and did (``HourMeter`` measures the hour,
+  ``DayLog`` keeps the last ``DAYS_KEPT`` days). It exists from v0.24.0 on.
+- Home Assistant's long-term statistics: hourly means of the price sensor,
+  the house sensor and the mapped meters, kept by Home Assistant for as
+  long as it keeps statistics. They reach back before v0.24.0, so older
+  days can be shown too (``stats_hours``). Bought and sold are estimated
+  from the hourly means there.
+
+``build_day`` puts one day together: the day log's hour wins where it
+covers at least half the hour, else the statistics' hour.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, timedelta, timezone, tzinfo
+
+from .planner import classify_actual
+from .price import price_level
+
+DAYS_KEPT = 365
+DAY_LOG_VERSION = 1
+# A gap between two readings counts at most this long (Home Assistant down).
+MAX_GAP_SECONDS = 120.0
+# The day log's hour wins over the statistics from this much of the hour.
+MIN_LOG_SECONDS = 1800.0
+
+# Measured per hour: power in W integrated to kWh.
+FLOWS = ("import", "export", "solar", "house", "battery")
+# The keys of a finished hour.
+HOUR_KEYS = (
+    "price", "spot", "import_kwh", "export_kwh", "import_cost", "export_value",
+    "solar_kwh", "house_kwh", "battery_kwh", "soc", "planned", "actual",
+    "saving_planned", "saving_actual", "seconds",
+)
+TOTAL_KEYS = (
+    "import_kwh", "import_cost", "export_kwh", "export_value",
+    "solar_kwh", "house_kwh", "saving_planned", "saving_actual",
+)
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+def _round(value: float | None, digits: int = 3) -> float | None:
+    return None if value is None else round(value, digits)
+
+
+@dataclass
+class HourMeter:
+    """Measures the hour in progress from the readings the hub takes.
+
+    ``add`` returns the finished hour (a dict of ``HOUR_KEYS``) once a
+    reading falls in a new hour, else None. A gap between two readings is
+    split at the hour's end, and counts at most ``MAX_GAP_SECONDS``.
+    """
+
+    start: datetime | None = None
+    price: float | None = None
+    spot: float | None = None
+    ws: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
+    seen: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
+    import_cost: float = 0.0
+    export_value: float = 0.0
+    soc: float | None = None
+    seconds: float = 0.0
+    _last: datetime | None = None
+    _values: dict = field(default_factory=dict)
+
+    def add(
+        self,
+        now: datetime,
+        hour: datetime,
+        values: dict,
+        price: float | None,
+        spot: float | None,
+        soc: float | None = None,
+    ) -> dict | None:
+        """``values``: W per flow (import / export >= 0, solar, house,
+        battery + = charging), None where not measured."""
+        done = None
+        if self.start is None:
+            self._reset(hour, price, spot)
+        elif hour != self.start:
+            end = self.start + timedelta(hours=1)
+            if self._last is not None and self._last < end <= now:
+                self._count(min(MAX_GAP_SECONDS, (end - self._last).total_seconds()))
+            done = self.finish()
+            self._reset(hour, price, spot)
+            self._last = hour if self._last is not None and now >= hour else None
+        if self._last is not None:
+            self._count(min(MAX_GAP_SECONDS, max(0.0, (now - self._last).total_seconds())))
+        self._last = now
+        self._values = dict(values)
+        if self.price is None:
+            self.price = price
+        if self.spot is None:
+            self.spot = spot
+        if soc is not None:
+            self.soc = soc
+        return done
+
+    def _reset(self, hour: datetime, price: float | None, spot: float | None) -> None:
+        self.start, self.price, self.spot = hour, price, spot
+        self.ws = {k: 0.0 for k in FLOWS}
+        self.seen = {k: 0.0 for k in FLOWS}
+        self.import_cost = self.export_value = 0.0
+        self.soc = None
+        self.seconds = 0.0
+
+    def _count(self, seconds: float) -> None:
+        """The readings held for ``seconds``."""
+        if seconds <= 0 or not self._values:
+            return
+        self.seconds += seconds
+        for key in FLOWS:
+            w = _number(self._values.get(key))
+            if w is None:
+                continue
+            if key in ("import", "export"):
+                w = max(0.0, w)
+            self.ws[key] += w * seconds
+            self.seen[key] += seconds
+        imp = max(0.0, _number(self._values.get("import")) or 0.0) * seconds / 3_600_000
+        exp = max(0.0, _number(self._values.get("export")) or 0.0) * seconds / 3_600_000
+        if self.price is not None:
+            self.import_cost += imp * self.price
+        if self.spot is not None:
+            self.export_value += exp * self.spot
+
+    def finish(self) -> dict:
+        """The hour so far as a finished hour."""
+        kwh = {
+            k: (self.ws[k] / 3_600_000 if self.seen[k] > 0 else None) for k in FLOWS
+        }
+        battery_w = self.ws["battery"] / self.seen["battery"] if self.seen["battery"] else None
+        grid_w = None
+        if self.seen["import"]:
+            grid_w = (self.ws["import"] - self.ws["export"]) / self.seen["import"]
+        return {
+            "price": self.price,
+            "spot": self.spot,
+            "import_kwh": _round(kwh["import"]),
+            "export_kwh": _round(kwh["export"]),
+            "import_cost": _round(self.import_cost) if kwh["import"] is not None else None,
+            "export_value": _round(self.export_value) if kwh["export"] is not None else None,
+            "solar_kwh": _round(kwh["solar"]),
+            "house_kwh": _round(kwh["house"]),
+            "battery_kwh": _round(kwh["battery"]),
+            "soc": self.soc,
+            "planned": None,
+            "actual": classify_actual(battery_w, grid_w),
+            "saving_planned": None,
+            "saving_actual": None,
+            "seconds": round(self.seconds),
+        }
+
+
+def add_plan(record: dict, plan_hour: dict | None) -> dict:
+    """The battery planner's view of the same hour (its ``history`` entry):
+    what was planned, what it did and the saving."""
+    if not isinstance(plan_hour, dict):
+        return record
+    out = dict(record)
+    for key in ("planned", "actual", "saving_planned", "saving_actual"):
+        if plan_hour.get(key) is not None:
+            out[key] = plan_hour[key]
+    if out.get("soc") is None and _number(plan_hour.get("soc")) is not None:
+        out["soc"] = plan_hour["soc"]
+    return out
+
+
+def clean_hour(value) -> dict | None:
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for key in HOUR_KEYS:
+        v = value.get(key)
+        if key in ("planned", "actual"):
+            out[key] = v if isinstance(v, str) else None
+        else:
+            out[key] = _number(v)
+    return out
+
+
+SUMMED_KEYS = (
+    "import_kwh", "export_kwh", "import_cost", "export_value",
+    "solar_kwh", "house_kwh", "battery_kwh", "seconds",
+)
+
+
+def merge_hours(old: dict | None, new: dict) -> dict:
+    """The same hour measured in two parts (a restart in the middle): the
+    amounts are added up, the rest is taken from the later part where known."""
+    if not isinstance(old, dict):
+        return new
+    out = dict(old)
+    for key, value in new.items():
+        if key in SUMMED_KEYS:
+            a, b = _number(old.get(key)), _number(value)
+            out[key] = None if a is None and b is None else round((a or 0.0) + (b or 0.0), 3)
+        elif value is not None:
+            out[key] = value
+    return out
+
+
+@dataclass
+class DayLog:
+    """The finished hours per local day: ``{"2026-11-27": {start_iso: hour}}``."""
+
+    days: dict = field(default_factory=dict)
+
+    def add(self, start: datetime, record: dict) -> None:
+        """``start`` is the hour's local start."""
+        hours = self.days.setdefault(start.date().isoformat(), {})
+        key = start.isoformat()
+        hours[key] = merge_hours(hours.get(key), record)
+
+    def prune(self, today: date, keep: int = DAYS_KEPT) -> None:
+        first = (today - timedelta(days=keep - 1)).isoformat()
+        self.days = {d: h for d, h in self.days.items() if d >= first}
+
+    def hours(self, day: date) -> dict[datetime, dict]:
+        out = {}
+        for start, record in (self.days.get(day.isoformat()) or {}).items():
+            try:
+                when = datetime.fromisoformat(start)
+            except (TypeError, ValueError):
+                continue
+            out[when] = record
+        return out
+
+    @property
+    def first_day(self) -> str | None:
+        return min(self.days) if self.days else None
+
+    def dump(self) -> dict:
+        return {"days": self.days}
+
+    @classmethod
+    def load(cls, data, today: date, keep: int = DAYS_KEPT) -> DayLog:
+        log = cls()
+        if not isinstance(data, dict) or not isinstance(data.get("days"), dict):
+            return log
+        for day, hours in data["days"].items():
+            if not isinstance(day, str) or not isinstance(hours, dict):
+                continue
+            try:
+                date.fromisoformat(day)
+            except ValueError:
+                continue
+            kept = {s: h for s, h in ((s, clean_hour(h)) for s, h in hours.items()) if h}
+            if kept:
+                log.days[day] = kept
+        log.prune(today, keep)
+        return log
+
+
+def day_starts(day: date, tz: tzinfo) -> list[datetime]:
+    """The local starts of every hour of a day (23 or 25 at a clock change)."""
+    start = datetime(day.year, day.month, day.day, tzinfo=tz).astimezone(timezone.utc)
+    starts = []
+    moment = start
+    while True:
+        local = moment.astimezone(tz)
+        if local.date() != day:
+            break
+        starts.append(local)
+        moment += timedelta(hours=1)
+    return starts
+
+
+@dataclass
+class StatIds:
+    """The statistic ids (entity ids) a day is read from."""
+
+    price: str | None = None
+    house: str | None = None
+    grid: str | None = None
+    grid_export: str | None = None
+    grid_invert: bool = False
+    solar: list[str] = field(default_factory=list)
+    battery: str | None = None
+    battery_invert: bool = False
+
+    def all(self) -> list[str]:
+        ids = [self.price, self.house, self.grid, self.grid_export, self.battery, *self.solar]
+        return sorted({i for i in ids if i})
+
+
+def _stat_time(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        seconds = value / 1000 if value > 1e11 else value
+        return datetime.fromtimestamp(seconds, timezone.utc)
+    if isinstance(value, str):
+        try:
+            when = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    return None
+
+
+def _means(rows) -> dict[datetime, float]:
+    out = {}
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        when = _stat_time(row.get("start"))
+        mean = _number(row.get("mean"))
+        if when is not None and mean is not None:
+            out[when] = mean
+    return out
+
+
+def spot_from_total(total: float | None, addition: float, vat_percent: float) -> float | None:
+    """The spot price back from the total price (total / (1 + VAT) - addition)."""
+    if total is None:
+        return None
+    return total / (1 + vat_percent / 100) - addition
+
+
+def stats_hours(
+    starts: list[datetime],
+    rows: dict,
+    ids: StatIds,
+    addition: float,
+    vat_percent: float,
+) -> dict[datetime, dict]:
+    """Hours from Home Assistant's hourly means (powers in W)."""
+    means = {key: _means(value) for key, value in (rows or {}).items()}
+
+    def mean(entity: str | None, start: datetime) -> float | None:
+        if not entity:
+            return None
+        return means.get(entity, {}).get(start.astimezone(timezone.utc))
+
+    out = {}
+    for start in starts:
+        price = mean(ids.price, start)
+        grid = mean(ids.grid, start)
+        export = mean(ids.grid_export, start)
+        net = None
+        if grid is not None:
+            net = -grid if ids.grid_invert else grid
+            if ids.grid_export:
+                net = abs(net) - abs(export) if export is not None else net
+        solar_parts = [mean(s, start) for s in ids.solar]
+        solar = sum(v for v in solar_parts if v is not None) if any(
+            v is not None for v in solar_parts
+        ) else None
+        battery = mean(ids.battery, start)
+        if battery is not None and ids.battery_invert:
+            battery = -battery
+        house = mean(ids.house, start)
+        if all(v is None for v in (price, net, solar, battery, house)):
+            continue
+        spot = spot_from_total(price, addition, vat_percent)
+        imp = max(0.0, net) / 1000 if net is not None else None
+        exp = max(0.0, -net) / 1000 if net is not None else None
+        out[start] = {
+            "price": _round(price, 4),
+            "spot": _round(spot, 4),
+            "import_kwh": _round(imp),
+            "export_kwh": _round(exp),
+            "import_cost": _round(imp * price) if imp is not None and price is not None else None,
+            "export_value": _round(exp * spot) if exp is not None and spot is not None else None,
+            "solar_kwh": _round(solar / 1000) if solar is not None else None,
+            "house_kwh": _round(house / 1000) if house is not None else None,
+            "battery_kwh": _round(battery / 1000) if battery is not None else None,
+            "soc": None,
+            "planned": None,
+            "actual": classify_actual(battery, net),
+            "saving_planned": None,
+            "saving_actual": None,
+            "seconds": None,
+        }
+    return out
+
+
+def build_day(
+    day: date,
+    starts: list[datetime],
+    log_hours: dict[datetime, dict],
+    stat_hours: dict[datetime, dict],
+) -> dict:
+    """One day for the page: every hour (the log's where it covers at least
+    half the hour, else the statistics'), each hour's price level and the
+    day's totals."""
+    hours = []
+    sources = set()
+    log_by_utc = {s.astimezone(timezone.utc): h for s, h in log_hours.items()}
+    stat_by_utc = {s.astimezone(timezone.utc): h for s, h in stat_hours.items()}
+    for start in starts:
+        key = start.astimezone(timezone.utc)
+        log = log_by_utc.get(key)
+        stat = stat_by_utc.get(key)
+        record, source = None, None
+        if log is not None and ((log.get("seconds") or 0) >= MIN_LOG_SECONDS or stat is None):
+            record, source = dict(log), "log"
+            if stat is not None:
+                # The statistics fill what the log did not measure.
+                for k, v in stat.items():
+                    if record.get(k) is None and v is not None:
+                        record[k] = v
+        elif stat is not None:
+            record, source = dict(stat), "stats"
+            if log is not None:
+                # A short log hour still knows what the battery planned.
+                for k in ("planned", "saving_planned", "soc"):
+                    if log.get(k) is not None:
+                        record[k] = log[k]
+        if record is None:
+            hours.append({"start": start.isoformat(), "price": None, "source": None})
+            continue
+        sources.add(source)
+        record.pop("seconds", None)
+        hours.append({"start": start.isoformat(), **record, "source": source})
+    prices = [h["price"] for h in hours if _number(h.get("price")) is not None]
+    for h in hours:
+        if _number(h.get("price")) is not None:
+            h["level"] = price_level(h["price"], prices)
+    totals = {}
+    for key in TOTAL_KEYS:
+        values = [h[key] for h in hours if _number(h.get(key)) is not None]
+        totals[key] = round(sum(values), 3) if values else None
+    totals["price_min"] = min(prices) if prices else None
+    totals["price_max"] = max(prices) if prices else None
+    totals["price_avg"] = round(sum(prices) / len(prices), 4) if prices else None
+    imp, cost = totals["import_kwh"], totals["import_cost"]
+    totals["price_paid"] = round(cost / imp, 4) if imp and cost is not None else None
+    if len(sources) > 1:
+        source = "mixed"
+    else:
+        source = next(iter(sources), None)
+    return {"date": day.isoformat(), "hours": hours, "totals": totals, "source": source}
