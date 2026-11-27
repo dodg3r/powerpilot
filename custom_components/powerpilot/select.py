@@ -9,11 +9,19 @@ from __future__ import annotations
 from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DEVICE_MODES_OFFERED, DOMAIN, EV_MODES_OFFERED
+from .const import (
+    DEVICE_MODES_OFFERED,
+    DOMAIN,
+    EV_MODES_OFFERED,
+    HOUSE_STYLE_GABLED,
+    HOUSE_STYLES,
+    MANUFACTURER,
+    VERSION,
+)
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
@@ -25,7 +33,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SelectEntity] = []
+    entities: list[SelectEntity] = [HouseStyleSelect(entry)]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
     for device in heat_pumps(hub):
@@ -61,6 +69,43 @@ async def async_setup_entry(
                              list(TIME_OPTIONS))
             )
     async_add_entities(entities)
+
+
+class HouseStyleSelect(SelectEntity, RestoreEntity):
+    """The house picture on the PowerPilot page (v0.21.0). Only the page
+    reads it; nothing else changes."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "House picture"
+    _attr_icon = "mdi:home-variant-outline"
+    _attr_options = list(HOUSE_STYLES)
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self._attr_unique_id = f"{entry.entry_id}_house_style"
+        self.entity_id = f"select.{DOMAIN}_house_style"
+        self._attr_current_option = HOUSE_STYLE_GABLED
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in HOUSE_STYLES:
+            return
+        self._attr_current_option = option
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in HOUSE_STYLES:
+            self._attr_current_option = last.state
+        self.async_write_ha_state()
 
 
 class BatteryModeSelect(SelectEntity, RestoreEntity):
