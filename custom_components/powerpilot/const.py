@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.28.0"
+VERSION = "0.29.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -28,9 +28,11 @@ CONF_BATTERY_POWER = "battery_power"    # + = charging
 CONF_BATTERY_INVERT = "battery_invert"  # sensor reports + = discharging
 CONF_BATTERY_SOC = "battery_soc"
 # A home battery that balances against the main fuse itself (v0.18.0, EV
-# Smart Charger v2.53.0): its grid power per phase (+ = charging, invert
-# when the sensors say + = discharging). Its charging is credited back
-# before the chargers are limited.
+# Smart Charger v2.53.0). Its charging is credited back before the chargers
+# are limited. Since v0.29.0 the battery power sensor is the total or L1,
+# with L2 and L3 in the last two phase keys; the first phase key and its
+# invert box are kept for setups of v0.18.0-v0.28.0 (three phase sensors
+# beside the total).
 CONF_BATTERY_SELF_BALANCING = "battery_self_balancing"
 CONF_BATTERY_PHASE_POWERS = (
     "battery_phase_power_l1", "battery_phase_power_l2", "battery_phase_power_l3",
@@ -258,8 +260,12 @@ CAR_CONNECTED_STATES = frozenset({"connected", "on", "plugged_in", "plugged"})
 GUEST_HOURS = 5
 DEVICE_TYPE_KEYS = {
     DEVICE_TYPE_HEAT_PUMP: HEAT_PUMP_KEYS,
+    # Total-or-L1 fields are followed by their L2 and L3 (v0.29.0).
     DEVICE_TYPE_EV_CHARGER: (
         CONF_DEVICE_POWER,
+        CONF_CHARGING_POWER_L2,
+        CONF_CHARGING_POWER_L3,
+        *CONF_CHARGER_CURRENTS,
         CONF_CHARGER_STATUS,
         CONF_DEVICE_ENERGY,
         CONF_CHARGE_PLAN,
@@ -267,14 +273,14 @@ DEVICE_TYPE_KEYS = {
         CONF_CHARGER_SWITCH,
         CONF_CHARGER_START_BUTTON,
         CONF_CHARGER_STOP_BUTTON,
-        CONF_CHARGING_POWER_L2,
-        CONF_CHARGING_POWER_L3,
-        *CONF_CHARGER_CURRENTS,
     ),
     DEVICE_TYPE_CAR: CAR_KEYS,
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
     DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
-    DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, CONF_BATTERY_SOC, *CONF_BATTERY_PHASE_POWERS),
+    # The power sensor is the total or L1, then L2 and L3 (v0.29.0). The
+    # first phase key is only kept for setups of v0.18.0-v0.28.0, which had
+    # three phase sensors beside the total (shown only when it is set).
+    DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, *CONF_BATTERY_PHASE_POWERS, CONF_BATTERY_SOC),
 }
 # Besides single entities (v0.13.0): entity lists, on / off facts and numbers.
 DEVICE_TYPE_LIST_KEYS = {DEVICE_TYPE_SOLAR: SOLAR_FORECAST_KEYS}

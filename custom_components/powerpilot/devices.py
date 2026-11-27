@@ -29,6 +29,7 @@ from .const import (
     CONF_SOLAR_POWER,
     DEVICE_TYPE_BATTERY,
     CONF_BATTERY_SELF_BALANCING,
+    CONF_BATTERY_PHASE_INVERT,
     CONF_BATTERY_PHASE_POWERS,
     DEVICE_TYPE_BOOL_KEYS,
     DEVICE_TYPE_CHOICE_KEYS,
@@ -218,6 +219,34 @@ def legacy_house_devices(config: dict, devices: list[dict]) -> list[dict]:
     return added
 
 
+def battery_phase_keys(config: dict) -> tuple[list[str], str] | None:
+    """The home battery's sensor per phase and the box that flips them, or
+    None without one per phase.
+
+    v0.18.0-v0.28.0 had three separate phase sensors beside the total
+    (still read when the first one is set). Since v0.29.0 the power sensor
+    is the total, or L1 with L2 and L3 beside it.
+    """
+    legacy = list(CONF_BATTERY_PHASE_POWERS)
+    if all(config.get(k) for k in legacy):
+        return legacy, CONF_BATTERY_PHASE_INVERT
+    if config.get(legacy[0]):
+        return None
+    keys = [CONF_BATTERY_POWER, *legacy[1:]]
+    if all(config.get(k) for k in keys):
+        return keys, CONF_BATTERY_INVERT
+    return None
+
+
+def battery_extra_phases(config: dict) -> list[str]:
+    """L2 / L3 sensors added to the battery's power sensor (v0.29.0). Empty
+    for the separate phase sensors of v0.18.0-v0.28.0, which sit beside a
+    total."""
+    if config.get(CONF_BATTERY_PHASE_POWERS[0]):
+        return []
+    return [config[k] for k in CONF_BATTERY_PHASE_POWERS[1:] if config.get(k)]
+
+
 def effective_config(config: dict, devices: list[dict]) -> dict:
     """The config with the solar and battery keys taken from the devices.
 
@@ -234,6 +263,10 @@ def effective_config(config: dict, devices: list[dict]) -> dict:
     for key in LEGACY_BATTERY_KEYS:
         out[key] = battery.get(key) if battery else None
     out[CONF_BATTERY_INVERT] = bool(battery and battery.get(CONF_BATTERY_INVERT))
+    # The power per phase (v0.29.0): L2 / L3 beside the power sensor.
+    for key in CONF_BATTERY_PHASE_POWERS:
+        out[key] = battery.get(key) if battery else None
+    out[CONF_BATTERY_PHASE_INVERT] = bool(battery and battery.get(CONF_BATTERY_PHASE_INVERT))
     out[CONF_BATTERY_MAX_POWER] = None
     return out
 
@@ -254,13 +287,18 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
         # Balancing against the fuse itself needs the power on every phase,
         # or (v0.27.0) no phase sensor and the battery's own power sensor.
         if entities.get(CONF_BATTERY_SELF_BALANCING):
-            mapped = [key for key in CONF_BATTERY_PHASE_POWERS if entities.get(key)]
-            if mapped:
+            if entities.get(CONF_BATTERY_PHASE_POWERS[0]):
+                # Three separate phase sensors (v0.18.0-v0.28.0).
                 for key in CONF_BATTERY_PHASE_POWERS:
                     if not entities.get(key):
                         return {key: "battery_phase_required"}
             elif not entities.get(CONF_BATTERY_POWER):
                 return {CONF_BATTERY_POWER: "battery_balance_power_required"}
+            else:
+                # Total or L1, then L2 and L3 (v0.29.0): both or neither.
+                l2, l3 = CONF_BATTERY_PHASE_POWERS[1:]
+                if bool(entities.get(l2)) != bool(entities.get(l3)):
+                    return {l3 if entities.get(l2) else l2: "battery_phase_required"}
         return {}
     if device_type == DEVICE_TYPE_CAR:
         return {}  # a car without sensors still has its name and size

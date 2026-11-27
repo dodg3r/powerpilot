@@ -152,6 +152,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   excluded), `CarSettings` (a car's priority), `offered_room`,
   `gave_way`. The hub gives the room in that order and leaves Read
   chargers' current in the house load
+- `phases.py` — pure (v0.29.0): per-phase values from a sensor's L1 / L2 /
+  L3 attributes (`phase_attributes`, EV Smart Charger's names), current
+  from power per phase. Read for the charger's power and current, the main
+  fuse's phase current and the home battery's power
 - `entity_names.py` — pure (v0.28.0): Swedish entity names
   (`localize_entities`, called by each platform before adding)
 - `cars.py` — pure (v0.17.0): cars as devices (type `car`: level, charge
@@ -244,6 +248,39 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.29.0
+- **Per-phase values from a sensor's attributes** (`phases.py`, like EV
+  Smart Charger's charger current): a sensor whose L1 / L2 / L3
+  attributes hold each phase (OCPP's Power Active Import and Current
+  Import) is read per phase without separate L2 / L3 sensors:
+  - the charger's power sensor gives its power and current per phase
+    (power / 230 V), used by load balancing and shown; new charge plan
+    attribute `charger_phase_w`;
+  - the charger's current sensor gives its current per phase (EV Smart
+    Charger), ahead of the power per phase; one current sensor without
+    attributes still counts for every phase;
+  - one main fuse phase current sensor with the attributes gives all three
+    phases;
+  - the home battery's power sensor with the attributes gives its power
+    per phase for self-balancing (`battery_balance_source` `attributes`).
+  When the state is about zero the phases read zero (chargers leave the
+  attributes at their last value). Phases about a thousand times the state
+  are taken as W beside a state in kW.
+- Configure: a field that is the total or L1 is followed directly by its
+  L2 and L3 (marked optional): the charger's charging power and measured
+  current, the home battery's power, the main fuse's currents. The home
+  battery's power is now "Battery power (total, or L1)" with L2 and L3
+  beside it (summed, and used per phase when it balances against the
+  fuse); the "Battery grid power L1-L3" fields are gone. A setup with the
+  three separate phase sensors of v0.18.0-v0.28.0 keeps working and shows
+  its old L1 field until it is cleared.
+- Bought and sold: the live tiles say "Buying now" / "Selling now" ("Köper
+  nu" / "Säljer nu").
+- The charger's weekly planner takes EV Smart Charger's layout: the days as
+  columns (M-S) with the rows EV target, Car ready and Ready by (- / + by
+  15 minutes), an "All days" toggle for car ready, today in blue and the
+  explanation below; one card per day on a phone.
 
 ### v0.28.0
 - **Charger priority when the current runs short.** When the room under

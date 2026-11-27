@@ -222,6 +222,12 @@ def test_battery_balancing_with_one_power_sensor():
     # Some phase sensors but not all: still all three.
     assert device_errors("battery", {**base, "battery_phase_power_l1": "sensor.b1"}) == {
         "battery_phase_power_l2": "battery_phase_required"}
+    # v0.29.0: the power sensor is L1, then L2 and L3 both or neither.
+    assert device_errors("battery", {**base, "battery_phase_power_l3": "sensor.b3"}) == {
+        "battery_phase_power_l2": "battery_phase_required"}
+    assert device_errors("battery", {
+        **base, "battery_phase_power_l2": "sensor.b2", "battery_phase_power_l3": "sensor.b3",
+    }) == {}
     # 6.9 kW charging, all from the grid: 10 A per phase.
     assert battery_grid_charge_a(6900, 8000) == 10
     # Solar gives part of it: only what the grid gives counts.

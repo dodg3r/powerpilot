@@ -506,3 +506,42 @@ async def test_room_goes_by_priority_and_read_is_left_out(hass, clock):
     assert carport["current_a"] == 14
     order = hass.states.get(FUSE).attributes["priority_order"]
     assert order[-1] == {"slug": "garage", "rank": None, "why": "excluded"}
+
+
+async def test_charger_phases_from_power_attributes(hass):
+    """v0.29.0: an OCPP power sensor with L1 / L2 / L3 attributes gives the
+    charger's power and current per phase, without L2 / L3 sensors."""
+    await _setup(hass)
+    hass.states.async_set("sensor.ev_power", "11.04", {
+        "unit_of_measurement": "kW", "L1": 3.68, "L2": 3.68, "L3": 3.68,
+    })
+    await hass.async_block_till_done()
+    plan = hass.states.get(PLAN).attributes
+    assert plan["charger_power_w"] == pytest.approx(11040)
+    assert plan["charger_phase_a"] == [16.0, 16.0, 16.0]
+    assert plan["charger_phase_w"] == pytest.approx([3680, 3680, 3680])
+    # Stopped: the attributes keep their last value, the state says 0.
+    hass.states.async_set("sensor.ev_power", "0", {
+        "unit_of_measurement": "kW", "L1": 3.68, "L2": 3.68, "L3": 3.68,
+    })
+    await hass.async_block_till_done()
+    assert hass.states.get(PLAN).attributes["charger_phase_a"] == [0.0, 0.0, 0.0]
+
+
+async def test_charger_current_attributes(hass):
+    """EV Smart Charger: one current sensor with L1 / L2 / L3 attributes."""
+    hass.states.async_set("sensor.ev_amps", "12", {
+        "unit_of_measurement": "A", "L1": 16, "L2": 0, "L3": 8,
+    })
+    await _setup(hass, devices=[_charger(charger_current_l1="sensor.ev_amps"), _car()])
+    assert hass.states.get(PLAN).attributes["charger_phase_a"] == [16.0, 0.0, 8.0]
+
+
+async def test_fuse_phases_from_one_sensor_with_attributes(hass):
+    """v0.29.0: one phase current sensor with L1 / L2 / L3 attributes."""
+    hass.states.async_set("sensor.fuse", "12", {
+        "unit_of_measurement": "A", "L1": 12, "L2": 8, "L3": 5,
+    })
+    await _setup(hass, fuse=20, grid="6900", phase_current_l1="sensor.fuse")
+    phases = hass.states.get(FUSE).attributes["phases"]
+    assert [p["grid_a"] for p in phases] == [12, 8, 5]

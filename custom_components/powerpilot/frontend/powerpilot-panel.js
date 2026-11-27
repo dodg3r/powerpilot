@@ -139,8 +139,8 @@ const TEXT = {
     },
     gridValue: {
       title: "Bought and sold",
-      boughtNow: "Bought now",
-      soldNow: "Sold now",
+      boughtNow: "Buying now",
+      soldNow: "Selling now",
       boughtToday: "Bought today",
       soldToday: "Sold today",
       priceNow: "Now: buy {buy} · sell {sell}",
@@ -325,9 +325,15 @@ const TEXT = {
       boostTarget: "Boost target",
       controlsNote: "Stop charging wins over everything. Force charging charges at the highest current. Boost charges at its current until its target, then turns itself off.",
       week: "Weekly planner",
+      weekSub: "EV target and ready time per day · Car ready toggle",
+      weekEv: "EV target",
+      readyBy: "Ready by",
+      allDays: "All days",
+      today: "Today",
+      dayInitials: ["M", "T", "W", "T", "F", "S", "S"],
       carReady: "Car ready",
       readyTime: "Ready time",
-      weekNote: "On a day with car ready on, the car is charged to that day's target by its ready time, on the cheapest hours. Days off: solar surplus only.",
+      weekNote: "Car ready on: the charge plan charges in the cheapest hours before the ready time, day or night, up to the EV target. Off: no planned charging, the car charges on solar surplus only.",
       plan: "Charge plan",
       profile: "Charging profile",
       profiles: { manual: "Manual", solar_surplus: "Solar surplus" },
@@ -484,8 +490,8 @@ const TEXT = {
     },
     gridValue: {
       title: "Köpt och sålt",
-      boughtNow: "Köps nu",
-      soldNow: "Säljs nu",
+      boughtNow: "Köper nu",
+      soldNow: "Säljer nu",
       boughtToday: "Köpt idag",
       soldToday: "Sålt idag",
       priceNow: "Nu: köpa {buy} · sälja {sell}",
@@ -670,9 +676,15 @@ const TEXT = {
       boostTarget: "Boostmål",
       controlsNote: "Stoppa laddning går före allt. Tvinga laddning laddar med högsta strömmen. Boost laddar med sin ström till sitt mål och stänger sedan av sig själv.",
       week: "Veckoplanerare",
+      weekSub: "Mål för bilen och klartid per dag · Bil klar",
+      weekEv: "Mål bil",
+      readyBy: "Klar till",
+      allDays: "Alla dagar",
+      today: "I dag",
+      dayInitials: ["M", "T", "O", "T", "F", "L", "S"],
       carReady: "Bil klar",
       readyTime: "Klar tid",
-      weekNote: "En dag med bil klar på laddas bilen till dagens mål till klar-tiden, på de billigaste timmarna. Dagar av: bara solöverskott.",
+      weekNote: "Bil klar på: laddplanen laddar under de billigaste timmarna före klartiden, dag som natt, upp till bilens mål. Av: ingen planerad laddning, bilen laddas bara på solöverskott.",
       plan: "Laddplan",
       profile: "Laddprofil",
       profiles: { manual: "Manuell", solar_surplus: "Solöverskott" },
@@ -1142,6 +1154,12 @@ class PowerPilotPanel extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("[data-time-entity]").forEach((node) => {
       node.addEventListener("change", () => this._selectOption(node.dataset.timeEntity, node.value));
+    });
+    this.shadowRoot.querySelectorAll("[data-time-step]").forEach((node) => {
+      node.addEventListener("click", () => this._stepTime(node.dataset.timeStep, Number(node.dataset.dir)));
+    });
+    this.shadowRoot.querySelectorAll("[data-all-ready]").forEach((node) => {
+      node.addEventListener("click", () => this._toggleAll(node.dataset.allReady.split(",")));
     });
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((node) => {
       node.addEventListener("click", () => this._toggle(node.dataset.toggle));
@@ -2605,20 +2623,85 @@ class PowerPilotPanel extends HTMLElement {
 
   /* ---------- EV charging (v0.16.0) ---------- */
 
+  /* Weekly planner (v0.29.0): EV Smart Charger's layout, the days as
+     columns (EV target, car ready, ready by), an "All days" toggle, today
+     in blue; one card per day on a phone. */
+  _weeklyPlanner(t, d) {
+    const e = t.ev;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const todayIdx = (new Date().getDay() + 6) % 7;
+    const cls = (i) => `wp-cell${i === todayIdx ? " today" : ""}`;
+    const target = (day) => {
+      const ent = id("number", `${day}_target`);
+      const st = this._hass.states[ent];
+      const v = st && this._hasPrice(st.state) ? this._num(Number(st.state), 0) : "–";
+      return `<div class="wp-soc-row">
+          <button class="wp-mini" data-entity="${ent}" data-step="-1" aria-label="−">−</button>
+          <span class="wp-soc ev">${v}<small>%</small></span>
+          <button class="wp-mini" data-entity="${ent}" data-step="1" aria-label="+">+</button>
+        </div>`;
+    };
+    const time = (day) => {
+      const ent = id("select", `${day}_ready_time`);
+      const st = this._hass.states[ent];
+      const v = st ? String(st.state).slice(0, 5) : "--:--";
+      return `<div class="wp-soc-row">
+          <button class="wp-mini" data-time-step="${ent}" data-dir="-1" aria-label="−">−</button>
+          <span class="wp-soc time">${v}</span>
+          <button class="wp-mini" data-time-step="${ent}" data-dir="1" aria-label="+">+</button>
+        </div>`;
+    };
+    const ready = (day) => {
+      const ent = id("switch", `${day}_ready`);
+      const st = this._hass.states[ent];
+      const on = st && st.state === "on";
+      return `<button class="wp-tog${on ? " on" : ""}" data-toggle="${ent}" role="switch" aria-checked="${on}"
+        aria-label="${this._esc(`${t.hp.days[day]} ${e.carReady}`)}" ${st ? "" : "disabled"}></button>`;
+    };
+    const readyIds = DAYS.map((day) => id("switch", `${day}_ready`)).filter((x) => this._hass.states[x]);
+    const allOn = readyIds.length > 0 && readyIds.every((x) => this._hass.states[x].state === "on");
+    const allToggle = readyIds.length ? `
+      <div class="wp-all">
+        <button class="wp-tog${allOn ? " on" : ""}" data-all-ready="${this._esc(readyIds.join(","))}" role="switch"
+          aria-checked="${allOn}" aria-label="${this._esc(`${e.carReady} · ${e.allDays}`)}"></button>
+        <span class="wp-all-label">${e.allDays}</span>
+      </div>` : "<div></div>";
+    const headers = DAYS.map((day, i) =>
+      `<div class="wp-header${i === todayIdx ? " today" : ""}">${e.dayInitials[i]}</div>`).join("");
+    const row = (fn) => DAYS.map((day, i) => `<div class="${cls(i)}">${fn(day)}</div>`).join("");
+    const cards = DAYS.map((day, i) => `
+      <article class="wp-day-card${i === todayIdx ? " today" : ""}">
+        <header class="wp-day-head">
+          <span class="wp-day-name">${t.hp.days[day]}${i === todayIdx ? ` <span class="wp-today-badge">${e.today}</span>` : ""}</span>
+          <span class="wp-day-ready"><span>${e.carReady}</span>${ready(day)}</span>
+        </header>
+        <div class="wp-day-row"><span class="wp-kind ev">${e.weekEv}</span>${target(day)}</div>
+        <div class="wp-day-row"><span class="wp-kind time">${e.readyBy}</span>${time(day)}</div>
+      </article>`).join("");
+    return `
+      <div class="card weekly">
+        <h2>${e.week}</h2>
+        <p class="wp-sub">${e.weekSub}</p>
+        <div class="wp-grid">
+          ${allToggle}${headers}
+          <div class="wp-row-label">${e.weekEv}</div>${row(target)}
+          <div class="wp-row-label">${e.carReady}</div>${row(ready)}
+          <div class="wp-row-label">${e.readyBy}</div>${row(time)}
+        </div>
+        <div class="wp-mobile">
+          ${readyIds.length ? `<div class="wp-mobile-all">${allToggle}</div>` : ""}
+          ${cards}
+        </div>
+        <div class="wp-info">${e.weekNote}</div>
+      </div>`;
+  }
+
   _evSettingsCard(t, d) {
     const e = t.ev;
     const id = (dom, key) => this._hpId(d, dom, key);
     const mode = this._hass.states[id("select", "mode")];
     const m = mode ? mode.state : "read";
     const boost = this._hass.states[id("switch", "boost")];
-    const today = DAYS[(new Date().getDay() + 6) % 7];
-    const week = DAYS.map((day) => `
-      <div class="day-row${day === today ? " today" : ""}">
-        <span class="day-name">${t.hp.days[day]}</span>
-        ${this._switchButton(id("switch", `${day}_ready`), `${t.hp.days[day]} ${e.carReady}`)}
-        ${this._timeSelect(id("select", `${day}_ready_time`), `${t.hp.days[day]} ${e.readyTime}`)}
-        ${this._stepper(t, id("number", `${day}_target`), 0)}
-      </div>`).join("");
     return `
       <div class="card">
         <h2>${e.controls}</h2>
@@ -2645,16 +2728,7 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small">${e.controlsNote}</p>
       </div>
-      <div class="card">
-        <h2>${e.week}</h2>
-        <div class="week ev-week">
-          <div class="day-row head muted small">
-            <span class="day-name"></span><span>${e.carReady}</span><span>${e.readyTime}</span><span>${e.target}</span>
-          </div>
-          ${week}
-        </div>
-        <p class="muted small">${e.weekNote}</p>
-      </div>
+      ${this._weeklyPlanner(t, d)}
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>
         <div class="setting-block">
@@ -2915,6 +2989,25 @@ class PowerPilotPanel extends HTMLElement {
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
+  }
+
+  // A ready time one option (15 min) earlier or later (v0.29.0).
+  async _stepTime(entityId, dir) {
+    const st = this._hass && this._hass.states[entityId];
+    if (!st) return;
+    const options = st.attributes.options || [];
+    const i = options.indexOf(st.state);
+    if (i < 0 || !options.length) return;
+    await this._selectOption(entityId, options[(i + dir + options.length) % options.length]);
+  }
+
+  // "All days": every car-ready switch on, or off when all are on (v0.29.0).
+  async _toggleAll(entityIds) {
+    if (!this._hass) return;
+    const ids = entityIds.filter((x) => this._hass.states[x] && this._isHpSetting(x, "switch"));
+    if (!ids.length) return;
+    const allOn = ids.every((x) => this._hass.states[x].state === "on");
+    await this._hass.callService("switch", allOn ? "turn_off" : "turn_on", { entity_id: ids });
   }
 
   // Only a heat pump's own switches.
@@ -3912,14 +4005,69 @@ const STYLE = `
     background: color-mix(in srgb, var(--evsc-sys-blue) 10%, var(--evsc-surface-strong)); }
   .day-row.today .day-name { color: var(--evsc-sys-blue); }
   .day-name { font-weight: 700; }
-  .ev-week .day-row { display: grid; grid-template-columns: 44px 64px minmax(0, 1fr) auto; }
-  .ev-week select.time { justify-self: start; }
-  .ev-week .day-row.head span { white-space: nowrap; }
-  .ev-week .day-row.head span { flex: none; }
-  .ev-week .day-row.head span:last-child { text-align: center; }
   .day-row .stepper { grid-template-columns: auto minmax(64px, auto) auto; gap: 4px; }
   .day-row .stepper button { min-width: 34px; min-height: 34px; padding: 4px 8px; }
   .day-row .stepper b { min-width: 64px; min-height: 34px; font-size: 0.95rem; }
+
+  /* Weekly planner for a charger (v0.29.0): EV Smart Charger's layout. */
+  .wp-sub { margin: -6px 0 14px; font-size: 11px; color: var(--evsc-fg-low); }
+  .wp-grid { display: grid; grid-template-columns: 70px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
+  .wp-grid > * { min-width: 0; }
+  .wp-header { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--evsc-fg-low);
+    font-weight: 700; text-align: center; padding: 4px 0; }
+  .wp-header.today { color: var(--evsc-sys-blue); }
+  .wp-row-label { font-size: 12px; color: var(--evsc-fg-mid); font-weight: 600; padding-right: 6px; }
+  .wp-cell { padding: 6px 2px; border-radius: 12px; background: color-mix(in srgb, var(--evsc-fg) 4%, transparent);
+    border: 1px solid var(--evsc-stroke); text-align: center; min-height: 26px; display: grid; place-items: center; }
+  .wp-cell.today { background: color-mix(in srgb, var(--evsc-sys-blue) 14%, transparent);
+    border-color: color-mix(in srgb, var(--evsc-sys-blue) 35%, transparent); }
+  .wp-soc-row { display: flex; align-items: center; justify-content: center; gap: 2px; }
+  .wp-soc { min-width: 28px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+  .wp-soc.ev { color: var(--evsc-sys-blue); }
+  .wp-soc.time { color: var(--evsc-sys-purple); min-width: 38px; }
+  .wp-soc small { font-size: 9px; color: var(--evsc-fg-low); font-weight: 600; margin-left: 1px; }
+  .card .wp-mini { appearance: none; border: none; background: transparent; width: 18px; height: 18px; min-width: 0;
+    min-height: 0; padding: 0; border-radius: 5px; font-size: 13px; font-weight: 600; color: var(--evsc-fg-mid);
+    cursor: pointer; line-height: 1; box-shadow: none; }
+  .card .wp-mini:hover { background: color-mix(in srgb, var(--evsc-fg) 8%, transparent); }
+  .card .wp-tog { appearance: none; width: 38px; height: 22px; min-width: 0; min-height: 0; border: none;
+    border-radius: 999px; background: rgba(120, 120, 128, 0.32); position: relative; cursor: pointer;
+    transition: background 240ms var(--evsc-spring); margin: 0 auto; padding: 0; box-shadow: none; }
+  .card .wp-tog::after { content: ""; width: 18px; height: 18px; background: #fff; border-radius: 50%; position: absolute;
+    top: 2px; left: 2px; transition: transform 240ms var(--evsc-spring); box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15); }
+  .card .wp-tog.on { background: var(--evsc-sys-purple); }
+  .card .wp-tog.on::after { transform: translateX(16px); }
+  .wp-all { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; }
+  .wp-all .wp-tog { margin: 0; }
+  .wp-all-label { font-size: 10px; font-weight: 600; letter-spacing: 0.04em; color: var(--evsc-fg-mid); white-space: nowrap; }
+  .wp-info { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--evsc-fg) 5%, transparent);
+    border: 1px solid var(--evsc-stroke); font-size: 12px; line-height: 1.5; color: var(--evsc-fg-mid); }
+  .wp-mobile { display: none; }
+  .wp-mobile-all .wp-all { flex-direction: row; justify-content: flex-end; gap: 8px; padding: 0 4px 8px; }
+  .wp-day-card { padding: 14px 16px; border-radius: var(--evsc-radius); background: var(--evsc-surface-strong);
+    border: 1px solid var(--evsc-stroke); display: grid; gap: 10px; }
+  .wp-day-card.today { border-color: color-mix(in srgb, var(--evsc-sys-blue) 40%, var(--evsc-stroke));
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--evsc-sys-blue) 22%, transparent); }
+  .wp-day-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--evsc-fg) 6%, transparent); }
+  .wp-day-name { font-size: 17px; font-weight: 700; letter-spacing: -0.02em; }
+  .wp-day-card.today .wp-day-name { color: var(--evsc-sys-blue); }
+  .wp-today-badge { display: inline-block; margin-left: 8px; padding: 3px 9px; border-radius: 999px; background: var(--evsc-sys-blue);
+    color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; vertical-align: middle; }
+  .wp-day-ready { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--evsc-fg-mid); }
+  .wp-day-ready .wp-tog { margin: 0; }
+  .wp-day-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+  .wp-kind { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .wp-kind.ev { color: var(--evsc-sys-blue); }
+  .wp-kind.time { color: var(--evsc-sys-purple); }
+  @media (max-width: 768px) {
+    .wp-grid { display: none; }
+    .wp-mobile { display: flex; flex-direction: column; gap: 10px; }
+    .wp-day-card .wp-soc-row { justify-content: flex-end; gap: 6px; }
+    .card .wp-day-card .wp-mini { width: 30px; height: 30px; font-size: 17px; border-radius: 9px; font-weight: 500;
+      background: color-mix(in srgb, var(--evsc-fg) 6%, transparent); }
+    .wp-day-card .wp-soc { font-size: 16px; min-width: 42px; text-align: center; }
+  }
 
   /* House view and prices. */
   .situation { font-size: 0.95rem; font-weight: 600; color: var(--evsc-fg-mid); }

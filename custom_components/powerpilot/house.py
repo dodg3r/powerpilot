@@ -25,6 +25,7 @@ from .const import (
     CONF_GRID_POWER,
     CONF_SOLAR_POWER,
 )
+from .devices import battery_extra_phases
 from .heat_pump import _number, power_to_w
 
 # Below this a flow is drawn as idle (meter noise).
@@ -145,6 +146,7 @@ class HouseReader:
             CONF_BATTERY_SOC,
         )
         found = [self.config[key] for key in keys if self.config.get(key)]
+        found += battery_extra_phases(self.config)
         return found + entity_list(self.config.get(CONF_SOLAR_POWER))
 
     def _solar(self) -> float | None:
@@ -171,6 +173,22 @@ class HouseReader:
             _number(state.state), state.attributes.get("unit_of_measurement")
         )
 
+    def _battery(self) -> float | None:
+        """The battery's power: the sensor, plus L2 / L3 when it is L1
+        (v0.29.0)."""
+        power = self._power(CONF_BATTERY_POWER)
+        extra = []
+        for entity_id in battery_extra_phases(self.config):
+            state = self.hass.states.get(entity_id)
+            if state is not None:
+                extra.append(
+                    power_to_w(_number(state.state), state.attributes.get("unit_of_measurement"))
+                )
+        extra = [v for v in extra if v is not None]
+        if extra:
+            power = (power or 0.0) + sum(extra)
+        return power
+
     def _value(self, key: str) -> float | None:
         entity_id = self.config.get(key)
         state = self.hass.states.get(entity_id) if entity_id else None
@@ -183,7 +201,7 @@ class HouseReader:
             bool(self.config.get(CONF_GRID_INVERT)),
         )
         solar = self._solar()
-        battery = self._power(CONF_BATTERY_POWER)
+        battery = self._battery()
         if battery is not None and self.config.get(CONF_BATTERY_INVERT):
             battery = -battery
         return HouseSnapshot(

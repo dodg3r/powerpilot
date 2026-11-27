@@ -19,9 +19,9 @@
           "weather_entity": "Väderprognos",
           "main_fuse": "Huvudsäkring (A)",
           "fuse_margin": "Säkringsmarginal (A)",
-          "phase_current_l1": "Ström L1",
-          "phase_current_l2": "Ström L2",
-          "phase_current_l3": "Ström L3",
+          "phase_current_l1": "Ström (L1, eller alla faser)",
+          "phase_current_l2": "Ström L2 (valfri)",
+          "phase_current_l3": "Ström L3 (valfri)",
           "fuse_mode": "Lastbalansering",
           "fuse_hard_trip": "Hård gräns över säkringen (A)"
         },
@@ -33,7 +33,7 @@
           "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
-          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
+          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 direkt nedanför. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
           "phase_current_l3": "Valfri.",
           "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
@@ -93,9 +93,9 @@
         "title": "Billaddare: {name}",
         "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt (L1, eller totalen) *",
-          "charging_power_l2": "Laddeffekt L2",
-          "charging_power_l3": "Laddeffekt L3",
+          "device_power": "Laddeffekt (totalen, eller L1) *",
+          "charging_power_l2": "Laddeffekt L2 (valfri)",
+          "charging_power_l3": "Laddeffekt L3 (valfri)",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
@@ -104,15 +104,15 @@
           "charger_start_button": "Starta laddning (knapp)",
           "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
-          "charger_current_l1": "Laddarens ström L1 (eller en sensor)",
-          "charger_current_l2": "Laddarens ström L2",
-          "charger_current_l3": "Laddarens ström L3",
+          "charger_current_l1": "Laddarens ström (L1, eller alla faser)",
+          "charger_current_l2": "Laddarens ström L2 (valfri)",
+          "charger_current_l3": "Laddarens ström L3 (valfri)",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "* Den här eller energimätaren behövs. W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas av sig själv. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
           "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
@@ -123,7 +123,7 @@
           "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
           "charger_stop_button": "Valfri, tillsammans med startknappen.",
           "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
-          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del; en sensor gäller för alla faser.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. En sensor: dess attribut L1, L2 och L3 om den har dem, annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
           "charger_current_l2": "Valfri.",
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
@@ -163,27 +163,29 @@
         "title": "Hemmabatteri: {name}",
         "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
-          "battery_power": "Batterieffekt *",
+          "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
           "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
-          "battery_phase_power_l1": "Batteriets näteffekt L1",
-          "battery_phase_power_l2": "Batteriets näteffekt L2",
-          "battery_phase_power_l3": "Batteriets näteffekt L3",
+          "battery_phase_power_l1": "Batterieffekt per fas L1 (äldre inställning)",
+          "battery_phase_power_l2": "Batterieffekt L2 (valfri)",
+          "battery_phase_power_l3": "Batterieffekt L3 (valfri)",
           "battery_self_balancing": "Batteriet balanserar själv mot huvudsäkringen",
-          "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
+          "battery_phase_invert": "Äldre fassensorer visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar.",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas av sig själv; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder effekten på de tre faserna nedan, eller utan dem batterieffekten ovan delad på tre faser (bara det som kommer från nätet).",
-          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen. Valfri: utan de tre fassensorerna delas batterieffekten på tre faser."
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
+          "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
+          "battery_phase_power_l2": "Valfri.",
+          "battery_phase_power_l3": "Valfri."
         }
       },
       "device_car": {
@@ -215,8 +217,8 @@
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
-      "battery_phase_required": "Välj batteriets effekt på alla tre faser.",
-      "battery_balance_power_required": "Välj batterieffekten (eller dess effekt på alla tre faser) för att balansera mot huvudsäkringen."
+      "battery_phase_required": "Välj batteriets effekt på alla faser (både L2 och L3, eller ingen).",
+      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen."
     },
     "abort": {
       "already_configured": "PowerPilot är redan uppsatt."
@@ -244,9 +246,9 @@
           "weather_entity": "Väderprognos",
           "main_fuse": "Huvudsäkring (A)",
           "fuse_margin": "Säkringsmarginal (A)",
-          "phase_current_l1": "Ström L1",
-          "phase_current_l2": "Ström L2",
-          "phase_current_l3": "Ström L3",
+          "phase_current_l1": "Ström (L1, eller alla faser)",
+          "phase_current_l2": "Ström L2 (valfri)",
+          "phase_current_l3": "Ström L3 (valfri)",
           "fuse_mode": "Lastbalansering",
           "fuse_hard_trip": "Hård gräns över säkringen (A)"
         },
@@ -258,7 +260,7 @@
           "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
-          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
+          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 direkt nedanför. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
           "phase_current_l3": "Valfri.",
           "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
@@ -318,9 +320,9 @@
         "title": "Billaddare: {name}",
         "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt (L1, eller totalen) *",
-          "charging_power_l2": "Laddeffekt L2",
-          "charging_power_l3": "Laddeffekt L3",
+          "device_power": "Laddeffekt (totalen, eller L1) *",
+          "charging_power_l2": "Laddeffekt L2 (valfri)",
+          "charging_power_l3": "Laddeffekt L3 (valfri)",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
@@ -329,15 +331,15 @@
           "charger_start_button": "Starta laddning (knapp)",
           "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
-          "charger_current_l1": "Laddarens ström L1 (eller en sensor)",
-          "charger_current_l2": "Laddarens ström L2",
-          "charger_current_l3": "Laddarens ström L3",
+          "charger_current_l1": "Laddarens ström (L1, eller alla faser)",
+          "charger_current_l2": "Laddarens ström L2 (valfri)",
+          "charger_current_l3": "Laddarens ström L3 (valfri)",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "* Den här eller energimätaren behövs. W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas av sig själv. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
           "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
@@ -348,7 +350,7 @@
           "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
           "charger_stop_button": "Valfri, tillsammans med startknappen.",
           "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
-          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del; en sensor gäller för alla faser.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. En sensor: dess attribut L1, L2 och L3 om den har dem, annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
           "charger_current_l2": "Valfri.",
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
@@ -388,27 +390,29 @@
         "title": "Hemmabatteri: {name}",
         "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
-          "battery_power": "Batterieffekt *",
+          "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
           "battery_max_discharge_kw": "Största urladdningseffekt (kW)",
-          "battery_phase_power_l1": "Batteriets näteffekt L1",
-          "battery_phase_power_l2": "Batteriets näteffekt L2",
-          "battery_phase_power_l3": "Batteriets näteffekt L3",
+          "battery_phase_power_l1": "Batterieffekt per fas L1 (äldre inställning)",
+          "battery_phase_power_l2": "Batterieffekt L2 (valfri)",
+          "battery_phase_power_l3": "Batterieffekt L3 (valfri)",
           "battery_self_balancing": "Batteriet balanserar själv mot huvudsäkringen",
-          "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
+          "battery_phase_invert": "Äldre fassensorer visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar.",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas av sig själv; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder effekten på de tre faserna nedan, eller utan dem batterieffekten ovan delad på tre faser (bara det som kommer från nätet).",
-          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen. Valfri: utan de tre fassensorerna delas batterieffekten på tre faser."
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
+          "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
+          "battery_phase_power_l2": "Valfri.",
+          "battery_phase_power_l3": "Valfri."
         }
       },
       "device_car": {
@@ -453,8 +457,8 @@
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
-      "battery_phase_required": "Välj batteriets effekt på alla tre faser.",
-      "battery_balance_power_required": "Välj batterieffekten (eller dess effekt på alla tre faser) för att balansera mot huvudsäkringen."
+      "battery_phase_required": "Välj batteriets effekt på alla faser (både L2 och L3, eller ingen).",
+      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen."
     }
   },
   "entity": {

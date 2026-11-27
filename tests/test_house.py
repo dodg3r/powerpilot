@@ -121,3 +121,18 @@ async def test_reader_adds_up_several_solar_devices(hass):
     })
     assert reader.read().solar_w == 2500
     assert "sensor.garage" in reader.entities()
+
+
+async def test_reader_battery_total_or_l1(hass):
+    """v0.29.0: the battery power is L1 when L2 and L3 are set (summed);
+    the separate phase sensors of v0.18.0-v0.28.0 sit beside a total."""
+    for entity, value in (("sensor.b1", "1000"), ("sensor.b2", "1100"), ("sensor.b3", "1200")):
+        hass.states.async_set(entity, value, {"unit_of_measurement": "W"})
+    config = {
+        "battery_power": "sensor.b1",
+        "battery_phase_power_l2": "sensor.b2",
+        "battery_phase_power_l3": "sensor.b3",
+    }
+    assert HouseReader(hass, config).read().battery_w == 3300
+    legacy = {**config, "battery_phase_power_l1": "sensor.b1"}
+    assert HouseReader(hass, legacy).read().battery_w == 1000

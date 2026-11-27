@@ -461,13 +461,36 @@ async def test_fuse_mode_display(hass):
 
 
 async def test_self_balancing_battery_needs_every_phase(hass):
+    """v0.29.0: the battery power is the total or L1; with L2 also L3."""
     result = await _to_devices(hass)
     result = await _add_device(hass, result, "Batteri", "battery", {
         CONF_BATTERY_SOC: "sensor.soc", "battery_self_balancing": True,
-        "battery_phase_power_l1": "sensor.b1", "battery_phase_power_l2": "sensor.b2",
+        "battery_power": "sensor.b1", "battery_phase_power_l2": "sensor.b2",
     })
     assert result["step_id"] == "device_battery"
     assert result["errors"] == {"battery_phase_power_l3": "battery_phase_required"}
+
+
+def test_total_or_l1_fields_are_grouped():
+    """v0.29.0: L2 and L3 follow their total-or-L1 field; the battery's
+    old first phase sensor shows only when an older setup has it."""
+    from custom_components.powerpilot.config_flow import device_entities_schema
+
+    charger = [str(k) for k in device_entities_schema("ev_charger").schema]
+    assert charger[:6] == [
+        "device_power", "charging_power_l2", "charging_power_l3",
+        "charger_current_l1", "charger_current_l2", "charger_current_l3",
+    ]
+    battery = [str(k) for k in device_entities_schema("battery").schema]
+    assert battery[:4] == [
+        "battery_power", "battery_phase_power_l2", "battery_phase_power_l3", "battery_soc",
+    ]
+    assert "battery_phase_power_l1" not in battery
+    assert "battery_phase_invert" not in battery
+    legacy = [str(k) for k in device_entities_schema(
+        "battery", {"battery_phase_power_l1": "sensor.b1"}).schema]
+    assert legacy[:2] == ["battery_power", "battery_phase_power_l1"]
+    assert "battery_phase_invert" in legacy
 
 
 async def test_options_notifications(hass):
