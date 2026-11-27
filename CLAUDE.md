@@ -193,6 +193,18 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.19.1
+- FIX: the battery level line in the price chart looked about half an hour
+  early. Each hour's level at the end of the hour was drawn at the middle of
+  its bar, and the first hour had no starting point. The line now runs from
+  each hour's start level (new `soc_start` in the battery plan's `hours`) at
+  the bar's left edge to its end level at the right edge.
+- FIX: a dropdown on the PowerPilot page could close by itself before a
+  choice was made: a state change re-rendered the page and replaced the
+  open select. Renders now wait while a select has focus (at most 30 s) and
+  catch up when it loses focus or changes.
+- Planner test: the battery is saved for a dearer evening when the morning
+  is cheaper.
 ### v0.19.0
 - PowerPilot has an icon: the energy hub (sun, battery, car and heat around
   a lightning bolt) in `custom_components/powerpilot/brand/` (`icon.png`

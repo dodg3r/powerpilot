@@ -217,3 +217,22 @@ def test_saving_counts_the_car_in_the_base():
     plan = plan_battery(hours, 0, spec)
     # The battery cannot help an empty hour: no saving, even with the car.
     assert plan_saving(hours, plan, spec) == 0
+
+
+def test_saves_the_battery_for_a_dearer_evening():
+    """A morning peak cheaper than the evening peak: the battery waits for
+    the evening (backlog check, v0.19.1)."""
+    from datetime import datetime, timedelta
+
+    from custom_components.powerpilot.planner import BatterySpec, PlanHour, plan_battery
+
+    start = datetime(2026, 11, 27, 6)
+    prices = [1.0, 2.0, 2.2, 2.0, 1.5, 1.2, 1.1, 1.1, 1.2, 1.4, 1.8, 2.5, 3.0, 3.2, 2.8, 1.6]
+    hours = [PlanHour(start + timedelta(hours=i), p, 3.0) for i, p in enumerate(prices)]
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=10, max_cycles=1)
+    plan = plan_battery(hours, 100, spec)
+    out = {i: -p.battery_kwh for i, p in enumerate(plan) if p.battery_kwh < 0}
+    # The dearest hours (17-20, prices 2.5-3.2) get the battery.
+    evening = sum(out.get(i, 0) for i in (11, 12, 13, 14))
+    morning = sum(out.get(i, 0) for i in (1, 2, 3))
+    assert evening > morning
