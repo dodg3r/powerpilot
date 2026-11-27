@@ -74,6 +74,7 @@ const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
+const NOTICES_REFRESH_MS = 30000;
 const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
@@ -179,6 +180,10 @@ const TEXT = {
         battery_mismatch: "Battery not following the plan (10 min)",
         battery_state: "Battery starts charging / discharging / rests",
       },
+      recentTitle: "Recent notifications",
+      recentNone: "No notifications yet.",
+      recentNote: "The latest 30 notifications of the kinds that are on, newest first, also in Home Assistant's logbook.",
+      unsent: "Not sent: no phones picked.",
     },
     houseStyleTitle: "House picture",
     houseStyles: { gabled: "Gabled house", villa: "Villa" },
@@ -507,6 +512,10 @@ const TEXT = {
         battery_mismatch: "Batteriet följer inte planen (10 min)",
         battery_state: "Batteriet börjar ladda / ladda ur / vilar",
       },
+      recentTitle: "Senaste notiserna",
+      recentNone: "Inga notiser än.",
+      recentNote: "De 30 senaste notiserna av de slag som är på, nyast först. De finns också i Home Assistants logbok.",
+      unsent: "Inte skickad: inga telefoner valda.",
     },
     houseStyleTitle: "Husbild",
     houseStyles: { gabled: "Hus med sadeltak", villa: "Villa" },
@@ -2297,7 +2306,56 @@ class PowerPilotPanel extends HTMLElement {
         <h2>${n.title}</h2>
         ${rows || `<p class="muted">${n.none}</p>`}
         ${rows ? `<p class="muted small">${n.note}</p>` : ""}
+      </div>
+      ${this._recentNoticesCard(t)}`;
+  }
+
+  // The latest notices, to read a missed one again (v0.27.0).
+  _recentNoticesCard(t) {
+    const n = t.notify;
+    this._loadNotices();
+    const list = (this._notices && this._notices.notices) || [];
+    const lang = (this._hass && this._hass.language) || "en";
+    const today = this._isoDay(new Date());
+    const when = (iso) => {
+      const d = new Date(iso);
+      if (isNaN(d)) return "";
+      const time = d.toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" });
+      if (this._isoDay(d) === today) return time;
+      return `${d.toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" })} ${time}`;
+    };
+    const items = list.map((x) => `
+      <div class="notice-row">
+        <div class="notice-head">
+          <span class="notice-title">${this._esc(x.title)}</span>
+          <span class="notice-time">${when(x.time)}</span>
+        </div>
+        <div class="notice-msg">${this._esc(x.message)}</div>
+        ${x.sent ? "" : `<div class="notice-unsent">${n.unsent}</div>`}
+      </div>`).join("");
+    return `
+      <div class="card">
+        <h2>${n.recentTitle}</h2>
+        ${items ? `<div class="notice-list">${items}</div>` : `<p class="muted">${n.recentNone}</p>`}
+        <p class="muted small">${n.recentNote}</p>
       </div>`;
+  }
+
+  async _loadNotices() {
+    const known = this._notices;
+    if (this._noticesLoading || (known && Date.now() - known.at < NOTICES_REFRESH_MS)) return;
+    this._noticesLoading = true;
+    try {
+      const data = await this._hass.callWS({ type: "powerpilot/notices" });
+      this._notices = { ...data, at: Date.now() };
+    } catch (err) {
+      this._notices = { notices: (known && known.notices) || [], at: Date.now() };
+    }
+    this._noticesLoading = false;
+    if (this._tab === "settings") {
+      this._key = "";
+      this._render();
+    }
   }
 
   // The house picture on the Overview (v0.21.0, PowerPilot's own select).
@@ -3709,6 +3767,13 @@ const STYLE = `
   .setting-name { flex: 1 1 140px; min-width: 0; font-size: 0.98rem; font-weight: 600; line-height: 1.2; }
   .setting-block .setting-name { margin-bottom: 10px; }
   .setting + .muted.small, .setting-block .muted.small { margin: -4px 4px 12px; }
+  .notice-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+  .notice-row { padding: 10px 12px; border-radius: 12px; background: var(--evsc-glass-2, rgba(127,127,127,.08)); }
+  .notice-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .notice-title { font-weight: 600; }
+  .notice-time { font-size: 12px; color: var(--evsc-fg-low); white-space: nowrap; }
+  .notice-msg { font-size: 13px; line-height: 1.45; color: var(--evsc-fg-mid); margin-top: 4px; }
+  .notice-unsent { font-size: 12px; color: var(--evsc-fg-low); margin-top: 4px; font-style: italic; }
   .setting-block .muted.small { margin: 10px 0 0; }
 
   /* iOS toggle, green when on (red for stop, orange for boost). */

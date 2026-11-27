@@ -209,3 +209,24 @@ def test_solar_and_battery_errors_and_statuses():
     assert battery_status(None, 30) == "unknown"
     assert solar_status(1000, 30) == "producing"
     assert solar_status(0, 30) == "idle"
+
+
+def test_battery_balancing_with_one_power_sensor():
+    """v0.27.0: the battery's own power sensor instead of three phases."""
+    from custom_components.powerpilot.devices import battery_grid_charge_a
+
+    base = {"battery_power": "sensor.bp", "battery_self_balancing": True}
+    assert device_errors("battery", base) == {}
+    assert device_errors("battery", {"battery_soc": "sensor.soc", "battery_self_balancing": True}) == {
+        "battery_power": "battery_balance_power_required"}
+    # Some phase sensors but not all: still all three.
+    assert device_errors("battery", {**base, "battery_phase_power_l1": "sensor.b1"}) == {
+        "battery_phase_power_l2": "battery_phase_required"}
+    # 6.9 kW charging, all from the grid: 10 A per phase.
+    assert battery_grid_charge_a(6900, 8000) == 10
+    # Solar gives part of it: only what the grid gives counts.
+    assert battery_grid_charge_a(6900, 3450) == 5
+    assert battery_grid_charge_a(6900, -500) == 0
+    assert battery_grid_charge_a(-3000, 2000) == 0          # discharging
+    assert battery_grid_charge_a(6900, None) == 10
+    assert battery_grid_charge_a(None, 1000) is None

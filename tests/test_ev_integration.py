@@ -389,6 +389,22 @@ async def test_fuse_hard_trip(hass):
     assert plan.attributes["current_a"] == 0
 
 
+async def test_self_balancing_battery_with_one_power_sensor(hass, clock):
+    """v0.27.0: the battery's power sensor split over three phases."""
+    hass.states.async_set("sensor.bat_power", "10.35", {"unit_of_measurement": "kW"})
+    hass.states.async_set("sensor.bat_soc", "50")
+    battery = _battery(battery_self_balancing=True)
+    await _setup(hass, fuse=20, phases=True, grid="16560", devices=[_charger(), _car(), battery])
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    await _select(hass, MODE, "shadow")
+    fuse = hass.states.get(FUSE)
+    assert fuse.attributes["battery_self_balancing"] is True
+    assert fuse.attributes["battery_balance_source"] == "total"
+    assert fuse.attributes["phases"][0]["battery_flex_a"] == 15
+
+
 async def test_self_balancing_battery_is_credited(hass, clock):
     hass.states.async_set("sensor.bat_power", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.bat_soc", "50")

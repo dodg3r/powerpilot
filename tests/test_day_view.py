@@ -76,3 +76,22 @@ async def test_the_hub_logs_a_finished_hour(hass):
     hours = hub.day_log.hours(first.date())
     assert first in hours
     assert hours[first]["import_kwh"] is not None
+
+
+async def test_recent_notices(hass, hass_ws_client):
+    """v0.27.0: the latest notices, newest first."""
+    from custom_components.powerpilot.notices import Notice
+
+    entry = await _setup(hass, {"name": "PowerPilot"})
+    hub = hass.data[DOMAIN][entry.entry_id]
+    now = dt_util.now()
+    hub.recent_notices.add(now - timedelta(minutes=5), Notice("battery_plan", "Battery: rest", "A"), True)
+    hub.recent_notices.add(now, Notice("hard_trip", "Main fuse", "B"), False)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "powerpilot/notices"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    titles = [n["title"] for n in msg["result"]["notices"]]
+    assert titles == ["Main fuse", "Battery: rest"]
+    assert msg["result"]["notices"][0]["sent"] is False
+    assert msg["result"]["phones"] == 0

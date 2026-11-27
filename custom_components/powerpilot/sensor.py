@@ -640,6 +640,7 @@ class MainFuseSensor(PowerPilotEntity):
             "hard_limit_a": self.hub.hard_limit_a,
             "hard_trip": limit.hard_trip if limit else False,
             "battery_self_balancing": self.hub.battery_self_balances,
+            "battery_balance_source": self.hub.battery_balance_source,
             "valid": limit.valid if limit else False,
             "room_a": round(limit.limit_a, 1) if limit and limit.limit_a is not None else None,
             "bottleneck_phase": limit.bottleneck_phase if limit else None,

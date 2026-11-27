@@ -212,3 +212,30 @@ def test_battery_swedish_plan_text():
 
 def test_battery_state_kind_off_by_default():
     assert EVENT_BATTERY_STATE in EVENTS and EVENTS_OFF_BY_DEFAULT == (EVENT_BATTERY_STATE,)
+
+
+# ---------- Recent notices (v0.27.0) ----------
+
+from custom_components.powerpilot.notices import RECENT_KEPT, Notice, RecentNotices  # noqa: E402
+
+
+def test_recent_notices_newest_first_and_capped():
+    recent = RecentNotices()
+    for i in range(RECENT_KEPT + 5):
+        recent.add(NOW + timedelta(minutes=i), Notice("charging", f"T{i}", "m"), i % 2 == 0)
+    assert len(recent.items) == RECENT_KEPT
+    assert recent.items[0]["title"] == f"T{RECENT_KEPT + 4}"
+    assert recent.items[0]["sent"] is True and recent.items[1]["sent"] is False
+
+
+def test_recent_notices_load_skips_broken_rows():
+    recent = RecentNotices()
+    recent.load([
+        {"time": NOW.isoformat(), "event": "charging", "title": "Ok", "message": "m", "sent": True},
+        {"time": "nope", "title": "Bad time"},
+        {"time": NOW.isoformat(), "title": ""},
+        "junk",
+    ])
+    assert [x["title"] for x in recent.items] == ["Ok"]
+    recent.load(None)
+    assert [x["title"] for x in recent.items] == ["Ok"]

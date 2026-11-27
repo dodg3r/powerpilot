@@ -49,7 +49,7 @@
           "price_vat": "VAT (%)"
         },
         "data_description": {
-          "price_sensor": "Optional.",
+          "price_sensor": "Optional, but the price chart and every plan need it.",
           "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
           "price_vat": "0 if the sensor already includes VAT."
         }
@@ -93,11 +93,11 @@
         "title": "EV charger: {name}",
         "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car the charger charges the guest.",
         "data": {
-          "device_power": "Charging power (L1, or the total)",
+          "device_power": "Charging power (L1, or the total) *",
           "charging_power_l2": "Charging power L2",
           "charging_power_l3": "Charging power L3",
           "charger_status": "Charger status",
-          "device_energy": "Energy meter",
+          "device_energy": "Energy meter *",
           "charge_plan": "Charge plan",
           "charger_model": "Charger model",
           "charger_switch": "Charging on / off (switch)",
@@ -112,11 +112,11 @@
           "charger_max_a": "Highest current (A)"
         },
         "data_description": {
-          "device_power": "W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
+          "device_power": "* This or the energy meter is needed. W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
           "charging_power_l2": "Optional.",
           "charging_power_l3": "Optional.",
           "charger_status": "Optional. Tells whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
           "charge_plan": "Optional. EV Smart Charger's charge plan sensor. Its planned hours count as a load in the battery plan instead of PowerPilot's own plan.",
           "charger_model": "Generic: any current from the lowest to the highest, lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24, 32 A; a lower current while charging goes stop, set, start.",
           "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in the mode Control.",
@@ -135,26 +135,26 @@
         "title": "Device: {name}",
         "description": "A power sensor or an energy meter is needed.",
         "data": {
-          "device_power": "Power",
-          "device_energy": "Energy meter"
+          "device_power": "Power *",
+          "device_energy": "Energy meter *"
         },
         "data_description": {
-          "device_power": "W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "device_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
         }
       },
       "device_solar": {
         "title": "Solar panels: {name}",
         "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
         "data": {
-          "solar_power": "Solar power",
-          "device_energy": "Energy meter",
+          "solar_power": "Solar power *",
+          "device_energy": "Energy meter *",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
         "data_description": {
-          "solar_power": "W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "Optional. Increasing production meter in kWh.",
+          "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "* This or the power is needed. Increasing production meter in kWh.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
@@ -163,8 +163,8 @@
         "title": "Home battery: {name}",
         "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
         "data": {
-          "battery_power": "Battery power",
-          "battery_soc": "Battery level",
+          "battery_power": "Battery power *",
+          "battery_soc": "Battery level *",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
@@ -176,14 +176,14 @@
           "battery_phase_invert": "Phase sensors show plus when discharging"
         },
         "data_description": {
-          "battery_power": "W or kW, plus = charging.",
-          "battery_soc": "Percent.",
+          "battery_power": "* This or the level is needed. W or kW, plus = charging.",
+          "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
         }
       },
       "device_car": {
@@ -215,7 +215,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases."
+      "battery_phase_required": "Map the battery's power on all three phases.",
+      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -273,7 +274,7 @@
           "price_vat": "VAT (%)"
         },
         "data_description": {
-          "price_sensor": "Optional.",
+          "price_sensor": "Optional, but the price chart and every plan need it.",
           "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
           "price_vat": "0 if the sensor already includes VAT."
         }
@@ -317,11 +318,11 @@
         "title": "EV charger: {name}",
         "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car the charger charges the guest.",
         "data": {
-          "device_power": "Charging power (L1, or the total)",
+          "device_power": "Charging power (L1, or the total) *",
           "charging_power_l2": "Charging power L2",
           "charging_power_l3": "Charging power L3",
           "charger_status": "Charger status",
-          "device_energy": "Energy meter",
+          "device_energy": "Energy meter *",
           "charge_plan": "Charge plan",
           "charger_model": "Charger model",
           "charger_switch": "Charging on / off (switch)",
@@ -336,11 +337,11 @@
           "charger_max_a": "Highest current (A)"
         },
         "data_description": {
-          "device_power": "W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
+          "device_power": "* This or the energy meter is needed. W or kW. Three-phase chargers that report each phase: L1 here, L2 and L3 below (summed). Without it the power is derived from the energy meter.",
           "charging_power_l2": "Optional.",
           "charging_power_l3": "Optional.",
           "charger_status": "Optional. Tells whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
           "charge_plan": "Optional. EV Smart Charger's charge plan sensor. Its planned hours count as a load in the battery plan instead of PowerPilot's own plan.",
           "charger_model": "Generic: any current from the lowest to the highest, lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24, 32 A; a lower current while charging goes stop, set, start.",
           "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in the mode Control.",
@@ -359,26 +360,26 @@
         "title": "Device: {name}",
         "description": "A power sensor or an energy meter is needed.",
         "data": {
-          "device_power": "Power",
-          "device_energy": "Energy meter"
+          "device_power": "Power *",
+          "device_energy": "Energy meter *"
         },
         "data_description": {
-          "device_power": "W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "device_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
         }
       },
       "device_solar": {
         "title": "Solar panels: {name}",
         "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
         "data": {
-          "solar_power": "Solar power",
-          "device_energy": "Energy meter",
+          "solar_power": "Solar power *",
+          "device_energy": "Energy meter *",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
         "data_description": {
-          "solar_power": "W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "Optional. Increasing production meter in kWh.",
+          "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "* This or the power is needed. Increasing production meter in kWh.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
@@ -387,8 +388,8 @@
         "title": "Home battery: {name}",
         "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
         "data": {
-          "battery_power": "Battery power",
-          "battery_soc": "Battery level",
+          "battery_power": "Battery power *",
+          "battery_soc": "Battery level *",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
@@ -400,14 +401,14 @@
           "battery_phase_invert": "Phase sensors show plus when discharging"
         },
         "data_description": {
-          "battery_power": "W or kW, plus = charging.",
-          "battery_soc": "Percent.",
+          "battery_power": "* This or the level is needed. W or kW, plus = charging.",
+          "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
         }
       },
       "device_car": {
@@ -452,7 +453,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases."
+      "battery_phase_required": "Map the battery's power on all three phases.",
+      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
     }
   }
 }

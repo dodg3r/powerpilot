@@ -202,11 +202,18 @@ _LABELS = {
 }
 
 
-def _entity_field(key: str, current: dict, domains: list[str]) -> tuple:
+# Fields a device can not do without (v0.27.0): Home Assistant marks them
+# with an asterisk. Fields where one of two is needed carry " *" in their
+# label and say so in their description (strings / translations).
+REQUIRED_KEYS = (CONF_HP_RUNNING,)
+
+
+def _entity_field(key: str, current: dict, domains: list[str], required: bool = False) -> tuple:
     value = current.get(key)
     description = {"suggested_value": value} if value else None
+    marker = vol.Required if required else vol.Optional
     return (
-        vol.Optional(key, description=description),
+        marker(key, description=description),
         selector.EntitySelector(selector.EntitySelectorConfig(domain=domains)),
     )
 
@@ -385,7 +392,7 @@ def device_entities_schema(
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in DEVICE_TYPE_KEYS[device_type]:
-        marker, sel = _entity_field(key, current, _DOMAINS[key])
+        marker, sel = _entity_field(key, current, _DOMAINS[key], key in REQUIRED_KEYS)
         fields[marker] = sel
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
         fields[vol.Optional(key, default=bool(current.get(key)))] = selector.BooleanSelector()
