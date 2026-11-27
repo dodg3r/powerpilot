@@ -258,6 +258,10 @@ release (release notes in English).
   the chart ending at the ready time (said in the legend). Tap a bar (or
   hover with a mouse) to read the price, the time, planned charging or
   cheapest hour and the car's kWh. No Details here.
+- A heat pump's schedule gets the same price chart (`_hpChart`): run
+  hours filled purple (yellow on solar), hours held back by the outdoor
+  limit outlined in yellow. Both use `_planChart`, the Overview chart's
+  design for any device that runs by price.
 - Hovering with a mouse over a bar also reads it in the Overview's price
   chart.
 
