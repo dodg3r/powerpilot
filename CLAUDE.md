@@ -187,7 +187,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   animated flows (only the devices that exist) and the Overview has
   "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). House
   styles (v0.21.0) are `HOUSE_LAYOUTS` (where each part sits and where its
-  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; since v0.23.0 the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
@@ -215,6 +215,23 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.23.0
+- House picture: the **Villa** is painted instead of drawn. Soft light and
+  shading, a light brick wall with texture, snow lying on the roof and
+  curling over the eaves, warm lit windows and downlights under the eaves,
+  a snowy forest and falling snow behind the house, snowbanks with blue
+  shadows and a slightly hand-painted edge and grain. Light theme shows a
+  winter day, dark theme the blue hour; without snow (April to October)
+  the roof has dark tiles, the ground is a lawn and the trees are green.
+  The flows, the positions and what is drawn (only what exists) are as
+  before.
+- The painting is one SVG image, built again only when what it shows
+  changes (theme, snow, lit windows, which devices exist, sun); its
+  filters run once, not on every frame of the flow dots. The fan, the
+  string lights, the battery level and the charger light are drawn live on
+  top. Labels in the house view have a halo so they stay readable on the
+  picture.
 
 ### v0.22.0
 - History is kept over a restart (Home Assistant storage,
