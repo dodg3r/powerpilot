@@ -30,6 +30,8 @@ car, heat).
 | Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
 | Solar surplus charging like EV Smart Charger (thresholds, delays, home battery first), charged today | 0.18 |
+| Charger priority when the main fuse runs short (per car: high / normal / auto) | 0.28 |
+| English and Swedish everywhere (setup, entity names and states, page, notifications) | 0.28 |
 | The PowerPilot page in EV Smart Charger's design (aurora background, glass cards, level ring) | 0.25 |
 
 ## Installation
@@ -115,7 +117,13 @@ panels and the home battery are devices (see below).
 **Load balancing** (0.16): with a main fuse, `sensor.powerpilot_main_fuse`
 shows the highest phase current, each phase, the room left for the EV
 chargers and whether a phase is over the fuse. The chargers share the room
-in their order in the device list. An overload lowers the current at once,
+by priority (0.28): when the current runs short the house is never lowered,
+the home battery first lets go of its grid charging, heat pumps are not
+touched and the charger with the lowest priority is lowered first (to its
+lowest current, then paused). The priority belongs to the car
+(`select.powerpilot_<car>_priority`: high, normal or auto; auto puts the
+car with the least time left to its ready time first; Boost and Force count
+as high). A charger whose automation is off (Read) takes no part. An overload lowers the current at once,
 a phase above fuse + the hard limit stops charging at once (with a 120 s
 hold), more current comes back only once the room has held for 60 s (in one
 step, to the lowest room seen meanwhile) and data that goes missing drops

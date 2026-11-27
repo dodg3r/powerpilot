@@ -456,5 +456,80 @@
       "battery_phase_required": "Map the battery's power on all three phases.",
       "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
     }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "state": {
+          "read": "Read",
+          "shadow": "Shadow",
+          "control": "Control"
+        }
+      },
+      "schedule_mode": {
+        "state": {
+          "auto": "Auto",
+          "manual": "Manual"
+        }
+      },
+      "profile": {
+        "state": {
+          "solar_surplus": "Solar surplus",
+          "manual": "Manual"
+        }
+      },
+      "priority": {
+        "state": {
+          "high": "High",
+          "normal": "Normal",
+          "auto": "Auto"
+        }
+      },
+      "house_style": {
+        "state": {
+          "gabled": "Gabled house",
+          "villa": "Villa"
+        }
+      }
+    },
+    "sensor": {
+      "battery_plan": {
+        "state": {
+          "charge": "Charge from the grid",
+          "solar": "Charge from solar",
+          "discharge": "Cover the house",
+          "idle": "Rest"
+        }
+      },
+      "status": {
+        "state": {
+          "on": "On",
+          "off": "Off",
+          "eco": "Eco",
+          "unknown": "Unknown",
+          "charging": "Charging",
+          "discharging": "Discharging",
+          "idle": "Idle",
+          "producing": "Producing",
+          "connected": "Home, plugged in",
+          "home": "Home",
+          "away": "Away"
+        }
+      },
+      "schedule": {
+        "state": {
+          "run": "Run",
+          "off": "Off"
+        }
+      },
+      "charge_plan": {
+        "state": {
+          "charge": "Charge",
+          "solar": "Solar charging",
+          "paused": "Paused by the main fuse",
+          "idle": "Idle"
+        }
+      }
+    }
   }
 }

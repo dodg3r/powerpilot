@@ -54,6 +54,8 @@ const EV_SETTINGS = [
   ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"], ["switch", "force"],
   ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
 ];
+// A car's own settings (v0.28.0): its priority at the main fuse.
+const CAR_SETTINGS = [["select", "priority"]];
 // The car profile without sensors (v0.17.0), as the integration names it.
 const GUEST_CAR = "Guest";
 const FUSE = "sensor.powerpilot_main_fuse";
@@ -295,6 +297,16 @@ const TEXT = {
     modes: { read: "Read", shadow: "Shadow", control: "Control" },
     controlsEv: "Controls EV charging",
     ev: {
+      priority: {
+        title: "Priority",
+        label: "Priority at the main fuse",
+        note: "When the current under the main fuse runs short, the charger with the lowest priority is lowered first (to its lowest current, then paused). Auto puts the car with the least time left to its ready time first. Boost and Force always count as high.",
+        options: { high: "High", normal: "Normal", auto: "Auto" },
+        rank: "{n} of {total}",
+        why: { high: "high", boost: "Boost / Force", deadline: "ready in {h}", normal: "normal", excluded: "automation off" },
+        gaveWay: "Lowered so a car with higher priority can charge.",
+        excluded: "Automation off: not part of load balancing.",
+      },
       title: "Charge plan",
       readNote: "Read mode: no charge plan. Pick Shadow to see what PowerPilot would do, Control to let it charge the car.",
       modeNotes: {
@@ -379,7 +391,10 @@ const TEXT = {
       title: "Main fuse",
       house: "House",
       chargers: "EV chargers",
-      room: "Room for the chargers",
+      room: "Room for automation",
+      order: "Priority when current runs short",
+      orderNote: "The last one is lowered first, to its lowest current, then paused. The house is never lowered, the home battery first lets go of its grid charging and heat pumps are not touched.",
+      excluded: "automation off, not balanced",
       status: "Status",
       overloaded: "Over the fuse",
       hardTrip: "Above the hard limit: chargers stopped",
@@ -627,6 +642,16 @@ const TEXT = {
     modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
     controlsEv: "Styr elbilsladdning",
     ev: {
+      priority: {
+        title: "Prioritet",
+        label: "Prioritet vid huvudsäkringen",
+        note: "När strömmen under huvudsäkringen inte räcker sänks laddaren med lägst prioritet först (till sin lägsta ström, sedan pausas den). Auto sätter bilen med kortast tid kvar till sin klar-tid först. Boost och Tvinga räknas alltid som hög.",
+        options: { high: "Hög", normal: "Normal", auto: "Auto" },
+        rank: "{n} av {total}",
+        why: { high: "hög", boost: "Boost / Tvinga", deadline: "klar om {h}", normal: "normal", excluded: "automatik av" },
+        gaveWay: "Sänkt så att en bil med högre prioritet kan ladda.",
+        excluded: "Automatik av: ingår inte i lastbalanseringen.",
+      },
       title: "Laddplan",
       readNote: "Läsläge: ingen laddplan. Välj Skugga för att se vad PowerPilot skulle göra, Styra för att låta den ladda bilen.",
       modeNotes: {
@@ -711,7 +736,10 @@ const TEXT = {
       title: "Huvudsäkring",
       house: "Huset",
       chargers: "Elbilsladdare",
-      room: "Utrymme för laddarna",
+      room: "Utrymme för automatik",
+      order: "Prioritet när strömmen inte räcker",
+      orderNote: "Den sista sänks först, till sin lägsta ström, och pausas sedan. Huset sänks aldrig, husbatteriet släpper först sin nätladdning och värmepumpar rörs inte.",
+      excluded: "automatik av, balanseras inte",
       status: "Status",
       overloaded: "Över säkringen",
       hardTrip: "Över den hårda gränsen: laddarna stoppade",
@@ -936,7 +964,7 @@ class PowerPilotPanel extends HTMLElement {
   // Only a device's own PowerPilot settings: a heat pump's (v0.9.0) or an
   // EV charger's (v0.16.0), of a device PowerPilot lists.
   _isHpSetting(entityId, domain) {
-    const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS };
+    const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return this._devices().filter((d) => lists[d.type]).some((d) =>
       lists[d.type].some(([dom, key]) => dom === domain && entityId === this._hpId(d, dom, key)));
   }
@@ -2694,7 +2722,8 @@ class PowerPilotPanel extends HTMLElement {
     if (!st) return "";
     const a = st.attributes;
     if (a.mode === "read") {
-      return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p></div>`;
+      const excluded = a.fuse_mode && a.fuse_mode !== "none" ? `<p class="muted small">${e.priority.excluded}</p>` : "";
+      return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p>${excluded}</div>`;
     }
     const hours = Array.isArray(a.hours) ? a.hours : [];
     const cells = hours.map((hour, i) => {
@@ -2731,6 +2760,8 @@ class PowerPilotPanel extends HTMLElement {
     } else if (a.fuse_mode === "adjust") {
       stats.push([e.fuseAllows, tripped && !(Number(a.current_a) > 0) ? e.trip : amps(a.current_a)]);
     }
+    const priority = this._priorityText(t, a);
+    if (priority) stats.push([e.priority.title, priority]);
     const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
     if (charged && this._hasPrice(charged.state)) {
       stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
@@ -2746,6 +2777,7 @@ class PowerPilotPanel extends HTMLElement {
         <p class="muted small">${action}</p>
         ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
+        ${a.fuse_gave_way ? `<p class="muted small">${e.priority.gaveWay}</p>` : ""}
         ${cells ? `<div class="sched">${cells}</div>
         <div class="np-legend">
           <span><i class="dot a-charge"></i>${e.legendCharge}</span>
@@ -2755,6 +2787,41 @@ class PowerPilotPanel extends HTMLElement {
         <div class="stats">
           ${stats.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
+      </div>`;
+  }
+
+  // The charger's place when the fuse runs short (v0.28.0): "1 of 2 · high".
+  _priorityText(t, a) {
+    const p = t.ev.priority;
+    if (!a.fuse_mode || a.fuse_mode === "none" || !a.priority_rank) return "";
+    const fuse = this._hass.states[FUSE];
+    const order = fuse && Array.isArray(fuse.attributes.priority_order) ? fuse.attributes.priority_order : [];
+    const total = order.filter((r) => r.rank).length || a.priority_rank;
+    return `${p.rank.replace("{n}", a.priority_rank).replace("{total}", total)} · ${this._priorityWhy(t, a.priority_why, a.priority_hours_left)}`;
+  }
+
+  _priorityWhy(t, why, hoursLeft) {
+    const p = t.ev.priority;
+    if (why === "deadline") {
+      const h = Number(hoursLeft) || 0;
+      return p.why.deadline.replace("{h}", h < 1 ? `${this._num(h * 60, 0)} min` : `${this._num(h, h < 10 ? 1 : 0)} h`);
+    }
+    return p.why[why] || "";
+  }
+
+  // A car's priority at the main fuse (v0.28.0), on the car's tab.
+  _carSettingsCard(t, d) {
+    const p = t.ev.priority;
+    const id = this._hpId(d, "select", "priority");
+    if (!this._hass.states[id]) return "";
+    return `
+      <div class="card">
+        <h2>${p.title}</h2>
+        <div class="setting">
+          <span class="setting-name">${p.label}</span>
+          ${this._segmented(id, p.options)}
+        </div>
+        <p class="muted small">${p.note}</p>
       </div>`;
   }
 
@@ -2818,7 +2885,28 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
         ${a.battery_self_balancing ? `<p class="muted small">${f.battery}</p>` : ""}
+        ${this._fuseOrder(t, a)}
       </div>`;
+  }
+
+  // v0.28.0: the chargers in the order they keep their current; the last
+  // one is lowered first. Shown from two chargers (or one excluded).
+  _fuseOrder(t, a) {
+    const f = t.fuse;
+    const order = Array.isArray(a.priority_order) ? a.priority_order : [];
+    if (order.length < 2) return "";
+    const names = Object.fromEntries(this._devices().map((d) => [d.slug, d.name]));
+    const rows = order.map((r) => {
+      const plan = this._hass.states[`sensor.powerpilot_${r.slug}_charge_plan`];
+      const pa = plan ? plan.attributes : {};
+      const car = pa.car ? ` · ${this._esc(this._carName(t, pa.car))}` : "";
+      const why = r.rank ? this._priorityWhy(t, r.why, pa.priority_hours_left) : f.excluded;
+      return `<div><span>${r.rank ? `${r.rank}.` : "–"} ${this._esc(names[r.slug] || r.slug)}${car}</span><b>${why}</b></div>`;
+    }).join("");
+    return `
+        <h3 class="sub">${f.order}</h3>
+        <div class="stats">${rows}</div>
+        <p class="muted small">${f.orderNote}</p>`;
   }
 
   // Only a device's own selects, only options they offer.
@@ -3209,6 +3297,7 @@ class PowerPilotPanel extends HTMLElement {
     if (device.type === "ev_charger" && this._hass.states[this._chargePlanId(device)]) {
       extra = this._evPlanCard(t, device) + this._evSettingsCard(t, device);
     }
+    if (device.type === "car") extra = this._carSettingsCard(t, device);
     if (device.type === "heat_pump") {
       extra = this._scheduleCard(t, device) + this._hpSettingsCard(t, device);
     } else if (device.type === "battery") {
@@ -3512,6 +3601,8 @@ const STYLE = `
     font-size: 13px; font-weight: 600; color: var(--evsc-fg-low); text-transform: uppercase; letter-spacing: 0.08em; }
   h2 > ha-icon { --mdc-icon-size: 18px; }
   h2 .shadow { text-transform: none; letter-spacing: 0; }
+  h3.sub { margin: 16px 0 8px; font-size: 12px; font-weight: 600; color: var(--evsc-fg-low);
+    text-transform: uppercase; letter-spacing: 0.08em; }
   .muted { color: var(--secondary-text-color); margin: 0; }
   .small { font-size: 12px; margin-top: 8px; }
 
