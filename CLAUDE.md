@@ -207,7 +207,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (only what spans devices: battery covers EV, debug log); calls no service
   except `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on PowerPilot's own settings
-  (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
+  (like the EV Smart Charger dashboard). Texts EN / SV. Since v0.25.0 the page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
@@ -226,6 +226,27 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.25.0
+- The PowerPilot page takes EV Smart Charger's design ("Liquid Aurora",
+  replacing the plain Home Assistant cards): an aurora background with two
+  slow glow blobs and a grain, glass cards with uppercase titles, pill tabs
+  with a green dot on the open one, metric tiles with a coloured corner,
+  iOS toggles (green; red for Stop / Force, orange for Boost), − value +
+  steppers, blue chips for a choice, every setting in its own control
+  card and the weekly planner as one row per day with today in blue. The
+  system font, light and dark follow Home Assistant's theme.
+- The tabs of an EV charger, a car and the home battery open with EV Smart
+  Charger's hero: a ring with the level (charger: the car's level with a
+  mark at the target, the home battery as an inner violet ring; car: its
+  level with a mark at its charge limit; battery: its level), the status
+  line and the tiles beside it. A banner on top while something happens:
+  car charging (green, flowing), charge plan running (indigo), Boost
+  (orange), Stop / Force / paused by the main fuse (red).
+- Everything else works as before: the house pictures (also the painted
+  villa), the flows, the price chart with its strip, history per day, the
+  automation switches and the tabs. Home Assistant's colours inside the
+  page follow the design, so the house picture and the charts take it over.
 
 ### v0.24.0
 - History per day: the price chart and **Bought and sold** on the Overview

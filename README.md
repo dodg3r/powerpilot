@@ -30,6 +30,7 @@ car, heat).
 | Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
 | Solar surplus charging like EV Smart Charger (thresholds, delays, home battery first), charged today | 0.18 |
+| The PowerPilot page in EV Smart Charger's design (aurora background, glass cards, level ring) | 0.25 |
 
 ## Installation
 

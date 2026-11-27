@@ -318,6 +318,8 @@ const TEXT = {
       solarSkipNote: "With at least this solar forecast for the next day the night before it is only a reserve (0 = off).",
       settingsNote: "The missing energy is placed on the cheapest hours before the ready time; an hour with forecast solar surplus counts at what the solar would sell for. With the profile Solar surplus the car takes live surplus outside those hours.",
       states: { charge: "Charging", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
+      banner: { charging: "Car charging", boost: "Boost charging", stop: "Charging stopped", force: "Force charging", plan: "Charge plan running", paused: "Paused by the main fuse" },
+      ringCar: "Car", ringBattery: "Home battery", ringTarget: "target {v}", ringLimit: "limit {v}",
       reasons: {
         planned: "planned hour", solar_surplus: "solar surplus", target_reached: "target reached",
         waiting: "planned later", waiting_for_prices: "waiting for prices to the ready time",
@@ -641,6 +643,8 @@ const TEXT = {
       solarSkipNote: "Med minst så här stor solprognos för nästa dag är natten före bara en reserv (0 = av).",
       settingsNote: "Energin som saknas läggs på de billigaste timmarna före klar-tiden; en timme med prognosat solöverskott räknas till vad solelen skulle säljas för. Med profilen Solöverskott tar bilen överskott direkt utanför de timmarna.",
       states: { charge: "Laddar", solar: "Laddar på sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
+      banner: { charging: "Bilen laddar", boost: "Boostladdning", stop: "Laddningen stoppad", force: "Tvingad laddning", plan: "Laddplanen laddar", paused: "Pausad av huvudsäkringen" },
+      ringCar: "Bil", ringBattery: "Husbatteri", ringTarget: "mål {v}", ringLimit: "laddgräns {v}",
       reasons: {
         planned: "planerad timme", solar_surplus: "solöverskott", target_reached: "målet nått",
         waiting: "planerad senare", waiting_for_prices: "väntar på priser till klar-tiden",
@@ -866,7 +870,7 @@ class PowerPilotPanel extends HTMLElement {
         const s = hass.states[id];
         return s ? `${s.state}|${s.last_updated}` : "-";
       })
-      .join("#") + `#${hass.language}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
+      .join("#") + `#${hass.language}#${this._dark(hass)}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     if (key === this._key) return;
     if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
       || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) {
@@ -977,6 +981,12 @@ class PowerPilotPanel extends HTMLElement {
     return states[state] || state || t.deviceState.other.unknown;
   }
 
+  // Home Assistant's dark theme (the design's light / dark tokens follow it).
+  _dark(hass) {
+    const h = hass || this._hass;
+    return !!(h && h.themes && h.themes.darkMode);
+  }
+
   _t() {
     const lang = (this._hass && this._hass.language) || "en";
     return lang.startsWith("sv") ? TEXT.sv : TEXT.en;
@@ -1028,19 +1038,28 @@ class PowerPilotPanel extends HTMLElement {
           ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
     }
+    // The EV Smart Charger design (v0.25.0, "Liquid Aurora"): an aurora
+    // background with two slow glow blobs and a grain, glass cards on top,
+    // pill tabs. Light or dark follows Home Assistant's theme.
+    const controlled = this._controlled(devices).length > 0;
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
-      <div class="toolbar">
-        <span class="menu"></span>
-        <div class="title">${t.title}</div>
-        <span class="badge">${this._controlled(devices).length ? t.controlsEv : t.readOnly}</span>
-      </div>
-      <div class="tabs" role="tablist">
-        ${tabs.map((tab) => `
-          <button role="tab" data-tab="${this._esc(tab.id)}" class="${this._tab === tab.id ? "on" : ""}"
-            aria-selected="${this._tab === tab.id}">${this._esc(tab.name || t.tabs[tab.id])}</button>`).join("")}
-      </div>
-      <div class="content">${body}</div>`;
+      <div class="shell${this._dark() ? " dark" : ""}">
+        <div class="aurora aurora-a"></div><div class="aurora aurora-b"></div><div class="grain"></div>
+        <div class="toolbar">
+          <span class="menu"></span>
+          <div class="title">${t.title}</div>
+          <span class="badge${controlled ? " live" : ""}"><i></i>${controlled ? t.controlsEv : t.readOnly}</span>
+        </div>
+        <div class="tabs-wrap">
+          <div class="tabs" role="tablist">
+            ${tabs.map((tab) => `
+              <button role="tab" data-tab="${this._esc(tab.id)}" class="${this._tab === tab.id ? "on" : ""}"
+                aria-selected="${this._tab === tab.id}"><i class="tab-dot"></i>${this._esc(tab.name || t.tabs[tab.id])}</button>`).join("")}
+          </div>
+        </div>
+        <div class="content">${body}</div>
+      </div>`;
     this._mountMenu();
     // Tap a column to read its price and decision (touch has no hover).
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
@@ -2435,10 +2454,10 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  _switchButton(entityId, label) {
+  _switchButton(entityId, label, tone) {
     const st = this._hass.states[entityId];
     const on = st && st.state === "on";
-    return `<button class="toggle ${on ? "on" : ""}" data-toggle="${entityId}" role="switch"
+    return `<button class="toggle ${on ? "on" : ""}${tone ? ` tone-${tone}` : ""}" data-toggle="${entityId}" role="switch"
       aria-checked="${on}" aria-label="${this._esc(label)}" ${st ? "" : "disabled"}><i></i></button>`;
   }
 
@@ -2454,8 +2473,9 @@ class PowerPilotPanel extends HTMLElement {
     const h = t.hp;
     const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
     const manual = sched && sched.state === "manual";
+    const today = DAYS[(new Date().getDay() + 6) % 7];
     const week = DAYS.map((day) => `
-      <div class="day-row">
+      <div class="day-row${day === today ? " today" : ""}">
         <span class="day-name">${h.days[day]}</span>
         ${this._switchButton(this._hpId(d, "switch", day), h.days[day])}
         ${this._timeSelect(this._hpId(d, "select", `${day}_start`), `${h.days[day]} ${h.start}`)}
@@ -2499,8 +2519,9 @@ class PowerPilotPanel extends HTMLElement {
     const mode = this._hass.states[id("select", "mode")];
     const m = mode ? mode.state : "read";
     const boost = this._hass.states[id("switch", "boost")];
+    const today = DAYS[(new Date().getDay() + 6) % 7];
     const week = DAYS.map((day) => `
-      <div class="day-row">
+      <div class="day-row${day === today ? " today" : ""}">
         <span class="day-name">${t.hp.days[day]}</span>
         ${this._switchButton(id("switch", `${day}_ready`), `${t.hp.days[day]} ${e.carReady}`)}
         ${this._timeSelect(id("select", `${day}_ready_time`), `${t.hp.days[day]} ${e.readyTime}`)}
@@ -2511,11 +2532,11 @@ class PowerPilotPanel extends HTMLElement {
         <h2>${e.controls}</h2>
         <div class="setting">
           <span class="setting-name">${e.stop}</span>
-          ${this._switchButton(id("switch", "stop"), e.stop)}
+          ${this._switchButton(id("switch", "stop"), e.stop, "red")}
         </div>
         <div class="setting">
           <span class="setting-name">${e.boost}</span>
-          ${this._switchButton(id("switch", "boost"), e.boost)}
+          ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
         </div>
         ${boost && boost.state === "on" ? `
         <div class="setting">
@@ -2528,13 +2549,13 @@ class PowerPilotPanel extends HTMLElement {
         </div>` : ""}
         <div class="setting">
           <span class="setting-name">${e.force}</span>
-          ${this._switchButton(id("switch", "force"), e.force)}
+          ${this._switchButton(id("switch", "force"), e.force, "red")}
         </div>
         <p class="muted small">${e.controlsNote}</p>
       </div>
       <div class="card">
         <h2>${e.week}</h2>
-        <div class="week">
+        <div class="week ev-week">
           <div class="day-row head muted small">
             <span class="day-name"></span><span>${e.carReady}</span><span>${e.readyTime}</span><span>${e.target}</span>
           </div>
@@ -3188,34 +3209,216 @@ class PowerPilotPanel extends HTMLElement {
       tiles.push([t.plannedCharging, next.length
         ? `${next.length} h · ${this._hourLabel(next[0])}:00` : "–"]);
     }
+    const tileHtml = tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("");
+    if (["ev_charger", "car", "battery"].includes(device.type)) return this._heroCard(t, device, a, tileHtml);
     return `
       <div class="card">
         <h2><ha-icon icon="${DEVICE_ICONS[device.type] || DEVICE_ICONS.other}"
           style="color:${DEVICE_COLORS[device.type] || DEVICE_COLORS.other}"></ha-icon>
           ${this._esc(device.name)}</h2>
-        <div class="tiles">
-          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+        <div class="tiles">${tileHtml}</div>
+      </div>`;
+  }
+
+  // The EV Smart Charger hero (v0.25.0): a ring with the level, a banner
+  // while something live happens and the device's tiles beside it.
+  // Charger: the car's level (outer, green, a mark at the target) and the
+  // home battery (inner, violet) when there is one. Car: its level and a
+  // mark at its charge limit. Home battery: its level.
+  _heroCard(t, device, a, tileHtml) {
+    const e = t.ev;
+    const pct = (v) => (this._hasPrice(v) ? Math.max(0, Math.min(100, Number(v))) : null);
+    const pctText = (v) => `${this._num(v, 0)}%`;
+    const house = this._hass.states[HOUSE];
+    const h = house ? house.attributes : {};
+    let outer = null;
+    let inner = null;
+    let tick = null;
+    let banner = "";
+    let status = "";
+    let tone = "";
+    const legend = [];
+    if (device.type === "ev_charger") {
+      const plan = this._hass.states[this._chargePlanId(device)];
+      const pa = plan ? plan.attributes : {};
+      outer = pct(pa.car_soc);
+      tick = pct(pa.target_soc);
+      if (h.has_battery) inner = pct(h.battery_soc);
+      const on = (key) => {
+        const st = this._hass.states[this._hpId(device, "switch", key)];
+        return st && st.state === "on";
+      };
+      const w = Number(a.power_w !== undefined ? a.power_w : device.power_w);
+      const charging = w > IDLE_W;
+      if (on("stop")) banner = "stop";
+      else if (on("force") && charging) banner = "force";
+      else if (on("boost") && charging) banner = "boost";
+      else if (plan && plan.state === "paused") banner = "paused";
+      else if (charging && pa.reason === "planned") banner = "plan";
+      else if (charging) banner = "charging";
+      if (plan) {
+        status = e.states[plan.state] || e.states.idle;
+        const reason = e.reasons[pa.reason];
+        if (reason) status += ` · ${reason}`;
+        tone = charging ? "charging" : plan.state === "paused" ? "alert" : "";
+      }
+      const name = pa.car ? this._esc(this._carName(t, pa.car)) : e.ringCar;
+      legend.push(`<div class="ring-ev"><span class="ring-dot"></span>${name}${tick !== null ? ` · ${e.ringTarget.replace("{v}", pctText(tick))}` : ""}</div>`);
+      if (inner !== null) legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);
+    } else if (device.type === "car") {
+      outer = pct(a.level);
+      tick = pct(a.limit);
+      status = this._deviceStateText(t, device.type, a.status || device.status);
+      legend.push(`<div class="ring-ev"><span class="ring-dot"></span>${e.ringCar}${tick !== null ? ` · ${e.ringLimit.replace("{v}", pctText(tick))}` : ""}</div>`);
+    } else {
+      inner = null;
+      outer = pct(a.level);
+      status = this._deviceStateText(t, device.type, a.status || device.status);
+      legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);
+    }
+    const R = 96;
+    const r = 76;
+    const C = 2 * Math.PI * R;
+    const c = 2 * Math.PI * r;
+    const outerColor = device.type === "battery" ? "var(--evsc-aurora-violet)" : "var(--evsc-aurora-green)";
+    const mark = (radius, v) => {
+      if (v === null) return "";
+      const ang = (v / 100) * 360;
+      return `<g class="ring-target" transform="rotate(${ang.toFixed(1)} 110 110)">
+        <line x1="${110 + radius - 10}" y1="110" x2="${110 + radius + 10}" y2="110"/></g>`;
+    };
+    const ring = `
+      <div class="hero-ring-wrap">
+        <div class="hero-ring">
+          <svg viewBox="0 0 220 220" aria-hidden="true">
+            <circle class="ring-track" cx="110" cy="110" r="${R}" stroke-width="13"/>
+            ${outer !== null ? `<circle class="ring-progress" cx="110" cy="110" r="${R}" stroke-width="13"
+              style="color:${outerColor};stroke:${outerColor}" stroke-dasharray="${C.toFixed(1)}"
+              stroke-dashoffset="${(C * (1 - outer / 100)).toFixed(1)}"/>` : ""}
+            ${inner !== null ? `<circle class="ring-track" cx="110" cy="110" r="${r}" stroke-width="13"/>
+            <circle class="ring-progress" cx="110" cy="110" r="${r}" stroke-width="13"
+              style="color:var(--evsc-aurora-violet);stroke:var(--evsc-aurora-violet)" stroke-dasharray="${c.toFixed(1)}"
+              stroke-dashoffset="${(c * (1 - inner / 100)).toFixed(1)}"/>` : ""}
+            ${mark(R, tick)}
+          </svg>
+          <div class="hero-ring-center">
+            <div class="ring-headline" style="color:${outerColor}">${outer !== null ? pctText(outer) : "–"}</div>
+            ${inner !== null ? `<div class="ring-inner">${pctText(inner)}</div>` : ""}
+          </div>
+        </div>
+        <div class="hero-ring-legend">${legend.join("")}</div>
+      </div>`;
+    return `
+      <div class="hero${banner ? ` hero-state-${banner}` : ""}">
+        ${banner ? `<div class="hero-banner banner-${banner}" role="status"><span class="hero-banner-dot"></span>${e.banner[banner]}</div>` : ""}
+        <div class="hero-body">
+          ${ring}
+          <div class="hero-main">
+            <h1><ha-icon icon="${DEVICE_ICONS[device.type] || DEVICE_ICONS.other}"></ha-icon>${this._esc(device.name)}</h1>
+            ${status ? `<p class="hero-status"${tone ? ` data-tone="${tone}"` : ""}>${status}</p>` : ""}
+            <div class="tiles">${tileHtml}</div>
+          </div>
         </div>
       </div>`;
   }
 }
 
 const STYLE = `
+  /* The EV Smart Charger design, "Liquid Aurora" (v0.25.0): tokens from its
+     DESIGN.md. Light and dark follow Home Assistant's theme (.shell.dark). */
   :host { --pp-purple: #a371f7; --pp-indigo: #6e40c9; --pp-solar: #f5a623; --pp-green: #3fb950;
-    --pp-soc: #58a6ff; display: block; min-height: 100vh; background: var(--primary-background-color);
-    color: var(--primary-text-color); font-family: var(--paper-font-body1_-_font-family, inherit); }
-  .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px;
-    background: var(--app-header-background-color, var(--primary-color));
-    color: var(--app-header-text-color, #fff); }
-  .title { font-size: 20px; flex: 1; }
-  .badge { font-size: 12px; padding: 2px 10px; border-radius: 12px;
-    background: rgba(255,255,255,0.18); }
-  .tabs { display: flex; gap: 4px; max-width: 760px; margin: 0 auto; padding: 12px 16px 0; }
-  .tabs button, .segmented button { flex: 1; padding: 8px 12px; border-radius: 10px; cursor: pointer;
-    font-size: 14px; border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); background: none;
-    color: var(--primary-text-color); }
-  .tabs button.on, .segmented button.on { background: var(--pp-indigo); border-color: var(--pp-indigo); color: #fff; }
-  .segmented { display: flex; gap: 6px; }
+    --pp-soc: #58a6ff; display: block; min-height: 100vh; overflow-x: hidden; overflow-x: clip; }
+  *, *::before, *::after { box-sizing: border-box; }
+  .shell {
+    --evsc-font: -apple-system, "SF Pro Display", "SF Pro Text", BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
+    --evsc-bg-1: #f2f2f7; --evsc-bg-2: #e5e5ea;
+    --evsc-surface: rgba(255, 255, 255, 0.62); --evsc-surface-strong: rgba(255, 255, 255, 0.78);
+    --evsc-solid: #ffffff;
+    --evsc-stroke: rgba(0, 0, 0, 0.07); --evsc-stroke-strong: rgba(0, 0, 0, 0.12);
+    --evsc-fg: #1c1c1e; --evsc-fg-mid: rgba(60, 60, 67, 0.78); --evsc-fg-low: rgba(60, 60, 67, 0.55);
+    --evsc-sys-blue: #007aff; --evsc-sys-green: #34c759; --evsc-sys-mint: #00c7be; --evsc-sys-teal: #30b0c7;
+    --evsc-sys-indigo: #5856d6; --evsc-sys-purple: #af52de; --evsc-sys-red: #ff3b30; --evsc-sys-orange: #ff9500;
+    --evsc-sys-cyan: #32ade6; --evsc-deep-orange: #ff6b00;
+    --evsc-aurora-green: #00d35a; --evsc-aurora-cyan: #00d4ff; --evsc-aurora-violet: #b794ff;
+    --evsc-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 24px rgba(0, 0, 0, 0.06);
+    --evsc-shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 36px rgba(0, 0, 0, 0.1);
+    --evsc-blur: saturate(180%) blur(40px); --evsc-blur-light: saturate(160%) blur(20px);
+    --evsc-spring: cubic-bezier(0.32, 0.72, 0, 1);
+    --evsc-radius: 22px; --evsc-radius-lg: 28px;
+    /* Home Assistant's colours inside the page follow the design, so the
+       house picture, the price chart and the rest take it over. */
+    --primary-text-color: var(--evsc-fg); --secondary-text-color: var(--evsc-fg-mid);
+    --card-background-color: var(--evsc-solid); --secondary-background-color: var(--evsc-surface-strong);
+    --divider-color: var(--evsc-stroke-strong);
+    position: relative; min-height: 100vh; overflow: hidden; overflow: clip;
+    color: var(--evsc-fg); font-family: var(--evsc-font);
+    font-feature-settings: "tnum" on; -webkit-font-smoothing: antialiased; letter-spacing: -0.011em;
+    background:
+      radial-gradient(1200px 600px at 8% -10%, color-mix(in srgb, var(--evsc-sys-cyan) 22%, transparent), transparent 60%),
+      radial-gradient(1000px 500px at 110% 10%, color-mix(in srgb, var(--evsc-sys-purple) 22%, transparent), transparent 60%),
+      radial-gradient(900px 600px at 50% 110%, color-mix(in srgb, var(--evsc-sys-mint) 18%, transparent), transparent 70%),
+      linear-gradient(160deg, var(--evsc-bg-1) 0%, var(--evsc-bg-2) 100%);
+  }
+  .shell.dark {
+    --evsc-bg-1: #000000; --evsc-bg-2: #1c1c1e;
+    --evsc-surface: rgba(28, 28, 30, 0.62); --evsc-surface-strong: rgba(44, 44, 46, 0.82);
+    --evsc-solid: #1c1c1e;
+    --evsc-stroke: rgba(255, 255, 255, 0.08); --evsc-stroke-strong: rgba(255, 255, 255, 0.16);
+    --evsc-fg: #f2f2f7; --evsc-fg-mid: rgba(235, 235, 245, 0.6); --evsc-fg-low: rgba(235, 235, 245, 0.4);
+    --evsc-shadow-soft: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 32px rgba(0, 0, 0, 0.5);
+    --evsc-shadow-lift: 0 1px 2px rgba(0, 0, 0, 0.5), 0 16px 48px rgba(0, 0, 0, 0.6);
+  }
+  .aurora { position: absolute; filter: blur(96px); opacity: 0.55; pointer-events: none;
+    animation: floatGlow 28s ease-in-out infinite; will-change: transform, opacity; }
+  .aurora-a { width: 440px; height: 440px; top: -120px; right: -100px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--evsc-aurora-cyan) 38%, transparent), transparent 65%); }
+  .aurora-b { width: 520px; height: 520px; top: 55vh; left: -160px;
+    background: radial-gradient(circle, color-mix(in srgb, var(--evsc-aurora-violet) 32%, transparent), transparent 70%);
+    animation-delay: -11s; animation-duration: 36s; }
+  @keyframes floatGlow {
+    0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.48; }
+    50% { transform: translate3d(28px, -22px, 0) scale(1.12); opacity: 0.72; }
+  }
+  .grain { position: absolute; inset: 0; pointer-events: none; opacity: 0.04; mix-blend-mode: overlay;
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(255, 255, 255, 0.6) 0, transparent 14%),
+      radial-gradient(circle at 80% 35%, rgba(255, 255, 255, 0.4) 0, transparent 10%),
+      radial-gradient(circle at 40% 78%, rgba(255, 255, 255, 0.45) 0, transparent 12%); }
+  .toolbar, .tabs-wrap, .content { position: relative; z-index: 1; }
+  .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; color: var(--evsc-fg); }
+  .title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
+  .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
+    padding: 5px 12px; border-radius: 999px; color: var(--evsc-fg-mid);
+    background: var(--evsc-surface); border: 1px solid var(--evsc-stroke);
+    backdrop-filter: var(--evsc-blur-light); -webkit-backdrop-filter: var(--evsc-blur-light); }
+  .badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--evsc-fg-low); }
+  .badge.live { color: var(--evsc-aurora-green);
+    border-color: color-mix(in srgb, var(--evsc-aurora-green) 35%, transparent);
+    background: color-mix(in srgb, var(--evsc-aurora-green) 12%, var(--evsc-surface)); }
+  .badge.live i { background: currentColor; box-shadow: 0 0 8px currentColor; animation: evsc-pulse-slow 3.2s ease-in-out infinite; }
+  @keyframes evsc-pulse-slow { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+  .tabs-wrap { display: flex; justify-content: center; padding: 4px 16px 0; }
+  .tabs { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px; max-width: 100%;
+    background: var(--evsc-surface); border: 1px solid var(--evsc-stroke); border-radius: 999px;
+    box-shadow: var(--evsc-shadow-soft); backdrop-filter: var(--evsc-blur); -webkit-backdrop-filter: var(--evsc-blur); }
+  .tabs button { appearance: none; border: none; background: transparent; color: var(--evsc-fg-mid);
+    font: inherit; font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: 999px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 6px; transition: all 280ms var(--evsc-spring);
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .tabs button.on { background: var(--evsc-surface-strong); color: var(--evsc-fg);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.5) inset, 0 6px 14px -6px rgba(15, 17, 40, 0.18); }
+  .tab-dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--evsc-sys-green);
+    box-shadow: 0 0 8px var(--evsc-sys-green); }
+  .tabs button.on .tab-dot { display: inline-block; }
+  .segmented { display: flex; flex-wrap: wrap; gap: 8px; }
+  .segmented button { appearance: none; cursor: pointer; padding: 9px 14px; border-radius: 999px;
+    font: inherit; font-size: 0.92rem; font-weight: 600; color: var(--evsc-fg);
+    border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong);
+    transition: transform 160ms var(--evsc-spring), background 160ms ease;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .segmented button:active { transform: scale(0.96); }
+  .segmented button.on { background: var(--evsc-sys-blue); color: #fff; border-color: var(--evsc-sys-blue);
+    box-shadow: 0 4px 16px color-mix(in srgb, var(--evsc-sys-blue) 35%, transparent); }
   .phase { display: grid; grid-template-columns: 28px 1fr 64px; align-items: center; gap: 8px; margin: 6px 0; }
   .phase span { font-size: 13px; color: var(--secondary-text-color); }
   .phase b { text-align: right; font-size: 14px; }
@@ -3234,10 +3437,17 @@ const STYLE = `
   .hb.out, .dot.hout { background: var(--pp-green); }
   .hb.neg { opacity: 0.45; }
   .hb.none { height: 0; }
-  .content { max-width: 760px; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
-  .card { background: var(--card-background-color, #fff); border-radius: 12px; padding: 16px;
-    box-shadow: var(--ha-card-box-shadow, 0 2px 4px rgba(0,0,0,0.1)); }
-  h2 { margin: 0 0 8px; font-size: 16px; font-weight: 500; }
+  .content { max-width: 1180px; margin: 0 auto; padding: clamp(14px, 2.6vw, 36px);
+    display: grid; gap: clamp(14px, 1.6vw, 22px); }
+  .content > * { min-width: 0; }
+  .card, .hero { position: relative; background: var(--evsc-surface); border: 1px solid var(--evsc-stroke);
+    border-radius: var(--evsc-radius-lg); box-shadow: var(--evsc-shadow-soft); padding: 22px;
+    backdrop-filter: var(--evsc-blur); -webkit-backdrop-filter: var(--evsc-blur); transform: translateZ(0);
+    touch-action: pan-y; }
+  h2 { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 14px;
+    font-size: 13px; font-weight: 600; color: var(--evsc-fg-low); text-transform: uppercase; letter-spacing: 0.08em; }
+  h2 > ha-icon { --mdc-icon-size: 18px; }
+  h2 .shadow { text-transform: none; letter-spacing: 0; }
   .muted { color: var(--secondary-text-color); margin: 0; }
   .small { font-size: 12px; margin-top: 8px; }
 
@@ -3455,6 +3665,168 @@ const STYLE = `
   .mini.ev i.on { background: #58a6ff; }
   .np-ev { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #58a6ff; }
   .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }
+
+  /* ---------- EV Smart Charger components (v0.25.0) ---------- */
+  .muted { color: var(--evsc-fg-mid); }
+  .small { font-size: 12px; line-height: 1.5; color: var(--evsc-fg-low); }
+  button, select { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .shadow { border-radius: 999px; padding: 2px 10px; font-weight: 600;
+    background: color-mix(in srgb, var(--pp-purple) 14%, transparent); }
+  .link { font-weight: 600; color: var(--evsc-sys-blue); }
+
+  /* Metric tiles: glass, eyebrow label, a coloured corner per tile. */
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+  .tile, .stats > div { position: relative; overflow: hidden; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 6px; text-align: center; min-width: 0;
+    padding: 12px 14px; border-radius: var(--evsc-radius); border: 1px solid var(--evsc-stroke);
+    background: var(--evsc-surface-strong); box-shadow: var(--evsc-shadow-soft),
+      inset 0 1px 0 color-mix(in srgb, white 25%, transparent);
+    overflow-wrap: anywhere; transition: transform 200ms var(--evsc-spring), box-shadow 200ms var(--evsc-spring); }
+  .tile::before, .stats > div::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: 0.18;
+    background: radial-gradient(120% 80% at 100% 0%, var(--evsc-tone, transparent), transparent 60%); }
+  .tile:nth-child(4n+1), .stats > div:nth-child(4n+1) { --evsc-tone: var(--evsc-sys-orange); }
+  .tile:nth-child(4n+2), .stats > div:nth-child(4n+2) { --evsc-tone: var(--evsc-sys-red); }
+  .tile:nth-child(4n+3), .stats > div:nth-child(4n+3) { --evsc-tone: var(--evsc-sys-teal); }
+  .tile:nth-child(4n+4), .stats > div:nth-child(4n+4) { --evsc-tone: var(--evsc-sys-cyan); }
+  .tile span, .stats span { font-size: 0.7rem; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--evsc-fg-low); }
+  .tile b { font-size: clamp(1.1rem, 2vw, 1.5rem); font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; }
+  .stats { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-top: 14px; }
+  .stats b { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; }
+
+  /* Settings: each one a control card inside the card. */
+  .setting, .setting-block { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px 12px; margin: 0 0 10px; padding: 14px 16px; border: 1px solid var(--evsc-stroke);
+    border-radius: var(--evsc-radius); background: var(--evsc-surface-strong); }
+  .setting:last-of-type { border-bottom: 1px solid var(--evsc-stroke); }
+  .setting-block { display: block; }
+  .setting-name { flex: 1 1 140px; min-width: 0; font-size: 0.98rem; font-weight: 600; line-height: 1.2; }
+  .setting-block .setting-name { margin-bottom: 10px; }
+  .setting + .muted.small, .setting-block .muted.small { margin: -4px 4px 12px; }
+  .setting-block .muted.small { margin: 10px 0 0; }
+
+  /* iOS toggle, green when on (red for stop, orange for boost). */
+  .toggle { width: 51px; height: 31px; border-radius: 999px; padding: 2px;
+    background: color-mix(in srgb, var(--evsc-fg-low) 24%, transparent); transition: background 250ms var(--evsc-spring); }
+  .toggle i { top: 2px; left: 2px; width: 27px; height: 27px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06), 0 3px 8px rgba(0, 0, 0, 0.15);
+    transition: left 280ms var(--evsc-spring); }
+  .toggle.on { background: var(--evsc-sys-green); }
+  .toggle.on.tone-red { background: var(--evsc-sys-red); }
+  .toggle.on.tone-amber { background: var(--evsc-deep-orange); }
+  .toggle.on i { left: 22px; }
+
+  /* Stepper: − value + in their own boxes. */
+  .stepper { display: grid; grid-template-columns: auto minmax(84px, auto) auto; gap: 8px; align-items: center; }
+  .stepper button { width: auto; height: auto; min-width: 44px; min-height: 40px; padding: 8px 12px;
+    border-radius: 14px; border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong);
+    color: var(--evsc-fg); font: inherit; font-weight: 600; font-size: 1rem;
+    transition: transform 160ms var(--evsc-spring), background 160ms ease; }
+  .stepper button:hover { background: color-mix(in srgb, var(--evsc-sys-blue) 12%, var(--evsc-surface-strong));
+    border-color: color-mix(in srgb, var(--evsc-sys-blue) 30%, var(--evsc-stroke)); }
+  .stepper button:active { transform: scale(0.96); }
+  .stepper b { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; padding: 0 12px;
+    border-radius: 14px; border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong);
+    font-size: 1.05rem; font-weight: 700; letter-spacing: -0.02em; min-width: 84px; }
+  .stepper small { font-size: 0.78rem; font-weight: 500; color: var(--evsc-fg-mid); }
+
+  select.time, .device-select { appearance: auto; padding: 8px 10px; border-radius: 14px; font: inherit; font-size: 14px;
+    font-weight: 600; color: var(--evsc-fg); background: var(--evsc-surface-strong); border: 1px solid var(--evsc-stroke); }
+  .device-select { padding: 12px 14px; }
+
+  /* Lists of devices (Overview). */
+  .device-row, .auto-row { border-bottom-color: var(--evsc-stroke); }
+  .device-row { color: var(--evsc-fg); font: inherit; font-size: 15px; font-weight: 600; padding: 12px 4px; }
+  .device-name small { font-weight: 400; }
+  .auto-row .device-row { font-size: 15px; }
+
+  /* Weekly planner: one glass row per day, today in blue. */
+  .week { border-bottom: none; display: grid; gap: 8px; }
+  .day-row { gap: 10px; padding: 8px 12px; border-radius: 16px; border: 1px solid var(--evsc-stroke);
+    background: var(--evsc-surface-strong); }
+  .day-row.head { background: none; border: none; padding: 0 12px; font-size: 11px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase; color: var(--evsc-fg-low); }
+  .day-row.today { border-color: color-mix(in srgb, var(--evsc-sys-blue) 55%, transparent);
+    background: color-mix(in srgb, var(--evsc-sys-blue) 10%, var(--evsc-surface-strong)); }
+  .day-row.today .day-name { color: var(--evsc-sys-blue); }
+  .day-name { font-weight: 700; }
+  .ev-week .day-row { display: grid; grid-template-columns: 44px 64px minmax(0, 1fr) auto; }
+  .ev-week select.time { justify-self: start; }
+  .ev-week .day-row.head span { white-space: nowrap; }
+  .ev-week .day-row.head span { flex: none; }
+  .ev-week .day-row.head span:last-child { text-align: center; }
+  .day-row .stepper { grid-template-columns: auto minmax(64px, auto) auto; gap: 4px; }
+  .day-row .stepper button { min-width: 34px; min-height: 34px; padding: 4px 8px; }
+  .day-row .stepper b { min-width: 64px; min-height: 34px; font-size: 0.95rem; }
+
+  /* House view and prices. */
+  .situation { font-size: 0.95rem; font-weight: 600; color: var(--evsc-fg-mid); }
+  .sc-chip { background: var(--evsc-surface-strong); border-color: var(--evsc-stroke); font-weight: 600; }
+  .price-now b { font-size: 26px; font-weight: 700; letter-spacing: -0.03em; }
+  .plan-now b { font-weight: 700; }
+
+  /* Hero: ring with the level, a banner while something live happens. */
+  .hero { padding: 0; overflow: hidden; }
+  .hero-body { display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr); gap: 26px; align-items: center; padding: 26px; }
+  .hero-main { min-width: 0; }
+  .hero-main h1 { display: flex; align-items: center; gap: 8px; margin: 0 0 4px;
+    font-size: clamp(20px, 1.8vw, 26px); font-weight: 700; letter-spacing: -0.02em; }
+  .hero-main h1 ha-icon { --mdc-icon-size: 22px; color: var(--evsc-fg-mid); }
+  .hero-status { margin: 0 0 14px; font-size: 0.92rem; line-height: 1.4; color: var(--evsc-fg-mid); }
+  .hero-status[data-tone="charging"] { color: var(--evsc-sys-green); }
+  .hero-status[data-tone="alert"] { color: var(--evsc-sys-red); }
+  .hero-ring-wrap { display: flex; flex-direction: column; align-items: center; }
+  .hero-ring { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
+  .hero-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+  .hero-ring circle { fill: none; stroke-linecap: round; }
+  .hero-ring .ring-track { stroke: var(--evsc-stroke-strong); }
+  .hero-ring .ring-progress { transition: stroke-dashoffset 800ms var(--evsc-spring);
+    filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent)); }
+  .hero-ring .ring-target line { stroke: var(--evsc-fg); stroke-width: 4; stroke-linecap: round; opacity: 0.9; }
+  .hero-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 2px; }
+  .ring-headline { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.04em; }
+  .ring-inner { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; color: var(--evsc-aurora-violet); }
+  .hero-ring-legend { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px;
+    font-size: 0.78rem; color: var(--evsc-fg-mid); }
+  .hero-ring-legend > div { display: flex; align-items: center; gap: 6px; }
+  .ring-ev { color: var(--evsc-aurora-green); }
+  .ring-home { color: var(--evsc-aurora-violet); }
+  .ring-dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+    box-shadow: 0 0 8px color-mix(in srgb, currentColor 60%, transparent); }
+  .hero-banner { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px;
+    padding: 11px 22px; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
+  .banner-stop, .banner-force, .banner-paused { background: var(--evsc-sys-red); }
+  .banner-boost { background: var(--evsc-deep-orange); }
+  .banner-plan { background: var(--evsc-sys-indigo); }
+  .banner-charging { background: linear-gradient(90deg, #00b34a 0%, var(--evsc-aurora-green) 50%, #00b34a 100%);
+    background-size: 220% 100%; animation: evsc-charge-flow 3.2s ease-in-out infinite; }
+  .banner-charging::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%);
+    background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.45) 50%, transparent 62%);
+    animation: evsc-charge-sweep 2.2s linear infinite; }
+  @keyframes evsc-charge-flow { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
+  @keyframes evsc-charge-sweep { 0% { transform: translateX(-100%); } 100% { transform: translateX(120%); } }
+  .hero-banner-dot { width: 8px; height: 8px; border-radius: 50%; background: #fff;
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.6); animation: evsc-dot 1.4s ease-in-out infinite; }
+  @keyframes evsc-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.7); } }
+  .hero[class*="hero-state-"] { --hero-accent: var(--evsc-sys-green);
+    box-shadow: 0 0 0 2px var(--hero-accent), 0 0 24px 4px color-mix(in srgb, var(--hero-accent) 45%, transparent), var(--evsc-shadow-soft); }
+  .hero-state-stop, .hero-state-force, .hero-state-paused { --hero-accent: var(--evsc-sys-red) !important; }
+  .hero-state-boost { --hero-accent: var(--evsc-deep-orange) !important; }
+  .hero-state-plan { --hero-accent: var(--evsc-sys-indigo) !important; }
+  @media (max-width: 720px) {
+    .hero-body { grid-template-columns: minmax(0, 1fr); gap: 22px; padding: 22px; }
+  }
+  @media (max-width: 480px) {
+    .card { padding: 18px 16px; }
+    .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .tile { padding: 10px; }
+    .setting, .setting-block { padding: 12px 14px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .aurora, .badge.live i, .banner-charging, .hero-banner-dot { animation: none; }
+    .banner-charging::after { content: none; }
+  }
 `;
 
 // The element name carries the file's hash (`?h=` in the module url, the
