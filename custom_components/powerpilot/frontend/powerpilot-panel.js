@@ -670,6 +670,46 @@ const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station",
 // car draws no power of its own (its charger does), so it is not drawn.
 const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 
+// House styles (v0.21.0): where each part sits in the house view and where
+// its flow runs to the house's hub. Paths run from the part to the hub.
+const HOUSE_STYLE = "select.powerpilot_house_style";
+const HOUSE_LAYOUTS = {
+  gabled: {
+    width: 430,
+    hub: "200 186",
+    top: { solar: 58, none: 80 },
+    snow: false,
+    paths: {
+      grid: "M 58 120 C 100 128, 128 182, 200 186",
+      solar: "M 262 124 C 250 150, 226 170, 200 186",
+      battery: "M 300 196 C 270 196, 236 190, 200 186",
+      pump: "M 124 228 C 150 226, 178 204, 200 186",
+      ev: "M 350 214 C 318 222, 250 204, 200 186",
+    },
+    labels: {
+      grid: [42, 266], solar: [338, 74], battery: [300, 266],
+      pump: [108, 266], ev: [388, 266], house: [200, 132],
+    },
+  },
+  villa: {
+    width: 480,
+    hub: "200 192",
+    top: { solar: 38, none: 50 },
+    snow: true,
+    paths: {
+      grid: "M 30 220 C 60 196, 140 196, 200 192",
+      solar: "M 200 104 C 202 140, 200 160, 200 192",
+      battery: "M 280 214 C 262 204, 230 196, 200 192",
+      pump: "M 216 226 C 214 214, 206 204, 200 192",
+      ev: "M 404 214 C 360 196, 262 188, 200 192",
+    },
+    labels: {
+      grid: [24, 268], solar: [370, 70], battery: [280, 268],
+      pump: [216, 268], ev: [440, 268], house: [200, 58],
+    },
+  },
+};
+
 class PowerPilotPanel extends HTMLElement {
   constructor() {
     super();
@@ -1001,7 +1041,10 @@ class PowerPilotPanel extends HTMLElement {
   // the house. Only what exists is drawn (modular): no solar, no panels; no
   // battery, no battery on the wall. Dots run along each flow, faster with
   // more power; the phase follows the clock, so a re-render does not make
-  // them jump.
+  // them jump. Since v0.21.0 there are house styles
+  // (`select.powerpilot_house_style`): the gabled house and a low villa with
+  // a hipped roof and a basement floor; each style is a layout (where each
+  // part sits and where its flow runs) and its drawing.
   _houseCard(t, house, devices) {
     if (!house) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
     const a = house.attributes;
@@ -1016,7 +1059,11 @@ class PowerPilotPanel extends HTMLElement {
     const others = list.filter((d) => !HOUSE_NODE_TYPES.includes(d.type) && d !== pump && d !== charger);
     let still = false;
     try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
-    const HUB = "200 186";
+    const styleState = this._hass.states[HOUSE_STYLE];
+    const style = this._houseStyleOverride || (styleState && styleState.state) || "gabled";
+    const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.gabled;
+    const month = new Date().getMonth();
+    const snow = L.snow && (month >= 10 || month <= 2);
 
     const flows = [];
     const labels = [];
@@ -1041,7 +1088,7 @@ class PowerPilotPanel extends HTMLElement {
       flows.push(html);
     };
     // A label: name, value (in the flow's colour while it flows) and a line.
-    const label = (x, y, name, value, sub, color, active) => {
+    const label = ([x, y], name, value, sub, color, active) => {
       labels.push(`
         <g class="sc-label" transform="translate(${x} ${y})">
           <text class="sc-name" y="0">${name}</text>
@@ -1050,95 +1097,59 @@ class PowerPilotPanel extends HTMLElement {
         </g>`);
     };
 
+    // What is there and what it does, for the drawing.
+    const s = { solar: a.has_solar, battery: a.has_battery, pump: !!pump, charger: !!charger, snow };
+
     // The grid: always (the house view needs the grid meter).
     const gridDir = grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0;
     const gridColor = grid < 0 ? COLORS.gridOut : COLORS.gridIn;
-    flow(`M 58 120 C 100 128, 128 182, ${HUB}`, gridColor, grid, gridDir);
-    label(42, 266, t.grid, this._power(grid),
+    flow(L.paths.grid, gridColor, grid, gridDir);
+    label(L.labels.grid, t.grid, this._power(grid),
       gridDir < 0 ? t.import : gridDir > 0 ? t.export : t.idle, gridColor, gridDir !== 0);
 
     // Solar panels on the roof, the sun above while they produce.
-    const sunny = a.has_solar && solar > IDLE_W;
+    s.sunny = a.has_solar && solar > IDLE_W;
     if (a.has_solar) {
-      flow(`M 262 124 C 250 150, 226 170, ${HUB}`, COLORS.solar, solar, sunny ? -1 : 0);
-      label(338, 74, t.solar, this._power(solar), "", COLORS.solar, sunny);
+      flow(L.paths.solar, COLORS.solar, solar, s.sunny ? -1 : 0);
+      label(L.labels.solar, t.solar, this._power(solar), "", COLORS.solar, s.sunny);
     }
 
-    // The home battery on the side wall, filled to its level.
-    let batteryArt = "";
+    // The home battery, filled to its level.
     if (a.has_battery) {
       const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
-      flow(`M 300 196 C 270 196, 236 190, ${HUB}`, COLORS.battery, battery, dir);
-      const soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
-      const fill = soc === null ? 0 : (soc / 100) * 30;
-      batteryArt = `
-        <g transform="matrix(1 -0.2143 0 1 0 0)">
-          <rect class="sc-box" x="290" y="234" width="22" height="36" rx="3"/>
-          <rect x="293" y="${(267 - fill).toFixed(1)}" width="16" height="${fill.toFixed(1)}" rx="1.5"
-            fill="${COLORS.battery}" opacity="0.85"/>
-        </g>`;
-      label(300, 266, t.battery, this._power(battery),
-        (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (soc === null ? "" : ` · ${this._num(soc, 0)} %`),
+      flow(L.paths.battery, COLORS.battery, battery, dir);
+      s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
+      label(L.labels.battery, t.battery, this._power(battery),
+        (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
         COLORS.battery, dir !== 0);
     }
 
-    // The heat pump's outdoor unit beside the house.
-    let pumpArt = "";
+    // The heat pump's outdoor unit.
     if (pump) {
       const w = Number(pump.power_w);
-      const running = w > IDLE_W || pump.status === "running";
-      const color = DEVICE_COLORS.heat_pump;
-      flow(`M 124 228 C 150 226, 178 204, ${HUB}`, color, w, running ? 1 : 0);
-      const spin = running && !still
-        ? `<animateTransform attributeName="transform" type="rotate" from="0 103 235" to="360 103 235" dur="1.4s" repeatCount="indefinite"/>`
-        : "";
-      pumpArt = `
-        <rect class="sc-box" x="86" y="219" width="44" height="31" rx="3"/>
-        <circle class="sc-fan" cx="103" cy="235" r="10"/>
-        <g class="sc-blades">${spin}
-          <path d="M103 235 L103 227 M103 235 L110 239 M103 235 L96 239"/>
-        </g>
-        <path class="sc-grille" d="M118 225 v20 M122 225 v20 M126 225 v20"/>`;
-      label(108, 266, this._short(pump.name), this._power(pump.power_w),
-        this._deviceStateText(t, pump.type, pump.status), color, running);
+      s.running = w > IDLE_W || pump.status === "running";
+      flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0);
+      label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
+        this._deviceStateText(t, pump.type, pump.status), DEVICE_COLORS.heat_pump, s.running);
     }
 
-    // The EV charger and a car in the driveway.
-    let carArt = "";
+    // The EV charger and a car.
     if (charger) {
       const w = Number(charger.power_w);
-      const charging = w > IDLE_W;
-      const color = DEVICE_COLORS.ev_charger;
-      flow(`M 350 214 C 318 222, 250 204, ${HUB}`, color, w, charging ? 1 : 0);
-      carArt = `
-        <rect class="sc-box" x="344" y="204" width="11" height="46" rx="2"/>
-        <circle cx="349.5" cy="212" r="2.2" fill="${charging ? color : COLORS.idle}"/>
-        <path class="sc-cable" d="M350 226 C 350 240, 362 240, 364 233"/>
-        <path class="sc-car" d="M358 246 L358 236 Q360 230 368 229 L376 221 Q379 219 384 219 L400 219
-          Q405 219 408 223 L414 230 Q418 232 418 238 L418 246 Z"/>
-        <path class="sc-glass" d="M379 223 L384 222 L398 222 L403 228 L374 228 Z"/>
-        <circle class="sc-wheel" cx="370" cy="247" r="5.5"/>
-        <circle class="sc-wheel" cx="405" cy="247" r="5.5"/>`;
-      label(388, 266, this._short(charger.name), this._power(charger.power_w),
-        this._deviceStateText(t, charger.type, charger.status), color, charging);
+      s.charging = w > IDLE_W;
+      flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0);
+      label(L.labels.ev, this._short(charger.name), this._power(charger.power_w),
+        this._deviceStateText(t, charger.type, charger.status), DEVICE_COLORS.ev_charger, s.charging);
     }
 
-    // The house itself: lit windows while it uses power.
-    const lit = houseW > IDLE_W ? " lit" : "";
-    const panels = a.has_solar ? `
-      <g class="sc-panels${sunny ? " on" : ""}" transform="matrix(0.7 -0.15 0.6 0.5 200 105)">
-        ${[0, 1, 2].map((c) => [0, 1].map((r) =>
-          `<rect x="${12 + c * 27}" y="${16 + r * 36}" width="24" height="32" vector-effect="non-scaling-stroke"/>`).join("")).join("")}
-      </g>` : "";
-    const sun = sunny ? `
-      <g class="sc-sun">
-        <circle cx="112" cy="46" r="13"/>
-        <path d="M112 25 v-6 M112 67 v6 M91 46 h-6 M133 46 h6 M97 31 l-4 -4 M127 31 l4 -4 M97 61 l-4 4 M127 61 l4 4"/>
-      </g>` : "";
-
+    s.lit = houseW > IDLE_W;
+    s.still = still;
+    label(L.labels.house, t.house, this._power(house.state), "", "", false);
     // No sun: no empty sky above the house.
-    const top = sunny ? 0 : a.has_solar ? 58 : 80;
-    label(200, 132, t.house, this._power(house.state), "", "", false);
+    const top = s.sunny ? 0 : a.has_solar ? L.top.solar : L.top.none;
+    const art = style === "villa" ? this._villaArt(s) : this._gabledArt(s);
+    const [hx, hy] = L.hub.split(" ");
+
     const situation = t.situation[a.situation] || "";
     const chips = others.map((d) => `
       <button class="sc-chip" data-open-device="${this._esc(d.slug)}">
@@ -1147,38 +1158,170 @@ class PowerPilotPanel extends HTMLElement {
       </button>`).join("");
     return `
       <div class="card">
-        <svg class="scene" viewBox="0 ${top} 430 ${300 - top}" role="img" aria-label="${this._esc(situation || t.house)}">
-          ${sun}
-          <line class="sc-ground" x1="0" y1="250" x2="430" y2="250"/>
-          <!-- The grid pylon -->
-          <g class="sc-metal">
-            <path d="M34 250 L44 112 L54 250 M37 210 L51 190 M51 210 L37 190 M39 172 L49 152 M49 172 L39 152"/>
-            <path d="M26 122 H62 M30 138 H58"/>
-          </g>
-          ${pumpArt}
-          <!-- The house -->
-          <polygon class="sc-side" points="260,155 330,140 330,240 260,250"/>
-          <polygon class="sc-wall" points="140,250 140,155 200,105 260,155 260,250"/>
-          <polygon class="sc-roof" points="200,105 270,90 330,140 260,155"/>
-          ${panels}
-          <polyline class="sc-trim" points="132,162 200,103 268,162"/>
-          <line class="sc-trim" x1="200" y1="103" x2="271" y2="88"/>
-          <rect class="sc-window${lit}" x="152" y="166" width="26" height="24" rx="2"/>
-          <rect class="sc-window${lit}" x="222" y="166" width="26" height="24" rx="2"/>
-          <g transform="matrix(1 -0.2143 0 1 0 0)">
-            <rect class="sc-window${lit}" x="270" y="225" width="14" height="22" rx="1.5"/>
-          </g>
-          <rect class="sc-door" x="189" y="208" width="22" height="42" rx="2"/>
-          ${batteryArt}
-          ${carArt}
+        <svg class="scene" viewBox="0 ${top} ${L.width} ${300 - top}" role="img" aria-label="${this._esc(situation || t.house)}">
+          ${art}
           ${flows.join("")}
-          <circle class="sc-hub" cx="200" cy="186" r="7"/>
-          <path class="sc-bolt" d="M201 180 L196 187 H200 L198 192 L204 185 H200 Z"/>
+          <circle class="sc-hub" cx="${hx}" cy="${hy}" r="7"/>
+          <path class="sc-bolt" transform="translate(${hx - 200} ${hy - 186})" d="M201 180 L196 187 H200 L198 192 L204 185 H200 Z"/>
           ${labels.join("")}
         </svg>
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation">${situation}</p>
       </div>`;
+  }
+
+  _sun(x, y) {
+    return `
+      <g class="sc-sun" transform="translate(${x - 112} ${y - 46})">
+        <circle cx="112" cy="46" r="13"/>
+        <path d="M112 25 v-6 M112 67 v6 M91 46 h-6 M133 46 h6 M97 31 l-4 -4 M127 31 l4 -4 M97 61 l-4 4 M127 61 l4 4"/>
+      </g>`;
+  }
+
+  // The gabled house of v0.20.0.
+  _gabledArt(s) {
+    const lit = s.lit ? " lit" : "";
+    const fill = s.soc === null || s.soc === undefined ? 0 : (s.soc / 100) * 30;
+    const panels = s.solar ? `
+      <g class="sc-panels${s.sunny ? " on" : ""}" transform="matrix(0.7 -0.15 0.6 0.5 200 105)">
+        ${[0, 1, 2].map((c) => [0, 1].map((r) =>
+          `<rect x="${12 + c * 27}" y="${16 + r * 36}" width="24" height="32" vector-effect="non-scaling-stroke"/>`).join("")).join("")}
+      </g>` : "";
+    return `
+      ${s.sunny ? this._sun(112, 46) : ""}
+      <line class="sc-ground" x1="0" y1="250" x2="430" y2="250"/>
+      ${this._pylon()}
+      ${s.pump ? this._pumpUnit(86, 219, s) : ""}
+      <polygon class="sc-side" points="260,155 330,140 330,240 260,250"/>
+      <polygon class="sc-wall" points="140,250 140,155 200,105 260,155 260,250"/>
+      <polygon class="sc-roof" points="200,105 270,90 330,140 260,155"/>
+      ${panels}
+      <polyline class="sc-trim" points="132,162 200,103 268,162"/>
+      <line class="sc-trim" x1="200" y1="103" x2="271" y2="88"/>
+      <rect class="sc-window${lit}" x="152" y="166" width="26" height="24" rx="2"/>
+      <rect class="sc-window${lit}" x="222" y="166" width="26" height="24" rx="2"/>
+      <g transform="matrix(1 -0.2143 0 1 0 0)">
+        <rect class="sc-window${lit}" x="270" y="225" width="14" height="22" rx="1.5"/>
+      </g>
+      <rect class="sc-door" x="189" y="208" width="22" height="42" rx="2"/>
+      ${s.battery ? `
+        <g transform="matrix(1 -0.2143 0 1 0 0)">
+          <rect class="sc-box" x="290" y="234" width="22" height="36" rx="3"/>
+          <rect x="293" y="${(267 - fill).toFixed(1)}" width="16" height="${fill.toFixed(1)}" rx="1.5"
+            fill="${COLORS.battery}" opacity="0.85"/>
+        </g>` : ""}
+      ${s.charger ? this._carAndCharger(344, s) : ""}`;
+  }
+
+  // A low villa with a hipped roof, a light brick upper floor with dark
+  // shutters, a basement floor, chimneys and an outdoor stair (v0.21.0).
+  _villaArt(s) {
+    const lit = s.lit ? " lit" : "";
+    const fill = s.soc === null || s.soc === undefined ? 0 : (s.soc / 100) * 26;
+    const roof = s.snow ? "sc-snow" : "sc-roof";
+    const windows = [62, 120, 178, 236].map((x) => `
+      <rect class="sc-shutter" x="${x}" y="138" width="8" height="34"/>
+      <rect class="sc-window${lit}" x="${x + 9}" y="140" width="28" height="30" rx="1"/>
+      <line class="sc-mullion" x1="${x + 23}" y1="140" x2="${x + 23}" y2="170"/>
+      <rect class="sc-shutter" x="${x + 38}" y="138" width="8" height="34"/>`).join("");
+    const cellar = [72, 150, 236].map((x) =>
+      `<rect class="sc-window${lit}" x="${x}" y="218" width="26" height="13" rx="1"/>`).join("");
+    const panels = s.solar ? `
+      <g class="sc-panels${s.sunny ? " on" : ""}">
+        ${[0, 1, 2, 3, 4].map((c) => [0, 1].map((r) =>
+          `<rect x="${136 + c * 26 - r * 3}" y="${90 + r * 13}" width="24" height="11"/>`).join("")).join("")}
+      </g>` : "";
+    const chimney = (x, y, h) => `
+      <rect class="sc-chimney" x="${x}" y="${y}" width="12" height="${h}"/>
+      <rect class="sc-chimney-cap" x="${x - 1.5}" y="${y - 3}" width="15" height="4"/>
+      ${s.snow ? `<rect class="sc-snow" x="${x - 1}" y="${y - 5}" width="14" height="3" rx="1.5"/>` : ""}`;
+    const lights = s.still ? "" : `<animate attributeName="opacity" values="1;0.45;1" dur="2.4s" repeatCount="indefinite"/>`;
+    const steps = [0, 1, 2, 3, 4, 5].map((i) =>
+      `<rect class="sc-step" x="${352 + i * 8}" y="${210 + i * 7}" width="${48 - i * 8}" height="7"/>`).join("");
+    const bulbs = [0, 1, 2, 3, 4, 5, 6, 7].map((i) =>
+      `<circle cx="${356 + i * 6}" cy="${200 + i * 5.6}" r="1.6"/>`).join("");
+    return `
+      ${s.sunny ? this._sun(420, 40) : ""}
+      <line class="sc-ground" x1="0" y1="252" x2="480" y2="252"/>
+      ${chimney(84, 68, 30)}
+      ${chimney(268, 58, 26)}
+      ${chimney(316, 70, 24)}
+      <!-- Hipped roof, low and wide -->
+      <polygon class="${roof}" points="34,122 112,80 300,80 366,122"/>
+      <polygon class="sc-roof-edge" points="30,121 370,121 370,128 30,128"/>
+      ${panels}
+      <!-- Upper floor: light brick -->
+      <rect class="sc-brick" x="46" y="128" width="306" height="80"/>
+      <path class="sc-joints" d="${[138, 148, 158, 168, 178, 188, 198].map((y) => `M46 ${y} H352`).join(" ")}"/>
+      ${windows}
+      <!-- The entrance: a recess with the door and a lamp -->
+      <rect class="sc-recess" x="300" y="128" width="52" height="80"/>
+      <rect class="sc-door" x="318" y="146" width="20" height="62" rx="1.5"/>
+      <rect class="sc-window${lit}" x="304" y="146" width="10" height="34" rx="1"/>
+      <circle class="sc-lamp${lit}" cx="342" cy="150" r="2.4"/>
+      <line class="sc-pipe" x1="296" y1="128" x2="296" y2="252"/>
+      <!-- Basement floor -->
+      <rect class="sc-plinth" x="46" y="208" width="306" height="44"/>
+      ${cellar}
+      ${s.battery ? `
+        <rect class="sc-box" x="270" y="214" width="20" height="32" rx="3"/>
+        <rect x="273" y="${(243 - fill).toFixed(1)}" width="14" height="${fill.toFixed(1)}" rx="1.5"
+          fill="${COLORS.battery}" opacity="0.85"/>` : ""}
+      ${s.pump ? this._pumpUnit(194, 224, s) : ""}
+      <!-- The outdoor stair with string lights -->
+      <polygon class="sc-recess" points="352,206 400,252 352,252"/>
+      ${steps}
+      <path class="sc-rail" d="M354 198 L402 243 M354 198 V208 M402 243 V252"/>
+      <g class="sc-bulbs">${lights}${bulbs}</g>
+      <!-- The fence in front and the grid cabinet -->
+      <path class="sc-fence" d="${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `M${48 + i * 12} 252 V237`).join(" ")} M44 242 H160"/>
+      <rect class="sc-cabinet" x="12" y="220" width="22" height="32" rx="2"/>
+      <path class="sc-cabinet-line" d="M23 222 V250"/>
+      ${s.snow ? `
+        <path class="sc-snow" d="M0 252 Q40 244 80 250 T170 248 T260 251 T360 247 T480 250 V256 H0 Z"/>
+        <path class="sc-snow" d="M42 237 Q100 232 162 236 V239 H42 Z"/>` : ""}
+      ${s.charger ? this._carAndCharger(404, s) : ""}`;
+  }
+
+  _pylon() {
+    return `
+      <g class="sc-metal">
+        <path d="M34 250 L44 112 L54 250 M37 210 L51 190 M51 210 L37 190 M39 172 L49 152 M49 172 L39 152"/>
+        <path d="M26 122 H62 M30 138 H58"/>
+      </g>`;
+  }
+
+  // The heat pump's outdoor unit with its top-left corner at x, y (44 x 31).
+  _pumpUnit(x, y, s) {
+    const cx = x + 17;
+    const cy = y + 16;
+    const spin = s.running && !s.still
+      ? `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="1.4s" repeatCount="indefinite"/>`
+      : "";
+    return `
+      <rect class="sc-box" x="${x}" y="${y}" width="44" height="31" rx="3"/>
+      <circle class="sc-fan" cx="${cx}" cy="${cy}" r="10"/>
+      <g class="sc-blades">${spin}
+        <path d="M${cx} ${cy} L${cx} ${cy - 8} M${cx} ${cy} L${cx + 7} ${cy + 4} M${cx} ${cy} L${cx - 7} ${cy + 4}"/>
+      </g>
+      <path class="sc-grille" d="M${x + 32} ${y + 6} v20 M${x + 36} ${y + 6} v20 M${x + 40} ${y + 6} v20"/>`;
+  }
+
+  // The charger post at x (11 wide) and a car to its right (about 74 wide).
+  _carAndCharger(x, s) {
+    const color = DEVICE_COLORS.ev_charger;
+    const dx = x - 344;
+    return `
+      <g transform="translate(${dx} 0)">
+        <rect class="sc-box" x="344" y="204" width="11" height="46" rx="2"/>
+        <circle cx="349.5" cy="212" r="2.2" fill="${s.charging ? color : COLORS.idle}"/>
+        <path class="sc-cable" d="M350 226 C 350 240, 362 240, 364 233"/>
+        <path class="sc-car" d="M358 246 L358 236 Q360 230 368 229 L376 221 Q379 219 384 219 L400 219
+          Q405 219 408 223 L414 230 Q418 232 418 238 L418 246 Z"/>
+        <path class="sc-glass" d="M379 223 L384 222 L398 222 L403 228 L374 228 Z"/>
+        <circle class="sc-wheel" cx="370" cy="247" r="5.5"/>
+        <circle class="sc-wheel" cx="405" cy="247" r="5.5"/>
+      </g>`;
   }
 
   // A device name short enough for the house view.
@@ -2400,6 +2543,27 @@ const STYLE = `
   .sc-glass { fill: color-mix(in srgb, var(--primary-text-color) 22%, var(--card-background-color, #fff)); }
   .sc-wheel { fill: color-mix(in srgb, var(--primary-text-color) 70%, transparent); }
   .sc-cable { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent); stroke-width: 1.5; }
+  .sc-snow { fill: #f4f7fb; stroke: #b4c3d3; stroke-width: 1; }
+  .sc-roof-edge { fill: color-mix(in srgb, var(--primary-text-color) 62%, var(--card-background-color, #fff)); }
+  .sc-brick { fill: color-mix(in srgb, #e8e3da 88%, var(--card-background-color, #fff)); }
+  .sc-joints { stroke: color-mix(in srgb, #8a8174 22%, transparent); stroke-width: 0.6; }
+  .sc-shutter { fill: #2b2f36; }
+  .sc-mullion { stroke: color-mix(in srgb, #2b2f36 70%, transparent); stroke-width: 1.2; }
+  .sc-recess { fill: color-mix(in srgb, #2b2f36 82%, var(--card-background-color, #fff)); }
+  .sc-plinth { fill: #3d3732; }
+  .sc-pipe { stroke: #2b2f36; stroke-width: 2; }
+  .sc-chimney { fill: #3a3a3e; }
+  .sc-chimney-cap { fill: #26262a; }
+  .sc-lamp { fill: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
+  .sc-lamp.lit { fill: #ffd27a; filter: drop-shadow(0 0 5px rgba(255, 196, 90, 0.9)); }
+  .sc-step { fill: color-mix(in srgb, #8a8580 70%, var(--card-background-color, #fff)); }
+  .sc-rail { fill: none; stroke: #2b2f36; stroke-width: 1.6; }
+  .sc-bulbs circle { fill: #ffcf6b; filter: drop-shadow(0 0 2px rgba(255, 190, 70, 0.9)); }
+  .sc-fence { fill: none; stroke: color-mix(in srgb, #ffffff 85%, var(--primary-text-color)); stroke-width: 2;
+    stroke-linecap: round; filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.5)); }
+  .sc-cabinet { fill: color-mix(in srgb, #8d949c 80%, var(--card-background-color, #fff));
+    stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1; }
+  .sc-cabinet-line { stroke: color-mix(in srgb, var(--primary-text-color) 35%, transparent); stroke-width: 1; }
   .sc-track { fill: none; stroke-width: 2.6; stroke-linecap: round; opacity: 0.35; }
   .sc-track.idle { stroke-width: 1.6; stroke-dasharray: 2 5; opacity: 0.6; }
   .sc-dot { filter: drop-shadow(0 0 3px currentColor); }
