@@ -361,6 +361,7 @@ const TEXT = {
       reserve: "Night before a sunny day: reserve only",
       charger: "Charger",
       noCar: "No car plugged in",
+      plugInPlan: "Charges from {at} once the car is plugged in",
       control: { switch: "switch", buttons: "start / stop buttons" },
       legendCheap: "Cheapest hours",
       wouldSet: "Would set the charger to {a}",
@@ -715,6 +716,7 @@ const TEXT = {
       reserve: "Natten före en solig dag: bara reserv",
       charger: "Laddare",
       noCar: "Ingen bil inkopplad",
+      plugInPlan: "Laddar från {at} när bilen kopplas in",
       control: { switch: "switch", buttons: "start-/stoppknappar" },
       legendCheap: "Billigaste timmarna",
       wouldSet: "Skulle ställa laddaren på {a}",
@@ -1903,7 +1905,26 @@ class PowerPilotPanel extends HTMLElement {
 
   // Columns for the chart: a few past hours (plan against outcome) and the
   // hours from now on. Without a plan: the price sensor's hours.
+  // Planned EV charging per hour (ms -> kWh) from the chargers' own charge
+  // plans (v0.30.0), so the price chart marks it also without a home
+  // battery and before the car is plugged in. Chargers in Read count not.
+  _evPlanKwh() {
+    const out = new Map();
+    for (const d of this._devices().filter((x) => x.type === "ev_charger")) {
+      const st = this._hass.states[this._chargePlanId(d)];
+      const by = st && st.attributes.mode !== "read" ? st.attributes.planned_kwh_by_hour : null;
+      if (!by || typeof by !== "object") continue;
+      for (const [start, kwh] of Object.entries(by)) {
+        const ms = new Date(start).getTime();
+        out.set(ms, (out.get(ms) || 0) + (Number(kwh) || 0));
+      }
+    }
+    return out;
+  }
+
   _columns(price, plan) {
+    const ev = this._evPlanKwh();
+    const evAt = (start, fromPlan) => Math.max(ev.get(new Date(start).getTime()) || 0, Number(fromPlan) || 0);
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
     const now = nowHour.getTime();
@@ -1919,13 +1940,13 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh, temp: h.temp,
+        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     return {
-      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level })),
+      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start) })),
       planned: false,
     };
   }
@@ -1980,8 +2001,9 @@ class PowerPilotPanel extends HTMLElement {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
       if (this._hasPrice(col.temp)) parts.push(`<span class="muted">${t.tempHour} ${this._num(Number(col.temp), 0)} °C</span>`);
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
-      if (Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     }
+    // Planned EV charging, also without Details (v0.30.0).
+    if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     parts.push(`<span class="hint">${t.tapHint}</span>`);
     return parts.join("");
   }
@@ -2093,7 +2115,8 @@ class PowerPilotPanel extends HTMLElement {
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
         + (this._details ? this._stripLegend(t) : "")
-      : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
+      : `<span><i class="dot cheap"></i>${t.cheap}</span>`
+        + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "");
 
     let summary = "";
     if (plan) {
@@ -2872,6 +2895,8 @@ class PowerPilotPanel extends HTMLElement {
           <b>${now}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
+        ${a.reason === "no_car" && (a.planned_hours || []).length
+          ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(a.planned_hours[0]))}</p>` : ""}
         <p class="muted small">${action}</p>
         ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}

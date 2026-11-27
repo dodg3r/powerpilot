@@ -153,6 +153,23 @@ def test_need_goes_on_the_cheapest_hours():
     assert any(row["charge"] for row in plan.hours)
 
 
+def test_plan_is_made_before_the_car_is_plugged_in():
+    # v0.30.0: the chosen car's level, target and ready time give the plan
+    # also without the plug; only charging waits for it.
+    plan = plan_ev(_shadow(), CHARGER, NOW, HOUR, _prices(cheap=(1, 2, 3, 4)), 20.0,
+                   connected=False)
+    assert plan.needed_kwh == 36.0
+    assert [s.hour for s in plan.planned] == [1, 2, 3, 4]
+    assert sum(plan.kwh_by_hour().values()) == 36.0
+    assert plan.reason == REASON_NO_CAR and plan.state == EV_STATE_IDLE
+    assert plan.want_a == 0 and not plan.connected
+    # In a planned hour it still does not charge without the car.
+    at = plan.planned[0]
+    plan = plan_ev(_shadow(), CHARGER, at + timedelta(minutes=5), at,
+                   _prices(cheap=(1, 2, 3, 4)), 20.0, connected=False)
+    assert at in plan.planned and plan.want_a == 0 and plan.reason == REASON_NO_CAR
+
+
 def test_night_current_and_limit():
     s = _shadow(target=90.0, night_amps=10)
     plan = plan_ev(s, CHARGER, NOW, HOUR, _prices(cheap=(20,)), 20.0, limit=30)

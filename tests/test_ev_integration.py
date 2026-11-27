@@ -228,6 +228,7 @@ async def test_no_car_plugged_in(hass):
     plan = hass.states.get(PLAN)
     assert plan.attributes["reason"] == "no_car"
     assert plan.attributes["connected"] is False
+    assert isinstance(plan.attributes["planned_kwh_by_hour"], dict)
 
 
 async def test_control_stops_when_nothing_is_wanted(hass):
