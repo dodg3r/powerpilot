@@ -6,6 +6,7 @@ from datetime import datetime, timedelta, timezone
 from custom_components.powerpilot.solar_surplus import (
     DEFAULT_LOAD_KW,
     BatteryDay,
+    GridDay,
     HourlyLoad,
     PowerWhileRunning,
     SolarDay,
@@ -126,3 +127,18 @@ def test_battery_day_counts_like_solar_day():
     day.add(T0 + timedelta(seconds=60), 1500, 500, 2.0, 0.5)
     assert round(day.self_use_value, 4) == round(1.5 / 60 * 2.0, 4)
     assert round(day.export_kwh, 4) == round(0.5 / 60, 4)
+
+
+def test_grid_day_bought_and_sold():
+    day = GridDay()
+    day.add(T0, 2000, 0, 2.0, 0.5)
+    day.add(T0 + timedelta(seconds=60), 2000, 0, 2.0, 0.5)
+    day.add(T0 + timedelta(seconds=120), 0, 3000, 2.0, 0.5)
+    d = day.as_dict()
+    assert d["import_kwh"] == round(2 / 60, 2)
+    assert d["import_cost"] == round(2 / 60 * 2.0, 2)
+    assert d["export_kwh"] == round(3 / 60, 2)
+    assert d["export_value"] == round(3 / 60 * 0.5, 2)
+    # A new day starts from zero.
+    day.add(T0 + timedelta(days=1), 0, 3000, 2.0, 0.5)
+    assert day.as_dict()["export_kwh"] == 0.0

@@ -132,6 +132,11 @@ class HouseSensor(PowerPilotEntity):
             # Solar's worth and the surplus ahead (v0.15.0): used at home at
             # the total price, sold at the spot price (``export_price``).
             "export_price": self.hub.export_price,
+            # Bought and sold today for the whole house (v0.20.0).
+            "grid_today": (
+                self.hub.grid_day.as_dict()
+                if house is not None and house.grid_w is not None else None
+            ),
             "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
             "battery_today": (
                 self.hub.battery_day.as_dict()

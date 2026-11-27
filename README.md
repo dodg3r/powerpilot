@@ -41,30 +41,38 @@ Settings → Devices & services.
 
 PowerPilot adds its own page to the sidebar:
 
-- **The house** with solar, grid, home battery and up to three devices
-  around it. The
-  lines move in the direction the energy flows, with the power on each node
-  and a sentence about what is happening ("The sun covers the house and the
-  rest is sold").
+- **The house** (0.20): a drawn house with the energy flowing between the
+  grid, the solar panels on the roof, the home battery on the wall, the heat
+  pump beside it, the car at its charger and the house. Dots run along each
+  flow in its direction (faster with more power), the windows light up when
+  the house uses power and the sun shows while the panels produce. Only what
+  you have is drawn; other devices are listed under the house. A sentence
+  says what is happening ("The sun covers the house and the rest is sold").
+- **Bought and sold** (0.20): bought and sold now and today (kWh and money:
+  bought at the total price, sold at the spot price) for the whole house,
+  since the meter can not tell whether the sun or the battery sells
+  (`sensor.powerpilot_house`: `grid_today`).
 - **The electricity price** from the current hour on, with a price scale
   (highest / middle / lowest) on the right. Tap a bar to read its price.
   With the battery planner each bar has the colour of the plan's decision:
   purple = charge from the grid, yellow = charge from solar, green = the
   battery covers the house, grey = rest. The last few hours are dimmed.
   **Details** adds the planned battery level as a line, the outcome of past
-  hours (a strip under each bar), the lowest, average and highest price and
+  hours (a strip under each bar; a past bar has the colour of what
+  happened), the lowest, average and highest price and
   the estimated saving.
 - **Automation** (0.15): a card on the Overview with the devices
-  PowerPilot runs on automation (a heat pump or the home battery in Shadow,
-  an EV charger with a charge plan from EV Smart Charger), what they draw
-  now in total and each one's planned run; the rest are listed as read
-  only. No controls on the Overview.
+  PowerPilot can run on automation (heat pumps, the home battery, EV
+  chargers), what the automated ones draw now in total and each one's
+  planned run. Since 0.20 each has a switch: off = Read, on = the mode it
+  had before (Shadow by default, Control for a charger that was in
+  Control). The switches are the Overview's only controls.
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
   for that device: status, power, energy today, its planned run and, for a
   heat pump, its schedule and settings, for the home battery its mode,
-  planner settings and plan against outcome, for solar its forecast,
-  self-use and export. With more than three devices there is one
+  planner settings, plan against outcome and what it is used for at home,
+  for solar its forecast and self-use. With more than three devices there is one
   **Devices** tab with a dropdown instead. Solar and the battery are drawn
   in the house view only when they exist.
 - **Settings**: only what spans devices (battery covers EV, debug log).
@@ -232,7 +240,7 @@ one battery device from the same integration.
 
 Status: `producing` (above 30 W), `idle` or `unknown`, with
 `forecast_today_kwh` and `forecast_tomorrow_kwh`. The solar tab shows the
-forecast, the solar used at home now and what is sold now.
+forecast and the solar used at home now (what is sold is on the Overview).
 
 ### Home battery
 
@@ -300,9 +308,8 @@ for the part of the heat pump's power the surplus covers. So the heat pump
 is placed on the sun when that is cheaper than the cheapest grid hour. The
 heat pump's power is learnt from its power sensor (2 kW until then). The
 schedule shows those hours in yellow and `solar_hours` on the sensor; the
-solar tab shows the solar used at home (worth the total price) against the
-solar sold (worth the spot price), today and for the surplus left of the
-day (`sensor.powerpilot_house`: `solar_today`, `solar_surplus_today`,
+solar tab shows the solar used at home today (worth the total price) and
+the surplus left of the day (worth the spot price if sold) (`sensor.powerpilot_house`: `solar_today`, `solar_surplus_today`,
 `export_price`, `surplus_hours`).
 
 `sensor.powerpilot_<slug>_schedule` shows whether the heat pump would run

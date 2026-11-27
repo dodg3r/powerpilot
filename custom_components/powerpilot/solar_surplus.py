@@ -180,6 +180,21 @@ class BatteryDay(SolarDay):
 
 
 @dataclass
+class GridDay(SolarDay):
+    """Bought and sold so far today, with their worth (v0.20.0): bought at
+    the total price, sold at the spot price. Sold is one figure for the
+    whole house, since the meter can not tell which source sells."""
+
+    def as_dict(self) -> dict:
+        return {
+            "import_kwh": round(self.self_use_kwh, 2),
+            "import_cost": round(self.self_use_value, 2),
+            "export_kwh": round(self.export_kwh, 2),
+            "export_value": round(self.export_value, 2),
+        }
+
+
+@dataclass
 class HourlyLoad:
     """Learns the house use per clock hour when there is no battery planner
     (which learns it itself): each hour's mean power into a LoadProfile."""

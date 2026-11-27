@@ -64,6 +64,8 @@ const SELECT_HOLD_MS = 30000;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
+// The mode a device had before automation was turned off on the Overview.
+const AUTO_MODE_KEY = "powerpilot-auto-mode-";
 const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Planner settings (PowerPilot's own number entities).
@@ -97,34 +99,42 @@ const TEXT = {
     forecastToday: "Forecast today",
     forecastTomorrow: "Forecast tomorrow",
     selfUse: "Used at home now",
-    exportNow: "Sold now",
     planNow: "Plan now",
     auto: {
       title: "Automation",
       summary: "{n} on automation · drawing {power} now",
-      none: "No device is on automation yet. Set a heat pump, the home battery or an EV charger to Shadow on its tab.",
+      none: "No device here can go on automation. Heat pumps, the home battery and EV chargers can (Configure → Devices).",
       control: "Auto (control)",
       shadow: "Auto (shadow)",
       evsc: "Auto (EV Smart Charger)",
       readOnly: "Read only",
       onSolar: "{h} h on solar",
+      allOff: "Nothing is on automation now. Turn a device on with its switch.",
+      toggle: "Automation for {name}",
+      toggleNote: "The switch turns a device's automation on (Shadow, or Control for a charger that had it) or off (Read). The device's tab has the rest.",
     },
     solarValue: {
       title: "What the solar is worth",
       usedToday: "Used at home today",
-      soldToday: "Sold today",
       priceNow: "Now: use {buy} · sell {sell}",
       surplus: "Surplus left today",
       surplusWorth: "{kwh} kWh: worth {sold} sold, {used} used at home",
-      note: "Used at home saves the total price (with markup and VAT); sold earns the spot price. Heat pumps on Auto are placed on the surplus when that is cheaper.",
+      note: "Used at home saves the total price (with markup and VAT); the surplus would earn the spot price if sold. Heat pumps on Auto are placed on the surplus when that is cheaper.",
     },
     batteryValue: {
       title: "What the battery is worth",
       homeNow: "Used at home now",
-      soldNow: "Sold now",
       homeToday: "Used at home today",
+      note: "Used at home saves the total price (with markup and VAT). What is sold is shown for the whole house on the Overview.",
+    },
+    gridValue: {
+      title: "Bought and sold",
+      boughtNow: "Bought now",
+      soldNow: "Sold now",
+      boughtToday: "Bought today",
       soldToday: "Sold today",
-      note: "Used at home saves the total price (with markup and VAT); sold earns the spot price. Sold counts only what the solar could not have sold itself.",
+      priceNow: "Now: buy {buy} · sell {sell}",
+      note: "Bought costs the total price (with markup and VAT); sold earns the spot price. The meter can not tell whether the sun or the battery sells, so sold is shown for the whole house.",
     },
     systemTitle: "Whole system",
     devices: "Devices",
@@ -192,6 +202,7 @@ const TEXT = {
     shadowNote: "Shadow mode: the plan is only shown, the battery is not controlled.",
     planShort: "Plan",
     outcome: "Outcome",
+    stripLegend: "Strip: what the battery did (past hours, also the bar colour)",
     cheap: "Cheap hour",
     socLine: "Battery level",
     tempHour: "Outdoor",
@@ -375,34 +386,42 @@ const TEXT = {
     forecastToday: "Prognos idag",
     forecastTomorrow: "Prognos imorgon",
     selfUse: "Används hemma nu",
-    exportNow: "Säljs nu",
     planNow: "Plan nu",
     auto: {
       title: "Automatik",
       summary: "{n} på automatik · drar {power} nu",
-      none: "Ingen enhet går på automatik än. Sätt en värmepump, hemmabatteriet eller en elbilsladdare på Skugga under dess flik.",
+      none: "Ingen enhet här kan gå på automatik. Värmepumpar, hemmabatteriet och elbilsladdare kan (Konfigurera → Enheter).",
       control: "Auto (styr)",
       shadow: "Auto (skugga)",
       evsc: "Auto (EV Smart Charger)",
       readOnly: "Bara läsning",
       onSolar: "{h} h på sol",
+      allOff: "Inget går på automatik nu. Slå på en enhet med dess reglage.",
+      toggle: "Automatik för {name}",
+      toggleNote: "Reglaget slår på en enhets automatik (Skugga, eller Styrning för en laddare som hade det) eller av (Läsning). Resten finns på enhetens flik.",
     },
     solarValue: {
       title: "Vad solen är värd",
       usedToday: "Använt hemma idag",
-      soldToday: "Sålt idag",
       priceNow: "Nu: använda {buy} · sälja {sell}",
       surplus: "Överskott resten av dagen",
       surplusWorth: "{kwh} kWh: värt {sold} sålt, {used} använt hemma",
-      note: "Använd hemma sparar hela priset (med påslag och moms); såld ger spotpriset. Värmepumpar på Auto läggs på överskottet när det blir billigare.",
+      note: "Använd hemma sparar hela priset (med påslag och moms); överskottet ger spotpriset om det säljs. Värmepumpar på Auto läggs på överskottet när det blir billigare.",
     },
     batteryValue: {
       title: "Vad batteriet är värt",
       homeNow: "Används hemma nu",
-      soldNow: "Säljs nu",
       homeToday: "Använt hemma idag",
+      note: "Använt hemma sparar hela priset (med påslag och moms). Det som säljs visas för hela huset på Översikt.",
+    },
+    gridValue: {
+      title: "Köpt och sålt",
+      boughtNow: "Köps nu",
+      soldNow: "Säljs nu",
+      boughtToday: "Köpt idag",
       soldToday: "Sålt idag",
-      note: "Använt hemma sparar hela priset (med påslag och moms); sålt ger spotpriset. Sålt räknar bara det som solen inte själv kunde ha sålt.",
+      priceNow: "Nu: köpa {buy} · sälja {sell}",
+      note: "Köpt kostar hela priset (med påslag och moms); sålt ger spotpriset. Mätaren kan inte se om solen eller batteriet säljer, så sålt visas för hela huset.",
     },
     systemTitle: "Hela systemet",
     devices: "Enheter",
@@ -470,6 +489,7 @@ const TEXT = {
     shadowNote: "Skuggläge: planen visas bara, batteriet styrs inte.",
     planShort: "Plan",
     outcome: "Utfall",
+    stripLegend: "Remsan: vad batteriet gjorde (passerade timmar, även stapelns färg)",
     cheap: "Billig timme",
     socLine: "Batterinivå",
     tempHour: "Ute",
@@ -879,6 +899,7 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       body = `
           ${this._houseCard(t, house, devices)}
+          ${this._gridValueCard(t)}
           ${this._fuseCard(t)}
           ${this._autoCard(t, devices)}
           ${this._priceCard(t, price, plan)}
@@ -940,6 +961,9 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((node) => {
       node.addEventListener("click", () => this._toggle(node.dataset.toggle));
     });
+    this.shadowRoot.querySelectorAll("[data-auto-toggle]").forEach((node) => {
+      node.addEventListener("click", () => this._autoToggle(node.dataset.autoToggle));
+    });
     this.shadowRoot.querySelectorAll("[data-mode]").forEach((node) => {
       node.addEventListener("click", () => this._setMode(node.dataset.mode));
     });
@@ -972,6 +996,12 @@ class PowerPilotPanel extends HTMLElement {
       .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   }
 
+  // The house view (v0.20.0): an illustrated house with the energy flowing
+  // between the sun, the grid, the home battery, the heat pump, the car and
+  // the house. Only what exists is drawn (modular): no solar, no panels; no
+  // battery, no battery on the wall. Dots run along each flow, faster with
+  // more power; the phase follows the clock, so a re-render does not make
+  // them jump.
   _houseCard(t, house, devices) {
     if (!house) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
     const a = house.attributes;
@@ -979,69 +1009,182 @@ class PowerPilotPanel extends HTMLElement {
     const grid = Number(a.grid_w);
     const solar = Number(a.solar_w);
     const battery = Number(a.battery_w);
+    const houseW = Number(house.state);
+    const list = devices || [];
+    const pump = list.find((d) => d.type === "heat_pump");
+    const charger = list.find((d) => d.type === "ev_charger");
+    const others = list.filter((d) => !HOUSE_NODE_TYPES.includes(d.type) && d !== pump && d !== charger);
+    let still = false;
+    try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
+    const HUB = "200 186";
 
-    // Each node: where it sits (percent of the stage), its line to the house.
-    const nodes = [];
+    const flows = [];
+    const labels = [];
+    // A flow from a node to the house: dir -1 = into the house, +1 = out of
+    // it, 0 = nothing flows.
+    const flow = (path, color, watts, dir) => {
+      const active = dir !== 0;
+      let html = `<path class="sc-track${active ? "" : " idle"}" d="${path}"
+        stroke="${active ? color : COLORS.idle}"/>`;
+      if (active && !still) {
+        const kw = Math.abs(watts) / 1000;
+        const dur = Math.max(0.9, Math.round((3.2 - 0.45 * kw) * 10) / 10);
+        const phase = (Date.now() / 1000) % dur;
+        const keys = dir < 0 ? "0;1" : "1;0";
+        for (let k = 0; k < 3; k += 1) {
+          const begin = -(phase + (k * dur) / 3);
+          html += `<circle class="sc-dot" r="3.4" fill="${color}">
+            <animateMotion dur="${dur}s" begin="${begin.toFixed(2)}s" repeatCount="indefinite"
+              keyPoints="${keys}" keyTimes="0;1" calcMode="linear" path="${path}"/></circle>`;
+        }
+      }
+      flows.push(html);
+    };
+    // A label: name, value (in the flow's colour while it flows) and a line.
+    const label = (x, y, name, value, sub, color, active) => {
+      labels.push(`
+        <g class="sc-label" transform="translate(${x} ${y})">
+          <text class="sc-name" y="0">${name}</text>
+          <text class="sc-value" y="15" ${active ? `fill="${color}"` : ""}>${value}</text>
+          ${sub ? `<text class="sc-sub" y="28">${sub}</text>` : ""}
+        </g>`);
+    };
+
+    // The grid: always (the house view needs the grid meter).
+    const gridDir = grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0;
+    const gridColor = grid < 0 ? COLORS.gridOut : COLORS.gridIn;
+    flow(`M 58 120 C 100 128, 128 182, ${HUB}`, gridColor, grid, gridDir);
+    label(42, 266, t.grid, this._power(grid),
+      gridDir < 0 ? t.import : gridDir > 0 ? t.export : t.idle, gridColor, gridDir !== 0);
+
+    // Solar panels on the roof, the sun above while they produce.
+    const sunny = a.has_solar && solar > IDLE_W;
     if (a.has_solar) {
-      nodes.push(this._node("solar", 50, 13, "mdi:solar-power-variant", t.solar,
-        this._power(solar), "", COLORS.solar, solar > IDLE_W ? -1 : 0));
+      flow(`M 262 124 C 250 150, 226 170, ${HUB}`, COLORS.solar, solar, sunny ? -1 : 0);
+      label(338, 74, t.solar, this._power(solar), "", COLORS.solar, sunny);
     }
-    nodes.push(this._node("grid", 16, 50, "mdi:transmission-tower", t.grid,
-      this._power(grid),
-      grid >= GRID_IDLE_W ? t.import : grid <= -GRID_IDLE_W ? t.export : t.idle,
-      grid < 0 ? COLORS.gridOut : COLORS.gridIn,
-      grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0));
+
+    // The home battery on the side wall, filled to its level.
+    let batteryArt = "";
     if (a.has_battery) {
-      const soc = a.battery_soc === null || a.battery_soc === undefined
-        ? "" : ` · ${this._num(Number(a.battery_soc), 0)} %`;
-      nodes.push(this._node("battery", 84, 50, "mdi:home-battery", t.battery,
-        this._power(battery),
-        (battery > IDLE_W ? t.charging : battery < -IDLE_W ? t.discharging : t.idle) + soc,
-        COLORS.battery, battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0));
+      const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
+      flow(`M 300 196 C 270 196, 236 190, ${HUB}`, COLORS.battery, battery, dir);
+      const soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
+      const fill = soc === null ? 0 : (soc / 100) * 30;
+      batteryArt = `
+        <g transform="matrix(1 -0.2143 0 1 0 0)">
+          <rect class="sc-box" x="290" y="234" width="22" height="36" rx="3"/>
+          <rect x="293" y="${(267 - fill).toFixed(1)}" width="16" height="${fill.toFixed(1)}" rx="1.5"
+            fill="${COLORS.battery}" opacity="0.85"/>
+        </g>`;
+      label(300, 266, t.battery, this._power(battery),
+        (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (soc === null ? "" : ` · ${this._num(soc, 0)} %`),
+        COLORS.battery, dir !== 0);
     }
-    // Devices along the bottom (at most three; the rest are on their tabs).
-    const shown = (devices || []).filter((d) => !HOUSE_NODE_TYPES.includes(d.type)).slice(0, 3);
-    const xs = shown.length === 1 ? [50] : shown.length === 2 ? [30, 70] : [16, 50, 84];
-    shown.forEach((d, i) => {
-      const w = Number(d.power_w);
-      nodes.push(this._node(d.slug, xs[i], 87, DEVICE_ICONS[d.type] || DEVICE_ICONS.other,
-        this._esc(d.name), this._power(d.power_w), this._deviceStateText(t, d.type, d.status),
-        DEVICE_COLORS[d.type] || DEVICE_COLORS.other, w > IDLE_W ? 1 : 0));
-    });
 
-    const lines = nodes.map((n) => {
-      const color = n.dir === 0 ? COLORS.idle : n.color;
-      const cls = n.dir === 0 ? "idle" : n.dir > 0 ? "out" : "in";
-      return `<line class="flow ${cls}" x1="50" y1="50" x2="${n.x}" y2="${n.y}"
-        stroke="${color}" vector-effect="non-scaling-stroke"/>`;
-    }).join("");
+    // The heat pump's outdoor unit beside the house.
+    let pumpArt = "";
+    if (pump) {
+      const w = Number(pump.power_w);
+      const running = w > IDLE_W || pump.status === "running";
+      const color = DEVICE_COLORS.heat_pump;
+      flow(`M 124 228 C 150 226, 178 204, ${HUB}`, color, w, running ? 1 : 0);
+      const spin = running && !still
+        ? `<animateTransform attributeName="transform" type="rotate" from="0 103 235" to="360 103 235" dur="1.4s" repeatCount="indefinite"/>`
+        : "";
+      pumpArt = `
+        <rect class="sc-box" x="86" y="219" width="44" height="31" rx="3"/>
+        <circle class="sc-fan" cx="103" cy="235" r="10"/>
+        <g class="sc-blades">${spin}
+          <path d="M103 235 L103 227 M103 235 L110 239 M103 235 L96 239"/>
+        </g>
+        <path class="sc-grille" d="M118 225 v20 M122 225 v20 M126 225 v20"/>`;
+      label(108, 266, this._short(pump.name), this._power(pump.power_w),
+        this._deviceStateText(t, pump.type, pump.status), color, running);
+    }
 
+    // The EV charger and a car in the driveway.
+    let carArt = "";
+    if (charger) {
+      const w = Number(charger.power_w);
+      const charging = w > IDLE_W;
+      const color = DEVICE_COLORS.ev_charger;
+      flow(`M 350 214 C 318 222, 250 204, ${HUB}`, color, w, charging ? 1 : 0);
+      carArt = `
+        <rect class="sc-box" x="344" y="204" width="11" height="46" rx="2"/>
+        <circle cx="349.5" cy="212" r="2.2" fill="${charging ? color : COLORS.idle}"/>
+        <path class="sc-cable" d="M350 226 C 350 240, 362 240, 364 233"/>
+        <path class="sc-car" d="M358 246 L358 236 Q360 230 368 229 L376 221 Q379 219 384 219 L400 219
+          Q405 219 408 223 L414 230 Q418 232 418 238 L418 246 Z"/>
+        <path class="sc-glass" d="M379 223 L384 222 L398 222 L403 228 L374 228 Z"/>
+        <circle class="sc-wheel" cx="370" cy="247" r="5.5"/>
+        <circle class="sc-wheel" cx="405" cy="247" r="5.5"/>`;
+      label(388, 266, this._short(charger.name), this._power(charger.power_w),
+        this._deviceStateText(t, charger.type, charger.status), color, charging);
+    }
+
+    // The house itself: lit windows while it uses power.
+    const lit = houseW > IDLE_W ? " lit" : "";
+    const panels = a.has_solar ? `
+      <g class="sc-panels${sunny ? " on" : ""}" transform="matrix(0.7 -0.15 0.6 0.5 200 105)">
+        ${[0, 1, 2].map((c) => [0, 1].map((r) =>
+          `<rect x="${12 + c * 27}" y="${16 + r * 36}" width="24" height="32" vector-effect="non-scaling-stroke"/>`).join("")).join("")}
+      </g>` : "";
+    const sun = sunny ? `
+      <g class="sc-sun">
+        <circle cx="112" cy="46" r="13"/>
+        <path d="M112 25 v-6 M112 67 v6 M91 46 h-6 M133 46 h6 M97 31 l-4 -4 M127 31 l4 -4 M97 61 l-4 4 M127 61 l4 4"/>
+      </g>` : "";
+
+    // No sun: no empty sky above the house.
+    const top = sunny ? 0 : a.has_solar ? 58 : 80;
+    label(200, 132, t.house, this._power(house.state), "", "", false);
     const situation = t.situation[a.situation] || "";
+    const chips = others.map((d) => `
+      <button class="sc-chip" data-open-device="${this._esc(d.slug)}">
+        <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}" style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+        <span>${this._esc(d.name)}</span><b>${this._power(d.power_w)}</b>
+      </button>`).join("");
     return `
       <div class="card">
-        <div class="stage">
-          <svg viewBox="0 0 100 100" preserveAspectRatio="none">${lines}</svg>
-          ${nodes.map((n) => n.html).join("")}
-          <div class="node house" style="left:50%;top:50%">
-            <ha-icon icon="mdi:home"></ha-icon>
-            <div class="label">${t.house}</div>
-            <div class="value">${this._power(house.state)}</div>
-          </div>
-        </div>
+        <svg class="scene" viewBox="0 ${top} 430 ${300 - top}" role="img" aria-label="${this._esc(situation || t.house)}">
+          ${sun}
+          <line class="sc-ground" x1="0" y1="250" x2="430" y2="250"/>
+          <!-- The grid pylon -->
+          <g class="sc-metal">
+            <path d="M34 250 L44 112 L54 250 M37 210 L51 190 M51 210 L37 190 M39 172 L49 152 M49 172 L39 152"/>
+            <path d="M26 122 H62 M30 138 H58"/>
+          </g>
+          ${pumpArt}
+          <!-- The house -->
+          <polygon class="sc-side" points="260,155 330,140 330,240 260,250"/>
+          <polygon class="sc-wall" points="140,250 140,155 200,105 260,155 260,250"/>
+          <polygon class="sc-roof" points="200,105 270,90 330,140 260,155"/>
+          ${panels}
+          <polyline class="sc-trim" points="132,162 200,103 268,162"/>
+          <line class="sc-trim" x1="200" y1="103" x2="271" y2="88"/>
+          <rect class="sc-window${lit}" x="152" y="166" width="26" height="24" rx="2"/>
+          <rect class="sc-window${lit}" x="222" y="166" width="26" height="24" rx="2"/>
+          <g transform="matrix(1 -0.2143 0 1 0 0)">
+            <rect class="sc-window${lit}" x="270" y="225" width="14" height="22" rx="1.5"/>
+          </g>
+          <rect class="sc-door" x="189" y="208" width="22" height="42" rx="2"/>
+          ${batteryArt}
+          ${carArt}
+          ${flows.join("")}
+          <circle class="sc-hub" cx="200" cy="186" r="7"/>
+          <path class="sc-bolt" d="M201 180 L196 187 H200 L198 192 L204 185 H200 Z"/>
+          ${labels.join("")}
+        </svg>
+        ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation">${situation}</p>
       </div>`;
   }
 
-  // dir: +1 = flows from the house to the node, -1 = from the node to the house
-  _node(id, x, y, icon, label, value, sub, color, dir) {
-    const html = `
-      <div class="node" style="left:${x}%;top:${y}%;--accent:${color}">
-        <ha-icon icon="${icon}"></ha-icon>
-        <div class="label">${label}</div>
-        <div class="value">${value}</div>
-        ${sub ? `<div class="sub">${sub}</div>` : ""}
-      </div>`;
-    return { id, x, y, color, dir, html };
+  // A device name short enough for the house view.
+  _short(name) {
+    const text = String(name || "");
+    return this._esc(text.length > 13 ? `${text.slice(0, 12)}…` : text);
   }
 
   /* ---------- price and plan ---------- */
@@ -1161,9 +1304,13 @@ class PowerPilotPanel extends HTMLElement {
       const has = this._hasPrice(c.price);
       const h = has ? Math.round(pct(Number(c.price))) : 6;
       const isNow = idx === nowIdx;
+      // A past bar shows what happened (the outcome, as the strip under it),
+      // else what was planned; a coming bar the plan (v0.20.0). Before, past
+      // bars showed the plan while the strip showed the outcome.
+      const shown = c.past ? c.actual || c.action : c.action;
       const cls = [
         "np-bar",
-        planned && c.action ? `a-${c.action}` : "",
+        planned && shown ? `a-${shown}` : "",
         !planned && c.level === "low" ? "cheap" : "",
         has ? "" : "unknown",
         c.past ? "past" : "",
@@ -1211,6 +1358,7 @@ class PowerPilotPanel extends HTMLElement {
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
+        + (this._details ? `<span><i class="dot strip"></i>${t.stripLegend}</span>` : "")
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
 
     let summary = "";
@@ -1867,69 +2015,112 @@ class PowerPilotPanel extends HTMLElement {
   // Overview (v0.15.0): the devices PowerPilot runs on automation (Shadow
   // for now, nothing is sent), what they draw now and when they run. Read
   // only, like the rest of the Overview.
+  // The mode select that puts a device on automation (v0.20.0): heat pumps
+  // and chargers have their own, the home battery the battery mode.
+  _autoModeEntity(d) {
+    if (d.type === "heat_pump" || d.type === "ev_charger") return this._hpId(d, "select", "mode");
+    if (d.type === "battery") return MODE;
+    return null;
+  }
+
+  // On / off for automation from the Overview (v0.20.0, the user's
+  // exception to "no controls on the Overview"): off = Read, on = the mode
+  // the device had before it was turned off (Shadow by default; a charger
+  // that was in Control goes back to Control). Only PowerPilot's own mode
+  // selects are changed; Control itself is carried out by the hub.
+  async _autoToggle(slug) {
+    const d = this._devices().find((x) => x.slug === slug);
+    const entityId = d && this._autoModeEntity(d);
+    const st = entityId && this._hass && this._hass.states[entityId];
+    if (!st) return;
+    const options = st.attributes.options || [];
+    const key = `${AUTO_MODE_KEY}${slug}`;
+    if (st.state !== "read") {
+      try { window.localStorage.setItem(key, st.state); } catch (err) { /* no storage */ }
+      if (options.includes("read")) {
+        await this._hass.callService("select", "select_option", { entity_id: entityId, option: "read" });
+      }
+      return;
+    }
+    let back = "shadow";
+    try { back = window.localStorage.getItem(key) || "shadow"; } catch (err) { /* no storage */ }
+    if (!options.includes(back)) back = "shadow";
+    if (options.includes(back)) {
+      await this._hass.callService("select", "select_option", { entity_id: entityId, option: back });
+    }
+  }
+
   _autoCard(t, devices) {
     if (!devices.length) return "";
     const a = t.auto;
-    const autoOf = (d) => {
-      if (d.type === "heat_pump") {
-        const m = this._hass.states[this._hpId(d, "select", "mode")];
-        return m && m.state === "shadow" ? a.shadow : null;
-      }
-      if (d.type === "battery") {
-        const m = this._hass.states[MODE];
-        return m && m.state === "shadow" ? a.shadow : null;
-      }
+    const modeOf = (d) => {
+      const entityId = this._autoModeEntity(d);
+      const st = entityId && this._hass.states[entityId];
+      return st ? st.state : null;
+    };
+    const labelOf = (d) => {
+      const mode = modeOf(d);
+      if (mode === "control") return a.control;
+      if (mode === "shadow") return a.shadow;
       if (d.type === "ev_charger") {
-        const m = this._hass.states[this._hpId(d, "select", "mode")];
-        if (m && m.state === "control") return a.control;
-        if (m && m.state === "shadow") return a.shadow;
         const st = this._hass.states[this._statusId(d)];
-        return st && Array.isArray(st.attributes.planned_hours) ? a.evsc : null;
+        if (st && Array.isArray(st.attributes.planned_hours)) return a.evsc;
       }
       return null;
     };
-    const auto = devices.map((d) => [d, autoOf(d)]).filter(([, label]) => label);
-    const rest = devices.filter((d) => !autoOf(d) && d.type !== "solar" && d.type !== "car");
-    if (!auto.length) {
+    // Every device that can be on automation gets a row with its switch.
+    const can = devices.filter((d) => modeOf(d) !== null);
+    const rest = devices.filter((d) => modeOf(d) === null && d.type !== "solar" && d.type !== "car");
+    if (!can.length) {
       return `<div class="card"><h2>${a.title}</h2><p class="muted">${a.none}</p></div>`;
     }
+    const auto = can.filter((d) => labelOf(d));
     // Power drawn by the automated devices; a charging battery draws, a
     // discharging one gives (shown, not added).
-    const drawn = auto.reduce((sum, [d]) => {
+    const drawn = auto.reduce((sum, d) => {
       const w = Number(d.power_w);
       if (!Number.isFinite(w) || (d.type === "battery" && d.status !== "charging")) return sum;
       return sum + Math.max(0, w);
     }, 0);
-    const rows = auto.map(([d, label]) => {
-      const run = this._plannedRun(t, d);
+    const rows = can.map((d) => {
+      const label = labelOf(d);
+      const on = modeOf(d) !== "read";
+      const run = label ? this._plannedRun(t, d) : null;
       let solar = "";
       const solarOf = d.type === "heat_pump" ? this._scheduleId(d) : d.type === "ev_charger" ? this._chargePlanId(d) : null;
-      if (solarOf) {
+      if (label && solarOf) {
         const st = this._hass.states[solarOf];
         const h = st ? Number(st.attributes.solar_hours) : 0;
         if (h > 0) solar = ` · ${a.onSolar.replace("{h}", this._num(h, 1))}`;
       }
       return `
-        <button class="device-row" data-open-device="${this._esc(d.slug)}">
-          <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
-            style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-          <span class="device-name">${this._esc(d.name)} <span class="shadow">${label}</span>
-            <small>${run ? run.text : ""}${solar}</small>
-            ${run && run.strip ? run.strip : ""}</span>
-          <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
-          <b>${this._power(d.power_w)}</b>
-        </button>`;
+        <div class="auto-row${on ? "" : " off"}">
+          <button class="device-row" data-open-device="${this._esc(d.slug)}">
+            <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
+              style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+            <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
+              <small>${run ? run.text : ""}${solar}</small>
+              ${run && run.strip ? run.strip : ""}</span>
+            <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
+            <b>${this._power(d.power_w)}</b>
+          </button>
+          <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
+            aria-checked="${on}" aria-label="${this._esc(a.toggle.replace("{name}", d.name))}"><i></i></button>
+        </div>`;
     }).join("");
     return `
       <div class="card">
         <h2>${a.title}</h2>
-        <p class="muted">${a.summary.replace("{n}", auto.length).replace("{power}", this._power(drawn))}</p>
+        <p class="muted">${auto.length
+          ? a.summary.replace("{n}", auto.length).replace("{power}", this._power(drawn))
+          : a.allOff}</p>
         ${rows}
+        <p class="muted small">${a.toggleNote}</p>
         ${rest.length ? `<p class="muted small">${a.readOnly}: ${rest.map((d) => this._esc(d.name)).join(", ")}</p>` : ""}
       </div>`;
   }
 
-  // Solar tab (v0.15.0): used at home against sold, today and ahead.
+  // Solar tab (v0.15.0): used at home today and the surplus ahead.
   _solarValueCard(t) {
     const house = this._hass.states[HOUSE];
     if (!house) return "";
@@ -1944,7 +2135,6 @@ class PowerPilotPanel extends HTMLElement {
     const tiles = [];
     if (h.has_grid) {
       tiles.push([s.usedToday, `${kwh(today.self_use_kwh)} · ${kr(today.self_use_value)}`]);
-      tiles.push([s.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`]);
     }
     const sur = h.solar_surplus_today;
     if (sur && Number(sur.kwh) > 0) {
@@ -1967,7 +2157,44 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  // Battery tab (v0.19.0): the battery used at home against sold, now and today.
+  // Overview (v0.20.0): bought and sold for the whole house, now and today.
+  // The meter can not tell which source sells, so sold is one figure here
+  // instead of per solar / battery.
+  _gridValueCard(t) {
+    const house = this._hass.states[HOUSE];
+    if (!house) return "";
+    const h = house.attributes;
+    if (!h.has_grid) return "";
+    const g = t.gridValue;
+    const price = this._hass.states[PRICE];
+    const unit = (price && price.attributes.unit_of_measurement) || "";
+    const money = unit.split("/")[0] || "";
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
+    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
+    const today = h.grid_today || {};
+    const grid = Number(h.grid_w);
+    const tiles = [
+      [g.boughtNow, this._power(Number.isFinite(grid) ? Math.max(0, grid) : null)],
+      [g.soldNow, this._power(h.export_w)],
+      [g.boughtToday, `${kwh(today.import_kwh)} · ${kr(today.import_cost)}`],
+      [g.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`],
+    ];
+    const buy = price ? Number(price.state) : NaN;
+    const now = this._hasPrice(h.export_price) && Number.isFinite(buy)
+      ? g.priceNow.replace("{buy}", this._priceText(buy, unit)).replace("{sell}", this._priceText(h.export_price, unit))
+      : "";
+    return `
+      <div class="card">
+        <h2>${g.title}</h2>
+        ${now ? `<p class="muted">${now}</p>` : ""}
+        <div class="tiles">
+          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+        </div>
+        <p class="muted small">${g.note}</p>
+      </div>`;
+  }
+
+  // Battery tab (v0.19.0): the battery used at home, now and today.
   _batteryValueCard(t) {
     const house = this._hass.states[HOUSE];
     if (!house) return "";
@@ -1982,9 +2209,7 @@ class PowerPilotPanel extends HTMLElement {
     const today = h.battery_today;
     const tiles = [
       [b.homeNow, this._power(h.battery_home_w)],
-      [b.soldNow, this._power(h.battery_export_w)],
       [b.homeToday, `${kwh(today.self_use_kwh)} · ${kr(today.self_use_value)}`],
-      [b.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`],
     ];
     return `
       <div class="card">
@@ -2071,7 +2296,8 @@ class PowerPilotPanel extends HTMLElement {
       const house = this._hass.states[HOUSE];
       const h = house ? house.attributes : {};
       tiles.push([t.forecastToday, kwhOf(a.forecast_today_kwh)], [t.forecastTomorrow, kwhOf(a.forecast_tomorrow_kwh)]);
-      if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)], [t.exportNow, this._power(h.solar_export_w !== undefined ? h.solar_export_w : h.export_w)]);
+      // Sold is one figure for the whole house on the Overview (v0.20.0).
+      if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)]);
     }
     if (device.type === "heat_pump") {
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
@@ -2148,31 +2374,51 @@ const STYLE = `
   .muted { color: var(--secondary-text-color); margin: 0; }
   .small { font-size: 12px; margin-top: 8px; }
 
-  .stage { position: relative; width: 100%; aspect-ratio: 1 / 0.85; max-height: 440px; margin-bottom: 8px; }
-  .stage svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .flow { stroke-width: 3; stroke-linecap: round; stroke-dasharray: 6 8; }
-  .flow.idle { stroke-width: 2; stroke-dasharray: 2 6; opacity: 0.5; }
-  .flow.out { animation: flow 1.2s linear infinite; }
-  .flow.in { animation: flow 1.2s linear infinite reverse; }
-  @keyframes flow { to { stroke-dashoffset: -28; } }
-  @media (prefers-reduced-motion: reduce) { .flow.out, .flow.in { animation: none; } }
-  .node { position: absolute; transform: translate(-50%, -50%); text-align: center;
-    min-width: 84px; padding: 8px 10px; border-radius: 12px;
-    background: var(--card-background-color, #fff);
-    border: 2px solid var(--accent, var(--divider-color)); }
-  .node ha-icon { color: var(--accent, var(--primary-color)); --mdc-icon-size: 26px; }
-  .node.house { --accent: var(--primary-color); min-width: 96px; }
-  .label { font-size: 12px; color: var(--secondary-text-color); }
-  .value { font-size: 16px; font-weight: 600; }
-  .sub { font-size: 11px; color: var(--secondary-text-color); }
+  .scene { display: block; width: 100%; height: auto; max-height: 460px; overflow: visible; }
+  .sc-ground { stroke: color-mix(in srgb, var(--primary-text-color) 22%, transparent); stroke-width: 1.5; }
+  .sc-metal path { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent);
+    stroke-width: 1.6; stroke-linecap: round; }
+  .sc-wall { fill: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color, #fff)); }
+  .sc-side { fill: color-mix(in srgb, var(--primary-text-color) 13%, var(--card-background-color, #fff)); }
+  .sc-roof { fill: color-mix(in srgb, var(--primary-text-color) 30%, var(--card-background-color, #fff)); }
+  .sc-trim { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
+    stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+  .sc-window { fill: color-mix(in srgb, var(--primary-text-color) 16%, var(--card-background-color, #fff)); }
+  .sc-window.lit { fill: #ffd27a; filter: drop-shadow(0 0 4px rgba(255, 196, 90, 0.7)); }
+  .sc-door { fill: color-mix(in srgb, var(--primary-text-color) 28%, var(--card-background-color, #fff)); }
+  .sc-box { fill: color-mix(in srgb, var(--primary-text-color) 10%, var(--card-background-color, #fff));
+    stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1.2; }
+  .sc-fan { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1.2; }
+  .sc-blades path, .sc-grille { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
+    stroke-width: 1.6; stroke-linecap: round; }
+  .sc-panels rect { fill: #1d3557; stroke: #6d8fbf; stroke-width: 1; }
+  .sc-panels.on rect { fill: #24497a; filter: drop-shadow(0 0 3px rgba(245, 166, 35, 0.8)); }
+  .sc-sun circle { fill: var(--pp-solar); filter: drop-shadow(0 0 8px rgba(245, 166, 35, 0.8)); }
+  .sc-sun path { stroke: var(--pp-solar); stroke-width: 2.4; stroke-linecap: round; }
+  .sc-car { fill: color-mix(in srgb, #58a6ff 45%, var(--card-background-color, #fff));
+    stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent); stroke-width: 1.2; }
+  .sc-glass { fill: color-mix(in srgb, var(--primary-text-color) 22%, var(--card-background-color, #fff)); }
+  .sc-wheel { fill: color-mix(in srgb, var(--primary-text-color) 70%, transparent); }
+  .sc-cable { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent); stroke-width: 1.5; }
+  .sc-track { fill: none; stroke-width: 2.6; stroke-linecap: round; opacity: 0.35; }
+  .sc-track.idle { stroke-width: 1.6; stroke-dasharray: 2 5; opacity: 0.6; }
+  .sc-dot { filter: drop-shadow(0 0 3px currentColor); }
+  .sc-hub { fill: var(--card-background-color, #fff); stroke: var(--primary-color); stroke-width: 2; }
+  .sc-bolt { fill: var(--primary-color); }
+  .sc-label text { text-anchor: middle; }
+  .sc-name { font-size: 10px; fill: var(--secondary-text-color); }
+  .sc-value { font-size: 13px; font-weight: 600; fill: var(--primary-text-color); }
+  .sc-sub { font-size: 9.5px; fill: var(--secondary-text-color); }
+  .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
+  .sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px;
+    border: 1px solid var(--divider-color, rgba(127,127,127,0.3)); background: none; color: inherit;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  .sc-chip ha-icon { --mdc-icon-size: 16px; }
   .situation { text-align: center; margin: 12px 0 0; }
   @media (max-width: 520px) {
-    .stage { aspect-ratio: 1 / 1.15; }
-    .node { min-width: 0; width: 26%; padding: 6px 4px; }
-    .node.house { width: 28%; min-width: 0; }
-    .node ha-icon { --mdc-icon-size: 20px; }
-    .value { font-size: 14px; }
-    .sub { font-size: 10px; }
+    .sc-name { font-size: 11px; }
+    .sc-value { font-size: 14px; }
+    .sc-sub { font-size: 10px; }
     .content { padding: 12px; }
   }
 
@@ -2227,6 +2473,7 @@ const STYLE = `
   .dot.a-solar { background: var(--pp-solar); }
   .dot.a-discharge { background: var(--pp-green); }
   .dot.soc { height: 2px; vertical-align: 2px; background: var(--pp-soc); }
+  .dot.strip { height: 4px; width: 14px; vertical-align: 1px; background: linear-gradient(90deg, var(--pp-purple) 0 33%, var(--pp-solar) 33% 66%, var(--pp-green) 66%); }
   .plan-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
     font-size: 14px; }
   .plan-label { color: var(--secondary-text-color); font-size: 12px; }
@@ -2260,6 +2507,12 @@ const STYLE = `
     background: none; border: none; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08));
     color: var(--primary-text-color); font-size: 14px; text-align: left; cursor: pointer; }
   .device-row:last-child { border-bottom: none; }
+  .auto-row { display: flex; align-items: center; gap: 8px;
+    border-bottom: 1px solid var(--divider-color, rgba(127,127,127,0.2)); }
+  .auto-row:last-of-type { border-bottom: none; }
+  .auto-row .device-row { border-bottom: none; flex: 1; min-width: 0; }
+  .auto-row .toggle { flex: none; }
+  .auto-row.off .device-row { opacity: 0.6; }
   .device-name { flex: 1; min-width: 0; }
   .device-name small { display: block; font-size: 11px; color: var(--secondary-text-color); }
   .device-state { font-size: 12px; color: var(--secondary-text-color); }

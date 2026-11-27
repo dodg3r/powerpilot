@@ -30,7 +30,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (heat pump: mode, Auto / Manual, schedule, outdoor limit, run hours; home
   battery: mode, planner settings, plan against outcome) and its planned
   run. The Overview shows only whole-house results (flows, price chart,
-  when each device is planned to run) and has no controls. The Settings
+  when each device is planned to run); its only controls are the
+  automation on / off switches per device (v0.20.0, the user's exception). The Settings
   tab holds only what spans devices (battery covers EV, debug log).
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
   the price sensor (needed for the price chart) and optionally the grid /
@@ -164,12 +165,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `_power` / `_energy_today`. `__init__.py` removes the HA device of a
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
-  no build step). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  no build step). Since v0.20.0 the house view is a drawn SVG house with
+  animated flows (only the devices that exist) and the Overview has
+  "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
   settings, the battery's tab its mode, planner settings and plan against
-  outcome, the solar tab its forecast, self-use and export) and Settings
+  outcome, the solar tab its forecast and self-use) and Settings
   (only what spans devices: battery covers EV, debug log); calls no service
   except `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on PowerPilot's own settings
@@ -193,6 +196,28 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.20.0
+- The house view on the Overview is a drawn house: the grid pylon, solar
+  panels on the roof (and the sun while they produce), the home battery on
+  the wall with its level, the heat pump's outdoor unit (its fan turns
+  while it runs) and the car at its charger. Dots run along each flow in
+  its direction, faster with more power, and keep their pace over updates;
+  the windows light up while the house uses power. Only what exists is
+  drawn; other devices are listed as chips under the house (tap to open).
+- Bought and sold: one card on the Overview with bought and sold now and
+  today (kWh and money, bought at the total price, sold at the spot price)
+  for the whole house. "Sold now" / "Sold today" left the solar and battery
+  tabs, since the meter can not tell which source sells; "used at home"
+  stays there. `sensor.powerpilot_house`: new attribute `grid_today`
+  (`import_kwh`, `import_cost`, `export_kwh`, `export_value`).
+- Automation card: every heat pump, the home battery and every EV charger
+  has an on / off switch (off = Read, on = the mode it had before: Shadow
+  by default, Control for a charger that was in Control). Only
+  PowerPilot's own mode selects are changed.
+- Price chart: a past bar has the colour of what the battery did (the
+  outcome, like the strip under it), not of what was planned, and the
+  legend explains the strip in Details.
+
 ### v0.19.1
 - FIX: the battery level line in the price chart looked about half an hour
   early. Each hour's level at the end of the hour was drawn at the middle of
@@ -205,6 +230,7 @@ release (release notes in English).
   catch up when it loses focus or changes.
 - Planner test: the battery is saved for a dearer evening when the morning
   is cheaper.
+
 ### v0.19.0
 - PowerPilot has an icon: the energy hub (sun, battery, car and heat around
   a lightning bolt) in `custom_components/powerpilot/brand/` (`icon.png`

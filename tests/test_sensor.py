@@ -552,6 +552,11 @@ async def test_heat_pump_schedule_has_solar_hours(hass):
     house = hass.states.get("sensor.powerpilot_house")
     assert house.attributes["solar_today"] is None
     assert house.attributes["export_price"] is not None
+    # v0.20.0: bought and sold today for the whole house, without solar too.
+    assert house.attributes["grid_today"]["import_kwh"] == 0.0
+    assert set(house.attributes["grid_today"]) == {
+        "import_kwh", "import_cost", "export_kwh", "export_value"
+    }
 
 
 async def test_plan_follows_the_outdoor_temperature(hass):
