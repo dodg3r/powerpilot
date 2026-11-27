@@ -120,7 +120,8 @@ async def test_control_stops_when_nothing_is_wanted(hass):
 
 
 async def test_main_fuse_sensor(hass):
-    await _setup(hass, fuse=20, phases=True)
+    # Buying: the phase sensors (no sign) are taken as import.
+    await _setup(hass, fuse=20, phases=True, grid="6900")
     fuse = hass.states.get(FUSE)
     assert fuse is not None
     assert float(fuse.state) == 10.0
