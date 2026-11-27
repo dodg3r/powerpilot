@@ -110,6 +110,7 @@ from .heat_pump import _number
 from .weather import forecast_temps, temps_ahead
 from .solar_surplus import (
     BatteryDay,
+    GridDay,
     HourlyLoad,
     PowerWhileRunning,
     SolarDay,
@@ -431,6 +432,8 @@ class PowerPilotHub:
         self.solar_day = SolarDay()
         # The battery's use at home and sale today (v0.19.0).
         self.battery_day = BatteryDay()
+        # Bought and sold today for the whole house (v0.20.0).
+        self.grid_day = GridDay()
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -753,6 +756,11 @@ class PowerPilotHub:
         self.export_price = self._raw_prices.get(current_hour)
         if self.planner is None and house is not None:
             self._hourly_load.add(now, current_hour, house.house_w, outdoor)
+        if house is not None and house.grid_w is not None:
+            self.grid_day.add(
+                now, max(0.0, house.grid_w), max(0.0, -house.grid_w),
+                prices.get(current_hour), self.export_price,
+            )
         # Export is solar only up to what the solar has left after the
         # house; the rest is the battery's (v0.19.0).
         split = self.energy_split
