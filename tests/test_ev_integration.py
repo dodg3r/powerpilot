@@ -414,11 +414,14 @@ async def test_self_balancing_battery_is_credited(hass, clock):
         f"battery_phase_power_l{n}": f"sensor.b{n}" for n in (1, 2, 3)
     })
     await _setup(hass, fuse=20, phases=True, grid="6900", devices=[_charger(), _car(), battery])
+    # v0.28.0: a charger in Read takes no part in load balancing, so the
+    # automation is turned on before the phases rise.
+    await _select(hass, MODE, "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    assert hass.states.get(PLAN).attributes["current_a"] == 16
     for n in (1, 2, 3):
         hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
     await hass.async_block_till_done()
-    await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
     fuse = hass.states.get(FUSE)
     assert fuse.attributes["battery_self_balancing"] is True
     assert fuse.attributes["phases"][0]["battery_flex_a"] == 15

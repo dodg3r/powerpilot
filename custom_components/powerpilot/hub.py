@@ -199,6 +199,8 @@ class Device:
         self.limiter: FuseLimiter | None = None
         self.fuse_state: str | None = None
         self.fuse_would_a: int | None = None   # the ceiling, also in "display"
+        # A lower ceiling waits this long (the self-balancing battery).
+        self.decrease_delay_s: float | None = None
         # The charger's place when the fuse runs short (v0.28.0).
         self.priority: str | None = None
         self.priority_rank: int | None = None
@@ -371,6 +373,7 @@ class Device:
         return FuseLimiter(
             self.ev.levels, self.ev.max_a,
             increase_delay_s=FUSE_INCREASE_DELAY_SECONDS,
+            decrease_delay_s=self.decrease_delay_s,
         )
 
     @property
@@ -478,11 +481,8 @@ class PowerPilotHub:
             # The battery's power sensor can lag the meter: a decrease waits
             # for it (EV Smart Charger v2.56.0). A hard trip never waits.
             for device in self.ev_chargers:
-                device.limiter = FuseLimiter(
-                    device.ev.levels, device.ev.max_a,
-                    increase_delay_s=FUSE_INCREASE_DELAY_SECONDS,
-                    decrease_delay_s=FUSE_BATTERY_BALANCE_GRACE_SECONDS,
-                )
+                device.decrease_delay_s = FUSE_BATTERY_BALANCE_GRACE_SECONDS
+                device.limiter = device._new_limiter()
         self.house = HouseReader(hass, config)
         self.planner: BatteryPlanner | None = (
             BatteryPlanner(hass, config) if has_planner(config) else None
