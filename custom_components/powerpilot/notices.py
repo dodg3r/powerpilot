@@ -30,6 +30,9 @@ start.
   wants for 10 min, once per plan decision.
 - ``battery_state`` (v0.26.0, off by default): the battery itself started
   charging / discharging / went idle, held 2 min, at most every 10 min.
+
+``RecentNotices`` (v0.27.0) keeps the latest notices of the kinds that are
+on, newest first, so a missed one can be read again on the page.
 """
 from __future__ import annotations
 
@@ -210,6 +213,53 @@ class Notice:
     event: str
     title: str
     message: str
+
+
+RECENT_KEPT = 30
+
+
+class RecentNotices:
+    """The latest notices, newest first, kept over a restart (v0.27.0)."""
+
+    def __init__(self, kept: int = RECENT_KEPT) -> None:
+        self.kept = kept
+        self.items: list[dict] = []
+
+    def add(self, when: datetime, notice: Notice, sent: bool) -> None:
+        self.items.insert(0, {
+            "time": when.isoformat(),
+            "event": notice.event,
+            "title": notice.title,
+            "message": notice.message,
+            "sent": bool(sent),
+        })
+        del self.items[self.kept:]
+
+    def dump(self) -> list[dict]:
+        return [dict(item) for item in self.items]
+
+    def load(self, data) -> None:
+        """Put stored notices back; broken rows are left out."""
+        if not isinstance(data, list):
+            return
+        items = []
+        for row in data:
+            if not isinstance(row, dict):
+                continue
+            try:
+                datetime.fromisoformat(str(row.get("time")))
+            except ValueError:
+                continue
+            if not row.get("title"):
+                continue
+            items.append({
+                "time": str(row["time"]),
+                "event": str(row.get("event") or ""),
+                "title": str(row["title"]),
+                "message": str(row.get("message") or ""),
+                "sent": bool(row.get("sent")),
+            })
+        self.items = items[: self.kept]
 
 
 def _fmt(value: float | None, digits: int = 1) -> str:

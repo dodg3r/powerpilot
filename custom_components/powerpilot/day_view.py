@@ -3,6 +3,8 @@
 The page asks for a date; the answer is that day's hours from PowerPilot's
 day log and Home Assistant's long-term statistics (``day_history`` does the
 math). Read only: nothing is written and no device is touched.
+
+Since v0.27.0 also ``powerpilot/notices``: the latest notices, newest first.
 """
 from __future__ import annotations
 
@@ -34,6 +36,7 @@ from .devices import entity_list
 
 _LOGGER = logging.getLogger(__name__)
 WS_DAY = f"{DOMAIN}/day"
+WS_NOTICES = f"{DOMAIN}/notices"
 
 
 @callback
@@ -43,6 +46,7 @@ def async_register(hass: HomeAssistant) -> None:
     if data.get("_ws_registered"):
         return
     websocket_api.async_register_command(hass, ws_day)
+    websocket_api.async_register_command(hass, ws_notices)
     data["_ws_registered"] = True
 
 
@@ -130,3 +134,23 @@ async def ws_day(hass: HomeAssistant, connection, msg: dict) -> None:
         connection.send_error(msg["id"], "invalid_format", "date must be YYYY-MM-DD")
         return
     connection.send_result(msg["id"], await async_day(hass, hub, day))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_NOTICES,
+        vol.Optional("entry_id"): str,
+    }
+)
+@callback
+def ws_notices(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The latest notices of the kinds that are on (v0.27.0)."""
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    hub = hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    connection.send_result(msg["id"], {
+        "notices": hub.recent_notices.dump(),
+        "phones": len(hub.notify_services),
+    })

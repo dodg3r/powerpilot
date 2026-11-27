@@ -1,6 +1,8 @@
 """Config and options flow."""
 from __future__ import annotations
 
+import pytest
+
 from homeassistant import config_entries
 from homeassistant.data_entry_flow import FlowResultType
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -184,13 +186,20 @@ async def test_battery_needs_power_or_level(hass):
 
 
 async def test_heat_pump_needs_running(hass):
+    """v0.27.0: running is a required field (Home Assistant marks it with an
+    asterisk and refuses the form without it)."""
+    import voluptuous as vol
+
     result = await _to_devices(hass)
-    result = await _add_device(
-        hass, result, "Heat pump", "heat_pump", {CONF_HP_POWER: "sensor.hp_power"}
-    )
-    assert result["type"] == FlowResultType.FORM
+    flow = hass.config_entries.flow
+    result = await flow.async_configure(result["flow_id"], {"action": "add"})
+    result = await flow.async_configure(result["flow_id"], {"name": "Heat pump", "type": "heat_pump"})
     assert result["step_id"] == "device_heat_pump"
-    assert result["errors"] == {CONF_HP_RUNNING: "running_required"}
+    markers = {str(k): k for k in result["data_schema"].schema}
+    assert isinstance(markers[CONF_HP_RUNNING], vol.Required)
+    assert not isinstance(markers[CONF_HP_POWER], vol.Required)
+    with pytest.raises(vol.Invalid):
+        await flow.async_configure(result["flow_id"], {CONF_HP_POWER: "sensor.hp_power"})
 
 
 async def test_charger_needs_power_or_energy(hass):

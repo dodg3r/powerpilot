@@ -68,3 +68,23 @@ def test_broken_data_is_a_fresh_start():
     assert learner.profile.measured_hours == 0
     assert not fresh.running["hp"].seen
     assert load(_parts(), None, date(2026, 11, 27)).profile.measured_hours == 0
+
+
+def test_notices_round_trip():
+    """v0.27.0: the latest notices are kept over a restart."""
+    from custom_components.powerpilot.notices import Notice, RecentNotices
+
+    parts = _parts()
+    parts.notices = RecentNotices()
+    parts.notices.add(T0, Notice("battery_plan", "Battery: rest", "Text"), True)
+    data = json.loads(json.dumps(dump(parts)))
+    fresh = _parts()
+    fresh.notices = RecentNotices()
+    load(fresh, data, T0.date())
+    assert fresh.notices.items == parts.notices.items
+    # Stored before v0.27.0: no notices, nothing breaks.
+    data.pop("notices")
+    other = _parts()
+    other.notices = RecentNotices()
+    load(other, data, T0.date())
+    assert other.notices.items == []

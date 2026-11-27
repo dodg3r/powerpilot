@@ -646,6 +646,9 @@ async def test_notifications_go_to_the_phones(hass):
     await hass.async_block_till_done()
     assert len(calls) == 1
     assert calls[0].data == {"title": "Main fuse", "message": "Stopped"}
+    # v0.27.0: kept for the page.
+    assert [x["title"] for x in hub.recent_notices.items] == ["Main fuse"]
+    assert hub.recent_notices.items[0]["sent"] is True
     await hass.services.async_call(
         "switch", "turn_off", {"entity_id": "switch.powerpilot_notify_hard_trip"}, blocking=True
     )

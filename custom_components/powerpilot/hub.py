@@ -89,7 +89,7 @@ from .history import dump as dump_history
 from .history import load as load_history
 from .notices import EVENTS as NOTIFY_EVENTS
 from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
-from .notices import BatteryView, ChargerView, HouseView, Notifier
+from .notices import BatteryView, ChargerView, HouseView, Notifier, RecentNotices
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
@@ -454,6 +454,7 @@ class PowerPilotHub:
         self._day_store = Store(hass, DAY_LOG_VERSION, f"{DOMAIN}.{entry_id}.days")
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
+        self.recent_notices = RecentNotices()
         self.notify_enabled: dict[str, bool] = {
             e: e not in NOTIFY_OFF_BY_DEFAULT for e in NOTIFY_EVENTS
         }
@@ -918,6 +919,7 @@ class PowerPilotHub:
             days={"solar": self.solar_day, "battery": self.battery_day, "grid": self.grid_day},
             running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             latches={d.slug: d.latch for d in self.ev_chargers},
+            notices=self.recent_notices,
         )
 
     def _history_data(self) -> dict:
@@ -1051,12 +1053,34 @@ class PowerPilotHub:
     def _send_notices(self, now: datetime) -> None:
         notices = self.notifier.check(self._house_view(now))
         services = self.notify_services
+        added = False
         for notice in notices:
-            if not self.notify_enabled.get(notice.event, False) or not services:
+            if not self.notify_enabled.get(notice.event, False):
                 continue
+            # Kept for the page and the logbook also without phones (v0.27.0).
+            self.recent_notices.add(dt_util.as_local(now), notice, bool(services))
+            added = True
+            self._log_notice(notice)
             _LOGGER.info("Notice %s: %s", notice.event, notice.title)
             for service in services:
                 self.hass.async_create_task(self._async_notify(service, notice.title, notice.message))
+        if added:
+            self._store.async_delay_save(self._history_data, 1)
+
+    def _log_notice(self, notice) -> None:
+        """Write the notice to Home Assistant's logbook, when it runs."""
+        if not self.hass.services.has_service("logbook", "log"):
+            return
+        self.hass.async_create_task(self._async_logbook(f"{notice.title} – {notice.message}"))
+
+    async def _async_logbook(self, message: str) -> None:
+        try:
+            await self.hass.services.async_call(
+                "logbook", "log", {"name": self.name, "message": message, "domain": DOMAIN},
+                blocking=False,
+            )
+        except Exception:  # noqa: BLE001 - the logbook must not stop the hub
+            _LOGGER.exception("Writing to the logbook failed")
 
     async def _async_notify(self, service: str, title: str, message: str) -> None:
         if not self.hass.services.has_service("notify", service):

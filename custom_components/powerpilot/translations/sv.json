@@ -49,7 +49,7 @@
           "price_vat": "Moms (%)"
         },
         "data_description": {
-          "price_sensor": "Valfri.",
+          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den.",
           "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
           "price_vat": "0 om sensorn redan har moms."
         }
@@ -93,11 +93,11 @@
         "title": "Billaddare: {name}",
         "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt (L1, eller totalen)",
+          "device_power": "Laddeffekt (L1, eller totalen) *",
           "charging_power_l2": "Laddeffekt L2",
           "charging_power_l3": "Laddeffekt L3",
           "charger_status": "Laddarens status",
-          "device_energy": "Energimätare",
+          "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
           "charger_model": "Laddarmodell",
           "charger_switch": "Laddning på / av (switch)",
@@ -112,11 +112,11 @@
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
           "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
+          "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om).",
           "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
           "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
           "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
@@ -135,26 +135,26 @@
         "title": "Enhet: {name}",
         "description": "En effektsensor eller en energimätare behövs.",
         "data": {
-          "device_power": "Effekt",
-          "device_energy": "Energimätare"
+          "device_power": "Effekt *",
+          "device_energy": "Energimätare *"
         },
         "data_description": {
-          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om)."
         }
       },
       "device_solar": {
         "title": "Solceller: {name}",
         "description": "Välj det din växelriktarintegration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
-          "solar_power": "Soleffekt",
-          "device_energy": "Energimätare",
+          "solar_power": "Soleffekt *",
+          "device_energy": "Energimätare *",
           "solar_forecast_today": "Solprognos idag",
           "solar_forecast_tomorrow": "Solprognos imorgon"
         },
         "data_description": {
-          "solar_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "Valfri. Ökande produktionsmätare i kWh.",
+          "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
           "solar_forecast_tomorrow": "Valfri. Samma för imorgon (en sensor per håll)."
         }
@@ -163,8 +163,8 @@
         "title": "Hemmabatteri: {name}",
         "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
-          "battery_power": "Batterieffekt",
-          "battery_soc": "Batterinivå",
+          "battery_power": "Batterieffekt *",
+          "battery_soc": "Batterinivå *",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
@@ -176,8 +176,8 @@
           "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "W eller kW, plus = laddar.",
-          "battery_soc": "Procent.",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar.",
+          "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
@@ -273,7 +273,7 @@
           "price_vat": "Moms (%)"
         },
         "data_description": {
-          "price_sensor": "Valfri.",
+          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den.",
           "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
           "price_vat": "0 om sensorn redan har moms."
         }
@@ -317,11 +317,11 @@
         "title": "Billaddare: {name}",
         "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt (L1, eller totalen)",
+          "device_power": "Laddeffekt (L1, eller totalen) *",
           "charging_power_l2": "Laddeffekt L2",
           "charging_power_l3": "Laddeffekt L3",
           "charger_status": "Laddarens status",
-          "device_energy": "Energimätare",
+          "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
           "charger_model": "Laddarmodell",
           "charger_switch": "Laddning på / av (switch)",
@@ -336,11 +336,11 @@
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
           "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
+          "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om).",
           "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
           "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
           "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
@@ -359,26 +359,26 @@
         "title": "Enhet: {name}",
         "description": "En effektsensor eller en energimätare behövs.",
         "data": {
-          "device_power": "Effekt",
-          "device_energy": "Energimätare"
+          "device_power": "Effekt *",
+          "device_energy": "Energimätare *"
         },
         "data_description": {
-          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om)."
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om)."
         }
       },
       "device_solar": {
         "title": "Solceller: {name}",
         "description": "Välj det din växelriktarintegration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
-          "solar_power": "Soleffekt",
-          "device_energy": "Energimätare",
+          "solar_power": "Soleffekt *",
+          "device_energy": "Energimätare *",
           "solar_forecast_today": "Solprognos idag",
           "solar_forecast_tomorrow": "Solprognos imorgon"
         },
         "data_description": {
-          "solar_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "Valfri. Ökande produktionsmätare i kWh.",
+          "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
           "solar_forecast_tomorrow": "Valfri. Samma för imorgon (en sensor per håll)."
         }
@@ -387,8 +387,8 @@
         "title": "Hemmabatteri: {name}",
         "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
-          "battery_power": "Batterieffekt",
-          "battery_soc": "Batterinivå",
+          "battery_power": "Batterieffekt *",
+          "battery_soc": "Batterinivå *",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
@@ -400,8 +400,8 @@
           "battery_phase_invert": "Fassensorerna visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "W eller kW, plus = laddar.",
-          "battery_soc": "Procent.",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar.",
+          "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",

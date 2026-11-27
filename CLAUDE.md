@@ -118,7 +118,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends
   them to the `notify.mobile_app_*` services picked under Configure →
   Notifications (`CONF_NOTIFY_SERVICES`), each kind behind
-  `switch.powerpilot_notify_<event>`
+  `switch.powerpilot_notify_<event>`. Since v0.27.0 `RecentNotices` keeps
+  the latest 30 notices of the kinds that are on (in the history store),
+  the hub also writes them to the logbook and `day_view.py` serves them as
+  `powerpilot/notices` for the Settings tab
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -180,7 +183,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Smart Charger; types heat pump, EV charger, solar, home battery (one, with
   its size and powers), other). The options flow opens with a menu: Devices
   (the list only) or All settings (grid → price); both store in
-  `entry.options` (merged over `entry.data`), keeping what they did not touch
+  `entry.options` (merged over `entry.data`), keeping what they did not touch.
+  Required fields (v0.27.0): a field a device can not do without is
+  `vol.Required` (`REQUIRED_KEYS`, Home Assistant shows an asterisk); where
+  one of two fields is needed both labels end in " *" and their
+  descriptions say so
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — `select.powerpilot_house_style` (the house picture on the
@@ -228,6 +235,21 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.27.0
+- **Recent notifications** on the Settings tab: the latest 30
+  notifications of the kinds that are on, newest first, with time, title
+  and the whole text, so a missed one can be read again. Kept over a
+  restart (in the history store). Notices are kept also when no phone is
+  picked (marked "not sent"). Each one is also written to Home Assistant's
+  logbook. New websocket command `powerpilot/notices`.
+- Required fields in Configure are marked: the heat pump's running entity
+  is a required field (Home Assistant shows an asterisk and refuses the
+  form without it). Where one of two fields is needed (power or energy
+  meter for EV chargers, solar and other devices; power or level for the
+  home battery) both labels end in " *" and the descriptions say which
+  other field will do. The price sensor stays optional but now says that
+  the price chart and every plan need it.
 
 ### v0.26.0
 - Notifications for the home battery, to check by hand that it does what
