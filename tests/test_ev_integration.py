@@ -428,3 +428,78 @@ async def test_self_balancing_battery_is_credited(hass, clock):
     # … then 20 - 1 margin - (24 - 15) = 10 A for the charger.
     await _later(hass, clock, 16, grid="6900")
     assert hass.states.get(PLAN).attributes["current_a"] == 10
+
+
+def _carport(**extra) -> dict:
+    return {
+        "name": "Carport", "type": "ev_charger", "slug": "carport",
+        CONF_DEVICE_POWER: "sensor.ev2_power",
+        CONF_CHARGER_CURRENT: "input_number.ev2_current",
+        CONF_CHARGER_SWITCH: "input_boolean.ev2_switch",
+        **extra,
+    }
+
+
+async def _two_chargers(hass):
+    hass.states.async_set("sensor.ev2_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.tesla_soc", "40")
+    hass.states.async_set("input_number.ev2_current", "6", {"min": 6, "max": 16, "step": 1})
+    hass.states.async_set("input_boolean.ev2_switch", "off")
+    await _setup(
+        hass, fuse=25, phases=True, grid="6900",
+        devices=[_charger(), _carport(), _car(), _car("Tesla", "tesla")],
+    )
+    await _select(hass, CAR, "Volvo")
+    await _select(hass, "select.powerpilot_carport_car", "Tesla")
+
+
+async def test_charger_priority_order(hass):
+    """v0.28.0: the car's priority decides which charger keeps its current."""
+    await _two_chargers(hass)
+    priority = hass.states.get("select.powerpilot_tesla_priority")
+    assert priority.state == "auto"
+    assert priority.attributes["options"] == ["high", "normal", "auto"]
+    await _select(hass, MODE, "shadow")
+    await _select(hass, "select.powerpilot_carport_mode", "shadow")
+    await _select(hass, "select.powerpilot_tesla_priority", "high")
+    carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
+    garage = hass.states.get(PLAN).attributes
+    assert (carport["priority_rank"], carport["priority_why"]) == (1, "high")
+    assert (garage["priority_rank"], garage["priority_why"]) == (2, "normal")
+    assert carport["priority"] == "high"
+    order = hass.states.get(FUSE).attributes["priority_order"]
+    assert [r["slug"] for r in order] == ["carport", "garage"]
+    assert hass.states.get("sensor.powerpilot_tesla_status").attributes["priority"] == "high"
+    # Force counts as high: equal, so the device list order decides.
+    await _switch(hass, "switch.powerpilot_garage_force")
+    garage = hass.states.get(PLAN).attributes
+    assert (garage["priority_rank"], garage["priority_why"]) == (1, "boost")
+
+
+async def test_room_goes_by_priority_and_read_is_left_out(hass, clock):
+    """v0.28.0: 25 A fuse, 1 A margin, 10 A of house: 14 A of room. The
+    first charger takes it all, the second is paused; a charger in Read
+    takes no part."""
+    await _two_chargers(hass)
+    await _select(hass, MODE, "shadow")
+    await _select(hass, "select.powerpilot_carport_mode", "shadow")
+    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_carport_force")
+    garage = hass.states.get(PLAN).attributes
+    carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
+    assert garage["current_a"] == 14
+    assert carport["current_a"] == 0
+    assert carport["fuse_gave_way"] is True
+    assert carport["fuse_offered_a"] == 0
+    # The garage's automation off: the carport gets the room (after the
+    # restart block of a stopped charger).
+    await _select(hass, MODE, "read")
+    await _later(hass, clock, 130, grid="6900")
+    garage = hass.states.get(PLAN).attributes
+    carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
+    assert garage["fuse_excluded"] is True
+    assert garage["priority_rank"] is None
+    assert carport["priority_rank"] == 1
+    assert carport["current_a"] == 14
+    order = hass.states.get(FUSE).attributes["priority_order"]
+    assert order[-1] == {"slug": "garage", "rank": None, "why": "excluded"}

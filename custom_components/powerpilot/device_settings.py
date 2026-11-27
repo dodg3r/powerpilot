@@ -92,7 +92,14 @@ class DeviceSettingEntity(RestoreEntity):
 
 
 def heat_pumps(hub: PowerPilotHub) -> list[Device]:
-    return [d for d in hub.devices if d.settings is not None and not d.is_ev]
+    return [
+        d for d in hub.devices if d.type == "heat_pump" and d.settings is not None
+    ]
+
+
+def cars(hub: PowerPilotHub) -> list[Device]:
+    """Car devices with their own settings (v0.28.0: the priority)."""
+    return [d for d in hub.cars if d.settings is not None]
 
 
 def ev_chargers(hub: PowerPilotHub) -> list[Device]:

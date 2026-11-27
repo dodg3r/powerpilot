@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity_names import localize_entities
 from .const import DOMAIN, MANUFACTURER, VERSION
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .hub import Device, PowerPilotHub
@@ -72,6 +73,7 @@ async def async_setup_entry(
                 DeviceSwitch(hub, entry, device, f"{day}_ready", f"ready_{day}",
                              f"{name} car ready", "mdi:car-clock")
             )
+    localize_entities(entities, hass.config.language)
     async_add_entities(entities)
 
 

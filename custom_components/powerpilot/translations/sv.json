@@ -456,5 +456,80 @@
       "battery_phase_required": "Välj batteriets effekt på alla tre faser.",
       "battery_balance_power_required": "Välj batterieffekten (eller dess effekt på alla tre faser) för att balansera mot huvudsäkringen."
     }
+  },
+  "entity": {
+    "select": {
+      "mode": {
+        "state": {
+          "read": "Läsa",
+          "shadow": "Skugga",
+          "control": "Styra"
+        }
+      },
+      "schedule_mode": {
+        "state": {
+          "auto": "Auto",
+          "manual": "Manuell"
+        }
+      },
+      "profile": {
+        "state": {
+          "solar_surplus": "Solöverskott",
+          "manual": "Manuell"
+        }
+      },
+      "priority": {
+        "state": {
+          "high": "Hög",
+          "normal": "Normal",
+          "auto": "Auto"
+        }
+      },
+      "house_style": {
+        "state": {
+          "gabled": "Hus med sadeltak",
+          "villa": "Villa"
+        }
+      }
+    },
+    "sensor": {
+      "battery_plan": {
+        "state": {
+          "charge": "Ladda från nätet",
+          "solar": "Ladda från solen",
+          "discharge": "Täck huset",
+          "idle": "Vila"
+        }
+      },
+      "status": {
+        "state": {
+          "on": "På",
+          "off": "Av",
+          "eco": "Eco",
+          "unknown": "Okänt",
+          "charging": "Laddar",
+          "discharging": "Laddar ur",
+          "idle": "Vilar",
+          "producing": "Producerar",
+          "connected": "Hemma, inkopplad",
+          "home": "Hemma",
+          "away": "Borta"
+        }
+      },
+      "schedule": {
+        "state": {
+          "run": "Gå",
+          "off": "Av"
+        }
+      },
+      "charge_plan": {
+        "state": {
+          "charge": "Ladda",
+          "solar": "Solladdning",
+          "paused": "Pausad av huvudsäkringen",
+          "idle": "Vilar"
+        }
+      }
+    }
   }
 }

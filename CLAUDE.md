@@ -142,9 +142,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `apply_ceiling` (the main fuse). `charge_planner.py` and `fuse_math.py`
   are EV Smart Charger's (v2.56.0) planner and fuse logic, verbatim. The
   hub reads the fuse (phase current sensors, else the grid power split
-  evenly), shares the room between chargers in list order and, in Control
+  evenly), shares the room between chargers by priority (v0.28.0,
+  `charger_priority.py`) and, in Control
   only, sets the current (`number` / `input_number`) and on / off
   (`switch` / `input_boolean`)
+- `charger_priority.py` — pure (v0.28.0): which charger gives way first
+  when the fuse runs short. `rank_chargers` (Boost / Force and High, then
+  Auto by time left to the ready time, then Normal; Read chargers
+  excluded), `CarSettings` (a car's priority), `offered_room`,
+  `gave_way`. The hub gives the room in that order and leaves Read
+  chargers' current in the house load
+- `entity_names.py` — pure (v0.28.0): Swedish entity names
+  (`localize_entities`, called by each platform before adding)
 - `cars.py` — pure (v0.17.0): cars as devices (type `car`: level, charge
   limit, battery size, location, connection), the guest (`GUEST_CAR`,
   always there), the car chosen per charger (`resolve_active`) and
@@ -235,6 +244,40 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.28.0
+- **Charger priority when the current runs short.** When the room under
+  the main fuse does not cover everything, PowerPilot lowers in this
+  order: the house is never lowered, the home battery first lets go of its
+  grid charging (as before, credited with its 15 s grace), heat pumps keep
+  their power (not controlled) and the EV charger with the lowest priority
+  is lowered first, down to its lowest current, then paused; then the
+  next one. The hard limit (fuse + 10 A) still stops every charger at once.
+- The priority belongs to the car: new
+  `select.powerpilot_<car>_priority` (High / Normal / Auto, default Auto)
+  on the car's tab. Auto puts the car with the least time left to its
+  ready time first (ahead of Normal cars); an Auto car without a ready time
+  or that needs nothing ranks as Normal. Boost and Force count as High. The
+  guest ranks as Auto. Ties keep the device list order
+  (`charger_priority.py`).
+- A charger whose automation is off (Read, the switch on the Overview)
+  takes no part in load balancing: its current counts as house load and it
+  gets no share of the room.
+- PowerPilot page: the main fuse card says "Room for automation" and lists
+  the chargers in priority order (from two chargers); a charger's plan
+  shows its place ("2 of 2 · ready in 5 h") and says when it was lowered
+  for a car with higher priority. The car's tab has the priority.
+- Charge plan sensor: new attributes `priority`, `priority_rank`,
+  `priority_why`, `priority_hours_left`, `fuse_offered_a`,
+  `fuse_gave_way`, `fuse_excluded`. `sensor.powerpilot_main_fuse`: new
+  attribute `priority_order`. A car's status sensor: `priority`.
+- **Swedish everywhere**: entity names follow Home Assistant's language
+  (English / Swedish, picked at setup, entity ids unchanged;
+  `entity_names.py`), and the states of the selects (mode, schedule mode,
+  profile, priority, house picture) and of the status, schedule, charge
+  plan and battery plan sensors are translated (`entity` in the
+  translation files). Setup, the page and the notifications were already
+  in both languages.
 
 ### v0.27.0
 - **Recent notifications** on the Settings tab: the latest 30

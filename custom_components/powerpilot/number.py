@@ -14,6 +14,7 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity_names import localize_entities
 from .const import (
     CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MIN_SOC,
@@ -109,6 +110,7 @@ async def async_setup_entry(
         entities += [DeviceNumber(hub, entry, device, d) for d in EV_SETTINGS]
         if hub.battery is not None:
             entities += [DeviceNumber(hub, entry, device, d) for d in EV_BATTERY_SETTINGS]
+    localize_entities(entities, hass.config.language)
     async_add_entities(entities)
 
 

@@ -13,6 +13,7 @@ from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
+from .entity_names import localize_entities
 from .const import (
     DEVICE_MODES_OFFERED,
     DOMAIN,
@@ -22,11 +23,12 @@ from .const import (
     MANUFACTURER,
     VERSION,
 )
-from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
+from .device_settings import DAY_NAMES, DeviceSettingEntity, cars, ev_chargers, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
 from .cars import car_options
 from .ev_charge import PROFILES
+from .charger_priority import PRIORITIES
 
 
 async def async_setup_entry(
@@ -68,7 +70,18 @@ async def async_setup_entry(
                              f"{name} ready time", "mdi:clock-check-outline",
                              list(TIME_OPTIONS))
             )
+    # A car's priority when the main fuse runs short (v0.28.0).
+    for device in cars(hub):
+        entities.append(
+            DeviceSelect(hub, entry, device, "priority", "priority", "Priority",
+                         "mdi:sort-numeric-ascending", list(PRIORITIES))
+        )
+    localize_entities(entities, hass.config.language)
     async_add_entities(entities)
+
+
+# Selects whose options are translated (``entity.select.<key>.state``).
+_TRANSLATED = ("mode", "schedule_mode", "profile", "priority")
 
 
 class HouseStyleSelect(SelectEntity, RestoreEntity):
@@ -79,6 +92,7 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "House picture"
+    _attr_translation_key = "house_style"
     _attr_icon = "mdi:home-variant-outline"
     _attr_options = list(HOUSE_STYLES)
 
@@ -115,6 +129,7 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.CONFIG
     _attr_name = "Battery mode"
+    _attr_translation_key = "mode"
     _attr_icon = "mdi:home-battery-outline"
     _attr_options = list(DEVICE_MODES_OFFERED)
 
@@ -160,6 +175,9 @@ class DeviceSelect(DeviceSettingEntity, SelectEntity):
     ) -> None:
         super().__init__(hub, entry, device, "select", key, setting, name, icon)
         self._attr_options = options
+        # v0.28.0: the options in Home Assistant's language.
+        if key in _TRANSLATED:
+            self._attr_translation_key = key
 
     @property
     def current_option(self) -> str | None:

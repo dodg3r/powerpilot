@@ -18,6 +18,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
+from .entity_names import localize_entities
 from .const import (
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
@@ -51,13 +52,14 @@ async def async_setup_entry(
         # A battery has no energy meter (its level is on the status sensor).
         if device.type != "battery":
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
-        if device.settings is not None and not device.is_ev:
+        if device.type == "heat_pump" and device.settings is not None:
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
         if device.is_ev:
             entities.append(ChargePlanSensor(hub, entry, device))
             entities.append(ChargedTodaySensor(hub, entry, device))
     if hub.fuse_mode != FUSE_MODE_NONE:
         entities.append(MainFuseSensor(hub, entry))
+    localize_entities(entities, hass.config.language)
     async_add_entities(entities)
 
 
@@ -217,6 +219,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
     """
 
     _attr_name = "Battery plan"
+    _attr_translation_key = "battery_plan"
     _attr_icon = "mdi:home-battery-outline"
     _unrecorded_attributes = frozenset({"hours", "history", "load_profile", "days"})
 
@@ -292,6 +295,7 @@ class DeviceStatusSensor(DeviceEntity):
     attributes."""
 
     _attr_name = "Status"
+    _attr_translation_key = "status"
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
         super().__init__(hub, entry, device, "status")
@@ -336,6 +340,9 @@ class DeviceStatusSensor(DeviceEntity):
                     "location": snap.location,
                     "connection": snap.connection,
                     "home_and_connected": snap.matches,
+                    # v0.28.0: who gives way first when the fuse runs short.
+                    "priority": self.device.settings.get("priority")
+                    if self.device.settings is not None else None,
                     "chargers": [
                         c.slug for c in self.hub.ev_chargers
                         if self.hub.active_car_name(c) == self.device.name
@@ -474,6 +481,7 @@ class HeatPumpScheduleSensor(DeviceEntity):
     and the settings are attributes. Nothing is sent to the heat pump."""
 
     _attr_name = "Schedule"
+    _attr_translation_key = "schedule"
     _attr_icon = "mdi:calendar-clock"
     _unrecorded_attributes = frozenset({"hours"})
 
@@ -515,6 +523,7 @@ class ChargePlanSensor(DeviceEntity):
     are attributes. Only the mode Control sends anything to the charger."""
 
     _attr_name = "Charge plan"
+    _attr_translation_key = "charge_plan"
     _attr_icon = "mdi:ev-plug-type2"
     _unrecorded_attributes = frozenset({"hours"})
 
@@ -575,6 +584,20 @@ class ChargePlanSensor(DeviceEntity):
             "fuse_state": self.device.fuse_state,
             "fuse_mode": self.hub.fuse_mode,
             "fuse_would_a": self.device.fuse_would_a,
+            # v0.28.0: the charger's place when the fuse runs short.
+            "priority": self.device.priority,
+            "priority_rank": self.device.priority_rank,
+            "priority_why": self.device.priority_why,
+            "priority_hours_left": (
+                None if self.device.priority_hours_left is None
+                else round(self.device.priority_hours_left, 1)
+            ),
+            "fuse_offered_a": (
+                None if self.device.fuse_offered_a is None
+                else round(self.device.fuse_offered_a, 1)
+            ),
+            "fuse_gave_way": self.device.fuse_gave_way,
+            "fuse_excluded": self.device.fuse_excluded,
             "setpoint_a": self.device.setpoint_a,
             # Solar surplus like EV Smart Charger (v0.18.0).
             **self._solar(),
@@ -646,6 +669,12 @@ class MainFuseSensor(PowerPilotEntity):
             "bottleneck_phase": limit.bottleneck_phase if limit else None,
             "overloaded": limit.overloaded if limit else False,
             "reason": limit.reason if limit else "no EV charger",
+            # v0.28.0: the chargers in the order they get the room (the
+            # last is lowered first); excluded ones (automation off) last.
+            "priority_order": [
+                {"slug": r.slug, "rank": r.rank, "why": r.why}
+                for r in self.hub.charger_order
+            ],
             "phases": [
                 {
                     "phase": r.phase,
