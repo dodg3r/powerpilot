@@ -30,6 +30,7 @@ from .const import (
     VERSION,
 )
 from .house import describe
+from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .hub import Device, PowerPilotHub
 
@@ -268,7 +269,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "unit": self.hub.price_unit,
             "updated": snap.updated.isoformat() if snap.updated else None,
             "hours": snap.hours,
-            "history": snap.history,
+            "history": with_followed(snap.history),
             "days": snap.days,
         }
 
@@ -579,6 +580,11 @@ class ChargePlanSensor(DeviceEntity):
             "planned_hours": [s.isoformat() for s in plan.planned] if plan else [],
             "cheapest_hours": [s.isoformat() for s in plan.cheapest] if plan else [],
             "planned_kwh": round(sum(plan.kwh_by_hour().values()), 2) if plan else 0.0,
+            # v0.30.0: per hour, for the Overview's price chart (also
+            # without a home battery and before the car is plugged in).
+            "planned_kwh_by_hour": (
+                {s.isoformat(): kwh for s, kwh in plan.kwh_by_hour().items()} if plan else {}
+            ),
             "solar_hours": plan.solar_hours if plan else 0,
             "want_a": plan.want_a if plan else 0,
             "current_a": plan.allowed_a if plan else 0,

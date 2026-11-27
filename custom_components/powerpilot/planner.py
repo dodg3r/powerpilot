@@ -362,8 +362,11 @@ def plan_saving(
     return round(base - cost + stored * eta_out * _leftover_price(hours), 2)
 
 
-# Average battery / grid power (W) that counts as doing something in an hour.
-_ACTUAL_W = 200.0
+# Average battery power (W) that counts as doing something in an hour: below
+# it the battery rested (v0.30.0: 100 W, the battery notifications' limit;
+# was 200 W). The grid keeps 200 W for telling solar from grid charging.
+_ACTUAL_W = 100.0
+_GRID_W = 200.0
 
 
 def classify_actual(
@@ -373,9 +376,37 @@ def classify_actual(
     if battery_w_avg is None:
         return None
     if battery_w_avg > _ACTUAL_W:
-        if grid_w_avg is not None and grid_w_avg < _ACTUAL_W:
+        if grid_w_avg is not None and grid_w_avg < _GRID_W:
             return ACTION_SOLAR
         return ACTION_CHARGE
     if battery_w_avg < -_ACTUAL_W:
         return ACTION_DISCHARGE
     return ACTION_IDLE
+
+
+# What the battery may really do for each planned decision and still count as
+# following the plan (v0.30.0, like the battery notifications): charge from
+# the grid is met by any charging; charge from solar also by resting (less
+# sun than forecast); cover the house by discharging; rest by resting.
+_FOLLOWS: dict[str, tuple[str, ...]] = {
+    ACTION_CHARGE: (ACTION_CHARGE, ACTION_SOLAR),
+    ACTION_SOLAR: (ACTION_SOLAR, ACTION_CHARGE, ACTION_IDLE),
+    ACTION_DISCHARGE: (ACTION_DISCHARGE,),
+    ACTION_IDLE: (ACTION_IDLE,),
+}
+
+
+def followed_plan(planned: str | None, actual: str | None) -> bool | None:
+    """Did the battery do what the plan wanted in an hour; None = unknown."""
+    if planned not in _FOLLOWS or actual is None:
+        return None
+    return actual in _FOLLOWS[planned]
+
+
+def with_followed(hours: list[dict] | None) -> list[dict]:
+    """Copies of past hours with ``followed`` from their planned / actual."""
+    return [
+        {**h, "followed": followed_plan(h.get("planned"), h.get("actual"))}
+        for h in (hours or [])
+        if isinstance(h, dict)
+    ]

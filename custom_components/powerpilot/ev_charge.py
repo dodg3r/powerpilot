@@ -378,7 +378,8 @@ def plan_ev(
     the car already takes). ``limit``: the car's own charge limit (%), which
     caps every target and counts as full. ``guest``: a car without a level
     gets the ``GUEST_HOURS`` cheapest hours. ``connected``: a car is plugged
-    in (charger status). ``solar_a``: the current solar charging wants now
+    in (charger status); without it the plan is still made, but nothing
+    charges. ``solar_a``: the current solar charging wants now
     (``solar_charge.SolarCharge``, v0.18.0); without it the spare power is
     turned into a current directly.
     """
@@ -422,7 +423,11 @@ def plan_ev(
             settings.solar_skip_kwh,
         )
         result.solar_skip = bool(skip)
-        wants = connected and not completed
+        # The plan is made whether or not the car is plugged in (v0.30.0):
+        # the chosen car's level, target and ready time are known, so the
+        # page, the battery plan and the plug-in notice see the charging it
+        # will do. Only charging itself waits for the plug (below).
+        wants = not completed
         if wants and not guest and charger.capacity_kwh > 0:
             needed = energy_needed_kwh(soc, target, charger.capacity_kwh, charger.efficiency)
         plan = build_plan(

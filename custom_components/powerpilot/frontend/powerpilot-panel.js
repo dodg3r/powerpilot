@@ -255,7 +255,10 @@ const TEXT = {
     shadowNote: "Shadow mode: the plan is only shown, the battery is not controlled.",
     planShort: "Plan",
     outcome: "Outcome",
-    stripLegend: "Strip: what the battery did (past hours, also the bar colour)",
+    stripLegend: "Bar: the plan · strip under it: what the battery did",
+    missLegend: "Red edge: did not follow the plan",
+    followed: "Followed the plan",
+    missed: "Did not follow the plan",
     cheap: "Cheap hour",
     socLine: "Battery level",
     tempHour: "Outdoor",
@@ -358,6 +361,7 @@ const TEXT = {
       reserve: "Night before a sunny day: reserve only",
       charger: "Charger",
       noCar: "No car plugged in",
+      plugInPlan: "Charges from {at} once the car is plugged in",
       control: { switch: "switch", buttons: "start / stop buttons" },
       legendCheap: "Cheapest hours",
       wouldSet: "Would set the charger to {a}",
@@ -606,7 +610,10 @@ const TEXT = {
     shadowNote: "Skuggläge: planen visas bara, batteriet styrs inte.",
     planShort: "Plan",
     outcome: "Utfall",
-    stripLegend: "Remsan: vad batteriet gjorde (passerade timmar, även stapelns färg)",
+    stripLegend: "Stapel: planen · remsan under: vad batteriet gjorde",
+    missLegend: "Röd kant: följde inte planen",
+    followed: "Följde planen",
+    missed: "Följde inte planen",
     cheap: "Billig timme",
     socLine: "Batterinivå",
     tempHour: "Ute",
@@ -709,6 +716,7 @@ const TEXT = {
       reserve: "Natten före en solig dag: bara reserv",
       charger: "Laddare",
       noCar: "Ingen bil inkopplad",
+      plugInPlan: "Laddar från {at} när bilen kopplas in",
       control: { switch: "switch", buttons: "start-/stoppknappar" },
       legendCheap: "Billigaste timmarna",
       wouldSet: "Skulle ställa laddaren på {a}",
@@ -1897,7 +1905,26 @@ class PowerPilotPanel extends HTMLElement {
 
   // Columns for the chart: a few past hours (plan against outcome) and the
   // hours from now on. Without a plan: the price sensor's hours.
+  // Planned EV charging per hour (ms -> kWh) from the chargers' own charge
+  // plans (v0.30.0), so the price chart marks it also without a home
+  // battery and before the car is plugged in. Chargers in Read count not.
+  _evPlanKwh() {
+    const out = new Map();
+    for (const d of this._devices().filter((x) => x.type === "ev_charger")) {
+      const st = this._hass.states[this._chargePlanId(d)];
+      const by = st && st.attributes.mode !== "read" ? st.attributes.planned_kwh_by_hour : null;
+      if (!by || typeof by !== "object") continue;
+      for (const [start, kwh] of Object.entries(by)) {
+        const ms = new Date(start).getTime();
+        out.set(ms, (out.get(ms) || 0) + (Number(kwh) || 0));
+      }
+    }
+    return out;
+  }
+
   _columns(price, plan) {
+    const ev = this._evPlanKwh();
+    const evAt = (start, fromPlan) => Math.max(ev.get(new Date(start).getTime()) || 0, Number(fromPlan) || 0);
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
     const now = nowHour.getTime();
@@ -1909,17 +1936,17 @@ class PowerPilotPanel extends HTMLElement {
         .slice(-keep)
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
-          actual: h.actual, soc: h.soc,
+          actual: h.actual, soc: h.soc, followed: h.followed,
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh, temp: h.temp,
+        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     return {
-      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level })),
+      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start) })),
       planned: false,
     };
   }
@@ -1958,6 +1985,8 @@ class PowerPilotPanel extends HTMLElement {
     if (col.past) {
       if (col.action) parts.push(`<span class="act a-${col.action}">${t.planShort}: ${t.action[col.action] || col.action}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
+      if (col.followed === true) parts.push(`<span class="followed">✓ ${t.followed}</span>`);
+      if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
     }
@@ -1972,8 +2001,9 @@ class PowerPilotPanel extends HTMLElement {
       if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
       if (this._hasPrice(col.temp)) parts.push(`<span class="muted">${t.tempHour} ${this._num(Number(col.temp), 0)} °C</span>`);
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
-      if (Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     }
+    // Planned EV charging, also without Details (v0.30.0).
+    if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     parts.push(`<span class="hint">${t.tapHint}</span>`);
     return parts.join("");
   }
@@ -1985,6 +2015,20 @@ class PowerPilotPanel extends HTMLElement {
     if (!price || a.source === "not_mapped" || !a.price_sensor) return t.noPrices;
     if (a.source === "sensor_missing") return t.waitSensor.replace("{sensor}", sensor);
     return t.waitPrices.replace("{sensor}", sensor);
+  }
+
+  // The thin strip under a past bar: what the battery really did, with a red
+  // edge when that did not follow the plan (v0.30.0).
+  _outcomeStrip(t, c) {
+    const cls = ["np-outcome", c.actual ? `a-${c.actual}` : "", c.followed === false ? "miss" : ""]
+      .filter(Boolean).join(" ");
+    const title = c.followed === false ? ` title="${t.missed}"` : c.followed === true ? ` title="${t.followed}"` : "";
+    return `<i class="${cls}"${title}></i>`;
+  }
+
+  _stripLegend(t) {
+    return `<span><i class="dot strip"></i>${t.stripLegend}</span>`
+      + `<span><i class="dot miss"></i>${t.missLegend}</span>`;
   }
 
   _priceCard(t, price, plan) {
@@ -2015,10 +2059,11 @@ class PowerPilotPanel extends HTMLElement {
       const has = this._hasPrice(c.price);
       const h = has ? Math.round(pct(Number(c.price))) : 6;
       const isNow = idx === nowIdx;
-      // A past bar shows what happened (the outcome, as the strip under it),
-      // else what was planned; a coming bar the plan (v0.20.0). Before, past
-      // bars showed the plan while the strip showed the outcome.
-      const shown = c.past ? c.actual || c.action : c.action;
+      // Every bar shows what the plan wanted; for a past hour the strip under
+      // it shows what the battery really did, red-edged when that did not
+      // follow the plan (v0.30.0; v0.20.0-v0.29.0 coloured past bars by the
+      // outcome too, so the plan could not be seen).
+      const shown = c.past ? c.action || c.actual : c.action;
       const cls = [
         "np-bar",
         planned && shown ? `a-${shown}` : "",
@@ -2029,7 +2074,7 @@ class PowerPilotPanel extends HTMLElement {
       ].filter(Boolean).join(" ");
       const label = idx % step === 0 ? this._hourLabel(c.start) : "";
       const outcome = this._details && planned
-        ? `<i class="np-outcome${c.actual ? ` a-${c.actual}` : ""}"></i>` : "";
+        ? this._outcomeStrip(t, c) : "";
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
@@ -2069,8 +2114,9 @@ class PowerPilotPanel extends HTMLElement {
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
-        + (this._details ? `<span><i class="dot strip"></i>${t.stripLegend}</span>` : "")
-      : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
+        + (this._details ? this._stripLegend(t) : "")
+      : `<span><i class="dot cheap"></i>${t.cheap}</span>`
+        + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "");
 
     let summary = "";
     if (plan) {
@@ -2219,7 +2265,8 @@ class PowerPilotPanel extends HTMLElement {
     const unit = data.unit || "";
     const cols = (data.hours || []).map((h) => ({
       start: h.start, price: h.price, level: h.level, past: true, day: true,
-      action: h.planned, actual: h.actual, soc: h.soc, imp: h.import_kwh, exp: h.export_kwh,
+      action: h.planned, actual: h.actual, followed: h.followed, soc: h.soc,
+      imp: h.import_kwh, exp: h.export_kwh,
     }));
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     if (!known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
@@ -2239,7 +2286,7 @@ class PowerPilotPanel extends HTMLElement {
     const bars = cols.map((c, idx) => {
       const has = this._hasPrice(c.price);
       const h = has ? Math.round(pct(Number(c.price))) : 6;
-      const shown = c.actual || c.action;
+      const shown = c.action || c.actual;
       const cls = [
         "np-bar",
         planned && shown ? `a-${shown}` : "",
@@ -2247,7 +2294,7 @@ class PowerPilotPanel extends HTMLElement {
         has ? "" : "unknown",
       ].filter(Boolean).join(" ");
       const label = idx % 3 === 0 ? this._hourLabel(c.start) : "";
-      const outcome = planned ? `<i class="np-outcome${c.actual ? ` a-${c.actual}` : ""}"></i>` : "";
+      const outcome = planned ? this._outcomeStrip(t, c) : "";
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
@@ -2259,7 +2306,7 @@ class PowerPilotPanel extends HTMLElement {
     const legend = planned
       ? ["charge", "solar", "discharge", "idle"].map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
-        + `<span><i class="dot strip"></i>${t.stripLegend}</span>`
+        + this._stripLegend(t)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`;
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const kwh = (v) => `${this._num(Number(v), 1)} kWh`;
@@ -2848,6 +2895,8 @@ class PowerPilotPanel extends HTMLElement {
           <b>${now}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
+        ${a.reason === "no_car" && (a.planned_hours || []).length
+          ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(a.planned_hours[0]))}</p>` : ""}
         <p class="muted small">${action}</p>
         ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
@@ -3573,7 +3622,7 @@ const STYLE = `
   /* The EV Smart Charger design, "Liquid Aurora" (v0.25.0): tokens from its
      DESIGN.md. Light and dark follow Home Assistant's theme (.shell.dark). */
   :host { --pp-purple: #a371f7; --pp-indigo: #6e40c9; --pp-solar: #f5a623; --pp-green: #3fb950;
-    --pp-soc: #58a6ff; display: block; min-height: 100vh; overflow-x: hidden; overflow-x: clip; }
+    --pp-soc: #58a6ff; --pp-miss: #f85149; display: block; min-height: 100vh; overflow-x: hidden; overflow-x: clip; }
   *, *::before, *::after { box-sizing: border-box; }
   .shell {
     --evsc-font: -apple-system, "SF Pro Display", "SF Pro Text", BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
@@ -3817,6 +3866,7 @@ const STYLE = `
   .np-outcome.a-solar { background: var(--pp-solar); }
   .np-outcome.a-discharge { background: var(--pp-green); }
   .np-outcome.a-idle { background: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
+  .np-outcome.miss { height: 6px; margin-top: 2px; box-shadow: 0 0 0 1.5px var(--pp-miss); }
   .np-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .np-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10px;
@@ -3828,6 +3878,10 @@ const STYLE = `
   .dot.a-solar { background: var(--pp-solar); }
   .dot.a-discharge { background: var(--pp-green); }
   .dot.soc { height: 2px; vertical-align: 2px; background: var(--pp-soc); }
+  .dot.miss { height: 6px; width: 14px; vertical-align: 0; background: var(--pp-purple);
+    box-shadow: 0 0 0 1.5px var(--pp-miss); }
+  .followed { color: var(--pp-green); font-weight: 600; }
+  .missed { color: var(--pp-miss); font-weight: 600; }
   .dot.strip { height: 4px; width: 14px; vertical-align: 1px; background: linear-gradient(90deg, var(--pp-purple) 0 33%, var(--pp-solar) 33% 66%, var(--pp-green) 66%); }
   .plan-now { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 4px 0 0;
     font-size: 14px; }

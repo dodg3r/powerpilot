@@ -33,6 +33,7 @@ from .const import (
 )
 from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
 from .devices import entity_list
+from .planner import with_followed
 
 _LOGGER = logging.getLogger(__name__)
 WS_DAY = f"{DOMAIN}/day"
@@ -101,6 +102,7 @@ async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
     vat = float(hub.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT)
     stat_hours = stats_hours(starts, rows, ids, addition, vat)
     result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
+    result["hours"] = with_followed(result.get("hours"))
     today = dt_util.now().date()
     result.update(
         {

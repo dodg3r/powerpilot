@@ -249,6 +249,28 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.30.0
+- **The charge plan is made before the car is plugged in.** The chosen
+  car's level, target and ready time are known from its sensors, so
+  `plan_ev` now works out the energy needed and the planned hours also
+  without the plug. Only charging itself waits for it (reason `no_car`,
+  nothing is wanted). The charger's plan says "Charges from <time> once
+  the car is plugged in", the battery plan counts the planned charging
+  ahead and the plug-in notice (which needs the energy needed) now works.
+- Overview price chart: the EV charging mark under the bars comes from the
+  chargers' own charge plans (new charge plan attribute
+  `planned_kwh_by_hour`), so it shows also without a home battery and
+  before the car is plugged in; tapping an hour shows the car's kWh also
+  without Details. A charger in Read is not marked.
+- Price chart (past hours): the bar shows what the plan wanted and the
+  thin strip under it what the battery really did; an hour where the
+  battery did not follow the plan gets a red edge and the readout says
+  "Followed the plan" / "Did not follow the plan" (v0.20.0-v0.29.0
+  coloured past bars by the outcome, so the plan could not be seen). Pure
+  `followed_plan` / `with_followed` in `planner.py`, served as `followed`
+  in the battery plan history and the day view; below 100 W the battery
+  counts as resting, like the battery notifications.
+
 ### v0.29.0
 - **Per-phase values from a sensor's attributes** (`phases.py`, like EV
   Smart Charger's charger current): a sensor whose L1 / L2 / L3
