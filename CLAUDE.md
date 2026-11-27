@@ -109,6 +109,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   evenly), shares the room between chargers in list order and, in Control
   only, sets the current (`number` / `input_number`) and on / off
   (`switch` / `input_boolean`)
+- `cars.py` — pure (v0.17.0): cars as devices (type `car`: level, charge
+  limit, battery size, location, connection), the guest (`GUEST_CAR`,
+  always there), the car chosen per charger (`resolve_active`) and
+  automatic selection (`CarAutoSelect`, `pick_charger`)
+- `charger.py` — pure (v0.17.0): EV Smart Charger's charger status words
+  (no car, complete, session open / closed), model levels (generic / Tuya)
+  and Control's steps (`control_steps`: switch or start / stop buttons,
+  number or select current, Tuya stop-set-start, 30 s raise limit, button
+  state for 60 s, no rejected presses). The hub runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
@@ -171,6 +180,49 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.17.0
+- Cars, like EV Smart Charger's car profiles: a new device type **Car**
+  (battery level, charge limit, location, connection; battery size, 60
+  kWh), also under the new **Configure → Cars**. The car's sensors left the
+  charger: a v0.16.0 charger with a car level gets a car "Car" with that
+  level and size. A car may not be called Guest.
+- Every charger has `select.powerpilot_<slug>_car`: **Guest** (a car
+  without sensors, always there, charged on the 5 cheapest hours) and the
+  cars. Automatic selection: a car that comes home and is plugged in
+  becomes the car on the charger (one charger: always; several: the first
+  whose car is not itself home and plugged in). A car's status sensor says
+  `connected` / `home` / `away` and which chargers it is on.
+- The charger like EV Smart Charger: model Generic or Tuya (6, 8, 10, 13,
+  16, 20, 24, 32 A; a lower current while charging goes stop, set, start),
+  on / off with a switch **or start / stop buttons** (both needed,
+  `buttons_both_required`), the current as number / input_number / select
+  / input_select, charging power L2 / L3 (summed) and the charger's
+  measured current L1-L3 (the main fuse counts it as the charger's part).
+  The charger status says whether a car is plugged in (Tuya, OCPP words).
+  Button chargers: a press counts for 60 s, then the session status, then
+  the power; no start press during a session, no stop press without one.
+- Weekly planner per charger: car ready, ready time and target per weekday
+  (`switch.…_<day>_ready`, `select.…_<day>_ready_time`,
+  `number.…_<day>_target`), keep weekly charging. The charge plan runs to
+  the next car-ready day at the charge plan current (`number.…_night_amps`),
+  goes live when the prices reach the deadline or at the sunset before it,
+  keeps the night before a sunny day as a reserve
+  (`number.…_solar_skip_kwh`, 15 kWh) and latches target reached per
+  deadline. No car-ready day: the 5 cheapest hours are shown, solar only.
+- Boost (`switch.…_boost`, `number.…_boost_amps` / `_boost_target`, turns
+  itself off at its target), Stop charging (`switch.…_stop`), Force
+  charging (`switch.…_force`) and the charging profile
+  (`select.…_profile`: solar_surplus / manual). Order: Stop > no car >
+  Force > Boost > planned hour > solar surplus > idle.
+- Removed: `number.…_target_soc`, `select.…_ready_by`,
+  `switch.…_solar_charging` (removed from the entity registry at start).
+- PowerPilot page: the charger's tab has Controls (Stop, Boost with its
+  current and target, Force), the weekly planner, the settings (mode, car,
+  profile, charge plan current, keep weekly, skip night before sunny day)
+  and a charge plan with the cheapest hours, the target, the ready day, the
+  charger's status and the sunny-day reserve. The car's tab shows its level,
+  limit, battery and charger.
 
 ### v0.16.0
 - EV charging moves in from EV Smart Charger. An EV charger device gets

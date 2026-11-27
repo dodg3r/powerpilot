@@ -13,6 +13,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
 
 from .const import (
     DOMAIN,
@@ -40,6 +41,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     _remove_stale_devices(hass, entry, hub)
+    _remove_old_ev_entities(hass, entry, hub)
     await _async_register_panel(hass, entry.data.get(CONF_NAME) or PANEL_TITLE)
     _LOGGER.info("PowerPilot %s set up (read only)", VERSION)
     return True
@@ -66,6 +68,23 @@ def _remove_stale_devices(
         ids = {value for domain, value in device.identifiers if domain == DOMAIN}
         if ids and not ids & wanted:
             registry.async_remove_device(device.id)
+
+
+# A charger's settings of v0.16.0 replaced by the weekly planner and the
+# charging profile in v0.17.0.
+_OLD_EV_KEYS = ("target_soc", "ready_by", "solar_charging")
+
+
+def _remove_old_ev_entities(
+    hass: HomeAssistant, entry: ConfigEntry, hub: PowerPilotHub
+) -> None:
+    registry = er.async_get(hass)
+    old = {
+        f"{entry.entry_id}_{d.slug}_{key}" for d in hub.ev_chargers for key in _OLD_EV_KEYS
+    }
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id in old:
+            registry.async_remove(entity.entity_id)
 
 
 async def _async_reload(hass: HomeAssistant, entry: ConfigEntry) -> None:

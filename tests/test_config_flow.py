@@ -231,7 +231,7 @@ async def test_single_instance(hass):
 async def _options_menu(hass, entry, choice):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert result["menu_options"] == ["devices", "house"]
+    assert result["menu_options"] == ["devices", "cars", "house"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": choice}
     )
@@ -367,3 +367,72 @@ async def test_options_removed_battery_stays_removed(hass):
     assert entry.options[CONF_DEVICES] == []
     result = await _options_menu(hass, entry, "devices")
     assert "Battery" not in result["description_placeholders"]["devices"]
+
+
+async def test_options_cars_list(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_HP_RUNNING: None, CONF_DEVICES: [
+            {"name": "Garage", "type": "ev_charger", "slug": "garage",
+             CONF_DEVICE_POWER: "sensor.ev"},
+        ]},
+    )
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "cars")
+    assert result["step_id"] == "devices"
+    assert "Garage" not in result["description_placeholders"]["devices"]
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"action": "add"}
+    )
+    assert result["step_id"] == "device_name"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "Gäst"}
+    )
+    assert result["errors"] == {"name": "car_name_reserved"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "Volvo"}
+    )
+    assert result["step_id"] == "device_car"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"car_soc": "sensor.volvo_soc", "car_battery_kwh": 100}
+    )
+    assert result["step_id"] == "devices"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"action": "done"}
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    garage, volvo = entry.options[CONF_DEVICES]
+    assert garage["slug"] == "garage"
+    assert volvo["type"] == "car" and volvo["car_battery_kwh"] == 100.0
+
+
+async def test_charger_buttons_need_both(hass):
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_HP_RUNNING: None, CONF_DEVICES: []},
+    )
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "devices")
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"action": "add"}
+    )
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"name": "Garage", "type": "ev_charger"}
+    )
+    assert result["step_id"] == "device_ev_charger"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
+                            "charger_model": "tuya"}
+    )
+    assert result["errors"] == {"charger_stop_button": "buttons_both_required"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
+                            "charger_stop_button": "button.halt", "charger_model": "tuya"}
+    )
+    assert result["step_id"] == "devices"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {"action": "done"}
+    )
+    (garage,) = entry.options[CONF_DEVICES]
+    assert garage["charger_model"] == "tuya"
+    assert garage["charger_stop_button"] == "button.halt"

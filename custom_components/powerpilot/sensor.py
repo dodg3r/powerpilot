@@ -39,10 +39,11 @@ async def async_setup_entry(
     if hub.planner is not None:
         entities.append(BatteryPlanSensor(hub, entry))
     for device in hub.devices:
-        entities += [
-            DeviceStatusSensor(hub, entry, device),
-            DevicePowerSensor(hub, entry, device),
-        ]
+        entities.append(DeviceStatusSensor(hub, entry, device))
+        # A car (v0.17.0) has no power or energy of its own (its charger has).
+        if device.type == "car":
+            continue
+        entities.append(DevicePowerSensor(hub, entry, device))
         # A battery has no energy meter (its level is on the status sensor).
         if device.type != "battery":
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
@@ -279,6 +280,7 @@ class DeviceStatusSensor(DeviceEntity):
             "ev_charger": "mdi:ev-station",
             "solar": "mdi:solar-power-variant",
             "battery": "mdi:home-battery",
+            "car": "mdi:car",
         }.get(device.type, "mdi:power-plug")
 
     def _update_from_hub(self) -> None:
@@ -304,6 +306,24 @@ class DeviceStatusSensor(DeviceEntity):
             )
         elif self.device.type == "battery":
             attributes["level"] = snap.level
+        elif self.device.type == "car":
+            # Car (v0.17.0): home / away / connected, and the charger it is on.
+            attributes.update(
+                {
+                    "level": snap.level,
+                    "limit": snap.limit,
+                    "capacity_kwh": snap.capacity_kwh,
+                    "location": snap.location,
+                    "connection": snap.connection,
+                    "home_and_connected": snap.matches,
+                    "chargers": [
+                        c.slug for c in self.hub.ev_chargers
+                        if self.hub.active_car_name(c) == self.device.name
+                    ],
+                }
+            )
+            self._attr_extra_state_attributes = attributes
+            return
         elif self.device.type == "solar":
             attributes["forecast_today_kwh"] = snap.forecast_today_kwh
             attributes["forecast_tomorrow_kwh"] = snap.forecast_tomorrow_kwh
@@ -453,13 +473,45 @@ class ChargePlanSensor(DeviceEntity):
         self._attr_extra_state_attributes = {
             "mode": settings.mode,
             "reason": plan.reason if plan else None,
-            "target_soc": settings.target_soc,
-            "ready_by": settings.ready_by,
-            "solar_charging": settings.solar_charging,
+            "profile": settings.profile,
+            "night_amps": settings.night_amps,
+            "keep_weekly": settings.keep_weekly,
+            "stop": settings.stop,
+            "force": settings.force,
+            "boost": settings.boost,
+            "boost_amps": settings.boost_amps,
+            "boost_target": settings.boost_target,
+            "week": {
+                day: {
+                    "ready": settings.ready[day],
+                    "time": settings.ready_time[day],
+                    "target": settings.target[day],
+                }
+                for day in settings.ready
+            },
+            "ready_day": plan.ready_day if plan else None,
+            "target_soc": plan.target_soc if plan else None,
+            "plan_active": plan.plan_active if plan else False,
+            "solar_skip": plan.solar_skip if plan else False,
+            "reserve_used": plan.reserve_used if plan else False,
+            "connected": self.device.connected,
+            "charger_status": self.device.status_text,
+            "charger_power_w": self.device.charger_power_w,
+            "charger_phase_a": self.device.phase_currents,
+            "model": ev.model,
+            "control": (
+                "buttons" if self.device.charger_state().uses_buttons
+                else "switch" if self.device.config.get("charger_switch") else None
+            ),
             "car_soc": self.device.car_soc,
+            "car_guest": self.device.car.guest if self.device.car else True,
+            "car_capacity_kwh": self.device.car.capacity_kwh if self.device.car else None,
+            "car": self.device.car.name if self.device.car else None,
+            "car_limit": self.device.car.limit if self.device.car else None,
             "needed_kwh": plan.needed_kwh if plan else None,
             "deadline": plan.deadline.isoformat() if plan and plan.deadline else None,
             "planned_hours": [s.isoformat() for s in plan.planned] if plan else [],
+            "cheapest_hours": [s.isoformat() for s in plan.cheapest] if plan else [],
             "planned_kwh": round(sum(plan.kwh_by_hour().values()), 2) if plan else 0.0,
             "solar_hours": plan.solar_hours if plan else 0,
             "want_a": plan.want_a if plan else 0,
@@ -469,6 +521,7 @@ class ChargePlanSensor(DeviceEntity):
             "phases": ev.phases,
             "min_a": ev.min_a,
             "max_a": ev.max_a,
+            "levels": ev.levels,
             "power_kw": plan.power_kw if plan else ev.power_kw(ev.max_a),
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],

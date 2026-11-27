@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.16.0"
+VERSION = "0.17.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -169,9 +169,14 @@ DEVICE_TYPE_OTHER = "other"
 # Solar and the home battery are devices since v0.13.0.
 DEVICE_TYPE_SOLAR = "solar"
 DEVICE_TYPE_BATTERY = "battery"
+# A car (v0.17.0, the car profiles of EV Smart Charger): its own level,
+# charge limit, battery size and, for automatic selection, where it is and
+# whether it is plugged in. Chargers charge the car chosen on them.
+DEVICE_TYPE_CAR = "car"
 DEVICE_TYPES = [
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_TYPE_EV_CHARGER,
+    DEVICE_TYPE_CAR,
     DEVICE_TYPE_SOLAR,
     DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_OTHER,
@@ -182,16 +187,49 @@ CONF_DEVICE_ENERGY = "device_energy"
 CONF_CHARGER_STATUS = "charger_status"
 # An EV charger's charge plan sensor, e.g. EV Smart Charger's (v0.10.0).
 CONF_CHARGE_PLAN = "charge_plan"
-# PowerPilot's own EV charging (v0.16.0): the car's level, the charger's
-# current setting and on / off, and fixed facts.
+# PowerPilot's own EV charging (v0.16.0): the charger's current setting and
+# on / off, and fixed facts. Since v0.17.0 (like EV Smart Charger) the
+# charger is a Tuya or generic model, turned on / off with a switch or with
+# start / stop buttons, its current set with a number or a select; the car's
+# level and battery size moved to the car devices.
 CONF_CAR_SOC = "car_soc"
 CONF_CHARGER_CURRENT = "charger_current"
 CONF_CHARGER_SWITCH = "charger_switch"
-CONF_CAR_CAPACITY = "car_capacity"
+CONF_CAR_CAPACITY = "car_capacity"      # v0.16.0 only: moved to the car
 CONF_CHARGER_PHASES = "charger_phases"
 CONF_CHARGER_MIN_A = "charger_min_a"
 CONF_CHARGER_MAX_A = "charger_max_a"
-EV_NUMBER_KEYS = (CONF_CAR_CAPACITY, CONF_CHARGER_PHASES, CONF_CHARGER_MIN_A, CONF_CHARGER_MAX_A)
+CONF_CHARGER_START_BUTTON = "charger_start_button"
+CONF_CHARGER_STOP_BUTTON = "charger_stop_button"
+CONF_CHARGER_MODEL = "charger_model"
+CONF_CHARGING_POWER_L2 = "charging_power_l2"
+CONF_CHARGING_POWER_L3 = "charging_power_l3"
+CONF_CHARGER_CURRENTS = ("charger_current_l1", "charger_current_l2", "charger_current_l3")
+CHARGER_MODEL_GENERIC = "generic"
+CHARGER_MODEL_TUYA = "tuya"
+CHARGER_MODELS = (CHARGER_MODEL_GENERIC, CHARGER_MODEL_TUYA)
+# Tuya chargers take only these currents (EV Smart Charger's levels).
+TUYA_AMP_LEVELS = (6, 8, 10, 13, 16, 20, 24, 32)
+EV_NUMBER_KEYS = (CONF_CHARGER_PHASES, CONF_CHARGER_MIN_A, CONF_CHARGER_MAX_A)
+EV_CHOICE_KEYS = {CONF_CHARGER_MODEL: CHARGER_MODELS}
+# A car's entities and its battery size (v0.17.0).
+CONF_CAR_SOC_LIMIT = "car_soc_limit"
+CONF_CAR_LOCATION = "car_location"
+CONF_CAR_CONNECTION = "car_connection"
+CONF_CAR_BATTERY = "car_battery_kwh"
+DEFAULT_CAR_BATTERY = 60.0
+CAR_KEYS = (CONF_CAR_SOC, CONF_CAR_SOC_LIMIT, CONF_CAR_LOCATION, CONF_CAR_CONNECTION)
+CAR_NUMBER_KEYS = (CONF_CAR_BATTERY,)
+# A charger with a car level of v0.16.0 becomes this car (v0.17.0).
+LEGACY_CAR_NAME = "Car"
+LEGACY_CAR_SLUG = "car"
+# The profile without sensors that is always there (EV Smart Charger's guest).
+GUEST_CAR = "Guest"
+RESERVED_CAR_NAMES = frozenset({"guest", "gäst", "gast"})
+CAR_LOCATION_HOME_STATES = frozenset({"home"})
+CAR_CONNECTED_STATES = frozenset({"connected", "on", "plugged_in", "plugged"})
+# Hours a car without a level (the guest) is planned on: the cheapest.
+GUEST_HOURS = 5
 DEVICE_TYPE_KEYS = {
     DEVICE_TYPE_HEAT_PUMP: HEAT_PUMP_KEYS,
     DEVICE_TYPE_EV_CHARGER: (
@@ -199,10 +237,15 @@ DEVICE_TYPE_KEYS = {
         CONF_CHARGER_STATUS,
         CONF_DEVICE_ENERGY,
         CONF_CHARGE_PLAN,
-        CONF_CAR_SOC,
         CONF_CHARGER_CURRENT,
         CONF_CHARGER_SWITCH,
+        CONF_CHARGER_START_BUTTON,
+        CONF_CHARGER_STOP_BUTTON,
+        CONF_CHARGING_POWER_L2,
+        CONF_CHARGING_POWER_L3,
+        *CONF_CHARGER_CURRENTS,
     ),
+    DEVICE_TYPE_CAR: CAR_KEYS,
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
     DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
     DEVICE_TYPE_BATTERY: (CONF_BATTERY_POWER, CONF_BATTERY_SOC),
@@ -210,9 +253,12 @@ DEVICE_TYPE_KEYS = {
 # Besides single entities (v0.13.0): entity lists, on / off facts and numbers.
 DEVICE_TYPE_LIST_KEYS = {DEVICE_TYPE_SOLAR: SOLAR_FORECAST_KEYS}
 DEVICE_TYPE_BOOL_KEYS = {DEVICE_TYPE_BATTERY: (CONF_BATTERY_INVERT,)}
+# A choice among fixed values (v0.17.0: the charger model).
+DEVICE_TYPE_CHOICE_KEYS = {DEVICE_TYPE_EV_CHARGER: EV_CHOICE_KEYS}
 DEVICE_TYPE_NUMBER_KEYS = {
     DEVICE_TYPE_BATTERY: BATTERY_NUMBER_KEYS,
     DEVICE_TYPE_EV_CHARGER: EV_NUMBER_KEYS,
+    DEVICE_TYPE_CAR: CAR_NUMBER_KEYS,
 }
 # Every key a device of a type stores.
 def device_type_fields(device_type: str) -> tuple:
@@ -220,6 +266,7 @@ def device_type_fields(device_type: str) -> tuple:
         tuple(DEVICE_TYPE_KEYS.get(device_type, ()))
         + tuple(DEVICE_TYPE_LIST_KEYS.get(device_type, ()))
         + tuple(DEVICE_TYPE_BOOL_KEYS.get(device_type, ()))
+        + tuple(DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}))
         + tuple(DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()))
     )
 

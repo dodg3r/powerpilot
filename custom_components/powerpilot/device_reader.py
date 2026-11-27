@@ -35,7 +35,18 @@ from .const import (
     DEVICE_ON_W,
     DEVICE_TYPE_EV_CHARGER,
     DEVICE_TYPE_KEYS,
+    CONF_CAR_BATTERY,
+    CONF_CAR_CONNECTION,
+    CONF_CAR_LOCATION,
+    CONF_CAR_SOC,
+    CONF_CAR_SOC_LIMIT,
+    DEFAULT_CAR_BATTERY,
+    DEVICE_TYPE_CAR,
+    CONF_CHARGER_CURRENTS,
+    CONF_CHARGING_POWER_L2,
+    CONF_CHARGING_POWER_L3,
 )
+from .cars import car_matches, car_status
 from .devices import battery_status, charger_status, device_status, solar_status
 from .heat_pump import _number
 from .ev_plan import planned_charging
@@ -57,6 +68,16 @@ class DeviceSnapshot:
     level: float | None = None
     forecast_today_kwh: float | None = None
     forecast_tomorrow_kwh: float | None = None
+    # Car (v0.17.0): its charge limit (%), battery size (kWh), where it is
+    # and whether it is home and plugged in (automatic selection).
+    limit: float | None = None
+    capacity_kwh: float | None = None
+    location: str | None = None
+    connection: str | None = None
+    matches: bool = False
+    # EV charger (v0.17.0): the measured current per phase (A), None
+    # without current sensors.
+    phase_currents: list[float] | None = None
 
 
 class DeviceReader(HeatPumpReader):
@@ -88,11 +109,25 @@ class DeviceReader(HeatPumpReader):
             return self._read_battery()
         if self.device_type == DEVICE_TYPE_SOLAR:
             return self._read_solar(now)
+        if self.device_type == DEVICE_TYPE_CAR:
+            return self._read_car()
         energy = energy_to_kwh(
             self._value(CONF_DEVICE_ENERGY), self._unit(CONF_DEVICE_ENERGY)
         )
         self._track_energy(energy, now)
         power = power_to_w(self._value(CONF_DEVICE_POWER), self._unit(CONF_DEVICE_POWER))
+        phase_currents = None
+        if self.device_type == DEVICE_TYPE_EV_CHARGER:
+            # Three-phase chargers may report the power per phase (v0.17.0).
+            extra = [
+                power_to_w(self._value(k), self._unit(k))
+                for k in (CONF_CHARGING_POWER_L2, CONF_CHARGING_POWER_L3)
+                if self.config.get(k)
+            ]
+            extra = [v for v in extra if v is not None]
+            if extra:
+                power = (power or 0.0) + sum(extra)
+            phase_currents = self._phase_currents()
         source = "sensor"
         if power is None:
             power, source = self._fallback_power(None, now)
@@ -115,6 +150,52 @@ class DeviceReader(HeatPumpReader):
             energy_kwh=energy,
             charger_status=raw,
             planned=planned,
+            phase_currents=phase_currents,
+        )
+
+    def _phase_currents(self) -> list[float] | None:
+        """The charger's measured current per phase. One sensor counts for
+        every phase (EV Smart Charger v2.39.0); under 0.1 A reads 0."""
+        mapped = [k for k in CONF_CHARGER_CURRENTS if self.config.get(k)]
+        if not mapped:
+            return None
+        values = []
+        for key in mapped:
+            value = self._value(key)
+            if value is None:
+                return None
+            values.append(0.0 if abs(value) < 0.1 else abs(value))
+        return values * 3 if len(values) == 1 else values
+
+    def _read_car(self) -> DeviceSnapshot:
+        location = self._state(CONF_CAR_LOCATION)
+        connection = self._state(CONF_CAR_CONNECTION)
+        loc = location.state if location is not None else None
+        con = connection.state if connection is not None else None
+        has_loc = bool(self.config.get(CONF_CAR_LOCATION))
+        has_con = bool(self.config.get(CONF_CAR_CONNECTION))
+        level = self._value(CONF_CAR_SOC)
+        limit = self._value(CONF_CAR_SOC_LIMIT)
+        # A limit in A (a car's charging current limit) is not a level.
+        if limit is not None:
+            unit = self._unit(CONF_CAR_SOC_LIMIT)
+            if (unit and unit != "%") or not 0 < limit <= 100:
+                limit = None
+        try:
+            capacity = float(self.config.get(CONF_CAR_BATTERY) or DEFAULT_CAR_BATTERY)
+        except (TypeError, ValueError):
+            capacity = DEFAULT_CAR_BATTERY
+        return DeviceSnapshot(
+            status=car_status(loc, con, has_loc, has_con),
+            power_w=None,
+            power_source="none",
+            energy_kwh=None,
+            level=level,
+            limit=limit,
+            capacity_kwh=capacity,
+            location=loc,
+            connection=con,
+            matches=car_matches(loc, con, has_loc, has_con),
         )
 
     def _read_battery(self) -> DeviceSnapshot:

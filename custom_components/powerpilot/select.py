@@ -17,6 +17,8 @@ from .const import DEVICE_MODES_OFFERED, DOMAIN, EV_MODES_OFFERED
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
+from .cars import car_options
+from .ev_charge import PROFILES
 
 
 async def async_setup_entry(
@@ -42,14 +44,22 @@ async def async_setup_entry(
                     DeviceSelect(hub, entry, device, f"{day}_{part}", f"{day}_{part}",
                                  f"{name} {label}", icon, list(TIME_OPTIONS))
                 )
-    # EV chargers (v0.16.0): Read / Shadow / Control and the "ready by" time.
+    # EV chargers: Read / Shadow / Control (v0.16.0); the charging profile,
+    # the car on the charger and the ready time per weekday (v0.17.0).
     for device in ev_chargers(hub):
         entities += [
             DeviceSelect(hub, entry, device, "mode", "mode", "Mode",
                          "mdi:ev-station", list(EV_MODES_OFFERED)),
-            DeviceSelect(hub, entry, device, "ready_by", "ready_by", "Ready by",
-                         "mdi:clock-check-outline", list(TIME_OPTIONS)),
+            DeviceSelect(hub, entry, device, "profile", "profile", "Charging profile",
+                         "mdi:solar-power-variant", list(PROFILES)),
+            CarSelect(hub, entry, device),
         ]
+        for day, name in DAY_NAMES.items():
+            entities.append(
+                DeviceSelect(hub, entry, device, f"{day}_ready_time", f"time_{day}",
+                             f"{name} ready time", "mdi:clock-check-outline",
+                             list(TIME_OPTIONS))
+            )
     async_add_entities(entities)
 
 
@@ -116,3 +126,16 @@ class DeviceSelect(DeviceSettingEntity, SelectEntity):
 
     def _parse(self, state: str):
         return state if state in self.options else None
+
+
+class CarSelect(DeviceSelect):
+    """The car on an EV charger (v0.17.0): the guest or one of the cars.
+    Automatic selection changes it when a car comes home and is plugged in."""
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "car", "car", "Car", "mdi:car",
+                         car_options(hub.car_names))
+
+    @property
+    def current_option(self) -> str | None:
+        return self.hub.active_car_name(self.device)

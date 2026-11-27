@@ -25,6 +25,7 @@ car, heat).
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
 | EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
+| Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current |
 
 ## Installation
@@ -185,8 +186,9 @@ past hours, the estimated house use and the estimated saving as attributes.
 
 ## Devices
 
-Solar panels, the home battery, heat pumps, EV chargers and other devices
-are added under **Configure → Devices**, like the cars in EV Smart Charger: **Add a device** → a name and a
+Solar panels, the home battery, heat pumps, EV chargers, cars and other
+devices are added under **Configure → Devices** (cars also under
+**Configure → Cars**), like the cars in EV Smart Charger: **Add a device** → a name and a
 type → the entities of that type. Devices can be changed or removed in the
 same list. Each device becomes its own device in Home Assistant with three
 sensors, named from a slug made of the name when the device is added (the
@@ -300,44 +302,101 @@ the heat pump.
 
 | Role | Entity | Required |
 | --- | --- | --- |
-| Charging power (W or kW) | sensor | Power or energy |
-| Charger status | sensor, binary_sensor, select | No |
+| Charger model: Generic (1 A steps) or Tuya (6, 8, 10, 13, 16, 20, 24, 32 A) | choice | Yes (Generic) |
+| Charging power (W or kW; L1 or the total) | sensor | Power or energy |
+| Charging power L2, L3 (summed) | sensor | No |
+| Charger status (Tuya, OCPP, ...) | sensor, binary_sensor, select | No |
 | Energy (kWh, increasing meter) | sensor | Power or energy |
 | Charge plan (e.g. EV Smart Charger's `sensor.…evsc_night_charge_plan`) | sensor | No |
-| Car battery level (%) | sensor, number, input_number | For PowerPilot's own plan |
-| Charging current setting (A) | number, input_number | For Control |
-| Charger on / off | switch, input_boolean | For Control |
+| Charging current setting (A) | number, input_number, select, input_select | For Control |
+| Charger on / off | switch, input_boolean | For Control: a switch ... |
+| Start and stop charging | button, input_button | ... or both buttons |
+| Charger current L1, L2, L3 (A, measured; one sensor counts for every phase) | sensor | No |
 
-Fixed facts: car battery size (kWh, 0 = no planned charging), phases (1 or
-3), lowest and highest current (A).
+Fixed facts: phases (1 or 3), lowest and highest current (A). The car's
+level and battery size belong to the car (below); a charger set up in
+0.16 with a car level gets a car "Car" with that level and size.
 
 Status: `charging` (above 100 W), `idle` or `unknown`; the charger's own
 status is the attribute `charger_status`. With a charge plan the status
 sensor also has `planned_hours` and `planned_kwh`, and the battery plan
 counts those hours as a load (see the battery planner).
 
-**PowerPilot's own charging** (0.16, from EV Smart Charger):
+The charger status tells whether a car is plugged in: `charger_free`,
+`available`, `disconnected`, `unplugged`, `not_connected`, `no_car`,
+`no_vehicle` mean no car; `unavailable` / `unknown` is no car either. An
+unknown word counts as a car that is plugged in. Without a status sensor
+PowerPilot assumes a car is plugged in.
+
+**PowerPilot's own charging** (0.16 / 0.17, from EV Smart Charger):
 
 - `select.powerpilot_<slug>_mode`: Read (default), Shadow or **Control**.
-- `number.powerpilot_<slug>_target_soc` (default 80 %),
-  `select.powerpilot_<slug>_ready_by` (default 07:00, every 15 minutes) and
-  `switch.powerpilot_<slug>_solar_charging` (on).
-- The energy the car misses to the target is placed on the cheapest hours
-  with a known price before the ready-by time, at the highest current. An
-  hour with forecast solar surplus counts at what the solar would sell for.
-  Outside those hours the car takes live solar surplus (what is sold now
-  plus what the car already takes), from the lowest current up.
-- The main fuse has the last word (see Grid meter).
-- `sensor.powerpilot_<slug>_charge_plan`: `charge` (planned hour), `solar`,
-  `paused` (the main fuse), `idle`; attributes `reason`, `car_soc`,
-  `needed_kwh`, `deadline`, `planned_hours`, `planned_kwh`, `solar_hours`,
-  `want_a` (before the fuse), `current_a` (after it), `fuse_state`,
-  `setpoint_a` and `hours`.
+- `select.powerpilot_<slug>_car`: the car on the charger, **Guest** first
+  (always there: a car without sensors) and then the cars.
+- **Weekly planner**: per weekday `switch.powerpilot_<slug>_<day>_ready`
+  (car ready, off), `select.powerpilot_<slug>_<day>_ready_time` (08:00,
+  every 15 minutes) and `number.powerpilot_<slug>_<day>_target` (80 %).
+  The deadline is the ready time of the next day with car ready on; days
+  off are skipped. No such day in the coming week: no charge plan, the
+  chart shows the 5 cheapest hours, the car only takes solar surplus.
+- `switch.powerpilot_<slug>_keep_weekly` (on): off makes a car-ready day
+  turn itself off once its ready time has passed (one-off days).
+- **Charge plan**: the energy the car misses to the day's target (capped by
+  the car's charge limit) at `number.powerpilot_<slug>_night_amps` (16 A),
+  on the cheapest hours with a known price before the deadline. An hour
+  with forecast solar surplus counts at what the solar would sell for. The
+  plan goes live when the prices reach the deadline, or at the sunset
+  before it. Before a sunny day (solar forecast at or above
+  `number.powerpilot_<slug>_solar_skip_kwh`, 15 kWh, 0 = off, with at least
+  two sun hours before the deadline) the dark hours of the night before are
+  only a reserve. Target reached holds for that deadline (a 1 % drop does
+  not restart); raising the target re-opens it. A car without a level (the
+  guest) gets the 5 cheapest hours.
+- `select.powerpilot_<slug>_profile`: `solar_surplus` (default; the car
+  takes live solar surplus outside the planned hours, from the lowest
+  current up) or `manual`.
+- `switch.powerpilot_<slug>_stop` (Stop charging), `_force` (Force charging,
+  the highest current) and `_boost` (Boost: `number.powerpilot_<slug>_boost_amps`
+  until `_boost_target`, then it turns itself off; without a car level until
+  switched off).
+- Order: Stop charging > no car plugged in > Force charging > Boost > a
+  planned hour > solar surplus > idle. The main fuse has the last word (see
+  Grid meter).
+- `sensor.powerpilot_<slug>_charge_plan`: `charge`, `solar`, `paused` (the
+  main fuse), `idle`; attributes `reason`, `car`, `car_soc`, `target_soc`,
+  `ready_day`, `needed_kwh`, `deadline`, `plan_active`, `solar_skip`,
+  `planned_hours`, `cheapest_hours`, `planned_kwh`, `want_a` (before the
+  fuse), `current_a` (after it), `fuse_state`, `connected`, `control`
+  (switch / buttons), `model`, `week` and `hours`.
 - Shadow shows what PowerPilot would set. Control sets the charger's current
-  (a lower current at once, a higher one at most every 30 s) and turns it on
-  and off. Back to Read or Shadow, PowerPilot leaves the charger as it is.
+  (a lower current at once, a higher one at most every 30 s; Tuya lowers
+  with stop, set, start) and turns it on and off with the switch or the
+  buttons. A pressed button counts for 60 s, then the session status
+  (`charging`, `suspended_ev`, `suspended_evse` = on), then the measured
+  power. No start press while a session is open and no stop press when none
+  is open (the charger would reject them). Back to Read or Shadow,
+  PowerPilot leaves the charger as it is.
 - Without a linked charge plan sensor, PowerPilot's own plan is the car's
   load in the battery plan.
+
+### Car
+
+| Role | Entity | Required |
+| --- | --- | --- |
+| Battery level (%) | sensor, number, input_number | No (else charged like the guest) |
+| Charge limit (%) | sensor, number, input_number | No |
+| Location | device_tracker, person | No |
+| Connection | sensor, binary_sensor | No |
+
+Fixed fact: battery size (kWh, 60). A car may not be called Guest.
+
+Status: `connected` (home and plugged in), `home`, `away` or `unknown`.
+**Automatic selection**: a car whose mapped location says `home` and whose
+connection says `connected` / `on` / `plugged_in` / `plugged` becomes the
+car on a charger when it arrives (only the moment it starts to match, only
+when one car arrives at once, not right after a start). With one charger it
+always becomes that charger's car; with several, the first charger whose
+car is not itself home and plugged in. A manual choice stays until then.
 
 ### Other
 

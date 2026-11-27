@@ -58,6 +58,7 @@ class DeviceSettingEntity(RestoreEntity):
 
     def _store(self, value) -> None:
         self.hub.set_device_setting(self.device.slug, self.setting, value)
+        self._last_written = self._shown()
         self.async_write_ha_state()
 
     def _parse(self, state: str):
@@ -66,6 +67,7 @@ class DeviceSettingEntity(RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self.async_on_remove(self.hub.add_listener(self._hub_updated))
         last = await self.async_get_last_state()
         if last is not None and last.state not in (None, "unknown", "unavailable"):
             value = self._parse(last.state)
@@ -73,7 +75,20 @@ class DeviceSettingEntity(RestoreEntity):
                 # Many settings come back at start: plan once, a moment later.
                 if self.device.settings.set(self.setting, value):
                     self.hub.schedule_refresh()
+        self._last_written = self._shown()
         self.async_write_ha_state()
+
+    def _shown(self):
+        """The value the entity shows (the select's option for the car)."""
+        return getattr(self, "current_option", self.setting_value)
+
+    def _hub_updated(self) -> None:
+        # A setting the hub changed itself (v0.17.0: a passed car-ready day,
+        # a finished Boost, automatic car selection).
+        value = self._shown()
+        if value != getattr(self, "_last_written", None):
+            self._last_written = value
+            self.async_write_ha_state()
 
 
 def heat_pumps(hub: PowerPilotHub) -> list[Device]:

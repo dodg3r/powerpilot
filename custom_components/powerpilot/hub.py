@@ -7,8 +7,9 @@ backstop), builds snapshots and calls its listeners. The battery planner
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
+import asyncio
 import logging
 import time
 
@@ -41,11 +42,15 @@ from .const import (
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_TYPE_SOLAR,
     DEVICE_TYPE_EV_CHARGER,
+    DEVICE_TYPE_CAR,
     DEVICE_MODE_CONTROL,
-    CONF_CAR_SOC,
+    GUEST_CAR,
     CONF_CHARGER_CURRENT,
     CONF_CHARGER_SWITCH,
-    CONF_CAR_CAPACITY,
+    CONF_CHARGER_START_BUTTON,
+    CONF_CHARGER_STOP_BUTTON,
+    CONF_CHARGER_STATUS,
+    CONF_CHARGER_MODEL,
     CONF_CHARGER_PHASES,
     CONF_CHARGER_MIN_A,
     CONF_CHARGER_MAX_A,
@@ -65,7 +70,19 @@ from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
-from .ev_charge import EvCharger, EvPlan, EvSettings, apply_ceiling, plan_ev
+from .ev_charge import (
+    REASON_BOOST_DONE,
+    EvCharger,
+    EvPlan,
+    EvSettings,
+    SunInfo,
+    TargetLatch,
+    apply_ceiling,
+    passed_ready_days,
+    plan_ev,
+)
+from .charger import ChargerMemory, ChargerState, car_connected, control_steps
+from .cars import CarAutoSelect, pick_charger, resolve_active
 from .fuse_math import FuseLimit, FuseLimiter, PhaseReading, compute_fuse_limit
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
@@ -95,6 +112,17 @@ _TYPE_MODELS = {
 }
 
 
+@dataclass(frozen=True)
+class CarChoice:
+    """The car chosen on a charger (v0.17.0): its name and readings."""
+
+    name: str
+    guest: bool
+    level: float | None = None
+    limit: float | None = None
+    capacity_kwh: float = 0.0
+
+
 class Device:
     """One configured device and its latest reading."""
 
@@ -120,13 +148,20 @@ class Device:
         self.ev_plan: EvPlan | None = None
         self.limiter: FuseLimiter | None = None
         self.fuse_state: str | None = None
-        self.sent_a: int | None = None          # last current sent (Control)
-        self._sent_at: float = 0.0
+        # The car chosen on this charger (v0.17.0), set by the hub: one of
+        # the cars or the guest.
+        self.car: CarChoice | None = None
+        # Control (v0.17.0): what was sent, the target latch, the last round.
+        self.memory = ChargerMemory()
+        self.latch = TargetLatch()
+        self.sun = SunInfo()
+        self.last_round: datetime | None = None
+        self.busy = False                       # Control steps running
         if self.type == DEVICE_TYPE_EV_CHARGER:
             self.settings = EvSettings()
             self.ev = EvCharger.from_values(
                 config.get(CONF_CHARGER_PHASES), config.get(CONF_CHARGER_MIN_A),
-                config.get(CONF_CHARGER_MAX_A), config.get(CONF_CAR_CAPACITY),
+                config.get(CONF_CHARGER_MAX_A), 0.0, config.get(CONF_CHARGER_MODEL),
             )
             self.limiter = FuseLimiter(self.ev.levels, self.ev.max_a)
         # The heat pump's power when it runs, for the solar surplus (v0.15.0).
@@ -169,7 +204,8 @@ class Device:
 
     @property
     def car_soc(self) -> float | None:
-        return self._state_number(CONF_CAR_SOC)
+        """The active car's level (v0.17.0: the car devices hold it)."""
+        return self.car.level if self.car is not None else None
 
     @property
     def charger_power_w(self) -> float | None:
@@ -180,11 +216,39 @@ class Device:
         return (self.charger_power_w or 0.0) > 100.0
 
     @property
+    def status_text(self) -> str | None:
+        return getattr(self.snapshot, "charger_status", None)
+
+    @property
+    def connected(self) -> bool:
+        """A car is plugged in (the charger's status; none mapped = yes)."""
+        return car_connected(self.status_text, bool(self.config.get(CONF_CHARGER_STATUS)))
+
+    @property
     def setpoint_a(self) -> float | None:
         """The charger's current setting now (its own entity)."""
-        if self.sent_a is not None:
-            return float(self.sent_a)
-        return self._state_number(CONF_CHARGER_CURRENT)
+        value = self._state_number(CONF_CHARGER_CURRENT)
+        if value is None and self.memory.sent_a is not None:
+            return float(self.memory.sent_a)
+        return value
+
+    @property
+    def phase_currents(self) -> list[float] | None:
+        return getattr(self.snapshot, "phase_currents", None)
+
+    def charger_state(self) -> ChargerState:
+        switch_id = self.config.get(CONF_CHARGER_SWITCH)
+        switch = self.hass.states.get(switch_id) if switch_id else None
+        return ChargerState(
+            switch=switch_id,
+            start_button=self.config.get(CONF_CHARGER_START_BUTTON),
+            stop_button=self.config.get(CONF_CHARGER_STOP_BUTTON),
+            current=self.config.get(CONF_CHARGER_CURRENT),
+            switch_on=None if switch is None else switch.state == "on",
+            current_a=self._state_number(CONF_CHARGER_CURRENT),
+            status=self.status_text,
+            power_w=self.charger_power_w,
+        )
 
     def update_ev(
         self,
@@ -194,16 +258,31 @@ class Device:
         surplus: dict,
         sell: dict,
         export_w: float | None,
-    ) -> None:
+    ) -> list[str]:
+        """Plan the charger; returns the settings the plan turned off
+        (passed car-ready days, a finished Boost) for their entities."""
         if not self.is_ev:
-            return
+            return []
+        changed: list[str] = []
+        if not self.settings.keep_weekly:
+            for day in passed_ready_days(self.last_round, now, self.settings):
+                if self.settings.set(f"ready_{day}", False):
+                    changed.append(f"ready_{day}")
+        self.last_round = now
         spare = None
         if export_w is not None:
             spare = export_w + (self.charger_power_w or 0.0 if self.charging else 0.0)
+        car = self.car
+        charger = replace(self.ev, capacity_kwh=car.capacity_kwh if car else 0.0)
         self.ev_plan = plan_ev(
-            self.settings, self.ev, now, current_hour, prices, self.car_soc,
+            self.settings, charger, now, current_hour, prices, self.car_soc,
             surplus=surplus, sell=sell, spare_w=spare,
+            limit=car.limit if car else None, guest=car.guest if car else True,
+            connected=self.connected, sun=self.sun, latch=self.latch,
         )
+        if self.ev_plan.reason == REASON_BOOST_DONE and self.settings.set("boost", False):
+            changed.append("boost")
+        return changed
 
     def apply_fuse(self, limit: FuseLimit | None, mono_now: float) -> int | None:
         """The main fuse's ceiling for this charger; returns the current it
@@ -226,35 +305,15 @@ class Device:
     def controls(self) -> bool:
         return bool(self.is_ev and self.settings.mode == DEVICE_MODE_CONTROL)
 
-    def control_calls(self, mono_now: float) -> list[tuple[str, str, dict]]:
-        """The service calls Control makes now (domain, service, data).
-
-        A lower current or a stop goes at once; a higher current at most
-        every 30 seconds. Nothing is sent outside Control.
-        """
+    def control_steps(self, mono_now: float) -> list[tuple]:
+        """The steps Control takes now (``charger.control_steps``). Nothing
+        is sent outside Control."""
         if not self.controls or self.ev_plan is None:
             return []
-        target = self.ev_plan.allowed_a
-        calls: list[tuple[str, str, dict]] = []
-        current_id = self.config.get(CONF_CHARGER_CURRENT)
-        switch_id = self.config.get(CONF_CHARGER_SWITCH)
-        switch = self.hass.states.get(switch_id) if switch_id else None
-        is_on = switch is not None and switch.state == "on"
-        if target <= 0:
-            if switch_id and is_on:
-                calls.append((switch_id.split(".")[0], "turn_off", {"entity_id": switch_id}))
-            self.sent_a = None if not calls else self.sent_a
-            return calls
-        now_a = self._state_number(CONF_CHARGER_CURRENT)
-        raise_ok = mono_now - self._sent_at >= 30 or (now_a is not None and target < now_a)
-        if current_id and (now_a is None or round(now_a) != target) and raise_ok:
-            calls.append((current_id.split(".")[0], "set_value",
-                          {"entity_id": current_id, "value": target}))
-            self.sent_a = target
-            self._sent_at = mono_now
-        if switch_id and not is_on:
-            calls.append((switch_id.split(".")[0], "turn_on", {"entity_id": switch_id}))
-        return calls
+        return control_steps(
+            self.ev_plan.allowed_a, self.charger_state(), self.memory,
+            self.ev.model, mono_now,
+        )
 
     def device_info(self, entry_id: str) -> DeviceInfo:
         """The device's own Home Assistant device, under PowerPilot's."""
@@ -278,6 +337,8 @@ class PowerPilotHub:
         # Solar and battery keys come from the devices (v0.13.0).
         config = effective_config(config, device_configs)
         self.config = config
+        # Automatic car selection (v0.17.0).
+        self._car_select = CarAutoSelect()
         self.devices: list[Device] = [Device(hass, device) for device in device_configs]
         self.house = HouseReader(hass, config)
         self.planner: BatteryPlanner | None = (
@@ -675,6 +736,10 @@ class PowerPilotHub:
                     plan.planned_until,
                 )
         try:
+            self._update_cars()
+        except Exception:  # noqa: BLE001 - car selection must never stop the hub
+            _LOGGER.exception("Car selection failed")
+        try:
             self._update_ev(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - EV charging must never stop the hub
             _LOGGER.exception("EV charging failed")
@@ -721,6 +786,12 @@ class PowerPilotHub:
         phases = len(mapped) if mapped else 3
         charger_a = [0.0] * phases
         for device in self.ev_chargers:
+            measured = device.phase_currents
+            if measured is not None:
+                # The charger's own current sensors (v0.17.0).
+                for n in range(min(len(measured), phases)):
+                    charger_a[n] += measured[n]
+                continue
             if not device.charging:
                 continue
             amps = device.ev.current_for(device.charger_power_w)
@@ -743,6 +814,52 @@ class PowerPilotHub:
             )
         return readings
 
+    @property
+    def cars(self) -> list[Device]:
+        return [d for d in self.devices if d.type == DEVICE_TYPE_CAR]
+
+    @property
+    def car_names(self) -> list[str]:
+        return [d.name for d in self.cars]
+
+    def active_car_name(self, charger: Device) -> str | None:
+        """The car chosen on a charger: a car or the guest (always there)."""
+        if charger.settings is None:
+            return None
+        return resolve_active(charger.settings.get("car"), self.car_names)
+
+    def _update_cars(self) -> None:
+        """Automatic car selection and each charger's car (v0.17.0)."""
+        cars = self.cars
+        chargers = self.ev_chargers
+        by_name = {d.name: d for d in cars}
+        matches = {
+            d.name: bool(getattr(d.snapshot, "matches", False)) for d in cars
+        }
+        arrived = self._car_select.arrivals(matches) if cars else None
+        if arrived and chargers:
+            slug = pick_charger(
+                arrived, [(c.slug, self.active_car_name(c)) for c in chargers], matches
+            )
+            charger = self.device(slug) if slug else None
+            if charger is not None and charger.settings is not None:
+                _LOGGER.info("%s is home and plugged in: the car on %s", arrived, charger.slug)
+                charger.settings.set("car", arrived)
+        for charger in chargers:
+            name = self.active_car_name(charger)
+            if name is None:
+                charger.car = None
+                continue
+            car = by_name.get(name) if name is not None else None
+            snap = car.snapshot if car is not None else None
+            charger.car = CarChoice(
+                name=name or GUEST_CAR,
+                guest=car is None,
+                level=getattr(snap, "level", None),
+                limit=getattr(snap, "limit", None),
+                capacity_kwh=float(getattr(snap, "capacity_kwh", None) or 0.0),
+            )
+
     def _update_ev(self, now: datetime, current_hour: datetime, prices: dict) -> None:
         chargers = self.ev_chargers
         self.fuse_limit = None
@@ -763,7 +880,12 @@ class PowerPilotHub:
         mono = time.monotonic()
         used = 0.0
         for device in chargers:
-            device.update_ev(now, current_hour, prices, self.surplus, self._raw_prices, export)
+            device.sun = self._sun_info(now, device)
+            changed = device.update_ev(
+                now, current_hour, prices, self.surplus, self._raw_prices, export
+            )
+            for key in changed:
+                _LOGGER.info("EV %s: %s turned off", device.slug, key)
             limit = self.fuse_limit
             if limit is not None and limit.valid and limit.limit_a is not None:
                 limit = replace(limit, limit_a=max(0.0, limit.limit_a - used))
@@ -776,11 +898,81 @@ class PowerPilotHub:
                     device.slug, plan.state, plan.reason, plan.want_a, plan.allowed_a,
                     device.fuse_state, len(plan.planned), plan.needed_kwh,
                 )
-            for domain, service, data in device.control_calls(mono):
-                _LOGGER.debug("EV %s control: %s.%s %s", device.slug, domain, service, data)
-                self.hass.async_create_task(
-                    self.hass.services.async_call(domain, service, data, blocking=False)
-                )
+            if device.controls and not device.busy:
+                steps = device.control_steps(mono)
+                if steps:
+                    device.busy = True
+                    self.hass.async_create_task(self._async_run_steps(device, steps))
+
+    async def _async_run_steps(self, device: Device, steps: list[tuple]) -> None:
+        """Carry out Control's steps for one charger, one round at a time."""
+        try:
+            for step in steps:
+                if step[0] == "sleep":
+                    await asyncio.sleep(step[1])
+                    continue
+                _, domain, service, data = step
+                _LOGGER.info("EV %s control: %s.%s %s", device.slug, domain, service, data)
+                try:
+                    await self.hass.services.async_call(domain, service, data, blocking=True)
+                except Exception as err:  # noqa: BLE001 - log and go on
+                    _LOGGER.warning("EV %s: %s.%s failed: %s", device.slug, domain, service, err)
+        finally:
+            device.busy = False
+
+    def _sun_info(self, now: datetime, device: Device) -> SunInfo:
+        """Sunset before the deadline and the next sunny day (v0.17.0)."""
+        plan = device.ev_plan
+        deadline = plan.deadline if plan is not None else None
+        try:
+            from homeassistant.helpers.sun import get_astral_event_date
+        except ImportError:  # pragma: no cover
+            return SunInfo()
+
+        def event(name: str, day) -> datetime | None:
+            value = get_astral_event_date(self.hass, name, day)
+            return dt_util.as_local(value) if value is not None else None
+
+        info = SunInfo()
+        try:
+            local = dt_util.as_local(now)
+            if deadline is not None:
+                sset = event("sunset", deadline.date())
+                if sset is None or sset >= deadline:
+                    sset = event("sunset", deadline.date() - timedelta(days=1))
+                info.sunset_before_deadline = sset
+            today = local.date()
+            rise_today = event("sunrise", today)
+            if rise_today is not None and local < rise_today:
+                day, which = today, 0
+            else:
+                day, which = today + timedelta(days=1), 1
+            info.sunrise = event("sunrise", day)
+            info.sunset_eve = event("sunset", day - timedelta(days=1))
+            info.forecast_kwh = self._forecast_kwh(which)
+        except Exception:  # noqa: BLE001 - no sun: no reserve, no sunset rule
+            return SunInfo()
+        return info
+
+    def _forecast_kwh(self, which: int) -> float | None:
+        """The solar forecast today (0) or tomorrow (1), kWh, summed."""
+        from .const import SOLAR_FORECAST_KEYS, entity_list
+        key = SOLAR_FORECAST_KEYS[which] if which < len(SOLAR_FORECAST_KEYS) else None
+        if key is None:
+            return None
+        total, seen = 0.0, False
+        for entity_id in entity_list(self.config.get(key)):
+            state = self.hass.states.get(entity_id)
+            value = _number(state.state) if state is not None else None
+            if value is None:
+                continue
+            unit = str(state.attributes.get("unit_of_measurement") or "")
+            if unit == "Wh":
+                value /= 1000
+            elif unit == "MWh":
+                value *= 1000
+            total, seen = total + value, True
+        return round(total, 2) if seen else None
 
     def _ev_charging(self) -> tuple[dict[datetime, float], float | None]:
         """Planned EV charging of every charger with a charge plan (or

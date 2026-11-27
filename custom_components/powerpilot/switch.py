@@ -36,11 +36,26 @@ async def async_setup_entry(
                 DeviceSwitch(hub, entry, device, day, f"{day}_enabled", name,
                              "mdi:calendar-today")
             )
+    # EV chargers (v0.17.0, like EV Smart Charger): keep weekly charging,
+    # Boost, Stop charging and Force charging, and car ready per weekday.
     for device in ev_chargers(hub):
         entities.append(
-            DeviceSwitch(hub, entry, device, "solar_charging", "solar_charging",
-                         "Charge on solar surplus", "mdi:solar-power")
+            DeviceSwitch(hub, entry, device, "keep_weekly", "keep_weekly",
+                         "Keep weekly charging", "mdi:calendar-sync")
         )
+        for key, name, icon in (
+            ("boost", "Boost", "mdi:rocket-launch"),
+            ("stop", "Stop charging", "mdi:stop-circle-outline"),
+            ("force", "Force charging", "mdi:flash"),
+        ):
+            switch = DeviceSwitch(hub, entry, device, key, key, name, icon)
+            switch._attr_entity_category = None    # controls, not settings
+            entities.append(switch)
+        for day, name in DAY_NAMES.items():
+            entities.append(
+                DeviceSwitch(hub, entry, device, f"{day}_ready", f"ready_{day}",
+                             f"{name} car ready", "mdi:car-clock")
+            )
     async_add_entities(entities)
 
 

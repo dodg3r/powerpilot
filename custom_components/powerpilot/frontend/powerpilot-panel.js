@@ -19,6 +19,8 @@
  *   main fuse (current per phase, room for the chargers) on the Overview.
  *   The panel only changes PowerPilot's own settings; Control is carried
  *   out by the integration, never by the panel.
+ * - Cars (v0.17.0): a car is a device of its own (level, charge limit,
+ *   home / plugged in); each charger's tab picks its car (or the guest).
  * - Renders are held while a pointer is down (v0.16.0), so a tap is never
  *   lost to a re-render between press and release. The devices come from the house sensor's `devices`
  * attribute; each has sensor.powerpilot_<slug>_status / _energy_today.
@@ -44,10 +46,15 @@ const HP_SETTINGS = [
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
-// An EV charger's own settings (v0.16.0): [domain, entity key].
+// An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
 const EV_SETTINGS = [
-  ["select", "mode"], ["select", "ready_by"], ["number", "target_soc"], ["switch", "solar_charging"],
+  ["select", "mode"], ["select", "profile"], ["select", "car"],
+  ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
+  ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"], ["switch", "force"],
+  ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
 ];
+// The car profile without sensors (v0.17.0), as the integration names it.
+const GUEST_CAR = "Guest";
 const FUSE = "sensor.powerpilot_main_fuse";
 // Longest a render is held for a pressed pointer (ms).
 const HOLD_MS = 3000;
@@ -82,7 +89,7 @@ const TEXT = {
     grid: "Grid",
     battery: "Battery",
     heatPump: "Heat pump",
-    deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", solar: "Solar panels", battery: "Home battery", other: "Device" },
+    deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", car: "Car", solar: "Solar panels", battery: "Home battery", other: "Device" },
     level: "Level",
     forecastToday: "Forecast today",
     forecastTomorrow: "Forecast tomorrow",
@@ -143,6 +150,7 @@ const TEXT = {
     deviceState: {
       heat_pump: { off: "Off", on: "Running", eco: "Eco", unknown: "Unknown" },
       ev_charger: { charging: "Charging", idle: "Not charging", unknown: "Unknown" },
+      car: { connected: "Home, plugged in", home: "Home", away: "Away", unknown: "Unknown" },
       solar: { producing: "Producing", idle: "Idle", unknown: "Unknown" },
       battery: { charging: "Charging", discharging: "Discharging", idle: "Resting", unknown: "Unknown" },
       other: { on: "On", off: "Off", unknown: "Unknown" },
@@ -221,17 +229,44 @@ const TEXT = {
         shadow: "Shadow: PowerPilot plans the charging and shows what it would set. Nothing is sent to the charger.",
         control: "Control: PowerPilot sets the charger's current and turns it on and off, within the main fuse.",
       },
-      target: "Target level",
+      target: "Target",
       readyBy: "Ready by",
       readyByShort: "Ready by",
-      solar: "Charge on solar surplus",
-      settingsNote: "The missing energy is placed on the cheapest hours before the ready-by time; an hour with forecast solar surplus counts at what the solar would sell for. Outside those hours the car can take live surplus.",
-      states: { charge: "Charging (planned hour)", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
+      controls: "Controls",
+      stop: "Stop charging",
+      boost: "Boost",
+      force: "Force charging",
+      boostAmps: "Boost current",
+      boostTarget: "Boost target",
+      controlsNote: "Stop charging wins over everything. Force charging charges at the highest current. Boost charges at its current until its target, then turns itself off.",
+      week: "Weekly planner",
+      carReady: "Car ready",
+      readyTime: "Ready time",
+      weekNote: "On a day with car ready on, the car is charged to that day's target by its ready time, on the cheapest hours. Days off: solar surplus only.",
+      plan: "Charge plan",
+      profile: "Charging profile",
+      profiles: { manual: "Manual", solar_surplus: "Solar surplus" },
+      nightAmps: "Charge plan current",
+      keepWeekly: "Keep weekly charging",
+      keepWeeklyNote: "Off: a car-ready day turns itself off once its ready time has passed (one-off days).",
+      solarSkip: "Skip night before sunny day",
+      solarSkipNote: "With at least this solar forecast for the next day the night before it is only a reserve (0 = off).",
+      settingsNote: "The missing energy is placed on the cheapest hours before the ready time; an hour with forecast solar surplus counts at what the solar would sell for. With the profile Solar surplus the car takes live surplus outside those hours.",
+      states: { charge: "Charging", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
       reasons: {
-        planned: "cheap hour", solar_surplus: "solar surplus", target_reached: "target reached",
-        waiting: "planned later", no_car_level: "no car level", no_capacity: "no battery size set",
-        no_prices: "no prices yet", fuse_limit: "main fuse",
+        planned: "planned hour", solar_surplus: "solar surplus", target_reached: "target reached",
+        waiting: "planned later", waiting_for_prices: "waiting for prices to the ready time",
+        no_car_level: "no car level", no_capacity: "no battery size set",
+        no_prices: "no prices yet", fuse_limit: "main fuse", guest: "guest car, cheapest hours",
+        no_ready_day: "no car-ready day, solar only", no_car: "no car plugged in",
+        stopped: "Stop charging is on", force: "Force charging", boost: "Boost", boost_done: "Boost target reached",
       },
+      readyDay: "Ready day",
+      reserve: "Night before a sunny day: reserve only",
+      charger: "Charger",
+      noCar: "No car plugged in",
+      control: { switch: "switch", buttons: "start / stop buttons" },
+      legendCheap: "Cheapest hours",
       wouldSet: "Would set the charger to {a}",
       sets: "Sets the charger to {a}",
       off: "off",
@@ -242,6 +277,15 @@ const TEXT = {
       fuseAllows: "Main fuse allows",
       trip: "stop",
       legendCharge: "Planned charging",
+      car: "Car",
+      guest: "Guest",
+      carNote: "Guest = a car without sensors, charged on the cheapest hours before the ready-by time. A car that comes home and is plugged in is picked by itself.",
+      carLevel2: "Level",
+      carLimit: "Charge limit",
+      carBattery: "Battery",
+      carOn: "Car on",
+      carNone: "not on a charger",
+      onCharger: "on {names}",
     },
     fuse: {
       title: "Main fuse",
@@ -298,7 +342,7 @@ const TEXT = {
     grid: "Nät",
     battery: "Batteri",
     heatPump: "Värmepump",
-    deviceTypes: { heat_pump: "Värmepump", ev_charger: "Billaddare", solar: "Solceller", battery: "Hemmabatteri", other: "Enhet" },
+    deviceTypes: { heat_pump: "Värmepump", ev_charger: "Billaddare", car: "Bil", solar: "Solceller", battery: "Hemmabatteri", other: "Enhet" },
     level: "Nivå",
     forecastToday: "Prognos idag",
     forecastTomorrow: "Prognos imorgon",
@@ -359,6 +403,7 @@ const TEXT = {
     deviceState: {
       heat_pump: { off: "Av", on: "Går", eco: "Eco", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", idle: "Laddar inte", unknown: "Okänt" },
+      car: { connected: "Hemma, inkopplad", home: "Hemma", away: "Borta", unknown: "Okänt" },
       solar: { producing: "Producerar", idle: "Vilar", unknown: "Okänt" },
       battery: { charging: "Laddar", discharging: "Laddar ur", idle: "Vilar", unknown: "Okänt" },
       other: { on: "På", off: "Av", unknown: "Okänt" },
@@ -437,17 +482,44 @@ const TEXT = {
         shadow: "Skugga: PowerPilot planerar laddningen och visar vad den skulle ställa in. Inget skickas till laddaren.",
         control: "Styra: PowerPilot ställer in laddarens ström och slår på och av den, inom huvudsäkringen.",
       },
-      target: "Målnivå",
+      target: "Mål",
       readyBy: "Klar till",
       readyByShort: "Klar till",
-      solar: "Ladda på solöverskott",
-      settingsNote: "Energin som saknas läggs på de billigaste timmarna före klar-tiden; en timme med prognosat solöverskott räknas till vad solelen skulle säljas för. Utanför de timmarna kan bilen ta överskott direkt.",
-      states: { charge: "Laddar (planerad timme)", solar: "Laddar på sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
+      controls: "Styrning",
+      stop: "Stoppa laddning",
+      boost: "Boost",
+      force: "Tvinga laddning",
+      boostAmps: "Boostström",
+      boostTarget: "Boostmål",
+      controlsNote: "Stoppa laddning går före allt. Tvinga laddning laddar med högsta strömmen. Boost laddar med sin ström till sitt mål och stänger sedan av sig själv.",
+      week: "Veckoplanerare",
+      carReady: "Bil klar",
+      readyTime: "Klar tid",
+      weekNote: "En dag med bil klar på laddas bilen till dagens mål till klar-tiden, på de billigaste timmarna. Dagar av: bara solöverskott.",
+      plan: "Laddplan",
+      profile: "Laddprofil",
+      profiles: { manual: "Manuell", solar_surplus: "Solöverskott" },
+      nightAmps: "Laddplanens ström",
+      keepWeekly: "Behåll veckoladdning",
+      keepWeeklyNote: "Av: en dag med bil klar stänger av sig själv när klar-tiden har passerat (engångsdagar).",
+      solarSkip: "Hoppa över natten före solig dag",
+      solarSkipNote: "Med minst så här stor solprognos för nästa dag är natten före bara en reserv (0 = av).",
+      settingsNote: "Energin som saknas läggs på de billigaste timmarna före klar-tiden; en timme med prognosat solöverskott räknas till vad solelen skulle säljas för. Med profilen Solöverskott tar bilen överskott direkt utanför de timmarna.",
+      states: { charge: "Laddar", solar: "Laddar på sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
       reasons: {
-        planned: "billig timme", solar_surplus: "solöverskott", target_reached: "målet nått",
-        waiting: "planerad senare", no_car_level: "ingen bilnivå", no_capacity: "ingen batteristorlek angiven",
-        no_prices: "inga priser än", fuse_limit: "huvudsäkringen",
+        planned: "planerad timme", solar_surplus: "solöverskott", target_reached: "målet nått",
+        waiting: "planerad senare", waiting_for_prices: "väntar på priser till klar-tiden",
+        no_car_level: "ingen bilnivå", no_capacity: "ingen batteristorlek angiven",
+        no_prices: "inga priser än", fuse_limit: "huvudsäkringen", guest: "gästbil, billigaste timmarna",
+        no_ready_day: "ingen dag med bil klar, bara sol", no_car: "ingen bil inkopplad",
+        stopped: "Stoppa laddning är på", force: "Tvinga laddning", boost: "Boost", boost_done: "Boostmålet nått",
       },
+      readyDay: "Klar-dag",
+      reserve: "Natten före en solig dag: bara reserv",
+      charger: "Laddare",
+      noCar: "Ingen bil inkopplad",
+      control: { switch: "switch", buttons: "start-/stoppknappar" },
+      legendCheap: "Billigaste timmarna",
       wouldSet: "Skulle ställa laddaren på {a}",
       sets: "Ställer laddaren på {a}",
       off: "av",
@@ -458,6 +530,15 @@ const TEXT = {
       fuseAllows: "Säkringen tillåter",
       trip: "stopp",
       legendCharge: "Planerad laddning",
+      car: "Bil",
+      guest: "Gäst",
+      carNote: "Gäst = en bil utan sensorer, som laddas de billigaste timmarna före klar-tiden. En bil som kommer hem och kopplas in väljs av sig själv.",
+      carLevel2: "Nivå",
+      carLimit: "Laddgräns",
+      carBattery: "Batteri",
+      carOn: "Bil på",
+      carNone: "inte på någon laddare",
+      onCharger: "på {names}",
     },
     fuse: {
       title: "Huvudsäkring",
@@ -509,11 +590,12 @@ const COLORS = {
   idle: "var(--disabled-text-color, #9e9e9e)",
 };
 
-const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", solar: "#f5a623", battery: "#3fb950", other: "#8b949e" };
-const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", solar: "mdi:solar-power-variant",
+const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", car: "#a371f7", solar: "#f5a623", battery: "#3fb950", other: "#8b949e" };
+const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", car: "mdi:car", solar: "mdi:solar-power-variant",
   battery: "mdi:home-battery", other: "mdi:power-plug" };
-// Solar and the battery are drawn as their own nodes in the house view.
-const HOUSE_NODE_TYPES = ["solar", "battery"];
+// Solar and the battery are drawn as their own nodes in the house view; a
+// car draws no power of its own (its charger does), so it is not drawn.
+const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 
 class PowerPilotPanel extends HTMLElement {
   constructor() {
@@ -1318,30 +1400,100 @@ class PowerPilotPanel extends HTMLElement {
 
   _evSettingsCard(t, d) {
     const e = t.ev;
-    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const mode = this._hass.states[id("select", "mode")];
     const m = mode ? mode.state : "read";
+    const boost = this._hass.states[id("switch", "boost")];
+    const week = DAYS.map((day) => `
+      <div class="day-row">
+        <span class="day-name">${t.hp.days[day]}</span>
+        ${this._switchButton(id("switch", `${day}_ready`), `${t.hp.days[day]} ${e.carReady}`)}
+        ${this._timeSelect(id("select", `${day}_ready_time`), `${t.hp.days[day]} ${e.readyTime}`)}
+        ${this._stepper(t, id("number", `${day}_target`), 0)}
+      </div>`).join("");
     return `
+      <div class="card">
+        <h2>${e.controls}</h2>
+        <div class="setting">
+          <span class="setting-name">${e.stop}</span>
+          ${this._switchButton(id("switch", "stop"), e.stop)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.boost}</span>
+          ${this._switchButton(id("switch", "boost"), e.boost)}
+        </div>
+        ${boost && boost.state === "on" ? `
+        <div class="setting">
+          <span class="setting-name">${e.boostAmps}</span>
+          ${this._stepper(t, id("number", "boost_amps"), 0)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.boostTarget}</span>
+          ${this._stepper(t, id("number", "boost_target"), 0)}
+        </div>` : ""}
+        <div class="setting">
+          <span class="setting-name">${e.force}</span>
+          ${this._switchButton(id("switch", "force"), e.force)}
+        </div>
+        <p class="muted small">${e.controlsNote}</p>
+      </div>
+      <div class="card">
+        <h2>${e.week}</h2>
+        <div class="week">
+          <div class="day-row head muted small">
+            <span class="day-name"></span><span>${e.carReady}</span><span>${e.readyTime}</span><span>${e.target}</span>
+          </div>
+          ${week}
+        </div>
+        <p class="muted small">${e.weekNote}</p>
+      </div>
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>
         <div class="setting-block">
           <span class="setting-name">${t.hp.mode}</span>
-          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
+          ${this._segmented(id("select", "mode"), t.modes)}
           <p class="muted small">${e.modeNotes[m] || e.modeNotes.read}</p>
         </div>
+        ${this._hass.states[id("select", "car")] ? `
         <div class="setting">
-          <span class="setting-name">${e.target}</span>
-          ${this._stepper(t, this._hpId(d, "number", "target_soc"), 0)}
+          <span class="setting-name">${e.car}</span>
+          ${this._carSelect(t, id("select", "car"))}
+        </div>
+        <p class="muted small">${e.carNote}</p>` : ""}
+        <div class="setting-block">
+          <span class="setting-name">${e.profile}</span>
+          ${this._segmented(id("select", "profile"), e.profiles)}
         </div>
         <div class="setting">
-          <span class="setting-name">${e.readyBy}</span>
-          ${this._timeSelect(this._hpId(d, "select", "ready_by"), e.readyBy)}
+          <span class="setting-name">${e.nightAmps}</span>
+          ${this._stepper(t, id("number", "night_amps"), 0)}
         </div>
         <div class="setting">
-          <span class="setting-name">${e.solar}</span>
-          ${this._switchButton(this._hpId(d, "switch", "solar_charging"), e.solar)}
+          <span class="setting-name">${e.keepWeekly}</span>
+          ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
         </div>
+        <p class="muted small">${e.keepWeeklyNote}</p>
+        <div class="setting">
+          <span class="setting-name">${e.solarSkip}</span>
+          ${this._stepper(t, id("number", "solar_skip_kwh"), 0)}
+        </div>
+        <p class="muted small">${e.solarSkipNote}</p>
         <p class="muted small">${e.settingsNote}</p>
       </div>`;
+  }
+
+  // The car on a charger (v0.17.0): the guest shown in the page's language.
+  _carSelect(t, entityId) {
+    const st = this._hass.states[entityId];
+    if (!st) return "";
+    const label = (o) => (o === GUEST_CAR ? t.ev.guest : o);
+    return `<select class="time" data-time-entity="${entityId}" aria-label="${this._esc(t.ev.car)}">
+      ${(st.attributes.options || []).map((o) => `<option value="${this._esc(o)}" ${o === st.state ? "selected" : ""}>${this._esc(label(o))}</option>`).join("")}
+    </select>`;
+  }
+
+  _carName(t, name) {
+    return name === GUEST_CAR ? t.ev.guest : name;
   }
 
   _evPlanCard(t, d) {
@@ -1355,11 +1507,11 @@ class PowerPilotPanel extends HTMLElement {
     const hours = Array.isArray(a.hours) ? a.hours : [];
     const cells = hours.map((hour, i) => {
       const date = new Date(hour.start);
-      const on = hour.charge ? 1 : 0;
-      const solar = on && Number(hour.surplus_kwh) > 0;
+      const on = hour.charge ? 1 : (hour.cheapest ? 0.35 : 0);
+      const solar = hour.charge && Number(hour.surplus_kwh) > 0;
       const tick = date.getHours() % 3 === 0
         ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
-      return `<div class="sched-cell ev${i === 0 ? " now" : ""}${solar ? " solar" : ""}"
+      return `<div class="sched-cell ev${i === 0 ? " now" : ""}${solar ? " solar" : ""}${!hour.charge && hour.cheapest ? " cheap" : ""}${hour.reserve ? " blocked" : ""}"
         title="${this._hourLabel(hour.start)}"><i style="height:${on * 100}%"></i>${tick}</div>`;
     }).join("");
     const control = a.mode === "control";
@@ -1370,10 +1522,13 @@ class PowerPilotPanel extends HTMLElement {
       ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
       : (control ? e.sets : e.wouldSet).replace("{a}", e.off);
     const stats = [
+      ...(a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
       [e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
+      [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–"],
       [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
       [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
       [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
+      [e.charger, a.connected === false ? e.noCar : this._esc(a.charger_status || (e.control[a.control] || "–"))],
       [e.wants, amps(a.want_a)],
       [e.fuseAllows, a.fuse_state === "trip" ? e.trip : amps(a.current_a)],
     ];
@@ -1386,9 +1541,11 @@ class PowerPilotPanel extends HTMLElement {
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
         <p class="muted small">${action}</p>
+        ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
         ${cells ? `<div class="sched">${cells}</div>
         <div class="np-legend">
           <span><i class="dot a-charge"></i>${e.legendCharge}</span>
+          ${(a.cheapest_hours || []).length ? `<span><i class="dot a-cheap"></i>${e.legendCheap}</span>` : ""}
           ${Number(a.solar_hours) > 0 ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : ""}
         </div>` : ""}
         <div class="stats">
@@ -1550,10 +1707,12 @@ class PowerPilotPanel extends HTMLElement {
       const st = own && own.attributes.mode !== "read" ? own : this._hass.states[this._statusId(d)];
       const planned = st && Array.isArray(st.attributes.planned_hours) ? st.attributes.planned_hours : null;
       if (!planned) return null;
+      // The car on the charger (v0.17.0).
+      const car = own && own.attributes.car ? ` · ${this._esc(this._carName(t, own.attributes.car))}` : "";
       const now = Date.now();
       const ahead = planned.filter((x) => new Date(x).getTime() + 3600e3 > now);
-      if (!ahead.length) return { text: `${t.plannedCharging}: ${h.notPlanned}` };
-      const text = `${t.plannedCharging}: ${ahead.length} h · ${h.next.replace("{time}", `${this._hourLabel(ahead[0])}:00`)}`;
+      if (!ahead.length) return { text: `${t.plannedCharging}: ${h.notPlanned}${car}` };
+      const text = `${t.plannedCharging}: ${ahead.length} h · ${h.next.replace("{time}", `${this._hourLabel(ahead[0])}:00`)}${car}`;
       const set = new Set(ahead.map((x) => Math.floor(new Date(x).getTime() / 3600e3)));
       const start = new Date(); start.setMinutes(0, 0, 0);
       const last = Math.max(...set);
@@ -1562,6 +1721,17 @@ class PowerPilotPanel extends HTMLElement {
         cells.push([new Date(k * 3600e3).toISOString(), set.has(k) ? 1 : 0]);
       }
       return { text, strip: this._miniStrip(cells, "ev") };
+    }
+    if (d.type === "car") {
+      // A car (v0.17.0): its level and the charger it is on.
+      const st = this._hass.states[this._statusId(d)];
+      const a = st ? st.attributes : {};
+      const parts = [];
+      if (this._hasPrice(a.level)) parts.push(`${this._num(Number(a.level), 0)} %`);
+      const on = Array.isArray(a.chargers) ? a.chargers : [];
+      const names = this._devices().filter((x) => on.includes(x.slug)).map((x) => this._esc(x.name));
+      parts.push(names.length ? t.ev.onCharger.replace("{names}", names.join(", ")) : t.ev.carNone);
+      return { text: parts.join(" · ") };
     }
     return null;
   }
@@ -1591,7 +1761,7 @@ class PowerPilotPanel extends HTMLElement {
       return null;
     };
     const auto = devices.map((d) => [d, autoOf(d)]).filter(([, label]) => label);
-    const rest = devices.filter((d) => !autoOf(d) && d.type !== "solar");
+    const rest = devices.filter((d) => !autoOf(d) && d.type !== "solar" && d.type !== "car");
     if (!auto.length) {
       return `<div class="card"><h2>${a.title}</h2><p class="muted">${a.none}</p></div>`;
     }
@@ -1729,7 +1899,7 @@ class PowerPilotPanel extends HTMLElement {
       [t.deviceTypes[device.type] || "", this._deviceStateText(t, device.type, state)],
       [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
     ];
-    if (device.type !== "battery") tiles.push([t.energyToday, kwh]);
+    if (device.type !== "battery" && device.type !== "car") tiles.push([t.energyToday, kwh]);
     const kwhOf = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "–" : `${this._num(Number(v), 1)} kWh`);
     if (device.type === "battery") {
       tiles.push([t.level, a.level === null || a.level === undefined ? "–" : `${this._num(Number(a.level), 0)} %`]);
@@ -1748,6 +1918,17 @@ class PowerPilotPanel extends HTMLElement {
     }
     if (device.type === "heat_pump") {
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
+    }
+    if (device.type === "car") {
+      const e = t.ev;
+      const pct = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 0)} %` : "–");
+      const on = Array.isArray(a.chargers) ? a.chargers : [];
+      const names = this._devices().filter((x) => on.includes(x.slug)).map((x) => this._esc(x.name));
+      // The car has no power of its own: drop the power tile.
+      tiles.splice(1, 1);
+      tiles.push([e.carLevel2, pct(a.level)], [e.carLimit, pct(a.limit)],
+        [e.carBattery, this._hasPrice(a.capacity_kwh) ? `${this._num(Number(a.capacity_kwh), 0)} kWh` : "–"],
+        [e.carOn, names.length ? names.join(", ") : e.carNone]);
     }
     if (device.type === "ev_charger" && a.charger_status) {
       tiles.push([t.chargerStatus, this._esc(a.charger_status)]);
@@ -1951,6 +2132,10 @@ const STYLE = `
     background: linear-gradient(180deg, var(--pp-purple), var(--pp-indigo)); }
   .sched-cell.blocked { outline: 1px dashed var(--pp-solar); outline-offset: -1px; }
   .sched-cell.solar i { background: linear-gradient(180deg, var(--pp-solar), #d4880f); }
+  .sched-cell.cheap i { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .dot.a-cheap { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .day-row.head span:not(.day-name) { flex: 1; }
+  .day-row .stepper { margin-left: auto; }
   .dot.a-solar { background: var(--pp-solar); }
   .sched-cell.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
   .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
