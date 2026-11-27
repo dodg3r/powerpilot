@@ -250,6 +250,12 @@ release (release notes in English).
   home battery) both labels end in " *" and the descriptions say which
   other field will do. The price sensor stays optional but now says that
   the price chart and every plan need it.
+- Home battery balancing against the main fuse works with **one power
+  sensor**: without the three phase sensors the battery's own power
+  sensor is split over three phases, and only what comes from the grid is
+  credited (the battery's charging, at most the grid import). The phase
+  sensors still win when all three are set. `sensor.powerpilot_main_fuse`
+  has a new attribute `battery_balance_source` (`phases` / `total`).
 
 ### v0.26.0
 - Notifications for the home battery, to check by hand that it does what

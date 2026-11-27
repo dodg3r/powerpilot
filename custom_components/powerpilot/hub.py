@@ -67,6 +67,7 @@ from .const import (
     FUSE_MODE_NONE,
     FUSE_INCREASE_DELAY_SECONDS,
     FUSE_BATTERY_BALANCE_GRACE_SECONDS,
+    CONF_BATTERY_POWER,
     CONF_BATTERY_SELF_BALANCING,
     CONF_BATTERY_PHASE_POWERS,
     CONF_BATTERY_PHASE_INVERT,
@@ -81,7 +82,7 @@ from .const import (
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
-from .devices import devices_from_config, effective_config
+from .devices import battery_grid_charge_a, devices_from_config, effective_config
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
 from .history import HISTORY_VERSION, HistoryParts
@@ -1127,17 +1128,34 @@ class PowerPilotHub:
     @property
     def battery_self_balances(self) -> bool:
         """The home battery balances against the fuse itself (v0.18.0):
-        the box and the power on every phase."""
+        the box and the power on every phase, or (v0.27.0) the battery's
+        own power sensor, split over three phases."""
+        return self.battery_balance_source is not None
+
+    @property
+    def battery_balance_source(self) -> str | None:
+        """``phases`` (all three phase sensors), ``total`` (the battery's
+        power sensor, v0.27.0) or None (not balancing)."""
         battery = self.battery
         if battery is None or not battery.config.get(CONF_BATTERY_SELF_BALANCING):
-            return False
-        return all(battery.config.get(k) for k in CONF_BATTERY_PHASE_POWERS)
+            return None
+        if all(battery.config.get(k) for k in CONF_BATTERY_PHASE_POWERS):
+            return "phases"
+        if battery.config.get(CONF_BATTERY_POWER):
+            return "total"
+        return None
 
     def _battery_flexible_a(self, index: int) -> float | None:
         """Current the self-balancing battery takes from the grid on a phase
         (EV Smart Charger v2.53.0); it will lower that itself."""
-        if not self.battery_self_balances or index >= len(CONF_BATTERY_PHASE_POWERS):
+        source = self.battery_balance_source
+        if source is None or index >= len(CONF_BATTERY_PHASE_POWERS):
             return None
+        if source == "total":
+            house = self.house_snapshot
+            return battery_grid_charge_a(
+                house.battery_w if house else None, house.grid_w if house else None
+            )
         config = self.battery.config
         state = self.hass.states.get(config.get(CONF_BATTERY_PHASE_POWERS[index]))
         power = _number(state.state) if state is not None else None

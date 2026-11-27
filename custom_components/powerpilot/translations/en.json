@@ -182,8 +182,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
         }
       },
       "device_car": {
@@ -215,7 +215,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases."
+      "battery_phase_required": "Map the battery's power on all three phases.",
+      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up."
@@ -406,8 +407,8 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Needs the power on all three phases.",
-          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase."
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the power on all three phases below, or without them the battery power above split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "Plus = the battery charges from the grid on this phase. Optional: without the three phase sensors the battery power is split over three phases."
         }
       },
       "device_car": {
@@ -452,7 +453,8 @@
       "battery_exists": "There is already a home battery.",
       "car_name_reserved": "A car can not be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on all three phases."
+      "battery_phase_required": "Map the battery's power on all three phases.",
+      "battery_balance_power_required": "Pick the battery power (or its power on all three phases) to balance against the main fuse."
     }
   }
 }

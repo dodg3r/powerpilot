@@ -251,11 +251,16 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
     if device_type == DEVICE_TYPE_BATTERY:
         if not entities.get(CONF_BATTERY_POWER) and not entities.get(CONF_BATTERY_SOC):
             return {CONF_BATTERY_POWER: "power_or_level_required"}
-        # Balancing against the fuse itself needs the power on every phase.
+        # Balancing against the fuse itself needs the power on every phase,
+        # or (v0.27.0) no phase sensor and the battery's own power sensor.
         if entities.get(CONF_BATTERY_SELF_BALANCING):
-            for key in CONF_BATTERY_PHASE_POWERS:
-                if not entities.get(key):
-                    return {key: "battery_phase_required"}
+            mapped = [key for key in CONF_BATTERY_PHASE_POWERS if entities.get(key)]
+            if mapped:
+                for key in CONF_BATTERY_PHASE_POWERS:
+                    if not entities.get(key):
+                        return {key: "battery_phase_required"}
+            elif not entities.get(CONF_BATTERY_POWER):
+                return {CONF_BATTERY_POWER: "battery_balance_power_required"}
         return {}
     if device_type == DEVICE_TYPE_CAR:
         return {}  # a car without sensors still has its name and size
@@ -319,6 +324,20 @@ def battery_status(power_w: float | None, threshold_w: float) -> str:
     if power_w < -threshold_w:
         return "discharging"
     return "idle"
+
+
+def battery_grid_charge_a(
+    battery_w: float | None, grid_w: float | None, phases: int = 3, volts: float = 230.0
+) -> float | None:
+    """Current per phase the battery charges from the grid, from its total
+    power (+ = charging) split evenly over the phases (v0.27.0). Only what
+    the grid gives counts: solar charging is not on the fuse."""
+    if battery_w is None:
+        return None
+    charging = max(0.0, battery_w)
+    if grid_w is not None:
+        charging = min(charging, max(0.0, grid_w))
+    return charging / max(1, phases) / volts
 
 
 def solar_status(power_w: float | None, threshold_w: float) -> str:

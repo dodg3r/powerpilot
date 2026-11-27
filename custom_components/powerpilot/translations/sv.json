@@ -182,8 +182,8 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Kräver effekten på alla tre faser.",
-          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen."
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder effekten på de tre faserna nedan, eller utan dem batterieffekten ovan delad på tre faser (bara det som kommer från nätet).",
+          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen. Valfri: utan de tre fassensorerna delas batterieffekten på tre faser."
         }
       },
       "device_car": {
@@ -215,7 +215,8 @@
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
-      "battery_phase_required": "Välj batteriets effekt på alla tre faser."
+      "battery_phase_required": "Välj batteriets effekt på alla tre faser.",
+      "battery_balance_power_required": "Välj batterieffekten (eller dess effekt på alla tre faser) för att balansera mot huvudsäkringen."
     },
     "abort": {
       "already_configured": "PowerPilot är redan uppsatt."
@@ -406,8 +407,8 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Kräver effekten på alla tre faser.",
-          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen."
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder effekten på de tre faserna nedan, eller utan dem batterieffekten ovan delad på tre faser (bara det som kommer från nätet).",
+          "battery_phase_power_l1": "Plus = batteriet laddar från nätet på den här fasen. Valfri: utan de tre fassensorerna delas batterieffekten på tre faser."
         }
       },
       "device_car": {
@@ -452,7 +453,8 @@
       "battery_exists": "Det finns redan ett hemmabatteri.",
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
-      "battery_phase_required": "Välj batteriets effekt på alla tre faser."
+      "battery_phase_required": "Välj batteriets effekt på alla tre faser.",
+      "battery_balance_power_required": "Välj batterieffekten (eller dess effekt på alla tre faser) för att balansera mot huvudsäkringen."
     }
   }
 }
