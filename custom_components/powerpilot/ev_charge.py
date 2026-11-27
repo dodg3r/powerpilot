@@ -1,34 +1,61 @@
-"""PowerPilot's own EV charging (pure, no Home Assistant, v0.16.0).
+"""PowerPilot's own EV charging (pure, no Home Assistant, v0.16.0 / v0.17.0).
 
-Brought in from EV Smart Charger: per EV charger a mode (Read / Shadow /
-Control), a target level and a "ready by" time. The car's missing energy
-is placed on the cheapest hours before the deadline (``charge_planner``);
-an hour with forecast solar surplus counts at what the solar would sell for
-(``solar_surplus.effective_prices``). Outside the planned hours the car can
-take live solar surplus. The main fuse limits the current in the end
-(``fuse_math``), applied by the hub.
+Brought in from EV Smart Charger:
 
+- Per EV charger a mode (Read / Shadow / Control) and, since v0.17.0, the
+  weekly planner: per weekday "car ready" (on / off), a ready time and a
+  target level. The deadline is the ready time of the next day with car
+  ready on; no such day in the coming week = no charge plan (solar only).
+  With "keep weekly charging" off a day turns itself off once its ready
+  time has passed (done by the hub).
+- The charge plan: the energy the car misses to the day's target (capped by
+  the car's own charge limit) at the night current, on the cheapest hours
+  before the deadline. An hour with forecast solar surplus counts at what
+  the solar would sell for. Before a sunny day (solar forecast at or above
+  the threshold) the dark hours of the night before it are only a reserve.
+  The plan goes live when the prices reach the deadline, or at the sunset
+  before it at the latest. A car without a level (the guest) gets the 5
+  cheapest hours. Target reached latches per deadline (a 1 % drop does not
+  restart); raising the target re-opens it.
+- In the order of EV Smart Charger: Stop charging > no car plugged in >
+  Force charging (the highest current) > Boost (its current until its
+  target) > a planned hour (the night current) > solar surplus (charging
+  profile "solar_surplus") > idle.
+
+The main fuse limits the current in the end (``fuse_math``, by the hub).
 Shadow shows what PowerPilot would do. Only Control sends anything to the
-charger (its current and on / off), from the hub.
+charger, from the hub (``charger.control_steps``).
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 import math
 
-from .charge_planner import build_plan, energy_needed_kwh
+from .charge_planner import build_plan, energy_needed_kwh, window_hours
+from .charger import amp_levels, level_at_or_below
+from .const import CHARGER_MODEL_GENERIC, GUEST_HOURS
 from .solar_surplus import effective_prices
 
 VOLTAGE = 230.0
 DEFAULT_TARGET_SOC = 80.0
-DEFAULT_READY_BY = "07:00"
+DEFAULT_READY_TIME = "08:00"
+DEFAULT_NIGHT_AMPS = 16
+DEFAULT_SOLAR_SKIP_KWH = 15.0
 DEFAULT_PHASES = 3
 DEFAULT_MIN_A = 6
 DEFAULT_MAX_A = 16
 DEFAULT_EFFICIENCY = 0.9
+SOLAR_SKIP_MIN_HOURS = 2           # sun hours needed before the deadline
+OVERVIEW_HOURS = 12                # hours shown without a car-ready day
 
-EV_STATE_CHARGE = "charge"        # a planned (cheap) hour
+PROFILE_MANUAL = "manual"
+PROFILE_SOLAR = "solar_surplus"
+PROFILES = (PROFILE_MANUAL, PROFILE_SOLAR)
+
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+
+EV_STATE_CHARGE = "charge"        # a planned hour, Boost or Force
 EV_STATE_SOLAR = "solar"          # live solar surplus
 EV_STATE_IDLE = "idle"
 EV_STATE_PAUSED = "paused"        # wanted to charge, the main fuse said no
@@ -38,14 +65,22 @@ REASON_PLANNED = "planned"
 REASON_SOLAR = "solar_surplus"
 REASON_TARGET = "target_reached"
 REASON_WAITING = "waiting"        # planned later
+REASON_WAITING_PRICES = "waiting_for_prices"
 REASON_NO_SOC = "no_car_level"
 REASON_NO_CAPACITY = "no_capacity"
 REASON_NO_PRICES = "no_prices"
 REASON_FUSE = "fuse_limit"
+REASON_GUEST = "guest"            # a car without a level: the cheapest hours
+REASON_NO_READY_DAY = "no_ready_day"
+REASON_NO_CAR = "no_car"          # nothing plugged in (charger status)
+REASON_STOPPED = "stopped"        # Stop charging is on
+REASON_FORCE = "force"
+REASON_BOOST = "boost"
+REASON_BOOST_DONE = "boost_done"  # Boost reached its target (the hub turns it off)
 
 
 def parse_time(text) -> int | None:
-    """Minutes after midnight for "HH:MM", or None."""
+    """Minutes after midnight for "HH:MM" (or "HH:MM:SS"), or None."""
     if not isinstance(text, str):
         return None
     parts = text.strip().split(":")
@@ -60,27 +95,76 @@ def parse_time(text) -> int | None:
     return hours * 60 + minutes
 
 
+def _clamp(value, low: float, high: float) -> float:
+    return max(low, min(high, float(value)))
+
+
 @dataclass
 class EvSettings:
     """An EV charger's own settings (select / number / switch entities)."""
 
     mode: str = "read"
-    target_soc: float = DEFAULT_TARGET_SOC
-    ready_by: str = DEFAULT_READY_BY
-    solar_charging: bool = True
+    profile: str = PROFILE_SOLAR
+    night_amps: float = DEFAULT_NIGHT_AMPS
+    solar_skip_kwh: float = DEFAULT_SOLAR_SKIP_KWH
+    keep_weekly: bool = True
+    boost: bool = False
+    boost_amps: float = DEFAULT_MAX_A
+    boost_target: float = DEFAULT_TARGET_SOC
+    stop: bool = False
+    force: bool = False
+    car: str = ""                    # the active car's name (v0.17.0)
+    ready: dict = field(default_factory=lambda: {d: False for d in DAYS})
+    ready_time: dict = field(default_factory=lambda: {d: DEFAULT_READY_TIME for d in DAYS})
+    target: dict = field(default_factory=lambda: {d: DEFAULT_TARGET_SOC for d in DAYS})
+
+    _DAY_KEYS = {"ready": "ready", "time": "ready_time", "target": "target"}
+
+    def _day_key(self, key: str) -> tuple[dict, str, str] | None:
+        """("ready_monday") -> (the dict, "monday", "ready")."""
+        kind, _, day = key.partition("_")
+        if day in DAYS and kind in self._DAY_KEYS:
+            return getattr(self, self._DAY_KEYS[kind]), day, kind
+        return None
 
     def get(self, key: str):
+        found = self._day_key(key)
+        if found is not None:
+            values, day, _ = found
+            return values[day]
+        if key.startswith("_"):
+            return None
         return getattr(self, key, None)
 
     def set(self, key: str, value) -> bool:
         """Change one setting; True when it changed."""
-        if key == "target_soc":
-            value = max(0.0, min(100.0, float(value)))
-        elif key == "solar_charging":
-            value = bool(value)
-        elif key == "ready_by":
-            if parse_time(value) is None:
+        found = self._day_key(key)
+        if found is not None:
+            values, day, kind = found
+            if kind == "ready":
+                value = bool(value)
+            elif kind == "time":
+                if parse_time(value) is None:
+                    return False
+            else:
+                value = _clamp(value, 0, 100)
+            if values[day] == value:
                 return False
+            values[day] = value
+            return True
+        if key in ("boost_target",):
+            value = _clamp(value, 0, 100)
+        elif key in ("night_amps", "boost_amps"):
+            value = _clamp(value, 1, 80)
+        elif key == "solar_skip_kwh":
+            value = _clamp(value, 0, 200)
+        elif key in ("keep_weekly", "boost", "stop", "force"):
+            value = bool(value)
+        elif key == "profile":
+            if value not in PROFILES:
+                return False
+        elif key == "car":
+            value = str(value or "")
         elif key != "mode":
             return False
         if getattr(self, key) == value:
@@ -99,24 +183,32 @@ def _number(value, default: float) -> float:
 
 @dataclass(frozen=True)
 class EvCharger:
-    """Fixed facts of a charger and its car (from the config flow)."""
+    """Fixed facts of a charger (from the config flow) and its car's size."""
 
     phases: int = DEFAULT_PHASES
     min_a: int = DEFAULT_MIN_A
     max_a: int = DEFAULT_MAX_A
     capacity_kwh: float = 0.0
     efficiency: float = DEFAULT_EFFICIENCY
+    model: str = CHARGER_MODEL_GENERIC
 
     @classmethod
-    def from_values(cls, phases, min_a, max_a, capacity_kwh) -> "EvCharger":
+    def from_values(cls, phases, min_a, max_a, capacity_kwh=0.0, model=None) -> "EvCharger":
         phases_n = 1 if int(_number(phases, DEFAULT_PHASES)) == 1 else 3
         low = int(_number(min_a, DEFAULT_MIN_A))
         high = max(low, int(_number(max_a, DEFAULT_MAX_A)))
-        return cls(phases_n, low, high, max(0.0, float(capacity_kwh or 0.0)))
+        return cls(
+            phases_n, low, high, max(0.0, float(capacity_kwh or 0.0)),
+            model=model or CHARGER_MODEL_GENERIC,
+        )
 
     @property
     def levels(self) -> list[int]:
-        return list(range(self.min_a, self.max_a + 1))
+        return amp_levels(self.model, self.min_a, self.max_a)
+
+    def level(self, amps: float) -> int:
+        """The highest current the charger takes not above ``amps``."""
+        return level_at_or_below(min(amps, self.max_a), self.levels)
 
     def power_kw(self, amps: float) -> float:
         return round(self.phases * VOLTAGE * max(0.0, amps) / 1000, 3)
@@ -125,10 +217,8 @@ class EvCharger:
         """The most current the given power allows, 0 below the minimum."""
         if watts is None or watts <= 0:
             return 0
-        amps = int(math.floor(watts / (self.phases * VOLTAGE) + 1e-6))
-        if amps < self.min_a:
-            return 0
-        return min(amps, self.max_a)
+        amps = math.floor(watts / (self.phases * VOLTAGE) + 1e-6)
+        return self.level(amps)
 
     def current_for(self, watts: float | None) -> float:
         """The current per phase a charger power means (A)."""
@@ -137,16 +227,88 @@ class EvCharger:
         return watts / (self.phases * VOLTAGE)
 
 
-def deadline_after(now: datetime, ready_by: str) -> datetime:
-    """The next "ready by" time after now."""
-    minutes = parse_time(ready_by)
+def ready_deadline(day: date, settings: EvSettings, key: str, tzinfo=None) -> datetime:
+    minutes = parse_time(settings.ready_time.get(key))
     if minutes is None:
-        minutes = parse_time(DEFAULT_READY_BY) or 0
-    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    deadline = today + timedelta(minutes=minutes)
-    if deadline <= now:
-        deadline += timedelta(days=1)
-    return deadline
+        minutes = parse_time(DEFAULT_READY_TIME) or 0
+    return datetime(day.year, day.month, day.day, tzinfo=tzinfo) + timedelta(minutes=minutes)
+
+
+def next_deadline(now: datetime, settings: EvSettings) -> tuple[datetime | None, str | None]:
+    """The next ready time of a day with car ready on (a week ahead)."""
+    for offset in range(8):
+        day = now.date() + timedelta(days=offset)
+        key = DAYS[day.weekday()]
+        deadline = ready_deadline(day, settings, key, now.tzinfo)
+        if deadline > now and settings.ready[key]:
+            return deadline, key
+    return None, None
+
+
+def passed_ready_days(last: datetime | None, now: datetime, settings: EvSettings) -> list[str]:
+    """Car-ready days whose ready time passed between two rounds (for
+    "keep weekly charging" off). The first round only records."""
+    if last is None or now <= last:
+        return []
+    out: list[str] = []
+    day = last.date()
+    while day <= now.date():
+        key = DAYS[day.weekday()]
+        ready = ready_deadline(day, settings, key, now.tzinfo)
+        if last < ready <= now and settings.ready[key] and key not in out:
+            out.append(key)
+        day += timedelta(days=1)
+    return out
+
+
+def solar_skip_hours(
+    hours: list[datetime],
+    deadline: datetime,
+    sunrise: datetime | None,
+    sunset_before: datetime | None,
+    forecast_kwh: float | None,
+    threshold_kwh: float,
+) -> set[datetime]:
+    """The dark hours of the night before a sunny day (only a reserve).
+
+    ``sunrise`` is the sunny day's sunrise, ``sunset_before`` the sunset of
+    the day before it, ``forecast_kwh`` that day's solar forecast."""
+    if (
+        threshold_kwh <= 0 or forecast_kwh is None or forecast_kwh < threshold_kwh
+        or sunrise is None or deadline < sunrise + timedelta(hours=SOLAR_SKIP_MIN_HOURS)
+    ):
+        return set()
+    out = set()
+    for hour in hours:
+        mid = hour + timedelta(minutes=30)
+        if mid < sunrise and (sunset_before is None or mid >= sunset_before):
+            out.add(hour)
+    return out
+
+
+@dataclass
+class SunInfo:
+    """What the hub knows of the sun for the plan (all optional)."""
+
+    sunset_before_deadline: datetime | None = None
+    sunrise: datetime | None = None          # the next sunny day's sunrise
+    sunset_eve: datetime | None = None       # the sunset the evening before it
+    forecast_kwh: float | None = None        # that day's solar forecast
+
+
+@dataclass
+class TargetLatch:
+    """Target reached, per deadline and target (EV Smart Charger v2.20.1)."""
+
+    deadline: datetime | None = None
+    target: float | None = None
+
+    def update(self, deadline: datetime | None, target: float, soc: float | None) -> bool:
+        if self.deadline != deadline or (self.target is not None and target > self.target):
+            self.deadline, self.target = None, None
+        if deadline is not None and soc is not None and soc >= target:
+            self.deadline, self.target = deadline, target
+        return deadline is not None and self.deadline == deadline
 
 
 @dataclass
@@ -156,11 +318,18 @@ class EvPlan:
     want_a: int = 0                  # before the main fuse
     allowed_a: int = 0               # after the main fuse (set by the hub)
     planned: list[datetime] = field(default_factory=list)
+    cheapest: list[datetime] = field(default_factory=list)
     needed_kwh: float | None = None
     deadline: datetime | None = None
+    ready_day: str | None = None
+    target_soc: float | None = None
     hours: list[dict] = field(default_factory=list)
-    power_kw: float = 0.0            # at the largest current
+    power_kw: float = 0.0            # at the night current
     solar_hours: int = 0
+    plan_active: bool = False
+    solar_skip: bool = False
+    reserve_used: bool = False
+    connected: bool = True
 
     def kwh_by_hour(self) -> dict[datetime, float]:
         """The planned charging per hour (kWh), the last hour only what is
@@ -188,73 +357,143 @@ def plan_ev(
     surplus: dict[datetime, float] | None = None,
     sell: dict[datetime, float | None] | None = None,
     spare_w: float | None = None,
+    limit: float | None = None,
+    guest: bool = False,
+    connected: bool = True,
+    sun: SunInfo | None = None,
+    latch: TargetLatch | None = None,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
     ``spare_w``: solar the car could take right now (what is sold plus what
-    the car already takes).
+    the car already takes). ``limit``: the car's own charge limit (%), which
+    caps every target and counts as full. ``guest``: a car without a level
+    gets the ``GUEST_HOURS`` cheapest hours. ``connected``: a car is plugged
+    in (charger status).
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
-    deadline = deadline_after(now, settings.ready_by)
-    power = charger.power_kw(charger.max_a)
-    needed = (
-        energy_needed_kwh(soc, settings.target_soc, charger.capacity_kwh, charger.efficiency)
-        if charger.capacity_kwh > 0 else None
-    )
+    sun = sun or SunInfo()
+    cap = limit if limit is not None and 0 < limit <= 100 else 100.0
+    night_a = charger.level(settings.night_amps) or charger.min_a
+    power = charger.power_kw(night_a)
     known = {s: p for s, p in prices.items() if p is not None}
     effective = (
         effective_prices(known, sell or {}, surplus, power) if surplus else dict(known)
     )
     effective = {s: p for s, p in effective.items() if p is not None}
-    plan = build_plan(
-        window_start=current_hour,
-        deadline=deadline,
-        prices=effective,
-        cheapest_count=0,
-        needed_kwh=needed,
-        power_kw=power,
-        earliest=now,
-    )
-    # Only hours with a known price are planned (an unknown hour is a guess).
-    planned = [s for s in plan.planned if s in effective] if needed else []
     surplus = surplus or {}
-    rows = [
+    deadline, day = next_deadline(now, settings)
+    result = EvPlan(EV_STATE_IDLE, REASON_WAITING, power_kw=power, connected=connected,
+                    deadline=deadline, ready_day=day)
+    needed = None
+    if deadline is None:
+        # Overview: every hour with a known price, the cheapest marked.
+        last = max((h for h in effective if h >= current_hour), default=None)
+        end = max(
+            (last + timedelta(hours=1)) if last else current_hour,
+            current_hour + timedelta(hours=OVERVIEW_HOURS),
+        )
+        plan = build_plan(
+            window_start=current_hour, deadline=end, prices=effective,
+            cheapest_count=GUEST_HOURS, needed_kwh=None, power_kw=power,
+        )
+        result.reason = REASON_NO_READY_DAY
+        planned: list[datetime] = []
+        skip: set[datetime] = set()
+    else:
+        target = min(settings.target[day], cap)
+        result.target_soc = target
+        completed = (latch or TargetLatch()).update(deadline, target, soc)
+        hours = window_hours(current_hour, deadline)
+        skip = solar_skip_hours(
+            hours, deadline, sun.sunrise, sun.sunset_eve, sun.forecast_kwh,
+            settings.solar_skip_kwh,
+        )
+        result.solar_skip = bool(skip)
+        wants = connected and not completed
+        if wants and not guest and charger.capacity_kwh > 0:
+            needed = energy_needed_kwh(soc, target, charger.capacity_kwh, charger.efficiency)
+        plan = build_plan(
+            window_start=current_hour, deadline=deadline, prices=effective,
+            cheapest_count=GUEST_HOURS,
+            needed_kwh=needed if wants else 0.0,
+            power_kw=power, earliest=now, allowed=set(hours) - skip, reserve=skip,
+        )
+        covered = all(h in known for h in hours)
+        sunset = sun.sunset_before_deadline
+        result.plan_active = bool(
+            covered
+            or (sunset is not None and now >= sunset)
+            or (sunset is None and deadline - now <= timedelta(hours=OVERVIEW_HOURS))
+        )
+        if not wants:
+            planned = []
+        elif needed is None:
+            # No level (or no battery size): the cheapest hours left.
+            planned = [h for h in plan.cheapest if h + timedelta(hours=1) > now]
+        else:
+            planned = [s for s in plan.planned if s in effective] if needed > 0 else []
+        if not result.plan_active:
+            planned = []
+        result.reserve_used = plan.reserve_used and bool(planned)
+        if completed:
+            needed = 0.0
+    result.planned = planned
+    result.cheapest = list(plan.cheapest)
+    result.needed_kwh = None if needed is None else round(needed, 2)
+    result.solar_hours = sum(1 for s in planned if surplus.get(s, 0.0) > 0)
+    result.hours = [
         {
             "start": s.isoformat(),
             "charge": s in planned,
+            "cheapest": s in plan.cheapest,
+            "reserve": s in skip,
             "price": known.get(s),
             "effective_price": effective.get(s),
             "surplus_kwh": surplus.get(s, 0.0),
         }
         for s in plan.hours
     ]
-    result = EvPlan(
-        EV_STATE_IDLE,
-        REASON_WAITING,
-        planned=planned,
-        needed_kwh=None if needed is None else round(needed, 2),
-        deadline=deadline,
-        hours=rows,
-        power_kw=power,
-        solar_hours=sum(1 for s in planned if surplus.get(s, 0.0) > 0),
-    )
-    full = soc is not None and soc >= 100
-    if current_hour in planned and (needed or 0) > 0:
-        result.state, result.reason, result.want_a = EV_STATE_CHARGE, REASON_PLANNED, charger.max_a
+    full = soc is not None and soc >= cap
+
+    def charge(reason: str, amps: int, state: str = EV_STATE_CHARGE) -> EvPlan:
+        result.state, result.reason, result.want_a = state, reason, amps
         return result
-    solar_a = charger.amps_for(spare_w) if settings.solar_charging and not full else 0
+
+    if settings.stop:
+        result.reason = REASON_STOPPED
+        return result
+    if not connected:
+        result.reason = REASON_NO_CAR
+        return result
+    if settings.force:
+        return charge(REASON_FORCE, charger.max_a)
+    if settings.boost:
+        boost_target = min(settings.boost_target, cap)
+        if soc is not None and soc >= boost_target:
+            result.reason = REASON_BOOST_DONE
+            return result
+        return charge(REASON_BOOST, charger.level(settings.boost_amps) or charger.min_a)
+    if current_hour in planned and deadline is not None and now < deadline:
+        return charge(REASON_PLANNED, night_a)
+    solar_a = charger.amps_for(spare_w) if settings.profile == PROFILE_SOLAR and not full else 0
     if solar_a:
-        result.state, result.reason, result.want_a = EV_STATE_SOLAR, REASON_SOLAR, solar_a
+        return charge(REASON_SOLAR, solar_a, EV_STATE_SOLAR)
+    if deadline is None:
         return result
-    if charger.capacity_kwh <= 0:
-        result.reason = REASON_NO_CAPACITY
-    elif soc is None:
-        result.reason = REASON_NO_SOC
-    elif needed == 0:
+    if needed == 0:
         result.reason = REASON_TARGET
     elif not known:
         result.reason = REASON_NO_PRICES
+    elif not result.plan_active:
+        result.reason = REASON_WAITING_PRICES
+    elif guest:
+        result.reason = REASON_GUEST
+    elif charger.capacity_kwh <= 0:
+        result.reason = REASON_NO_CAPACITY
+    elif soc is None:
+        result.reason = REASON_NO_SOC
     return result
 
 
@@ -263,8 +502,7 @@ def apply_ceiling(plan: EvPlan, ceiling_a: int | None, charger: EvCharger) -> Ev
     if plan.state is None:
         return plan
     allowed = plan.want_a if ceiling_a is None else min(plan.want_a, ceiling_a)
-    if allowed < charger.min_a:
-        allowed = 0
+    allowed = level_at_or_below(allowed, charger.levels) if allowed > 0 else 0
     plan.allowed_a = allowed
     if plan.want_a > 0 and allowed == 0:
         plan.state, plan.reason = EV_STATE_PAUSED, REASON_FUSE

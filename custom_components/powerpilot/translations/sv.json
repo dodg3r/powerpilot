@@ -87,32 +87,44 @@
       },
       "device_ev_charger": {
         "title": "Billaddare: {name}",
-        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs.",
+        "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt",
+          "device_power": "Laddeffekt (L1, eller totalen)",
+          "charging_power_l2": "Laddeffekt L2",
+          "charging_power_l3": "Laddeffekt L3",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare",
           "charge_plan": "Laddplan",
-          "car_soc": "Bilens batterinivå",
+          "charger_model": "Laddarmodell",
+          "charger_switch": "Laddning på / av (switch)",
+          "charger_start_button": "Starta laddning (knapp)",
+          "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
-          "charger_switch": "Laddning på / av",
-          "car_capacity": "Bilens batteristorlek (kWh)",
+          "charger_current_l1": "Laddarens ström L1 (eller en sensor)",
+          "charger_current_l2": "Laddarens ström L2",
+          "charger_current_l3": "Laddarens ström L3",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
+          "device_power": "W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "charging_power_l2": "Valfri.",
+          "charging_power_l3": "Valfri.",
+          "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
           "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte.",
-          "car_soc": "Valfri. Bilens nivå i % (från bilens integration). Behövs för PowerPilots egen laddplan.",
-          "charger_current": "Valfri. Number-entiteten som ställer laddströmmen (A). Används bara i läget Styra.",
-          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Används bara i läget Styra.",
-          "car_capacity": "Bilbatteriets användbara storlek. 0 = ingen egen laddplan (solöverskott och lastbalansering fungerar ändå).",
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
+          "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
+          "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
+          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
+          "charger_stop_button": "Valfri, tillsammans med startknappen.",
+          "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del; en sensor gäller för alla faser.",
+          "charger_current_l2": "Valfri.",
+          "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
           "charger_min_a": "Oftast 6.",
-          "charger_max_a": "Vad laddaren och dess säkring klarar, t.ex. 16."
+          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16."
         }
       },
       "device_other": {
@@ -162,6 +174,24 @@
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning."
         }
+      },
+      "device_car": {
+        "title": "Bil: {name}",
+        "description": "En bil som billaddarna kan ladda (som bilprofilerna i EV Smart Charger). Välj entiteterna bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir själv bilen på sin laddare.",
+        "data": {
+          "car_soc": "Batterinivå",
+          "car_soc_limit": "Laddgräns",
+          "car_location": "Plats",
+          "car_connection": "Laddkabel ansluten",
+          "car_battery_kwh": "Batteristorlek (kWh)"
+        },
+        "data_description": {
+          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klar-tiden).",
+          "car_soc_limit": "Valfri. Laddgränsen som är inställd i bilen (%). Målet går aldrig över den och bilen räknas som full vid den.",
+          "car_location": "Valfri. En device_tracker eller person; \"home\" räknas som hemma. Används för automatiskt val.",
+          "car_connection": "Valfri. En sensor eller binary_sensor; connected / on / plugged in räknas som ansluten. Används för automatiskt val.",
+          "car_battery_kwh": "Batteriets användbara storlek."
+        }
       }
     },
     "error": {
@@ -171,7 +201,9 @@
       "name_exists": "En annan enhet har redan det namnet.",
       "type_required": "Välj en typ.",
       "power_or_level_required": "Välj en effektsensor eller batterinivån.",
-      "battery_exists": "Det finns redan ett hemmabatteri."
+      "battery_exists": "Det finns redan ett hemmabatteri.",
+      "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
+      "buttons_both_required": "Välj både start- och stoppknappen."
     },
     "abort": {
       "already_configured": "PowerPilot är redan uppsatt."
@@ -183,6 +215,7 @@
         "title": "Konfigurera PowerPilot",
         "menu_options": {
           "devices": "Enheter",
+          "cars": "Bilar",
           "house": "Alla inställningar"
         }
       },
@@ -265,32 +298,44 @@
       },
       "device_ev_charger": {
         "title": "Billaddare: {name}",
-        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs.",
+        "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
         "data": {
-          "device_power": "Laddeffekt",
+          "device_power": "Laddeffekt (L1, eller totalen)",
+          "charging_power_l2": "Laddeffekt L2",
+          "charging_power_l3": "Laddeffekt L3",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare",
           "charge_plan": "Laddplan",
-          "car_soc": "Bilens batterinivå",
+          "charger_model": "Laddarmodell",
+          "charger_switch": "Laddning på / av (switch)",
+          "charger_start_button": "Starta laddning (knapp)",
+          "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
-          "charger_switch": "Laddning på / av",
-          "car_capacity": "Bilens batteristorlek (kWh)",
+          "charger_current_l1": "Laddarens ström L1 (eller en sensor)",
+          "charger_current_l2": "Laddarens ström L2",
+          "charger_current_l3": "Laddarens ström L3",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
+          "device_power": "W eller kW. Trefasladdare som anger varje fas: L1 här, L2 och L3 nedan (summeras). Utan den räknas effekten fram från energimätaren.",
+          "charging_power_l2": "Valfri.",
+          "charging_power_l3": "Valfri.",
+          "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
           "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte.",
-          "car_soc": "Valfri. Bilens nivå i % (från bilens integration). Behövs för PowerPilots egen laddplan.",
-          "charger_current": "Valfri. Number-entiteten som ställer laddströmmen (A). Används bara i läget Styra.",
-          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Används bara i läget Styra.",
-          "car_capacity": "Bilbatteriets användbara storlek. 0 = ingen egen laddplan (solöverskott och lastbalansering fungerar ändå).",
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
+          "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
+          "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
+          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
+          "charger_stop_button": "Valfri, tillsammans med startknappen.",
+          "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del; en sensor gäller för alla faser.",
+          "charger_current_l2": "Valfri.",
+          "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
           "charger_min_a": "Oftast 6.",
-          "charger_max_a": "Vad laddaren och dess säkring klarar, t.ex. 16."
+          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16."
         }
       },
       "device_other": {
@@ -340,6 +385,30 @@
           "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
           "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning."
         }
+      },
+      "device_car": {
+        "title": "Bil: {name}",
+        "description": "En bil som billaddarna kan ladda (som bilprofilerna i EV Smart Charger). Välj entiteterna bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir själv bilen på sin laddare.",
+        "data": {
+          "car_soc": "Batterinivå",
+          "car_soc_limit": "Laddgräns",
+          "car_location": "Plats",
+          "car_connection": "Laddkabel ansluten",
+          "car_battery_kwh": "Batteristorlek (kWh)"
+        },
+        "data_description": {
+          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klar-tiden).",
+          "car_soc_limit": "Valfri. Laddgränsen som är inställd i bilen (%). Målet går aldrig över den och bilen räknas som full vid den.",
+          "car_location": "Valfri. En device_tracker eller person; \"home\" räknas som hemma. Används för automatiskt val.",
+          "car_connection": "Valfri. En sensor eller binary_sensor; connected / on / plugged in räknas som ansluten. Används för automatiskt val.",
+          "car_battery_kwh": "Batteriets användbara storlek."
+        }
+      },
+      "device_name": {
+        "title": "Lägg till bil",
+        "data": {
+          "name": "Namn"
+        }
       }
     },
     "error": {
@@ -349,7 +418,9 @@
       "name_exists": "En annan enhet har redan det namnet.",
       "type_required": "Välj en typ.",
       "power_or_level_required": "Välj en effektsensor eller batterinivån.",
-      "battery_exists": "Det finns redan ett hemmabatteri."
+      "battery_exists": "Det finns redan ett hemmabatteri.",
+      "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
+      "buttons_both_required": "Välj både start- och stoppknappen."
     }
   }
 }

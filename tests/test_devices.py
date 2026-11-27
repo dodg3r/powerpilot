@@ -85,10 +85,27 @@ def test_stored_devices_are_cleaned():
     assert device == {
         "name": "Garage", "type": "ev_charger", "slug": "garage",
         CONF_DEVICE_POWER: "sensor.ev", "charger_status": None, CONF_DEVICE_ENERGY: None,
-        "charge_plan": None, "car_soc": None, "charger_current": None, "charger_switch": None,
-        # v0.16.0: the car and charger facts (0 = the charger's default).
-        "car_capacity": 0.0, "charger_phases": 0.0, "charger_min_a": 0.0, "charger_max_a": 0.0,
+        "charge_plan": None, "charger_current": None, "charger_switch": None,
+        # v0.17.0: start / stop buttons, power and current per phase, model.
+        "charger_start_button": None, "charger_stop_button": None,
+        "charging_power_l2": None, "charging_power_l3": None,
+        "charger_current_l1": None, "charger_current_l2": None, "charger_current_l3": None,
+        "charger_model": "generic",
+        # The charger's facts (0 = the charger's default).
+        "charger_phases": 0.0, "charger_min_a": 0.0, "charger_max_a": 0.0,
     }
+
+
+def test_a_charger_car_level_becomes_a_car():
+    stored = [{"name": "Garage", "type": "ev_charger", "slug": "garage",
+               CONF_DEVICE_POWER: "sensor.ev", "car_soc": "sensor.soc", "car_capacity": 75}]
+    charger, car = devices_from_config({CONF_DEVICES: stored})
+    assert "car_soc" not in charger
+    assert car["type"] == "car" and car["slug"] == "car" and car["name"] == "Car"
+    assert car["car_soc"] == "sensor.soc" and car["car_battery_kwh"] == 75.0
+    # Not again once a car exists.
+    assert len(devices_from_config({CONF_DEVICES: stored + [
+        {"name": "Volvo", "type": "car", "slug": "volvo"}]})) == 2
 
 
 def test_clean_device_without_name_uses_the_slug():
@@ -100,6 +117,10 @@ def test_device_errors():
     assert device_errors("heat_pump", {CONF_HP_RUNNING: "switch.hp"}) == {}
     assert device_errors("other", {}) == {CONF_DEVICE_POWER: "power_or_energy_required"}
     assert device_errors("ev_charger", {CONF_DEVICE_ENERGY: "sensor.e"}) == {}
+    assert device_errors("ev_charger", {CONF_DEVICE_ENERGY: "sensor.e",
+                                        "charger_start_button": "button.go"}) == {
+        "charger_stop_button": "buttons_both_required"}
+    assert device_errors("car", {}) == {}
 
 
 def test_name_error():

@@ -20,7 +20,7 @@ from .const import (
     CONF_BATTERY_MIN_SPREAD,
     DOMAIN,
 )
-from .device_settings import DeviceSettingEntity, ev_chargers, heat_pumps
+from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .hub import Device, PowerPilotHub
 
 
@@ -66,12 +66,22 @@ HEAT_PUMP_SETTINGS = (
 )
 
 
-# An EV charger's own number (v0.16.0).
+# An EV charger's own numbers (v0.17.0, like EV Smart Charger): the night
+# current, the solar forecast that makes the night before a reserve, Boost's
+# current and target, and the target level per weekday.
 EV_SETTINGS = (
-    SettingDef(
-        "target_soc", "target_soc", "Target level", "mdi:battery-charging-80",
-        0, 100, 5, "%",
-    ),
+    SettingDef("night_amps", "night_amps", "Charge plan current",
+               "mdi:current-ac", 6, 32, 1, "A"),
+    SettingDef("solar_skip_kwh", "solar_skip_kwh", "Skip night before sunny day",
+               "mdi:weather-sunny", 0, 100, 1, "kWh"),
+    SettingDef("boost_amps", "boost_amps", "Boost current",
+               "mdi:lightning-bolt", 6, 32, 1, "A"),
+    SettingDef("boost_target", "boost_target", "Boost target",
+               "mdi:battery-arrow-up", 0, 100, 5, "%"),
+) + tuple(
+    SettingDef(f"{day}_target", f"target_{day}", f"{name} target",
+               "mdi:battery-charging-80", 0, 100, 5, "%")
+    for day, name in DAY_NAMES.items()
 )
 
 

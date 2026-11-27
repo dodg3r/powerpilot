@@ -72,11 +72,22 @@ from .const import (
     LEGACY_SOLAR_KEYS,
     SENSOR_DOMAINS,
     entity_list,
-    CONF_CAR_CAPACITY,
     CONF_CHARGER_PHASES,
+    CONF_CHARGER_START_BUTTON,
+    CONF_CHARGER_STOP_BUTTON,
+    CONF_CHARGING_POWER_L2,
+    CONF_CHARGING_POWER_L3,
+    CONF_CHARGER_CURRENTS,
+    DEVICE_TYPE_CAR,
+    DEVICE_TYPE_CHOICE_KEYS,
     CONF_CHARGER_MIN_A,
     CONF_CHARGER_MAX_A,
     CONF_CAR_SOC,
+    CONF_CAR_SOC_LIMIT,
+    CONF_CAR_LOCATION,
+    CONF_CAR_CONNECTION,
+    CONF_CAR_BATTERY,
+    DEFAULT_CAR_BATTERY,
     CONF_CHARGER_CURRENT,
     CONF_CHARGER_SWITCH,
     CONF_MAIN_FUSE,
@@ -98,11 +109,12 @@ _BATTERY_NUMBERS = {
     CONF_BATTERY_CAPACITY: (DEFAULT_BATTERY_CAPACITY, 0, 100, 0.1),
     CONF_BATTERY_MAX_CHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
     CONF_BATTERY_MAX_DISCHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
-    # An EV charger's fixed facts (v0.16.0); car size 0 = no own charging plan.
-    CONF_CAR_CAPACITY: (0.0, 0, 200, 0.5),
+    # An EV charger's fixed facts (v0.16.0).
     CONF_CHARGER_PHASES: (3, 1, 3, 1),
     CONF_CHARGER_MIN_A: (6, 1, 32, 1),
     CONF_CHARGER_MAX_A: (16, 1, 80, 1),
+    # A car's battery size (v0.17.0).
+    CONF_CAR_BATTERY: (DEFAULT_CAR_BATTERY, 0, 200, 0.5),
 }
 
 _DOMAINS = {
@@ -120,8 +132,16 @@ _DOMAINS = {
     CONF_BATTERY_POWER: SENSOR_DOMAINS,
     CONF_BATTERY_SOC: ["sensor", "number", "input_number"],
     CONF_CAR_SOC: ["sensor", "number", "input_number"],
-    CONF_CHARGER_CURRENT: ["number", "input_number"],
+    CONF_CHARGER_CURRENT: ["number", "input_number", "select", "input_select"],
     CONF_CHARGER_SWITCH: ["switch", "input_boolean"],
+    CONF_CHARGER_START_BUTTON: ["button", "input_button"],
+    CONF_CHARGER_STOP_BUTTON: ["button", "input_button"],
+    CONF_CHARGING_POWER_L2: SENSOR_DOMAINS,
+    CONF_CHARGING_POWER_L3: SENSOR_DOMAINS,
+    **{key: SENSOR_DOMAINS for key in CONF_CHARGER_CURRENTS},
+    CONF_CAR_SOC_LIMIT: ["sensor", "number", "input_number"],
+    CONF_CAR_LOCATION: ["device_tracker", "person"],
+    CONF_CAR_CONNECTION: ["sensor", "binary_sensor"],
 }
 
 # Labels in the device list and the type picker (selector labels cannot be
@@ -136,10 +156,15 @@ _LABELS = {
         "remove": "Remove {name}",
         "heat_pump": "Heat pump",
         "ev_charger": "EV charger",
+        "car": "Car",
         "solar": "Solar panels",
         "battery": "Home battery",
         "other": "Other",
         "none": "No devices yet.",
+        "add_car": "Add a car",
+        "no_cars": "No cars yet. Without a car the charger charges the guest.",
+        "generic": "Generic (1 A steps, lowers the current while charging)",
+        "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stop, set, start to lower)",
     },
     "sv": {
         "done": "Klar",
@@ -149,10 +174,15 @@ _LABELS = {
         "remove": "Ta bort {name}",
         "heat_pump": "Värmepump",
         "ev_charger": "Billaddare",
+        "car": "Bil",
         "solar": "Solceller",
         "battery": "Hemmabatteri",
         "other": "Annat",
         "none": "Inga enheter än.",
+        "add_car": "Lägg till bil",
+        "no_cars": "Inga bilar än. Utan bil laddar laddaren gästen.",
+        "generic": "Generisk (steg om 1 A, sänker strömmen under laddning)",
+        "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stopp, ändra, start för att sänka)",
     },
 }
 
@@ -253,16 +283,23 @@ def _labels(hass) -> dict:
     return _LABELS["sv"] if str(lang).startswith("sv") else _LABELS["en"]
 
 
-def devices_list_schema(labels: dict, devices: list[dict], save: bool) -> vol.Schema:
+def devices_list_schema(
+    labels: dict, devices: list[dict], save: bool, only: str | None = None
+) -> vol.Schema:
+    """The list's actions; ``only`` = a type (the Cars list, v0.17.0)."""
     options = [
         {"value": "done", "label": labels["save"] if save else labels["done"]},
-        {"value": "add", "label": labels["add"]},
+        {"value": "add", "label": labels["add_car"] if only == DEVICE_TYPE_CAR else labels["add"]},
     ]
-    for index, device in enumerate(devices):
+    shown = [
+        (index, device) for index, device in enumerate(devices)
+        if only is None or device[CONF_DEVICE_TYPE] == only
+    ]
+    for index, device in shown:
         options.append(
             {"value": f"edit:{index}", "label": labels["edit"].format(name=device[CONF_DEVICE_NAME])}
         )
-    for index, device in enumerate(devices):
+    for index, device in shown:
         options.append(
             {"value": f"remove:{index}", "label": labels["remove"].format(name=device[CONF_DEVICE_NAME])}
         )
@@ -277,8 +314,12 @@ def devices_list_schema(labels: dict, devices: list[dict], save: bool) -> vol.Sc
     )
 
 
-def devices_text(labels: dict, devices: list[dict]) -> str:
+def devices_text(labels: dict, devices: list[dict], only: str | None = None) -> str:
     """The list shown above the actions."""
+    if only is not None:
+        devices = [d for d in devices if d[CONF_DEVICE_TYPE] == only]
+        if not devices:
+            return labels["no_cars"] if only == DEVICE_TYPE_CAR else labels["none"]
     if not devices:
         return labels["none"]
     return "\n".join(
@@ -305,7 +346,9 @@ def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
     )
 
 
-def device_entities_schema(device_type: str, current: dict | None = None) -> vol.Schema:
+def device_entities_schema(
+    device_type: str, current: dict | None = None, labels: dict | None = None
+) -> vol.Schema:
     """The entities (and for a battery its fixed facts) of a device type,
     prefilled with the current mapping."""
     current = current or {}
@@ -315,6 +358,14 @@ def device_entities_schema(device_type: str, current: dict | None = None) -> vol
         fields[marker] = sel
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
         fields[vol.Optional(key, default=bool(current.get(key)))] = selector.BooleanSelector()
+    for key, choices in DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}).items():
+        value = current.get(key) if current.get(key) in choices else choices[0]
+        fields[vol.Required(key, default=value)] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[{"value": c, "label": (labels or {}).get(c, c)} for c in choices],
+                mode=selector.SelectSelectorMode.LIST,
+            )
+        )
     for key in DEVICE_TYPE_LIST_KEYS.get(device_type, ()):
         # Several sensors (one per roof plane) are summed.
         value = entity_list(current.get(key))
@@ -342,6 +393,9 @@ def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict,
     }
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
         data[key] = bool(user_input.get(key))
+    for key, choices in DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}).items():
+        value = user_input.get(key)
+        data[key] = value if value in choices else choices[0]
     for key in DEVICE_TYPE_LIST_KEYS.get(device_type, ()):
         data[key] = entity_list(user_input.get(key)) or None
     for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
@@ -358,6 +412,7 @@ class _DeviceSteps:
     _editing: int | None = None
     _pending: dict | None = None
     _save_label = False
+    _only: str | None = None        # the Cars list (v0.17.0)
 
     def _seed_devices(self) -> list[dict]:
         if self._devices is None:
@@ -386,6 +441,8 @@ class _DeviceSteps:
             action = str(user_input.get(_DEVICE_ACTION, "done"))
             if action == "add":
                 self._editing, self._pending = None, None
+                if self._only is not None:
+                    return await self.async_step_device_name()
                 return await self.async_step_device()
             if action.startswith("edit:"):
                 index = int(action.split(":", 1)[1])
@@ -401,8 +458,26 @@ class _DeviceSteps:
         labels = _labels(self.hass)
         return self.async_show_form(
             step_id="devices",
-            data_schema=devices_list_schema(labels, devices, self._save_label),
-            description_placeholders={"devices": devices_text(labels, devices)},
+            data_schema=devices_list_schema(labels, devices, self._save_label, self._only),
+            description_placeholders={"devices": devices_text(labels, devices, self._only)},
+        )
+
+    async def async_step_device_name(self, user_input: dict | None = None):
+        """A new device of a set type (the Cars list): only its name."""
+        devices = self._seed_devices()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = str(user_input.get(CONF_DEVICE_NAME) or "").strip()
+            error = name_error(name, [d[CONF_DEVICE_NAME] for d in devices], self._only)
+            if error:
+                errors[CONF_DEVICE_NAME] = error
+            else:
+                self._pending = {CONF_DEVICE_NAME: name, CONF_DEVICE_TYPE: self._only}
+                return await self._async_step_entities(None)
+        return self.async_show_form(
+            step_id="device_name",
+            data_schema=vol.Schema({vol.Required(CONF_DEVICE_NAME, default=""): str}),
+            errors=errors,
         )
 
     async def async_step_device(self, user_input: dict | None = None):
@@ -415,7 +490,7 @@ class _DeviceSteps:
             others = [
                 d[CONF_DEVICE_NAME] for i, d in enumerate(devices) if i != self._editing
             ]
-            error = name_error(name, others)
+            error = name_error(name, others, device_type)
             if error:
                 errors[CONF_DEVICE_NAME] = error
             if device_type not in DEVICE_TYPES:
@@ -461,7 +536,7 @@ class _DeviceSteps:
             current = user_input
         return self.async_show_form(
             step_id=f"device_{device_type}",
-            data_schema=device_entities_schema(device_type, current),
+            data_schema=device_entities_schema(device_type, current, _labels(self.hass)),
             errors=errors,
             description_placeholders={"name": pending.get(CONF_DEVICE_NAME, "")},
         )
@@ -470,6 +545,9 @@ class _DeviceSteps:
         return await self._async_step_entities(user_input)
 
     async def async_step_device_ev_charger(self, user_input: dict | None = None):
+        return await self._async_step_entities(user_input)
+
+    async def async_step_device_car(self, user_input: dict | None = None):
         return await self._async_step_entities(user_input)
 
     async def async_step_device_other(self, user_input: dict | None = None):
@@ -552,7 +630,14 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
         )
 
     async def async_step_init(self, user_input: dict | None = None):
-        return self.async_show_menu(step_id="init", menu_options=["devices", "house"])
+        return self.async_show_menu(
+            step_id="init", menu_options=["devices", "cars", "house"]
+        )
+
+    async def async_step_cars(self, user_input: dict | None = None):
+        """Only the cars (v0.17.0, like Configure -> Cars in EV Smart Charger)."""
+        self._only = DEVICE_TYPE_CAR
+        return await self.async_step_devices()
 
     async def _async_devices_done(self):
         return self._save(self._device_data())

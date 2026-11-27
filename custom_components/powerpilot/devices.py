@@ -29,6 +29,16 @@ from .const import (
     CONF_SOLAR_POWER,
     DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_BOOL_KEYS,
+    DEVICE_TYPE_CHOICE_KEYS,
+    DEVICE_TYPE_EV_CHARGER,
+    CONF_CAR_BATTERY,
+    CONF_CAR_CAPACITY,
+    CONF_CAR_SOC,
+    CONF_CHARGER_START_BUTTON,
+    CONF_CHARGER_STOP_BUTTON,
+    DEFAULT_CAR_BATTERY,
+    LEGACY_CAR_NAME,
+    LEGACY_CAR_SLUG,
     DEVICE_TYPE_LIST_KEYS,
     DEVICE_TYPE_NUMBER_KEYS,
     DEVICE_TYPE_SOLAR,
@@ -50,6 +60,8 @@ from .const import (
     CONF_HP_RUNNING,
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_TYPE_KEYS,
+    DEVICE_TYPE_CAR,
+    RESERVED_CAR_NAMES,
     DEVICE_TYPES,
     HEAT_PUMP_KEYS,
     LEGACY_HEAT_PUMP_NAME,
@@ -96,6 +108,9 @@ def clean_device(device) -> dict | None:
         cleaned[key] = entity_list(device.get(key)) or None
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
         cleaned[key] = bool(device.get(key))
+    for key, choices in DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}).items():
+        value = device.get(key)
+        cleaned[key] = value if value in choices else choices[0]
     for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
         try:
             cleaned[key] = max(0.0, float(device.get(key) or 0))
@@ -120,6 +135,7 @@ def devices_from_config(config: dict) -> list[dict]:
                 continue
             seen.add(cleaned[CONF_DEVICE_SLUG])
             devices.append(cleaned)
+        devices += legacy_cars(stored, devices)
     elif has_heat_pump(config):
         legacy = {
             CONF_DEVICE_NAME: LEGACY_HEAT_PUMP_NAME,
@@ -131,6 +147,36 @@ def devices_from_config(config: dict) -> list[dict]:
     if not config.get(CONF_HOUSE_DEVICES_MOVED):
         devices += legacy_house_devices(config, devices)
     return devices
+
+
+def legacy_cars(stored: list, devices: list[dict]) -> list[dict]:
+    """v0.16.0 kept the car's level and battery size on the charger. The
+    first charger with a car level becomes the car "Car" (v0.17.0), unless
+    a car exists already."""
+    if any(d[CONF_DEVICE_TYPE] == DEVICE_TYPE_CAR for d in devices):
+        return []
+    for device in stored:
+        if (
+            isinstance(device, dict)
+            and device.get(CONF_DEVICE_TYPE) == DEVICE_TYPE_EV_CHARGER
+            and isinstance(device.get(CONF_CAR_SOC), str)
+            and device.get(CONF_CAR_SOC)
+        ):
+            try:
+                capacity = float(device.get(CONF_CAR_CAPACITY) or 0)
+            except (TypeError, ValueError):
+                capacity = 0.0
+            car = clean_device({
+                CONF_DEVICE_NAME: LEGACY_CAR_NAME,
+                CONF_DEVICE_TYPE: DEVICE_TYPE_CAR,
+                CONF_DEVICE_SLUG: make_slug(
+                    LEGACY_CAR_SLUG, DEVICE_TYPE_CAR, [d[CONF_DEVICE_SLUG] for d in devices]
+                ),
+                CONF_CAR_SOC: device[CONF_CAR_SOC],
+                CONF_CAR_BATTERY: capacity if capacity > 0 else DEFAULT_CAR_BATTERY,
+            })
+            return [car] if car else []
+    return []
 
 
 def legacy_house_devices(config: dict, devices: list[dict]) -> list[dict]:
@@ -204,15 +250,27 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
         if not entities.get(CONF_BATTERY_POWER) and not entities.get(CONF_BATTERY_SOC):
             return {CONF_BATTERY_POWER: "power_or_level_required"}
         return {}
+    if device_type == DEVICE_TYPE_CAR:
+        return {}  # a car without sensors still has its name and size
+    if device_type == DEVICE_TYPE_EV_CHARGER:
+        # Start / stop buttons work only as a pair (EV Smart Charger).
+        start = entities.get(CONF_CHARGER_START_BUTTON)
+        stop = entities.get(CONF_CHARGER_STOP_BUTTON)
+        if bool(start) != bool(stop):
+            key = CONF_CHARGER_STOP_BUTTON if start else CONF_CHARGER_START_BUTTON
+            return {key: "buttons_both_required"}
     if not entities.get(CONF_DEVICE_POWER) and not entities.get(CONF_DEVICE_ENERGY):
         return {CONF_DEVICE_POWER: "power_or_energy_required"}
     return {}
 
 
-def name_error(name: str, others) -> str | None:
-    """None when the name can be used, else the error key."""
+def name_error(name: str, others, device_type: str | None = None) -> str | None:
+    """None when the name can be used, else the error key. A car may not be
+    called "Guest" (the profile without sensors, v0.17.0)."""
     if not name:
         return "name_required"
+    if device_type == DEVICE_TYPE_CAR and name.casefold() in RESERVED_CAR_NAMES:
+        return "car_name_reserved"
     if name.casefold() in {str(o).casefold() for o in others}:
         return "name_exists"
     return None
