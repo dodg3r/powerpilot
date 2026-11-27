@@ -387,6 +387,8 @@ const TEXT = {
         start_block: "start blocked for {s}",
       },
       legendCharge: "Planned charging",
+      readSolar: "Planned charging on solar",
+      chartEnds: "Ends at the ready time, {at}",
       car: "Car",
       guest: "Guest",
       carNote: "Guest = a car without sensors, charged on the cheapest hours before the ready-by time. A car that comes home and is plugged in is picked by itself.",
@@ -742,6 +744,8 @@ const TEXT = {
       },
       trip: "stopp",
       legendCharge: "Planerad laddning",
+      readSolar: "Planerad laddning på sol",
+      chartEnds: "Slutar vid klar-tiden, {at}",
       car: "Bil",
       guest: "Gäst",
       carNote: "Gäst = en bil utan sensorer, som laddas de billigaste timmarna före klar-tiden. En bil som kommer hem och kopplas in väljs av sig själv.",
@@ -1125,8 +1129,9 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
     this._mountMenu();
     // Tap a column to read its price and decision (touch has no hover).
+    // Hovering with a mouse reads it too (v0.31.0).
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
-      node.addEventListener("click", () => {
+      const read = () => {
         const data = this._cols;
         const col = data && data.cols[Number(node.dataset.idx)];
         if (!col) return;
@@ -1134,7 +1139,9 @@ class PowerPilotPanel extends HTMLElement {
         this.shadowRoot.querySelectorAll("[data-idx]").forEach((n) => n.classList.toggle("sel", n === node));
         const out = this.shadowRoot.querySelector("[data-readout]");
         if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
-      });
+      };
+      node.addEventListener("click", read);
+      node.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") read(); });
     });
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
       node.addEventListener("click", () => {
@@ -1989,6 +1996,11 @@ class PowerPilotPanel extends HTMLElement {
       if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
+    }
+    // A device plan hour (v0.31.0): what the device does in it.
+    if (col.planLabel) {
+      parts.push(["charge", "solar"].includes(col.kind)
+        ? `<span class="act a-${col.kind}">${col.planLabel}</span>` : `<span>${col.planLabel}</span>`);
     }
     // The battery level: planned at the end of a coming hour, measured at
     // the end of a past one (v0.13.0, was a bare percentage).
@@ -2846,16 +2858,7 @@ class PowerPilotPanel extends HTMLElement {
       const excluded = a.fuse_mode && a.fuse_mode !== "none" ? `<p class="muted small">${e.priority.excluded}</p>` : "";
       return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p>${excluded}</div>`;
     }
-    const hours = Array.isArray(a.hours) ? a.hours : [];
-    const cells = hours.map((hour, i) => {
-      const date = new Date(hour.start);
-      const on = hour.charge ? 1 : (hour.cheapest ? 0.35 : 0);
-      const solar = hour.charge && Number(hour.surplus_kwh) > 0;
-      const tick = date.getHours() % 3 === 0
-        ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
-      return `<div class="sched-cell ev${i === 0 ? " now" : ""}${solar ? " solar" : ""}${!hour.charge && hour.cheapest ? " cheap" : ""}${hour.reserve ? " blocked" : ""}"
-        title="${this._hourLabel(hour.start)}"><i style="height:${on * 100}%"></i>${tick}</div>`;
-    }).join("");
+    const chart = this._evChart(t, a);
     const control = a.mode === "control";
     const now = e.states[st.state] || e.states.idle;
     const reason = e.reasons[a.reason] || "";
@@ -2901,16 +2904,108 @@ class PowerPilotPanel extends HTMLElement {
         ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
         ${a.fuse_gave_way ? `<p class="muted small">${e.priority.gaveWay}</p>` : ""}
-        ${cells ? `<div class="sched">${cells}</div>
-        <div class="np-legend">
-          <span><i class="dot a-charge"></i>${e.legendCharge}</span>
-          ${(a.cheapest_hours || []).length ? `<span><i class="dot a-cheap"></i>${e.legendCheap}</span>` : ""}
-          ${Number(a.solar_hours) > 0 ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : ""}
-        </div>` : ""}
+        ${chart}
         <div class="stats">
           ${stats.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
       </div>`;
+  }
+
+  // The charge plan as a price chart (v0.31.0), like the Overview's.
+  // Planned charging filled purple (yellow on solar), the cheapest hours
+  // only outlined, the sunny-day reserve striped; it ends at the ready time.
+  _evChart(t, a) {
+    const e = t.ev;
+    const hours = Array.isArray(a.hours) ? a.hours : [];
+    const byHour = a.planned_kwh_by_hour && typeof a.planned_kwh_by_hour === "object" ? a.planned_kwh_by_hour : {};
+    const kwhAt = (start) => {
+      const ms = new Date(start).getTime();
+      const key = Object.keys(byHour).find((k) => new Date(k).getTime() === ms);
+      return key ? Number(byHour[key]) || 0 : 0;
+    };
+    const cols = hours.map((h) => {
+      const kind = h.charge ? (Number(h.surplus_kwh) > 0 ? "solar" : "charge") : h.cheapest ? "cheap" : "";
+      return {
+        start: h.start, price: h.price, ev: h.charge ? kwhAt(h.start) : 0, kind, reserve: !!h.reserve,
+        planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : kind === "cheap" ? e.legendCheap : "",
+      };
+    });
+    const has = (k) => cols.some((c) => c.kind === k);
+    const legend = [
+      has("charge") || !has("solar") ? `<span><i class="dot a-charge"></i>${e.legendCharge}</span>` : "",
+      has("solar") ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : "",
+      has("cheap") ? `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>` : "",
+      a.deadline ? `<span>${e.chartEnds.replace("{at}", this._untilLabel(a.deadline))}</span>` : "",
+    ].join("");
+    return this._planChart(t, cols, legend);
+  }
+
+  // A heat pump's schedule as a price chart (v0.31.0): run hours filled
+  // purple (yellow on solar), hours held back by the outdoor limit outlined.
+  _hpChart(t, a) {
+    const h = t.hp;
+    const cols = a.hours.map((hour) => {
+      const run = Number(hour.run) || 0;
+      const blocked = !run && Number(hour.scheduled) > 0;
+      const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
+      return {
+        start: hour.start, price: hour.price, kind,
+        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? h.legendRun : kind === "blocked" ? h.legendBlocked : "",
+      };
+    });
+    const has = (k) => cols.some((c) => c.kind === k);
+    const legend = [
+      `<span><i class="dot a-charge"></i>${h.legendRun}</span>`,
+      has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
+      has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
+    ].join("");
+    return this._planChart(t, cols, legend);
+  }
+
+  // A device's plan over the prices (v0.31.0), in the Overview chart's
+  // design: bar height = the hour's price, colour = what the device does,
+  // tap or hover to read. ``cols``: start, price, kind (charge / solar /
+  // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
+  _planChart(t, cols, legend) {
+    if (!cols.length) return "";
+    const priceState = this._hass.states[PRICE];
+    const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
+    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    const min = known.length ? Math.min(...known) : 0;
+    const max = known.length ? Math.max(...known) : 0;
+    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
+    const axisVals = !known.length ? [] : max > min ? [max, (max + min) / 2, min] : [max];
+    const axis = axisVals.map((v) => `
+      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
+        <span class="np-axis">${this._num(v, 2)}</span>
+      </div>`).join("");
+    let selIdx = cols.findIndex((c) => c.start === this._sel);
+    if (selIdx < 0) selIdx = 0;
+    this._cols = { cols, unit };
+    const step = cols.length > 24 ? 4 : 3;
+    const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked" };
+    const bars = cols.map((c, idx) => {
+      const hasPrice = this._hasPrice(c.price);
+      const height = hasPrice ? Math.round(pct(Number(c.price))) : 6;
+      const cls = [
+        "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
+        hasPrice ? "" : "unknown", idx === 0 ? "now" : "",
+      ].filter(Boolean).join(" ");
+      const label = new Date(c.start).getHours() % step === 0 ? this._hourLabel(c.start) : "";
+      return `
+        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
+          title="${this._hourLabel(c.start)}:00 · ${this._priceText(c.price, unit)}">
+          <div class="${cls}" style="height:${height}%"></div>
+          <span class="np-tick">${label}</span>
+        </div>`;
+    }).join("");
+    return `
+      <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
+      <div class="np-chart plan-chart">
+        <div class="np-grid" aria-hidden="true">${axis}</div>
+        ${bars}
+      </div>
+      <div class="np-legend">${legend}</div>`;
   }
 
   // The charger's place when the fuse runs short (v0.28.0): "1 of 2 · high".
@@ -3076,17 +3171,7 @@ class PowerPilotPanel extends HTMLElement {
     if (a.mode !== "shadow" || !Array.isArray(a.hours) || !a.hours.length) {
       return `<div class="card"><h2>${h.title}</h2><p class="muted">${h.readNote}</p></div>`;
     }
-    const cells = a.hours.map((hour, i) => {
-      const date = new Date(hour.start);
-      const run = Number(hour.run) || 0;
-      const blocked = !run && Number(hour.scheduled) > 0;
-      const solar = run > 0 && Number(hour.surplus_kwh) > 0;
-      const tick = date.getHours() % 3 === 0
-        ? `<span class="sched-tick">${String(date.getHours()).padStart(2, "0")}</span>` : "";
-      return `<div class="sched-cell${i === 0 ? " now" : ""}${blocked ? " blocked" : ""}${solar ? " solar" : ""}"
-        title="${this._hourLabel(hour.start)}">
-        <i style="height:${(run * 100).toFixed(0)}%"></i>${tick}</div>`;
-    }).join("");
+    const chart = this._hpChart(t, a);
     const reason = h.reasons[a.reason] || "";
     return `
       <div class="card">
@@ -3095,12 +3180,7 @@ class PowerPilotPanel extends HTMLElement {
           <b>${st.state === "run" ? h.wouldRun : h.wouldRest}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
-        <div class="sched">${cells}</div>
-        <div class="np-legend">
-          <span><i class="dot a-charge"></i>${h.legendRun}</span>
-          ${Number(a.solar_hours) > 0 ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : ""}
-          ${a.outdoor_limit ? `<span><i class="dot blocked"></i>${h.legendBlocked}</span>` : ""}
-        </div>
+        ${chart}
         <div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
             <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
@@ -3857,6 +3937,17 @@ const STYLE = `
   .np-bar.a-solar { background: linear-gradient(180deg, var(--pp-solar), color-mix(in srgb, var(--pp-solar) 60%, #c77d00)); }
   .np-bar.a-discharge { background: linear-gradient(180deg, var(--pp-green), color-mix(in srgb, var(--pp-green) 65%, #0b6b2a)); }
   .np-bar.unknown { opacity: 0.4; }
+  /* Charge plan (v0.31.0): the cheapest hours only outlined, so planned
+     charging (filled) stands out. */
+  .np-bar.plan-cheap { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pp-purple) 70%, transparent); }
+  .np-bar.plan-blocked { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--pp-solar); }
+  .dot.plan-blocked { background: transparent; box-shadow: inset 0 0 0 1.5px var(--pp-solar); }
+  .np-bar.reserve { background-image: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--pp-solar) 35%, transparent) 0 3px, transparent 3px 6px); }
+  .dot.plan-cheap { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+    box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pp-purple) 70%, transparent); }
   .np-bar.past { opacity: 0.4; }
   .np-bar.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
   .np-col.sel .np-bar { outline: 2px solid var(--pp-purple); outline-offset: 1px; }
