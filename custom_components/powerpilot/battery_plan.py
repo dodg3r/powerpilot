@@ -467,6 +467,9 @@ class BatteryPlanner:
                 "action": p.action,
                 "reason": p.reason,
                 "soc": p.soc_end,
+                # The level at the start of the hour (v0.19.1): the chart
+                # draws each hour from its start to its end level.
+                "soc_start": p.soc_start,
                 "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
                 "load_kwh": round(h.load_kwh, 2),
                 "ev_kwh": round(h.ev_kwh, 2),

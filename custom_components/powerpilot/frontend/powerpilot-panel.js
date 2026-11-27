@@ -59,6 +59,8 @@ const GUEST_CAR = "Guest";
 const FUSE = "sensor.powerpilot_main_fuse";
 // Longest a render is held for a pressed pointer (ms).
 const HOLD_MS = 3000;
+// Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
+const SELECT_HOLD_MS = 30000;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 const TAB_KEY = "powerpilot-tab";
@@ -669,14 +671,33 @@ class PowerPilotPanel extends HTMLElement {
     this._pointer = 0;
     this._pending = false;
     this.shadowRoot.addEventListener("pointerdown", () => { this._pointer = Date.now(); }, true);
-    this._release = () => {
-      if (!this._pointer) return;
-      this._pointer = 0;
+    this._catchUp = () => {
       if (!this._pending) return;
       this._pending = false;
       // After the click that follows the release.
       setTimeout(() => { if (this._hass) this.hass = this._hass; }, 0);
     };
+    this._release = () => {
+      if (!this._pointer) return;
+      this._pointer = 0;
+      this._catchUp();
+    };
+    // v0.19.1: an open dropdown closed by itself, because a state change
+    // re-rendered the page and replaced the select while its list was open.
+    // Renders now also wait while a select has focus (at most 30 s) and
+    // catch up once a choice is made or the select loses focus.
+    this._select = 0;
+    const isSelect = (ev) => ev.target && ev.target.tagName === "SELECT";
+    this.shadowRoot.addEventListener("focusin", (ev) => {
+      if (isSelect(ev)) this._select = Date.now();
+    }, true);
+    const leave = (ev) => {
+      if (!isSelect(ev) || !this._select) return;
+      this._select = 0;
+      this._catchUp();
+    };
+    this.shadowRoot.addEventListener("focusout", leave, true);
+    this.shadowRoot.addEventListener("change", leave, true);
   }
 
   connectedCallback() {
@@ -704,7 +725,8 @@ class PowerPilotPanel extends HTMLElement {
       })
       .join("#") + `#${hass.language}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     if (key === this._key) return;
-    if (this._pointer && Date.now() - this._pointer < HOLD_MS) {
+    if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
+      || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) {
       this._pending = true;
       return;
     }
@@ -1042,7 +1064,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh, temp: h.temp,
+        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: h.ev_kwh, temp: h.temp,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -1160,12 +1182,21 @@ class PowerPilotPanel extends HTMLElement {
         </div>`;
     }).join("");
 
-    // Planned battery level as a line over the bars (details).
+    // Planned battery level as a line over the bars (details). Each hour's
+    // level is its END level (v0.19.1): it is drawn at the hour's right edge,
+    // from the level at its start (the hour before, else ``soc_start``) at
+    // its left edge. Before, the end level sat at the bar's centre, so the
+    // line seemed to fall about half an hour too early.
     let socLine = "";
     if (this._details && planned) {
-      const points = cols.map((c, i) => (this._hasPrice(c.soc)
-        ? `${(i + 0.5).toFixed(2)},${(100 - Math.max(0, Math.min(100, Number(c.soc)))).toFixed(1)}`
-        : null)).filter(Boolean);
+      const y = (v) => (100 - Math.max(0, Math.min(100, Number(v)))).toFixed(1);
+      const points = [];
+      cols.forEach((c, i) => {
+        if (!this._hasPrice(c.soc)) return;
+        const before = i > 0 && this._hasPrice(cols[i - 1].soc) ? cols[i - 1].soc : c.socStart;
+        if (!points.length && this._hasPrice(before)) points.push(`${i},${y(before)}`);
+        points.push(`${i + 1},${y(c.soc)}`);
+      });
       if (points.length > 1) {
         socLine = `
           <svg class="np-soc" viewBox="0 0 ${cols.length} 100" preserveAspectRatio="none" aria-hidden="true">
