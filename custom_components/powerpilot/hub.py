@@ -37,13 +37,15 @@ from .const import (
     CONF_DEVICE_TYPE,
     DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_HEAT_PUMP,
+    DEVICE_TYPE_SOLAR,
+    HP_RUNNING_W,
     DOMAIN,
     MANUFACTURER,
     VERSION,
     UPDATE_INTERVAL_SECONDS,
     has_planner,
 )
-from .battery_plan import BatteryPlanner, PlanSnapshot
+from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import devices_from_config, effective_config
 from .ev_plan import add_charging
@@ -52,7 +54,15 @@ from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG
 from .heat_pump import _number
-from .weather import forecast_temps
+from .weather import forecast_temps, temps_ahead
+from .solar_surplus import (
+    HourlyLoad,
+    PowerWhileRunning,
+    SolarDay,
+    effective_prices,
+    surplus_ahead,
+    surplus_by_hour,
+)
 from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_prices
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
@@ -86,15 +96,32 @@ class Device:
             ScheduleSettings() if self.type == DEVICE_TYPE_HEAT_PUMP else None
         )
         self.plan: HeatPumpPlan | None = None
+        # The heat pump's power when it runs, for the solar surplus (v0.15.0).
+        self.running_power = PowerWhileRunning()
 
     def read(self) -> None:
         self.snapshot = self.reader.read()
+        if self.type == DEVICE_TYPE_HEAT_PUMP and self.snapshot is not None:
+            if getattr(self.snapshot, "power_source", None) == "sensor":
+                self.running_power.add(self.snapshot.power_w, HP_RUNNING_W)
 
-    def update_plan(self, current_hour: datetime, prices: dict) -> None:
+    def update_plan(
+        self,
+        current_hour: datetime,
+        prices: dict,
+        surplus: dict | None = None,
+        sell: dict | None = None,
+    ) -> None:
         if self.settings is None:
             return
         outdoor = getattr(self.snapshot, "outdoor_c", None)
-        self.plan = plan_heat_pump(self.settings, current_hour, prices, outdoor)
+        effective = (
+            effective_prices(prices, sell or {}, surplus, self.running_power.kw)
+            if surplus else None
+        )
+        self.plan = plan_heat_pump(
+            self.settings, current_hour, prices, outdoor, effective, surplus
+        )
 
     def device_info(self, entry_id: str) -> DeviceInfo:
         """The device's own Home Assistant device, under PowerPilot's."""
@@ -136,6 +163,13 @@ class PowerPilotHub:
         self._logged: dict[str, tuple] = {}
         # Outdoor temperature ahead from the weather forecast (v0.14.0).
         self._temp_forecast: dict[datetime, float] = {}
+        # Solar surplus ahead and solar's worth today (v0.15.0). Without a
+        # battery planner the hub learns the house use itself.
+        self._hourly_load = HourlyLoad()
+        self.solar_day = SolarDay()
+        self.surplus: dict[datetime, float] = {}
+        self.surplus_today: dict = {}
+        self.export_price: float | None = None
 
     @property
     def plan_snapshot(self) -> PlanSnapshot | None:
@@ -429,6 +463,44 @@ class PowerPilotHub:
 
         self.hass.loop.call_soon(run)
 
+    @property
+    def has_solar(self) -> bool:
+        return any(d.type == DEVICE_TYPE_SOLAR for d in self.devices)
+
+    def _update_solar(
+        self, now: datetime, current_hour: datetime, prices: dict[datetime, float]
+    ) -> None:
+        """Solar surplus per hour ahead (forecast minus house use) and the
+        worth of the solar used at home and sold today (v0.15.0)."""
+        house = self.house_snapshot
+        outdoor = self.outdoor_temp()
+        # The spot price is what sold solar earns.
+        self.export_price = self._raw_prices.get(current_hour)
+        if self.planner is None and house is not None:
+            self._hourly_load.add(now, current_hour, house.house_w, outdoor)
+        if not self.has_solar:
+            self.surplus, self.surplus_today = {}, {}
+            return
+        if house is not None and house.solar_w is not None and house.grid_w is not None:
+            export = max(0.0, -house.grid_w)
+            self.solar_day.add(
+                now, max(0.0, house.solar_w - export), export,
+                prices.get(current_hour), self.export_price,
+            )
+        starts = sorted(s for s in prices if s >= current_hour)
+        if not starts:
+            starts = [current_hour + timedelta(hours=i) for i in range(24)]
+        solar = solar_by_hour(self.hass, self.config, starts)
+        profile = self.planner.load if self.planner is not None else self._hourly_load.profile
+        temps = temps_ahead(starts, self._temp_forecast, outdoor)
+        load = {
+            s: profile.estimate(dt_util.as_local(s).hour, temps.get(s)) for s in starts
+        }
+        self.surplus = surplus_by_hour(solar, load)
+        self.surplus_today = surplus_ahead(
+            self.surplus, prices, self._raw_prices, dt_util.as_local(current_hour).date()
+        )
+
     @callback
     def refresh(self) -> None:
         for device in self.devices:
@@ -449,9 +521,13 @@ class PowerPilotHub:
             "Price snapshot: source %s, %d hours ahead, now %s",
             self._price_source, len(self.price_snapshot.hours), self.price_snapshot.current,
         )
+        try:
+            self._update_solar(now, current_hour, prices)
+        except Exception:  # noqa: BLE001 - solar must never stop the hub
+            _LOGGER.exception("Solar surplus failed")
         for device in self.devices:
             try:
-                device.update_plan(current_hour, prices)
+                device.update_plan(current_hour, prices, self.surplus, self._raw_prices)
             except Exception:  # noqa: BLE001 - a schedule must never stop the hub
                 _LOGGER.exception("Heat pump schedule failed")
             plan = device.plan

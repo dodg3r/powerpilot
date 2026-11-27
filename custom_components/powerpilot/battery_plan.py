@@ -398,48 +398,10 @@ class BatteryPlanner:
     # ---------- the plan ----------
 
     def _solar_by_hour(self, starts: list[datetime]) -> dict[datetime, float]:
-        solar: dict[datetime, float] = {}
-        if not starts:
-            return solar
-        today = dt_util.as_local(starts[0]).date()
-        for key, day in (
-            (CONF_SOLAR_FORECAST_TODAY, today),
-            (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
-        ):
-            total = self._forecast_kwh(key)
-            if not total:
-                continue
-            sunrise, sunset = self._sun(day)
-            day_starts = [s for s in starts if dt_util.as_local(s).date() == day]
-            solar.update(distribute_solar(total, sunrise, sunset, day_starts))
-        return solar
+        return solar_by_hour(self.hass, self.config, starts)
 
     def _forecast_kwh(self, key: str) -> float | None:
-        """The sum of the mapped forecast sensors (e.g. one per roof plane).
-
-        Sensors without a value are left out; None when none has one.
-        """
-        values = []
-        for entity_id in entity_list(self.config.get(key)):
-            state = self.hass.states.get(entity_id)
-            if state is None:
-                continue
-            kwh = energy_to_kwh(
-                _number(state.state), state.attributes.get("unit_of_measurement")
-            )
-            if kwh is not None:
-                values.append(kwh)
-        return sum(values) if values else None
-
-    def _sun(self, day: date) -> tuple[datetime | None, datetime | None]:
-        try:
-            sunrise = get_astral_event_date(self.hass, SUN_EVENT_SUNRISE, day)
-            sunset = get_astral_event_date(self.hass, SUN_EVENT_SUNSET, day)
-        except Exception:  # noqa: BLE001 - no location: no solar in the plan
-            return None, None
-        if sunrise is None or sunset is None:
-            return None, None
-        return dt_util.as_local(sunrise), dt_util.as_local(sunset)
+        return forecast_kwh(self.hass, self.config, key)
 
     def _plan(
         self,
@@ -540,3 +502,54 @@ def _parse(value) -> datetime | None:
         return datetime.fromisoformat(value)
     except ValueError:
         return None
+
+
+# ---------- the solar forecast (also used without a battery, v0.15.0) ----------
+
+
+def solar_by_hour(
+    hass: HomeAssistant, config: dict, starts: list[datetime]
+) -> dict[datetime, float]:
+    """The solar forecast today / tomorrow spread over the given hours (kWh)."""
+    solar: dict[datetime, float] = {}
+    if not starts:
+        return solar
+    today = dt_util.as_local(starts[0]).date()
+    for key, day in (
+        (CONF_SOLAR_FORECAST_TODAY, today),
+        (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
+    ):
+        total = forecast_kwh(hass, config, key)
+        if not total:
+            continue
+        sunrise, sunset = _sun(hass, day)
+        day_starts = [s for s in starts if dt_util.as_local(s).date() == day]
+        solar.update(distribute_solar(total, sunrise, sunset, day_starts))
+    return solar
+
+
+def forecast_kwh(hass: HomeAssistant, config: dict, key: str) -> float | None:
+    """The sum of the mapped forecast sensors (e.g. one per roof plane).
+
+    Sensors without a value are left out; None when none has one.
+    """
+    values = []
+    for entity_id in entity_list(config.get(key)):
+        state = hass.states.get(entity_id)
+        if state is None:
+            continue
+        kwh = energy_to_kwh(_number(state.state), state.attributes.get("unit_of_measurement"))
+        if kwh is not None:
+            values.append(kwh)
+    return sum(values) if values else None
+
+
+def _sun(hass: HomeAssistant, day: date) -> tuple[datetime | None, datetime | None]:
+    try:
+        sunrise = get_astral_event_date(hass, SUN_EVENT_SUNRISE, day)
+        sunset = get_astral_event_date(hass, SUN_EVENT_SUNSET, day)
+    except Exception:  # noqa: BLE001 - no location: no solar in the plan
+        return None, None
+    if sunrise is None or sunset is None:
+        return None, None
+    return dt_util.as_local(sunrise), dt_util.as_local(sunset)

@@ -77,6 +77,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   entity's forecast (hourly / 3-hourly, else daily high-low middle), the
   temperature now where it does not reach (v0.14.0). The hub reads the
   `forecast` attribute or `weather.get_forecasts` (newer HA), every 30 min
+- `solar_surplus.py` — pure (v0.15.0): surplus per hour (solar forecast
+  minus house use), effective price for a load (the surplus part at the
+  spot price), `SolarDay` (solar used at home / sold today and their
+  worth), `HourlyLoad` (house use learnt without a battery planner),
+  `PowerWhileRunning`. The forecast spread is `battery_plan.solar_by_hour`
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -151,6 +156,31 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.15.0
+- Solar surplus steers the heat pumps. With solar panels (with or without
+  a battery) PowerPilot forecasts the surplus per hour (the solar forecast
+  spread over the day minus the house use estimate, which follows the
+  outdoor temperature). A heat pump on Auto counts the part of its power
+  the surplus covers at what that solar would sell for (the spot price),
+  so its run hours move onto the sun when that is cheaper than the
+  cheapest grid hours. The heat pump's power is learnt from its power
+  sensor (2 kW until seen). Without a battery planner the hub learns the
+  house use per clock hour itself (not kept over restarts yet).
+- What solar is worth: the solar tab shows the solar used at home today
+  (worth the total price) against the solar sold (worth the spot price),
+  the price to use and to sell now, and the surplus left of the day with
+  its worth either way. `sensor.powerpilot_house`: new attributes
+  `export_price`, `solar_today`, `solar_surplus_today`, `surplus_hours`.
+- `sensor.powerpilot_<slug>_schedule`: new attributes `solar_hours` and
+  `running_kw`; each hour has `surplus_kwh` and `effective_price`. The
+  schedule marks run hours on solar in yellow.
+- Overview: a new Automation card lists the devices on automation (heat
+  pump or home battery in Shadow, an EV charger with a charge plan), what
+  they draw now in total, each one's status, power and planned run (and
+  hours on solar); the rest are listed as read only. No controls.
+- EV charging is still planned by EV Smart Charger; PowerPilot moves it
+  onto solar once EV moves in as a Shadow module.
 
 ### v0.14.1
 - FIX: after an update the PowerPilot page could keep running the old
