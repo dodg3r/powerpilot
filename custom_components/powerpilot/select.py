@@ -13,8 +13,8 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DEVICE_MODES_OFFERED, DOMAIN
-from .device_settings import DAY_NAMES, DeviceSettingEntity, heat_pumps
+from .const import DEVICE_MODES_OFFERED, DOMAIN, EV_MODES_OFFERED
+from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
 
@@ -42,6 +42,14 @@ async def async_setup_entry(
                     DeviceSelect(hub, entry, device, f"{day}_{part}", f"{day}_{part}",
                                  f"{name} {label}", icon, list(TIME_OPTIONS))
                 )
+    # EV chargers (v0.16.0): Read / Shadow / Control and the "ready by" time.
+    for device in ev_chargers(hub):
+        entities += [
+            DeviceSelect(hub, entry, device, "mode", "mode", "Mode",
+                         "mdi:ev-station", list(EV_MODES_OFFERED)),
+            DeviceSelect(hub, entry, device, "ready_by", "ready_by", "Ready by",
+                         "mdi:clock-check-outline", list(TIME_OPTIONS)),
+        ]
     async_add_entities(entities)
 
 

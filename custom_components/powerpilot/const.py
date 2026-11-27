@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.15.1"
+VERSION = "0.16.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -33,7 +33,16 @@ CONF_BATTERY_SOC = "battery_soc"
 CONF_OUTDOOR_TEMP = "outdoor_temp"
 CONF_WEATHER = "weather_entity"
 WEATHER_REFRESH_SECONDS = 30 * 60
-HOUSE_ENTITY_KEYS = (CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_OUTDOOR_TEMP, CONF_WEATHER)
+# Main fuse (v0.16.0): its size, a margin and a current sensor per phase
+# (else the grid power is split evenly over the phases).
+CONF_MAIN_FUSE = "main_fuse"
+CONF_FUSE_MARGIN = "fuse_margin"
+CONF_PHASE_CURRENTS = ("phase_current_l1", "phase_current_l2", "phase_current_l3")
+DEFAULT_FUSE_MARGIN = 1.0
+HOUSE_ENTITY_KEYS = (
+    CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_OUTDOOR_TEMP, CONF_WEATHER,
+) + CONF_PHASE_CURRENTS
+HOUSE_NUMBER_KEYS = (CONF_MAIN_FUSE, CONF_FUSE_MARGIN)
 HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)
 
 # Electricity price (v0.2.0).
@@ -98,6 +107,9 @@ DEVICE_MODE_SHADOW = "shadow"
 DEVICE_MODE_CONTROL = "control"
 # The modes the user can pick (Control is hidden on purpose).
 DEVICE_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW]
+# EV chargers (v0.16.0): Control is offered, so PowerPilot may set the
+# charger's current and start / stop it. Battery and heat pump stay without.
+EV_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL]
 DEFAULT_DEVICE_MODE = DEVICE_MODE_READ
 
 # Heat pump (generic, read only). Every role is an entity the user picks.
@@ -170,6 +182,16 @@ CONF_DEVICE_ENERGY = "device_energy"
 CONF_CHARGER_STATUS = "charger_status"
 # An EV charger's charge plan sensor, e.g. EV Smart Charger's (v0.10.0).
 CONF_CHARGE_PLAN = "charge_plan"
+# PowerPilot's own EV charging (v0.16.0): the car's level, the charger's
+# current setting and on / off, and fixed facts.
+CONF_CAR_SOC = "car_soc"
+CONF_CHARGER_CURRENT = "charger_current"
+CONF_CHARGER_SWITCH = "charger_switch"
+CONF_CAR_CAPACITY = "car_capacity"
+CONF_CHARGER_PHASES = "charger_phases"
+CONF_CHARGER_MIN_A = "charger_min_a"
+CONF_CHARGER_MAX_A = "charger_max_a"
+EV_NUMBER_KEYS = (CONF_CAR_CAPACITY, CONF_CHARGER_PHASES, CONF_CHARGER_MIN_A, CONF_CHARGER_MAX_A)
 DEVICE_TYPE_KEYS = {
     DEVICE_TYPE_HEAT_PUMP: HEAT_PUMP_KEYS,
     DEVICE_TYPE_EV_CHARGER: (
@@ -177,6 +199,9 @@ DEVICE_TYPE_KEYS = {
         CONF_CHARGER_STATUS,
         CONF_DEVICE_ENERGY,
         CONF_CHARGE_PLAN,
+        CONF_CAR_SOC,
+        CONF_CHARGER_CURRENT,
+        CONF_CHARGER_SWITCH,
     ),
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
     DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
@@ -185,7 +210,10 @@ DEVICE_TYPE_KEYS = {
 # Besides single entities (v0.13.0): entity lists, on / off facts and numbers.
 DEVICE_TYPE_LIST_KEYS = {DEVICE_TYPE_SOLAR: SOLAR_FORECAST_KEYS}
 DEVICE_TYPE_BOOL_KEYS = {DEVICE_TYPE_BATTERY: (CONF_BATTERY_INVERT,)}
-DEVICE_TYPE_NUMBER_KEYS = {DEVICE_TYPE_BATTERY: BATTERY_NUMBER_KEYS}
+DEVICE_TYPE_NUMBER_KEYS = {
+    DEVICE_TYPE_BATTERY: BATTERY_NUMBER_KEYS,
+    DEVICE_TYPE_EV_CHARGER: EV_NUMBER_KEYS,
+}
 # Every key a device of a type stores.
 def device_type_fields(device_type: str) -> tuple:
     return (

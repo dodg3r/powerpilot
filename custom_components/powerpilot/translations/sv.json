@@ -16,14 +16,24 @@
           "grid_export_power": "Export till nätet",
           "grid_invert": "Nätsensorn visar plus vid försäljning",
           "outdoor_temp": "Utetemperatur",
-          "weather_entity": "Väderprognos"
+          "weather_entity": "Väderprognos",
+          "main_fuse": "Huvudsäkring (A)",
+          "fuse_margin": "Säkringsmarginal (A)",
+          "phase_current_l1": "Ström L1",
+          "phase_current_l2": "Ström L2",
+          "phase_current_l3": "Ström L3"
         },
         "data_description": {
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
           "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
           "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
           "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används första värmepumpens utegivare.",
-          "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt."
+          "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
+          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
+          "fuse_margin": "Ampere som hålls lediga under säkringen.",
+          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
+          "phase_current_l2": "Valfri.",
+          "phase_current_l3": "Valfri."
         }
       },
       "price": {
@@ -82,13 +92,27 @@
           "device_power": "Laddeffekt",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare",
-          "charge_plan": "Laddplan"
+          "charge_plan": "Laddplan",
+          "car_soc": "Bilens batterinivå",
+          "charger_current": "Inställning för laddström",
+          "charger_switch": "Laddning på / av",
+          "car_capacity": "Bilens batteristorlek (kWh)",
+          "charger_phases": "Faser",
+          "charger_min_a": "Lägsta ström (A)",
+          "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
           "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
           "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte."
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte.",
+          "car_soc": "Valfri. Bilens nivå i % (från bilens integration). Behövs för PowerPilots egen laddplan.",
+          "charger_current": "Valfri. Number-entiteten som ställer laddströmmen (A). Används bara i läget Styra.",
+          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Används bara i läget Styra.",
+          "car_capacity": "Bilbatteriets användbara storlek. 0 = ingen egen laddplan (solöverskott och lastbalansering fungerar ändå).",
+          "charger_phases": "1 eller 3.",
+          "charger_min_a": "Oftast 6.",
+          "charger_max_a": "Vad laddaren och dess säkring klarar, t.ex. 16."
         }
       },
       "device_other": {
@@ -170,14 +194,24 @@
           "grid_export_power": "Export till nätet",
           "grid_invert": "Nätsensorn visar plus vid försäljning",
           "outdoor_temp": "Utetemperatur",
-          "weather_entity": "Väderprognos"
+          "weather_entity": "Väderprognos",
+          "main_fuse": "Huvudsäkring (A)",
+          "fuse_margin": "Säkringsmarginal (A)",
+          "phase_current_l1": "Ström L1",
+          "phase_current_l2": "Ström L2",
+          "phase_current_l3": "Ström L3"
         },
         "data_description": {
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
           "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
           "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
           "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används första värmepumpens utegivare.",
-          "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt."
+          "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
+          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
+          "fuse_margin": "Ampere som hålls lediga under säkringen.",
+          "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). Utan dem delas nätets effekt lika på tre faser.",
+          "phase_current_l2": "Valfri.",
+          "phase_current_l3": "Valfri."
         }
       },
       "price": {
@@ -236,13 +270,27 @@
           "device_power": "Laddeffekt",
           "charger_status": "Laddarens status",
           "device_energy": "Energimätare",
-          "charge_plan": "Laddplan"
+          "charge_plan": "Laddplan",
+          "car_soc": "Bilens batterinivå",
+          "charger_current": "Inställning för laddström",
+          "charger_switch": "Laddning på / av",
+          "car_capacity": "Bilens batteristorlek (kWh)",
+          "charger_phases": "Faser",
+          "charger_min_a": "Lägsta ström (A)",
+          "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
           "device_power": "W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "charger_status": "Valfri. Visas som den är (t.ex. ansluten, laddar).",
           "device_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte."
+          "charge_plan": "Valfri. EV Smart Chargers laddplanssensor (sensor.…evsc_night_charge_plan). Dess planerade timmar räknas som last i batteriplanen; som standard täcker husbatteriet dem inte.",
+          "car_soc": "Valfri. Bilens nivå i % (från bilens integration). Behövs för PowerPilots egen laddplan.",
+          "charger_current": "Valfri. Number-entiteten som ställer laddströmmen (A). Används bara i läget Styra.",
+          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Används bara i läget Styra.",
+          "car_capacity": "Bilbatteriets användbara storlek. 0 = ingen egen laddplan (solöverskott och lastbalansering fungerar ändå).",
+          "charger_phases": "1 eller 3.",
+          "charger_min_a": "Oftast 6.",
+          "charger_max_a": "Vad laddaren och dess säkring klarar, t.ex. 16."
         }
       },
       "device_other": {

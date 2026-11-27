@@ -72,6 +72,18 @@ from .const import (
     LEGACY_SOLAR_KEYS,
     SENSOR_DOMAINS,
     entity_list,
+    CONF_CAR_CAPACITY,
+    CONF_CHARGER_PHASES,
+    CONF_CHARGER_MIN_A,
+    CONF_CHARGER_MAX_A,
+    CONF_CAR_SOC,
+    CONF_CHARGER_CURRENT,
+    CONF_CHARGER_SWITCH,
+    CONF_MAIN_FUSE,
+    CONF_FUSE_MARGIN,
+    CONF_PHASE_CURRENTS,
+    DEFAULT_FUSE_MARGIN,
+    HOUSE_NUMBER_KEYS,
 )
 from .devices import (
     clean_device,
@@ -86,6 +98,11 @@ _BATTERY_NUMBERS = {
     CONF_BATTERY_CAPACITY: (DEFAULT_BATTERY_CAPACITY, 0, 100, 0.1),
     CONF_BATTERY_MAX_CHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
     CONF_BATTERY_MAX_DISCHARGE: (DEFAULT_BATTERY_MAX_POWER, 0, 50, 0.1),
+    # An EV charger's fixed facts (v0.16.0); car size 0 = no own charging plan.
+    CONF_CAR_CAPACITY: (0.0, 0, 200, 0.5),
+    CONF_CHARGER_PHASES: (3, 1, 3, 1),
+    CONF_CHARGER_MIN_A: (6, 1, 32, 1),
+    CONF_CHARGER_MAX_A: (16, 1, 80, 1),
 }
 
 _DOMAINS = {
@@ -102,6 +119,9 @@ _DOMAINS = {
     CONF_SOLAR_POWER: SENSOR_DOMAINS,
     CONF_BATTERY_POWER: SENSOR_DOMAINS,
     CONF_BATTERY_SOC: ["sensor", "number", "input_number"],
+    CONF_CAR_SOC: ["sensor", "number", "input_number"],
+    CONF_CHARGER_CURRENT: ["number", "input_number"],
+    CONF_CHARGER_SWITCH: ["switch", "input_boolean"],
 }
 
 # Labels in the device list and the type picker (selector labels cannot be
@@ -160,6 +180,22 @@ def house_schema(current: dict | None = None) -> vol.Schema:
     fields[marker] = sel
     marker, sel = _entity_field(CONF_WEATHER, current, ["weather"])
     fields[marker] = sel
+    # The main fuse (v0.16.0): size 0 = no load balancing.
+    for key, default, high, step in (
+        (CONF_MAIN_FUSE, 0, 200, 1),
+        (CONF_FUSE_MARGIN, DEFAULT_FUSE_MARGIN, 20, 0.5),
+    ):
+        value = current.get(key)
+        fields[vol.Optional(key, default=default if value is None else value)] = (
+            selector.NumberSelector(
+                selector.NumberSelectorConfig(
+                    min=0, max=high, step=step, mode=selector.NumberSelectorMode.BOX
+                )
+            )
+        )
+    for key in CONF_PHASE_CURRENTS:
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        fields[marker] = sel
     return vol.Schema(fields)
 
 
@@ -167,6 +203,11 @@ def normalize_house(user_input: dict) -> dict:
     data: dict[str, Any] = {key: user_input.get(key) or None for key in HOUSE_ENTITY_KEYS}
     for key in HOUSE_BOOL_KEYS:
         data[key] = bool(user_input.get(key))
+    for key in HOUSE_NUMBER_KEYS:
+        try:
+            data[key] = max(0.0, float(user_input.get(key) or 0))
+        except (TypeError, ValueError):
+            data[key] = 0.0
     return data
 
 
