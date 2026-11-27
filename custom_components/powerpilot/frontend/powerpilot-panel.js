@@ -137,6 +137,9 @@ const TEXT = {
       note: "Bought costs the total price (with markup and VAT); sold earns the spot price. The meter can not tell whether the sun or the battery sells, so sold is shown for the whole house.",
     },
     systemTitle: "Whole system",
+    houseStyleTitle: "House picture",
+    houseStyles: { gabled: "Gabled house", villa: "Villa" },
+    houseStyleNote: "The house drawn on the Overview. Villa: a low house with a hipped roof, a basement floor and an outdoor stair, with snow from November to March.",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
     energyToday: "Energy today",
@@ -424,6 +427,9 @@ const TEXT = {
       note: "Köpt kostar hela priset (med påslag och moms); sålt ger spotpriset. Mätaren kan inte se om solen eller batteriet säljer, så sålt visas för hela huset.",
     },
     systemTitle: "Hela systemet",
+    houseStyleTitle: "Husbild",
+    houseStyles: { gabled: "Hus med sadeltak", villa: "Villa" },
+    houseStyleNote: "Huset som ritas på Översikt. Villa: ett lågt hus med valmat tak, källarplan och yttertrappa, med snö från november till mars.",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, billaddare med mera under Konfigurera → Enheter.",
     energyToday: "Energi i dag",
@@ -1060,7 +1066,7 @@ class PowerPilotPanel extends HTMLElement {
     let still = false;
     try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
     const styleState = this._hass.states[HOUSE_STYLE];
-    const style = this._houseStyleOverride || (styleState && styleState.state) || "gabled";
+    const style = (styleState && styleState.state) || "gabled";
     const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.gabled;
     const month = new Date().getMonth();
     const snow = L.snow && (month >= 10 || month <= 2);
@@ -1566,7 +1572,23 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small">${t.coversEvNote}</p>
       </div>` : "";
-    return `${covers}${this._debugCard(t)}`;
+    return `${this._houseStyleCard(t)}${covers}${this._debugCard(t)}`;
+  }
+
+  // The house picture on the Overview (v0.21.0, PowerPilot's own select).
+  _houseStyleCard(t) {
+    const st = this._hass.states[HOUSE_STYLE];
+    if (!st) return "";
+    const options = (st.attributes.options || []).filter((o) => t.houseStyles[o]);
+    return `
+      <div class="card">
+        <h2>${t.houseStyleTitle}</h2>
+        <div class="segmented">
+          ${options.map((o) => `
+            <button data-select-entity="${HOUSE_STYLE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.houseStyles[o]}</button>`).join("")}
+        </div>
+        <p class="muted small">${t.houseStyleNote}</p>
+      </div>`;
   }
 
   // The debug log to a file (v0.12.0, PowerPilot's own switch).
@@ -2016,7 +2038,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
-    if (!this._hass || !this._isHpSetting(entityId, "select")) return;
+    if (!this._hass || !(entityId === HOUSE_STYLE || this._isHpSetting(entityId, "select"))) return;
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });

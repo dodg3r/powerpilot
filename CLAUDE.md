@@ -32,7 +32,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   run. The Overview shows only whole-house results (flows, price chart,
   when each device is planned to run); its only controls are the
   automation on / off switches per device (v0.20.0, the user's exception). The Settings
-  tab holds only what spans devices (battery covers EV, debug log).
+  tab holds only what spans devices (house picture, battery covers EV,
+  debug log).
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
   the price sensor (needed for the price chart) and optionally the grid /
   main fuse meter; solar panels, the home battery and everything else are
@@ -154,7 +155,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `entry.options` (merged over `entry.data`), keeping what they did not touch
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
-- `select.py` — battery mode (Read / Shadow), restored over restarts; the
+- `select.py` — `select.powerpilot_house_style` (the house picture on the
+  Overview: gabled / villa, v0.21.0; only the page reads it), battery mode
+  (Read / Shadow), restored over restarts; the
   planner only plans in Shadow but keeps learning house use in Read. The
   battery mode, planner numbers and plan sensor keep their entity ids and
   sit on the battery device (`hub.battery_device_info`, v0.13.0)
@@ -167,7 +170,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). Since v0.20.0 the house view is a drawn SVG house with
   animated flows (only the devices that exist) and the Overview has
-  "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). House
+  styles (v0.21.0) are `HOUSE_LAYOUTS` (where each part sits and where its
+  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
@@ -195,6 +200,19 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.21.0
+- House picture: a new style **Villa** for the house on the Overview, drawn
+  after the maintainer's own house: a low, wide house with a hipped roof,
+  a light brick upper floor with dark shutters, a basement floor with small
+  windows, three chimneys, an entrance with a lamp and an outdoor stair
+  with blinking string lights. The grid is the electrical cabinet in front
+  (with a white fence), the heat pump stands at the basement wall, the
+  battery hangs by the entrance and the charger and car stand beside the
+  stair. Snow on the roof and the ground from November to March.
+- New `select.powerpilot_house_style` (Gabled house / Villa, kept over
+  restarts), chosen on the Settings tab. The gabled house stays the
+  default.
 
 ### v0.20.0
 - The house view on the Overview is a drawn house: the grid pylon, solar

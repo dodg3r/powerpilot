@@ -377,6 +377,20 @@ async def test_control_mode_is_not_offered(hass):
     assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
 
 
+async def test_house_picture_select(hass):
+    """v0.21.0: the house picture, gabled by default, villa on choice."""
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    style = hass.states.get("select.powerpilot_house_style")
+    assert style.state == "gabled"
+    assert style.attributes["options"] == ["gabled", "villa"]
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_house_style", "option": "villa"},
+        blocking=True,
+    )
+    assert hass.states.get("select.powerpilot_house_style").state == "villa"
+
+
 async def test_finished_hour_goes_into_the_day(hass):
     from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
     from custom_components.powerpilot.house import HouseSnapshot

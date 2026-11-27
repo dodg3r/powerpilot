@@ -48,6 +48,10 @@ PowerPilot adds its own page to the sidebar:
   the house uses power and the sun shows while the panels produce. Only what
   you have is drawn; other devices are listed under the house. A sentence
   says what is happening ("The sun covers the house and the rest is sold").
+  Since 0.21 the Settings tab chooses the house picture
+  (`select.powerpilot_house_style`): the gabled house (default) or a villa
+  with a hipped roof, a basement floor and an outdoor stair, with snow from
+  November to March.
 - **Bought and sold** (0.20): bought and sold now and today (kWh and money:
   bought at the total price, sold at the spot price) for the whole house,
   since the meter can not tell whether the sun or the battery sells
@@ -75,7 +79,8 @@ PowerPilot adds its own page to the sidebar:
   for solar its forecast and self-use. With more than three devices there is one
   **Devices** tab with a dropdown instead. Solar and the battery are drawn
   in the house view only when they exist.
-- **Settings**: only what spans devices (battery covers EV, debug log).
+- **Settings**: only what spans devices (house picture, battery covers EV,
+  debug log).
 
 Only what you map is shown.
 
