@@ -5,10 +5,12 @@ from datetime import datetime, timedelta, timezone
 
 from custom_components.powerpilot.solar_surplus import (
     DEFAULT_LOAD_KW,
+    BatteryDay,
     HourlyLoad,
     PowerWhileRunning,
     SolarDay,
     effective_prices,
+    split_export,
     surplus_ahead,
     surplus_by_hour,
 )
@@ -80,3 +82,47 @@ def test_power_while_running():
     assert power.kw == 1.8
     power.add(2800, 300)
     assert power.kw == 1.85
+
+
+def test_export_is_solar_only_above_the_house():
+    # Solar 1 kW, house 1.5 kW, battery gives 2 kW, 1.5 kW goes out: all battery.
+    split = split_export(-1500, 1000, -2000, 1500)
+    assert split.solar_export_w == 0.0
+    assert split.solar_self_use_w == 1000.0
+    assert split.battery_export_w == 1500.0
+    assert split.battery_home_w == 500.0
+
+
+def test_export_solar_surplus_while_battery_charges():
+    # Solar 5 kW, house 1 kW, battery charges 3 kW, 1 kW goes out: all solar.
+    split = split_export(-1000, 5000, 3000, 1000)
+    assert split.solar_export_w == 1000.0
+    assert split.solar_self_use_w == 4000.0
+    assert split.battery_export_w == 0.0
+    assert split.battery_home_w == 0.0
+
+
+def test_export_shared_by_solar_and_battery():
+    # Solar 3 kW, house 1 kW, battery gives 1 kW, 3 kW out: 2 solar, 1 battery.
+    split = split_export(-3000, 3000, -1000, 1000)
+    assert (split.solar_export_w, split.battery_export_w) == (2000.0, 1000.0)
+    assert split.battery_home_w == 0.0
+
+
+def test_split_without_battery_or_solar():
+    split = split_export(-800, 2000, None, 1200)
+    assert split.solar_export_w == 800.0
+    assert split.battery_export_w is None and split.battery_home_w is None
+    nothing = split_export(None, 2000, -500, 1000)
+    assert nothing.solar_export_w is None and nothing.battery_export_w is None
+    no_solar = split_export(-500, None, -2000, 1500)
+    assert no_solar.solar_export_w is None
+    assert (no_solar.battery_export_w, no_solar.battery_home_w) == (500.0, 1500.0)
+
+
+def test_battery_day_counts_like_solar_day():
+    day = BatteryDay()
+    day.add(T0, 1500, 500, 2.0, 0.5)
+    day.add(T0 + timedelta(seconds=60), 1500, 500, 2.0, 0.5)
+    assert round(day.self_use_value, 4) == round(1.5 / 60 * 2.0, 4)
+    assert round(day.export_kwh, 4) == round(0.5 / 60, 4)

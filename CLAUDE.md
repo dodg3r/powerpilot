@@ -85,7 +85,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   minus house use), effective price for a load (the surplus part at the
   spot price), `SolarDay` (solar used at home / sold today and their
   worth), `HourlyLoad` (house use learnt without a battery planner),
-  `PowerWhileRunning`. The forecast spread is `battery_plan.solar_by_hour`
+  `PowerWhileRunning`. Since v0.19.0 `split_export` (export is solar only
+  up to what the solar has left after the house, the rest the battery's)
+  and `BatteryDay` (the battery used at home / sold today).
+  The forecast spread is `battery_plan.solar_by_hour`
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -173,6 +176,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (like the EV Smart Charger dashboard). Texts EN / SV. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
+- `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
+  512 px, `icon.svg` source; v0.19.0), read by Home Assistant versions that
+  take brand images from a custom integration's folder
 
 ## Tests
 
@@ -186,6 +192,22 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.19.0
+- PowerPilot has an icon: the energy hub (sun, battery, car and heat around
+  a lightning bolt) in `custom_components/powerpilot/brand/` (`icon.png`
+  256 px, `icon@2x.png` 512 px, SVG source) and at the top of the README.
+- FIX: solar "Sold now" and "Sold today" counted all export as solar, so a
+  home battery selling to the grid was booked as sold solar (and the solar
+  used at home came out too low). Export is now solar only up to what the
+  solar has left after the house; the rest is the battery's.
+- Battery tab: a new card "What the battery is worth" with the battery
+  used at home and sold, now and today (kWh and money: at home at the total
+  price, sold at the spot price).
+- `sensor.powerpilot_house`: new attributes `solar_export_w`,
+  `battery_home_w`, `battery_export_w` and `battery_today`;
+  `solar_self_use_w` and `solar_today` follow the split. `export_w` stays
+  the whole export.
 
 ### v0.18.0
 - Solar surplus charging like EV Smart Charger (`solar_charge.py`): the car

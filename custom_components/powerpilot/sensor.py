@@ -108,6 +108,7 @@ class HouseSensor(PowerPilotEntity):
 
     def _update_from_hub(self) -> None:
         house = self.hub.house_snapshot
+        split = self.hub.energy_split
         hp = self.hub.heat_pump_snapshot
         self._attr_native_value = house.house_w if house else None
         attributes = {
@@ -117,16 +118,25 @@ class HouseSensor(PowerPilotEntity):
             "battery_soc": house.battery_soc if house else None,
             "situation": describe(house) if house else None,
             # Solar used in the house and sold (v0.13.0), also without a battery.
-            "solar_self_use_w": _self_use(house),
+            # Since v0.19.0 export is split: solar only up to what is left
+            # after the house, the rest is the battery's.
+            "solar_self_use_w": split.solar_self_use_w if split else None,
             "export_w": (
                 round(max(0.0, -house.grid_w), 1)
                 if house and house.grid_w is not None else None
             ),
+            "solar_export_w": split.solar_export_w if split else None,
+            "battery_home_w": split.battery_home_w if split else None,
+            "battery_export_w": split.battery_export_w if split else None,
             "has_grid": bool(self.hub.config.get(CONF_GRID_POWER)),
             # Solar's worth and the surplus ahead (v0.15.0): used at home at
             # the total price, sold at the spot price (``export_price``).
             "export_price": self.hub.export_price,
             "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
+            "battery_today": (
+                self.hub.battery_day.as_dict()
+                if house is not None and house.battery_w is not None else None
+            ),
             "solar_surplus_today": self.hub.surplus_today or None,
             "surplus_hours": [
                 {"start": s.isoformat(), "kwh": kwh}
@@ -488,14 +498,6 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }
-
-
-def _self_use(house) -> float | None:
-    """Solar the house (and battery) uses itself: solar minus what is sold."""
-    if house is None or house.solar_w is None:
-        return None
-    export = max(0.0, -(house.grid_w or 0.0))
-    return round(max(0.0, house.solar_w - export), 1)
 
 
 def _start_of_day(now: datetime) -> datetime:

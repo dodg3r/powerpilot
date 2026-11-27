@@ -109,10 +109,12 @@ from .debug_log import DEBUG_LOG
 from .heat_pump import _number
 from .weather import forecast_temps, temps_ahead
 from .solar_surplus import (
+    BatteryDay,
     HourlyLoad,
     PowerWhileRunning,
     SolarDay,
     effective_prices,
+    split_export,
     surplus_ahead,
     surplus_by_hour,
 )
@@ -427,6 +429,8 @@ class PowerPilotHub:
         # battery planner the hub learns the house use itself.
         self._hourly_load = HourlyLoad()
         self.solar_day = SolarDay()
+        # The battery's use at home and sale today (v0.19.0).
+        self.battery_day = BatteryDay()
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -727,6 +731,14 @@ class PowerPilotHub:
         self.hass.loop.call_soon(run)
 
     @property
+    def energy_split(self):
+        """Solar and battery power split into home use and export (v0.19.0)."""
+        house = self.house_snapshot
+        if house is None or house.grid_w is None:
+            return None
+        return split_export(house.grid_w, house.solar_w, house.battery_w, house.house_w)
+
+    @property
     def has_solar(self) -> bool:
         return any(d.type == DEVICE_TYPE_SOLAR for d in self.devices)
 
@@ -741,13 +753,20 @@ class PowerPilotHub:
         self.export_price = self._raw_prices.get(current_hour)
         if self.planner is None and house is not None:
             self._hourly_load.add(now, current_hour, house.house_w, outdoor)
+        # Export is solar only up to what the solar has left after the
+        # house; the rest is the battery's (v0.19.0).
+        split = self.energy_split
+        if split is not None and split.battery_export_w is not None:
+            self.battery_day.add(
+                now, split.battery_home_w, split.battery_export_w,
+                prices.get(current_hour), self.export_price,
+            )
         if not self.has_solar:
             self.surplus, self.surplus_today = {}, {}
             return
-        if house is not None and house.solar_w is not None and house.grid_w is not None:
-            export = max(0.0, -house.grid_w)
+        if split is not None and split.solar_export_w is not None:
             self.solar_day.add(
-                now, max(0.0, house.solar_w - export), export,
+                now, split.solar_self_use_w, split.solar_export_w,
                 prices.get(current_hour), self.export_price,
             )
         starts = sorted(s for s in prices if s >= current_hour)

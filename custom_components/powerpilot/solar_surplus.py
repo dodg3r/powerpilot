@@ -8,6 +8,9 @@
   sunny hour can beat a cheap night hour.
 - Solar today: what the solar used at home saved (at the total price) and
   what the solar sold earned (at the spot price), from the meters.
+- Export split (v0.19.0): what goes out to the grid is booked as solar only
+  up to what the solar has left after the house; the rest came from the
+  battery. Battery today counts the battery's own use at home and sale.
 """
 from __future__ import annotations
 
@@ -129,6 +132,51 @@ class SolarDay:
             "self_use_value": round(self.self_use_value, 2),
             "export_value": round(self.export_value, 2),
         }
+
+
+@dataclass
+class EnergySplit:
+    """Where solar and battery power go right now (W, never < 0)."""
+
+    solar_self_use_w: float | None
+    solar_export_w: float | None
+    battery_home_w: float | None
+    battery_export_w: float | None
+
+
+def split_export(
+    grid_w: float | None,
+    solar_w: float | None,
+    battery_w: float | None,
+    house_w: float | None,
+) -> EnergySplit:
+    """Split the grid export into solar and battery (v0.19.0).
+
+    ``grid_w`` + = import, ``battery_w`` + = charging. Solar covers the house
+    first, so solar export = min(export, solar - house); what is left of the
+    export came from the battery. Without a grid meter nothing is known.
+    """
+    if grid_w is None:
+        return EnergySplit(None, None, None, None)
+    export = max(0.0, -grid_w)
+    solar = None if solar_w is None else max(0.0, solar_w)
+    house = max(0.0, house_w or 0.0)
+    solar_export = 0.0 if solar is None else min(export, max(0.0, solar - house))
+    battery_export = max(0.0, export - solar_export)
+    discharge = max(0.0, -(battery_w or 0.0))
+    battery_export = min(battery_export, discharge) if battery_w is not None else 0.0
+    return EnergySplit(
+        solar_self_use_w=None if solar is None else round(max(0.0, solar - solar_export), 1),
+        solar_export_w=None if solar is None else round(solar_export, 1),
+        battery_home_w=None if battery_w is None else round(max(0.0, discharge - battery_export), 1),
+        battery_export_w=None if battery_w is None else round(battery_export, 1),
+    )
+
+
+@dataclass
+class BatteryDay(SolarDay):
+    """The battery used at home and sold so far today, with their worth
+    (v0.19.0): at home at the total price, sold at the spot price."""
 
 
 @dataclass
