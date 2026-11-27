@@ -161,8 +161,8 @@ release (release notes in English).
 - FIX: the sentence under the house said "The sun covers the house" when
   the sun gave 40 W and the battery 2 kW. The source that gives the house
   the most now names the sentence (sun, battery or bought power); a second
-  source is named only from a quarter of the house's use ("The battery
-  covers the house, the sun helps"). New situation codes
+  source is named only from a quarter of the house's use, largest first
+  ("The house runs on the battery and the sun"). New situation codes
   `solar_battery_help`, `solar_grid`, `battery_export`, `battery_grid`,
   `battery_solar`, `grid_solar`, `grid_battery_help`.
 - The grid counts as buying / selling only from 50 W (the sentence and the
