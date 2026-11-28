@@ -541,6 +541,8 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_uncovered": eco.uncovered if eco else 0,
             "eco_entity": self.device.config.get(CONF_HP_ECO_CONTROL),
             "eco_set_by_powerpilot": self.device.eco_control.owned,
+            # v0.37.0: owned / pending / by_hand / failed / idle.
+            "eco_control": self.device.eco_control.state,
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }

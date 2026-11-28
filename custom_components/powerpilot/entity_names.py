@@ -41,6 +41,7 @@ NAMES_SV = {
     "Notify battery plan changes": "Notis batteriplanen ändras",
     "Notify battery not following the plan": "Notis batteriet följer inte planen",
     "Notify battery charging / discharging": "Notis batteriet laddar / laddar ur",
+    "Notify heat pump Eco not set": "Notis värmepumpens Eco gick inte att sätta",
     # Every device
     "Status": "Status",
     "Power": "Effekt",

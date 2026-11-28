@@ -43,6 +43,7 @@ car, heat).
 | Bought and sold from the grid's import / export energy meters | 0.33 |
 | Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
 | Heat pump Eco on expensive hours the home battery cannot cover | Read / Shadow / Control (0.35) |
+| Heat pump Eco checked and retried, notice when it fails; "Eco · Off" status | 0.37 |
 | Energy left in the home battery in kWh (level × battery size) | 0.36 |
 
 ## Installation
@@ -349,7 +350,8 @@ Works with any brand: you pick the entities its integration offers.
 - Running understands on/off, text states such as `heating` / `idle` /
   `standby`, and numbers (above 0 = running, e.g. compressor frequency).
 - Eco is on when the state is on, or when a mode name contains `eco`.
-- Status: `off`, `on`, `eco` or `unknown`, with temperatures, power and
+- Status: `off`, `on`, `eco` (Eco, running), `eco_off` (Eco, standing
+  still; 0.37) or `unknown`, with temperatures, power and
   energy as attributes. Without an Eco mode entity the Eco control entity
   tells whether the heat pump is in Eco.
 
@@ -412,15 +414,21 @@ the heat pump's price chart and in the Overview's price chart, "Eco
 the Eco control entity from the heat pump's own integration: a switch or
 input_boolean is turned on, a select gets its option containing `eco`, a
 climate entity its Eco preset. Afterwards it is set back to what it was
-(kept over a restart). PowerPilot only gives back an Eco it set itself and
-leaves a change made by hand alone; it sends at most one command per 10
-minutes (giving back when Control is left goes at once). Nothing else is
-sent to the heat pump.
+(kept over a restart). Since 0.37 Eco counts as set only once the entity
+shows it: a command it does not follow within 2 minutes is sent again, at
+most 3 more times, then PowerPilot gives up for that Eco period and sends
+the notification "Heat pump Eco could not be set"
+(`switch.powerpilot_notify_heat_pump_eco`). PowerPilot only gives back an
+Eco it set itself; Eco turned off by hand after it was set is left alone
+until the Eco period ends. Between two Eco periods at least 10 minutes
+pass (giving back when Control is left goes at once). Nothing else is sent
+to the heat pump.
 
 `sensor.powerpilot_<slug>_schedule` attributes: `eco_now`, `eco_reason`
 (`battery_short`, `expensive`, `not_now`, `not_needed`, `no_battery_plan`,
 `no_prices`, `off`), `eco_hours`, `eco_uncovered`, `eco_entity`,
-`eco_set_by_powerpilot`; each hour has `eco`. Each battery plan hour has
+`eco_set_by_powerpilot`, `eco_control` (`owned`, `pending`, `by_hand`,
+`failed`, `idle`); each hour has `eco`. Each battery plan hour has
 `covered` (0-1).
 
 ### EV charger

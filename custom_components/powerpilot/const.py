@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.36.0"
+VERSION = "0.37.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -183,9 +183,10 @@ SENSOR_DOMAINS = ["sensor"]
 HP_RUNNING_W = 300.0
 HP_STATE_OFF = "off"
 HP_STATE_ON = "on"
-HP_STATE_ECO = "eco"
+HP_STATE_ECO = "eco"          # Eco and running
+HP_STATE_ECO_OFF = "eco_off"  # Eco, standing still (v0.37.0: was "off")
 HP_STATE_UNKNOWN = "unknown"
-HP_STATES = [HP_STATE_OFF, HP_STATE_ON, HP_STATE_ECO, HP_STATE_UNKNOWN]
+HP_STATES = [HP_STATE_OFF, HP_STATE_ON, HP_STATE_ECO, HP_STATE_ECO_OFF, HP_STATE_UNKNOWN]
 
 # Without a power sensor the power is derived from the energy meter. The meter
 # only steps in whole increments, so the last derived value is kept until the

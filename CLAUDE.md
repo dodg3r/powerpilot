@@ -194,9 +194,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   dearest first (`plan_eco`). `EcoControl` switches the Eco control entity
   (`heat_pump_eco_control`: switch / input_boolean / select / input_select
   / climate preset, `eco_command`) in Control only: sets Eco when wanted
-  and not in Eco, gives back only what it set (to the earlier state, kept
-  in the history store), leaves hand changes alone, one command per 10
-  min. The hub runs it after the battery plan (`_update_eco`)
+  and not in Eco, counts it as set only once the entity shows Eco (v0.37.0:
+  else sent again every 2 min, 3 retries, then `failed` and the
+  `heat_pump_eco` notice), gives back only what it set (to the earlier
+  state, kept in the history store), leaves Eco turned off by hand after
+  it was seen alone for the period, 10 min between Eco periods. The hub
+  runs it after the battery plan (`_update_eco`)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
@@ -272,6 +275,28 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.37.0
+- **Heat pump Eco is checked.** In Control, Eco now counts as set only
+  once the Eco control entity shows Eco. A command the entity does not
+  follow within 2 minutes (a failed service call, or an integration that
+  did not change) is sent again, at most 3 more times; then PowerPilot
+  gives up for that Eco period and sends a new notification "Heat pump
+  Eco could not be set" (`switch.powerpilot_notify_heat_pump_eco`, on).
+  Only Eco turned off after the entity showed it counts as a change by
+  hand, which is left alone until the Eco period ends (v0.35.0 could not
+  tell a hand change from a command that never arrived). New schedule
+  attribute `eco_control` (`owned` / `pending` / `by_hand` / `failed` /
+  `idle`); the heat pump's tab says "sent, waiting for the heat pump",
+  "the heat pump did not go to Eco" or "turned off by hand, left alone".
+- Heat pump status: Eco while the heat pump stands still (for example
+  because it has reached its temperature) is the new state `eco_off`,
+  shown as "Eco · Off" / "Eco · Av" (was "Off"); Eco while running is
+  "Eco · Running" / "Eco · Går".
+- The EV charger needed no change: in Control every round reads the
+  charger's switch, current and session and sends again whatever differs,
+  so a charger turned on by hand while PowerPilot wants it off is turned
+  off again at once.
 
 ### v0.36.0
 - **Energy left in the home battery in kWh.** The level in percent times

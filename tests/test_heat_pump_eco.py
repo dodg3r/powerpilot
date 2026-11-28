@@ -4,7 +4,9 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 from custom_components.powerpilot.heat_pump_eco import (
+    CONFIRM_SECONDS,
     MIN_SWITCH_SECONDS,
+    RETRIES,
     REASON_BATTERY_SHORT,
     REASON_EXPENSIVE,
     REASON_NO_BATTERY_PLAN,
@@ -120,16 +122,48 @@ def test_entity_is_eco():
 
 def test_control_sets_and_gives_back():
     c = EcoControl()
-    assert c.step(True, True, "select", False, "Comfort", ["Comfort", "Eco"], 0) == (
+    opts = ["Comfort", "Eco"]
+    assert c.step(True, True, "select", False, "Comfort", opts, 0) == (
         "select", "select_option", {"option": "Eco"})
-    assert c.owned and c.restore_to == "Comfort"
-    # Still wanted: nothing more.
-    assert c.step(True, True, "select", True, "Eco", ["Comfort", "Eco"], 10) is None
-    # No longer wanted, but too soon after the last command.
-    assert c.step(True, False, "select", True, "Eco", ["Comfort", "Eco"], 20) is None
-    assert c.step(True, False, "select", True, "Eco", ["Comfort", "Eco"], MIN_SWITCH_SECONDS) == (
+    assert c.pending and not c.owned and c.restore_to == "Comfort"
+    # The entity shows Eco: it is ours now (v0.37.0).
+    assert c.step(True, True, "select", True, "Eco", opts, 10) is None
+    assert c.owned and not c.pending and c.state == "owned"
+    # No longer wanted, but too soon after Eco was set.
+    assert c.step(True, False, "select", True, "Eco", opts, 20) is None
+    assert c.step(True, False, "select", True, "Eco", opts, MIN_SWITCH_SECONDS) == (
         "select", "select_option", {"option": "Comfort"})
     assert not c.owned
+
+
+def test_control_retries_until_the_entity_follows_then_gives_up():
+    c = EcoControl()
+    assert c.step(True, True, "switch", False, "off", [], 0) == ("switch", "turn_on", {})
+    assert c.step(True, True, "switch", False, "off", [], 60) is None   # waiting
+    sent = 1
+    t = 0.0
+    for _ in range(RETRIES):
+        t += CONFIRM_SECONDS
+        assert c.step(True, True, "switch", False, "off", [], t) == ("switch", "turn_on", {})
+        sent += 1
+    assert sent == 1 + RETRIES and c.tries == 1 + RETRIES
+    t += CONFIRM_SECONDS
+    assert c.step(True, True, "switch", False, "off", [], t) is None
+    assert c.failed and c.state == "failed"
+    # Said once; nothing more this Eco period.
+    assert c.step(True, True, "switch", False, "off", [], t + 1000) is None
+    assert not c.failed
+    # The period ends: nothing to give back (it never went to Eco).
+    assert c.step(True, False, "switch", False, "off", [], t + 2000) is None
+    assert c.state == "idle"
+
+
+def test_a_retry_that_works_is_ours():
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    assert c.step(True, True, "switch", False, "off", [], CONFIRM_SECONDS) == ("switch", "turn_on", {})
+    assert c.step(True, True, "switch", True, "on", [], CONFIRM_SECONDS + 5) is None
+    assert c.owned and c.tries == 0
 
 
 def test_control_leaves_eco_set_by_hand():
@@ -140,25 +174,39 @@ def test_control_leaves_eco_set_by_hand():
     assert c.step(False, False, "switch", True, "on", [], 2000) is None
 
 
-def test_control_respects_a_hand_change_while_owned():
+def test_off_by_hand_after_eco_was_seen_is_left_alone():
     c = EcoControl()
     assert c.step(True, True, "switch", False, "off", [], 0) == ("switch", "turn_on", {})
-    # Turned off by hand: not set again, and nothing to give back later.
+    assert c.step(True, True, "switch", True, "on", [], 5) is None      # seen
+    # Turned off by hand: not set again this period, nothing to give back.
     assert c.step(True, True, "switch", False, "off", [], 700) is None
-    assert c.step(True, False, "switch", False, "off", [], 1400) is None
-    assert not c.owned
+    assert c.state == "by_hand"
+    assert c.step(True, True, "switch", False, "off", [], 1400) is None
+    assert c.step(True, False, "switch", False, "off", [], 2100) is None
+    assert not c.owned and c.state == "idle"
+    # The next Eco period sets it again.
+    assert c.step(True, True, "switch", False, "off", [], 2800) == ("switch", "turn_on", {})
 
 
 def test_leaving_control_gives_back_at_once():
     c = EcoControl()
     c.step(True, True, "switch", False, "off", [], 0)
+    c.step(True, True, "switch", True, "on", [], 2)
     assert c.step(False, True, "switch", True, "on", [], 5) == ("switch", "turn_off", {})
     assert c.step(False, True, "switch", False, "off", [], 6) is None
+
+
+def test_leaving_control_while_waiting_gives_back_a_late_eco():
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    # The entity went to Eco just as Control was left.
+    assert c.step(False, True, "switch", True, "on", [], 5) == ("switch", "turn_off", {})
 
 
 def test_control_kept_over_a_restart():
     c = EcoControl()
     c.step(True, True, "select", False, "Comfort", ["Comfort", "Eco"], 0)
+    c.step(True, True, "select", True, "Eco", ["Comfort", "Eco"], 1)
     fresh = EcoControl()
     fresh.restore(c.as_dict())
     assert fresh.owned and fresh.restore_to == "Comfort"

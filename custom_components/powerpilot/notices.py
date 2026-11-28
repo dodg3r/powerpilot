@@ -30,6 +30,9 @@ start.
   wants for 10 min, once per plan decision.
 - ``battery_state`` (v0.26.0, off by default): the battery itself started
   charging / discharging / went idle, held 2 min, at most every 10 min.
+- ``heat_pump_eco`` (v0.37.0): Control sent Eco to a heat pump and the Eco
+  entity did not follow after the retries (``Notifier.eco_failed``, sent by
+  the hub when ``EcoControl.failed`` is set).
 
 ``RecentNotices`` (v0.27.0) keeps the latest notices of the kinds that are
 on, newest first, so a missed one can be read again on the page.
@@ -48,10 +51,12 @@ EVENT_PRICES_MISSING = "prices_missing"
 EVENT_BATTERY_PLAN = "battery_plan"
 EVENT_BATTERY_MISMATCH = "battery_mismatch"
 EVENT_BATTERY_STATE = "battery_state"
+EVENT_HEAT_PUMP_ECO = "heat_pump_eco"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
     EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
+    EVENT_HEAT_PUMP_ECO,
 )
 # Kinds that start switched off (the battery itself flips often on its own).
 EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
@@ -116,6 +121,8 @@ TEXTS = {
         EVENT_BATTERY_MISMATCH: ("Battery: not following the plan",
                                  "Since {since}, the battery has been {state}{power}{soc}, but the plan wants it to {action}."),
         EVENT_BATTERY_STATE: ("Battery: {state}", "The battery is {state}{power}{soc}."),
+        EVENT_HEAT_PUMP_ECO: ("{name}: Eco could not be set",
+                              "PowerPilot tried {tries} times to set {entity} to Eco, but it did not change. Check the heat pump's integration."),
         "now": "The battery is {state}{power}{soc}.",
         "match": "That matches.",
         "nomatch": "Check that it follows the plan.",
@@ -136,6 +143,8 @@ TEXTS = {
         EVENT_BATTERY_MISMATCH: ("Batteri: följer inte planen",
                                  "Sedan {since} {state} batteriet{power}{soc}, men planen vill att det ska {action}."),
         EVENT_BATTERY_STATE: ("Batteri: {state}", "Batteriet {state}{power}{soc}."),
+        EVENT_HEAT_PUMP_ECO: ("{name}: Eco gick inte att sätta",
+                              "PowerPilot försökte {tries} gånger ställa {entity} på Eco, men den ändrades inte. Kontrollera värmepumpens integration."),
         "now": "Batteriet {state}{power}{soc}.",
         "match": "Det stämmer.",
         "nomatch": "Kontrollera att batteriet följer planen.",
@@ -328,6 +337,11 @@ class Notifier:
         title, message = self.texts[key]
         message = " ".join(message.format(**values).split())
         return Notice(event, title.format(**values), message)
+
+    def eco_failed(self, name: str, entity: str, tries: int) -> Notice:
+        """Control could not set a heat pump to Eco (v0.37.0)."""
+        return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
+                            name=name, entity=entity, tries=tries)
 
     def check(self, view: HouseView) -> list[Notice]:
         out: list[Notice] = []

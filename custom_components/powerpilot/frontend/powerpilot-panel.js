@@ -78,7 +78,7 @@ const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -186,6 +186,7 @@ const TEXT = {
         battery_plan: "Battery plan changes (Shadow)",
         battery_mismatch: "Battery not following the plan (10 min)",
         battery_state: "Battery starts charging, discharging or resting",
+        heat_pump_eco: "Heat pump Eco could not be set",
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
@@ -232,6 +233,9 @@ const TEXT = {
       ecoEntity: "Switches {entity}",
       ecoNow: "Eco now",
       ecoSet: "set by PowerPilot",
+      ecoPending: "sent, waiting for the heat pump",
+      ecoFailed: "the heat pump did not go to Eco",
+      ecoByHand: "turned off by hand, left alone",
       ecoWould: "would set Eco",
       ecoHours: "Eco {hours}",
       legendEco: "Eco (the battery cannot cover)",
@@ -248,7 +252,7 @@ const TEXT = {
     },
     chargerStatus: "Charger status",
     deviceState: {
-      heat_pump: { off: "Off", on: "Running", eco: "Eco", unknown: "Unknown" },
+      heat_pump: { off: "Off", on: "Running", eco: "Eco · Running", eco_off: "Eco · Off", unknown: "Unknown" },
       ev_charger: { charging: "Charging", idle: "Not charging", unknown: "Unknown" },
       car: { connected: "Home, plugged in", home: "Home", away: "Away", unknown: "Unknown" },
       solar: { producing: "Producing", idle: "Idle", unknown: "Unknown" },
@@ -577,6 +581,7 @@ const TEXT = {
         battery_plan: "Batteriplanen ändras (Skugga)",
         battery_mismatch: "Batteriet följer inte planen (10 min)",
         battery_state: "Batteriet börjar ladda, ladda ur eller vila",
+        heat_pump_eco: "Värmepumpens Eco gick inte att sätta",
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",
@@ -623,6 +628,9 @@ const TEXT = {
       ecoEntity: "Ställer om {entity}",
       ecoNow: "Eco nu",
       ecoSet: "satt av PowerPilot",
+      ecoPending: "skickat, väntar på värmepumpen",
+      ecoFailed: "värmepumpen gick inte till Eco",
+      ecoByHand: "avstängt för hand, lämnas ifred",
       ecoWould: "skulle sätta Eco",
       ecoHours: "Eco {hours}",
       legendEco: "Eco (batteriet räcker inte)",
@@ -639,7 +647,7 @@ const TEXT = {
     },
     chargerStatus: "Laddarens status",
     deviceState: {
-      heat_pump: { off: "Av", on: "Går", eco: "Eco", unknown: "Okänt" },
+      heat_pump: { off: "Av", on: "Går", eco: "Eco · Går", eco_off: "Eco · Av", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", idle: "Laddar inte", unknown: "Okänt" },
       car: { connected: "Hemma, inkopplad", home: "Hemma", away: "Borta", unknown: "Okänt" },
       solar: { producing: "Producerar", idle: "Vilar", unknown: "Okänt" },
@@ -1033,8 +1041,9 @@ class PowerPilotPanel extends HTMLElement {
     const why = h.ecoReasons[a.eco_reason] || "";
     const hours = this._ecoRanges(a.eco_hours);
     if (a.eco_now) {
+      const control = { owned: h.ecoSet, pending: h.ecoPending, failed: h.ecoFailed, by_hand: h.ecoByHand };
       const who = a.mode === "control" && a.eco_entity
-        ? (a.eco_set_by_powerpilot ? h.ecoSet : "") : h.ecoWould;
+        ? (control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : "")) : h.ecoWould;
       return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${why}${who ? ` · ${who}` : ""}</span></div>`;
     }
     return `<p class="muted small">${hours ? `${h.ecoHours.replace("{hours}", hours)} · ` : ""}${why}</p>`;
