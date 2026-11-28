@@ -341,11 +341,15 @@ class DeviceStatusSensor(DeviceEntity):
         elif self.device.type == "battery":
             attributes["level"] = snap.level
             # Energy left in kWh from the level and the battery size (v0.36.0).
+            # The house reader's level is the same sensor (flat keys).
+            level = snap.level
+            if level is None and self.hub.house_snapshot is not None:
+                level = self.hub.house_snapshot.battery_soc
             capacity = self.hub.battery_capacity_kwh
             attributes["capacity_kwh"] = capacity
-            attributes["energy_kwh"] = stored_kwh(snap.level, capacity)
+            attributes["energy_kwh"] = stored_kwh(level, capacity)
             attributes["usable_kwh"] = usable_kwh(
-                snap.level, capacity, self.hub.battery_min_soc
+                level, capacity, self.hub.battery_min_soc
             )
         elif self.device.type == "car":
             # Car (v0.17.0): home / away / connected, and the charger it is on.
