@@ -42,7 +42,7 @@ const MAX_DEVICE_TABS = 3;
 const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
 // A heat pump's own settings (v0.9.0): [domain, entity key].
 const HP_SETTINGS = [
-  ["select", "mode"], ["select", "schedule_mode"], ["number", "run_hours"],
+  ["select", "mode"], ["select", "schedule_mode"], ["select", "control_type"], ["number", "run_hours"],
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
   ["number", "eco_during_kwh"], ["number", "eco_after_kwh"],
@@ -79,7 +79,7 @@ const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -188,6 +188,7 @@ const TEXT = {
         battery_mismatch: "Battery not following the plan (10 min)",
         battery_state: "Battery starts charging, discharging or resting",
         heat_pump_eco: "Heat pump Eco could not be set",
+        heat_pump_power: "Heat pump could not be turned off",
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
@@ -203,7 +204,20 @@ const TEXT = {
     hp: {
       title: "Schedule",
       mode: "Mode",
-      modeNote: "Read: PowerPilot only shows the heat pump. Shadow: PowerPilot also shows when the heat pump would run and its Eco hours. Control: PowerPilot also switches the heat pump's Eco entity on its Eco hours. Nothing else is sent to the heat pump.",
+      modeNote: "Read: PowerPilot only shows the heat pump. Shadow: PowerPilot also shows when the heat pump would run and its Eco hours. Control: PowerPilot also controls the heat pump as picked under Control: Eco on its Eco hours and / or off outside its run hours. Nothing else is sent to the heat pump.",
+      controlType: "Control",
+      controlTypes: { eco: "Eco only", onoff: "On / off only", both: "Both" },
+      controlTypeNote: "Used in Control. Eco only never turns the heat pump off (for a heat pump that must keep running in winter). On / off turns it off outside its run hours and on again when a run hour comes.",
+      powerEntity: "Turns {entity} on / off",
+      powerEntityMissing: "Pick the on / off entity under Configure → Devices → this heat pump → On / off control, so that Control can turn it on and off.",
+      powerOff: "Off outside the run hours",
+      powerSet: "turned off by PowerPilot",
+      powerPending: "sent, waiting for the heat pump",
+      powerFailed: "the heat pump did not turn off",
+      powerByHand: "turned on by hand, left alone",
+      powerTurnsOff: "turns it off",
+      powerWould: "would turn it off",
+      powerNoEntity: "no on / off entity picked, so nothing is turned off",
       schedule: "Schedule",
       schedules: { auto: "Auto", manual: "Manual" },
       autoNote: "Auto: the heat pump is planned to run during the day's cheapest hours. An hour with forecast solar surplus counts at the price the solar power would sell for.",
@@ -347,7 +361,7 @@ const TEXT = {
     modes: { read: "Read", shadow: "Shadow", control: "Control" },
     controlsEv: "Controls EV charging",
     controlsDevices: "Controls devices",
-    controlsHp: "Controls heat pump Eco",
+    controlsHp: "Controls the heat pump",
     ecoHour: "Heat pump Eco",
     ecoMark: "Heat pump Eco",
     ev: {
@@ -595,6 +609,7 @@ const TEXT = {
         battery_mismatch: "Batteriet följer inte planen (10 min)",
         battery_state: "Batteriet börjar ladda, ladda ur eller vila",
         heat_pump_eco: "Värmepumpens Eco gick inte att sätta",
+        heat_pump_power: "Värmepumpen gick inte att stänga av",
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",
@@ -610,7 +625,20 @@ const TEXT = {
     hp: {
       title: "Schema",
       mode: "Läge",
-      modeNote: "Läsa: PowerPilot visar bara värmepumpen. Skugga: PowerPilot visar också när värmepumpen skulle gå och dess Eco-timmar. Styra: PowerPilot ställer också värmepumpens Eco-entitet på Eco under Eco-timmarna. Inget annat skickas till värmepumpen.",
+      modeNote: "Läsa: PowerPilot visar bara värmepumpen. Skugga: PowerPilot visar också när värmepumpen skulle gå och dess Eco-timmar. Styra: PowerPilot styr också värmepumpen så som valts under Styrning: Eco under Eco-timmarna och/eller av utanför drifttimmarna. Inget annat skickas till värmepumpen.",
+      controlType: "Styrning",
+      controlTypes: { eco: "Bara Eco", onoff: "Bara på/av", both: "Båda" },
+      controlTypeNote: "Används i Styra. Bara Eco stänger aldrig av värmepumpen (för en värmepump som måste gå på vintern). På/av stänger av den utanför drifttimmarna och slår på den igen när en drifttimme kommer.",
+      powerEntity: "Slår på/av {entity}",
+      powerEntityMissing: "Välj på/av-entiteten under Konfigurera → Enheter → den här värmepumpen → På/av-styrning, så att Styra kan slå av och på den.",
+      powerOff: "Av utanför drifttimmarna",
+      powerSet: "avstängd av PowerPilot",
+      powerPending: "skickat, väntar på värmepumpen",
+      powerFailed: "värmepumpen stängdes inte av",
+      powerByHand: "påslagen för hand, lämnas i fred",
+      powerTurnsOff: "stänger av den",
+      powerWould: "skulle stänga av den",
+      powerNoEntity: "ingen på/av-entitet vald, så inget stängs av",
       schedule: "Schema",
       schedules: { auto: "Auto", manual: "Manuellt" },
       autoNote: "Auto: värmepumpen planeras gå under dygnets billigaste timmar. En timme med prognostiserat solöverskott räknas till det pris solelen skulle säljas för.",
@@ -754,7 +782,7 @@ const TEXT = {
     modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
     controlsEv: "Styr elbilsladdning",
     controlsDevices: "Styr enheter",
-    controlsHp: "Styr värmepumpens Eco",
+    controlsHp: "Styr värmepumpen",
     ecoHour: "Värmepump Eco",
     ecoMark: "Värmepump Eco",
     ev: {
@@ -1062,7 +1090,7 @@ class PowerPilotPanel extends HTMLElement {
   // Eco now or later (v0.35.0): what it is and why.
   _ecoLine(t, a, running) {
     const h = t.hp;
-    if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode") return "";
+    if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode" || a.control_type === "onoff") return "";
     const why = h.ecoReasons[a.eco_reason] || "";
     const hours = this._ecoRanges(a.eco_hours);
     if (a.eco_now) {
@@ -2825,6 +2853,8 @@ class PowerPilotPanel extends HTMLElement {
     const h = t.hp;
     const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
     const manual = sched && sched.state === "manual";
+    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
+    const onoffOnly = ctype && ctype.state === "onoff";
     const today = DAYS[(new Date().getDay() + 6) % 7];
     const week = DAYS.map((day) => `
       <div class="day-row${day === today ? " today" : ""}">
@@ -2842,6 +2872,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
           <p class="muted small">${h.modeNote}</p>
         </div>
+        ${this._hpControlType(t, d)}
         <div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
@@ -2860,8 +2891,44 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
         </div>
-        ${this._hpEcoSettings(t, d)}
+        ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
+  }
+
+  // What Control controls (v0.39.0): Eco only / on-off only / both.
+  _hpControlType(t, d) {
+    const h = t.hp;
+    const id = this._hpId(d, "select", "control_type");
+    const sel = this._hass.states[id];
+    if (!sel) return "";
+    const sched = this._hass.states[this._scheduleId(d)];
+    const a = sched ? sched.attributes : {};
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const onoff = ["onoff", "both"].includes(sel.state);
+    let note = "";
+    if (onoff && a.power_entity) {
+      note = `<p class="muted small">${h.powerEntity.replace("{entity}", this._esc(this._entityName(a.power_entity)))}</p>`;
+    } else if (onoff && mode && mode.state === "control") {
+      note = `<p class="small warn-text">${h.powerEntityMissing}</p>`;
+    }
+    return `
+        <div class="setting-block">
+          <span class="setting-name">${h.controlType}</span>
+          ${this._segmented(id, h.controlTypes)}
+          <p class="muted small">${h.controlTypeNote}</p>
+          ${note}
+        </div>`;
+  }
+
+  // On / off by the schedule now (v0.39.0).
+  _powerLine(t, a) {
+    const h = t.hp;
+    if (!["onoff", "both"].includes(a.control_type) || !a.power_want_off) return "";
+    const control = { owned: h.powerSet, pending: h.powerPending, failed: h.powerFailed, by_hand: h.powerByHand };
+    const who = a.mode !== "control" ? h.powerWould
+      : !a.power_entity ? h.powerNoEntity
+      : control[a.power_control] || h.powerTurnsOff;
+    return `<div class="plan-now"><b>${h.powerOff}</b><span class="plan-label">· ${who}</span></div>`;
   }
 
   // Eco on expensive hours the home battery cannot cover (v0.35.0).
@@ -3434,6 +3501,7 @@ class PowerPilotPanel extends HTMLElement {
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>`}
         ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}
+        ${this._powerLine(t, a)}
         ${chart}
         <div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>

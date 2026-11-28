@@ -42,6 +42,7 @@ NAMES_SV = {
     "Notify battery not following the plan": "Notis batteriet följer inte planen",
     "Notify battery charging / discharging": "Notis batteriet laddar / laddar ur",
     "Notify heat pump Eco not set": "Notis värmepumpens Eco gick inte att sätta",
+    "Notify heat pump not turned off": "Notis värmepumpen gick inte att stänga av",
     # Every device
     "Status": "Status",
     "Power": "Effekt",
@@ -50,6 +51,7 @@ NAMES_SV = {
     # Heat pumps
     "Schedule": "Schema",
     "Schedule mode": "Schemaläge",
+    "Control type": "Styrning",
     "Run hours per day": "Drifttimmar per dygn",
     "Max outdoor temperature": "Högsta utetemperatur",
     "Only below outdoor temperature": "Bara under utetemperatur",

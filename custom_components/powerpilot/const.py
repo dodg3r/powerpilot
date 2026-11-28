@@ -161,6 +161,9 @@ CONF_HP_ENERGY = "heat_pump_energy"
 # (on = Eco), a select / input_select with an option containing "eco" or a
 # climate entity with an Eco preset, from the heat pump's own integration.
 CONF_HP_ECO_CONTROL = "heat_pump_eco_control"
+# The entity Control turns on / off by the schedule (v0.39.0): a switch /
+# input_boolean or a climate entity (HVAC mode off and back).
+CONF_HP_POWER_CONTROL = "heat_pump_power_control"
 
 HEAT_PUMP_KEYS = (
     CONF_HP_RUNNING,
@@ -170,12 +173,14 @@ HEAT_PUMP_KEYS = (
     CONF_HP_POWER,
     CONF_HP_ENERGY,
     CONF_HP_ECO_CONTROL,
+    CONF_HP_POWER_CONTROL,
 )
 
 # Entity domains offered per role in the setup.
 HP_RUNNING_DOMAINS = ["switch", "binary_sensor", "input_boolean", "sensor"]
 HP_ECO_DOMAINS = ["switch", "binary_sensor", "input_boolean", "select", "sensor"]
 HP_ECO_CONTROL_DOMAINS = ["switch", "input_boolean", "select", "input_select", "climate"]
+HP_POWER_CONTROL_DOMAINS = ["switch", "input_boolean", "climate"]
 SENSOR_DOMAINS = ["sensor"]
 
 # Heat pump states published by the status sensor.

@@ -28,6 +28,7 @@ from .heat_pump_eco import (
     DEFAULT_ECO_DURING_KWH,
     DEFAULT_ECO_MAX_HOURS,
 )
+from .heat_pump_power import CONTROL_TYPES, DEFAULT_CONTROL_TYPE
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SCHEDULE_AUTO = "auto"
@@ -95,6 +96,9 @@ class ScheduleSettings:
     # Less house use in the battery plan during Eco / the hour after (v0.38.0).
     eco_during_kwh: float = DEFAULT_ECO_DURING_KWH
     eco_after_kwh: float = DEFAULT_ECO_AFTER_KWH
+    # What Control controls (v0.39.0): Eco only (default), on / off only or
+    # both (``heat_pump_power.py``).
+    control_type: str = DEFAULT_CONTROL_TYPE
 
     def get(self, key: str):
         """The value behind an entity key (see ``set``)."""
@@ -108,7 +112,8 @@ class ScheduleSettings:
         """Change one setting; True when it changed.
 
         Keys: mode, schedule_mode, run_hours, outdoor_limit, max_outdoor_c,
-        eco_expensive, eco_max_hours, eco_during_kwh, eco_after_kwh, <day>_enabled, <day>_start, <day>_stop.
+        eco_expensive, eco_max_hours, eco_during_kwh, eco_after_kwh, control_type,
+        <day>_enabled, <day>_start, <day>_stop.
         """
         day, _, part = key.partition("_")
         if day in DAYS:
@@ -129,6 +134,9 @@ class ScheduleSettings:
             value = float(value)
         elif key in ("outdoor_limit", "eco_expensive"):
             value = bool(value)
+        elif key == "control_type":
+            if value not in CONTROL_TYPES:
+                return False
         elif key not in ("mode", "schedule_mode"):
             return False
         if getattr(self, key) == value:

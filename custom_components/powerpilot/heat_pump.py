@@ -25,6 +25,7 @@ from .const import (
     CONF_HP_INDOOR,
     CONF_HP_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HP_POWER_CONTROL,
     CONF_HP_RUNNING,
     HP_DERIVED_POWER_TIMEOUT_SECONDS,
     HP_RUNNING_W,
@@ -169,6 +170,7 @@ class HeatPumpReader:
             CONF_HP_POWER,
             CONF_HP_ENERGY,
             CONF_HP_ECO_CONTROL,
+            CONF_HP_POWER_CONTROL,
         )
         return [self.config[key] for key in keys if self.config.get(key)]
 

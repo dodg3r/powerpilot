@@ -22,6 +22,7 @@ from .battery_energy import stored_kwh, usable_kwh, with_energy
 from .entity_names import localize_entities
 from .const import (
     CONF_HP_ECO_CONTROL,
+    CONF_HP_POWER_CONTROL,
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
@@ -554,6 +555,14 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_set_by_powerpilot": self.device.eco_control.owned,
             # v0.37.0: owned / pending / by_hand / failed / idle.
             "eco_control": self.device.eco_control.state,
+            # On / off by the schedule (v0.39.0): what Control controls
+            # (eco / onoff / both), the entity, whether the schedule wants
+            # the heat pump off now and the control's state.
+            "control_type": settings.control_type,
+            "power_entity": self.device.config.get(CONF_HP_POWER_CONTROL),
+            "power_want_off": self.device.power_want_off,
+            "power_set_by_powerpilot": self.device.power_control.owned,
+            "power_control": self.device.power_control.state,
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }

@@ -31,6 +31,7 @@ NOTIFY_NAMES = {
     "battery_mismatch": ("Notify battery not following the plan", "mdi:battery-alert-variant-outline"),
     "battery_state": ("Notify battery charging / discharging", "mdi:battery-sync-outline"),
     "heat_pump_eco": ("Notify heat pump Eco not set", "mdi:leaf-off"),
+    "heat_pump_power": ("Notify heat pump not turned off", "mdi:power-plug-off-outline"),
 }
 
 

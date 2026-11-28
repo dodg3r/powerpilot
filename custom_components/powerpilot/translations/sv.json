@@ -83,7 +83,8 @@
           "heat_pump_outdoor_temp": "Utetemperatur",
           "heat_pump_power": "Effekt",
           "heat_pump_energy": "Energimätare",
-          "heat_pump_eco_control": "Eco-styrning (för Styra)"
+          "heat_pump_eco_control": "Eco-styrning (för Styra)",
+          "heat_pump_power_control": "På/av-styrning (för Styra)"
         },
         "data_description": {
           "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
@@ -92,7 +93,8 @@
           "heat_pump_outdoor_temp": "Valfri.",
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Inget annat skickas till värmepumpen."
+          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
+          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
         }
       },
       "device_ev_charger": {
@@ -316,7 +318,8 @@
           "heat_pump_outdoor_temp": "Utetemperatur",
           "heat_pump_power": "Effekt",
           "heat_pump_energy": "Energimätare",
-          "heat_pump_eco_control": "Eco-styrning (för Styra)"
+          "heat_pump_eco_control": "Eco-styrning (för Styra)",
+          "heat_pump_power_control": "På/av-styrning (för Styra)"
         },
         "data_description": {
           "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
@@ -325,7 +328,8 @@
           "heat_pump_outdoor_temp": "Valfri.",
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Inget annat skickas till värmepumpen."
+          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
+          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
         }
       },
       "device_ev_charger": {
@@ -486,6 +490,13 @@
         "state": {
           "auto": "Auto",
           "manual": "Manuell"
+        }
+      },
+      "control_type": {
+        "state": {
+          "eco": "Bara Eco",
+          "onoff": "Bara på/av",
+          "both": "Eco och på/av"
         }
       },
       "profile": {

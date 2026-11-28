@@ -52,6 +52,7 @@ from .const import (
     DEVICE_MODE_READ,
     DEVICE_MODE_SHADOW,
     CONF_HP_ECO_CONTROL,
+    CONF_HP_POWER_CONTROL,
     GUEST_CAR,
     CONF_CHARGER_CURRENT,
     CONF_CHARGER_SWITCH,
@@ -151,6 +152,13 @@ from .solar_surplus import (
 )
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .price import PriceSnapshot, build_snapshot, keep_known_prices, price_level, total_prices
+from .heat_pump_power import (
+    PowerControl,
+    controls_eco,
+    controls_onoff,
+    entity_is_off,
+    wants_off,
+)
 from .heat_pump_eco import (
     REASON_READ_MODE as ECO_REASON_READ_MODE,
     EcoControl,
@@ -218,6 +226,10 @@ class Device:
         self.eco_plan: EcoPlan | None = None
         self.eco_control = EcoControl()
         self.eco_busy = False
+        # On / off by the schedule (v0.39.0, control type onoff / both).
+        self.power_control = PowerControl()
+        self.power_busy = False
+        self.power_want_off = False
         # EV chargers (v0.16.0): own settings, the plan and the fuse limiter.
         self.ev: EvCharger | None = None
         self.ev_plan: EvPlan | None = None
@@ -574,6 +586,7 @@ class PowerPilotHub:
             settings is not None
             and settings.mode == DEVICE_MODE_CONTROL
             and settings.eco_expensive
+            and controls_eco(settings.control_type)
             and device.config.get(CONF_HP_ECO_CONTROL)
         )
 
@@ -1135,8 +1148,10 @@ class PowerPilotHub:
             if settings is None:
                 continue
             if settings.mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL):
+                # v0.39.0: no Eco hours when the control type is on / off only.
                 device.eco_plan = plan_eco(
-                    hours, current_hour, settings.eco_expensive,
+                    hours, current_hour,
+                    settings.eco_expensive and controls_eco(settings.control_type),
                     settings.eco_max_hours, has_battery, bool(plan_rows),
                 )
             else:
@@ -1152,6 +1167,7 @@ class PowerPilotHub:
                 device.slug, eco.now, eco.reason, len(eco.hours),
             )
             self._control_eco(device, mono)
+            self._control_power(device, current_hour, prices, mono)
 
     def _control_eco(self, device: Device, mono: float) -> None:
         entity_id = device.config.get(CONF_HP_ECO_CONTROL)
@@ -1169,7 +1185,10 @@ class PowerPilotHub:
             options = attrs.get("options") or []
         is_eco = entity_is_eco(domain, state.state if state else None, current) if state else None
         active = bool(
-            settings.mode == DEVICE_MODE_CONTROL and settings.eco_expensive and state is not None
+            settings.mode == DEVICE_MODE_CONTROL
+            and settings.eco_expensive
+            and controls_eco(settings.control_type)
+            and state is not None
         )
         want = bool(device.eco_plan and device.eco_plan.now)
         control = device.eco_control
@@ -1197,6 +1216,61 @@ class PowerPilotHub:
         finally:
             device.eco_busy = False
 
+    def _control_power(
+        self, device: Device, current_hour: datetime, prices: dict, mono: float
+    ) -> None:
+        """On / off by the schedule (v0.39.0): in Control with the control
+        type onoff / both, the heat pump is turned off outside its run hours
+        and on again when a run hour comes (only when PowerPilot turned it
+        off)."""
+        settings = device.settings
+        plan = device.plan
+        device.power_want_off = bool(
+            settings is not None
+            and controls_onoff(settings.control_type)
+            and wants_off(plan.state if plan else None, prices.get(current_hour) is not None)
+        )
+        entity_id = device.config.get(CONF_HP_POWER_CONTROL)
+        if not entity_id or device.power_busy:
+            return
+        domain = entity_id.split(".", 1)[0]
+        state = self.hass.states.get(entity_id)
+        attrs = state.attributes if state is not None else {}
+        current = state.state if state is not None else None
+        options = (attrs.get("hvac_modes") or []) if domain == "climate" else []
+        is_off = entity_is_off(domain, current) if state is not None else None
+        active = bool(
+            settings is not None
+            and settings.mode == DEVICE_MODE_CONTROL
+            and controls_onoff(settings.control_type)
+            and state is not None
+        )
+        control = device.power_control
+        command = control.step(
+            active, device.power_want_off, domain, is_off, current, list(options), mono
+        )
+        if control.failed:
+            _LOGGER.warning("Heat pump %s: %s did not turn off", device.slug, entity_id)
+            name = attrs.get("friendly_name") or entity_id
+            self._deliver([self.notifier.power_failed(device.name, name, control.tries)], dt_util.now())
+        if command is None:
+            return
+        service_domain, service, data = command
+        device.power_busy = True
+        self.hass.async_create_task(
+            self._async_power_call(device, service_domain, service, {**data, "entity_id": entity_id})
+        )
+        self.schedule_history_save()
+
+    async def _async_power_call(self, device: Device, domain: str, service: str, data: dict) -> None:
+        _LOGGER.info("Heat pump %s on / off control: %s.%s %s", device.slug, domain, service, data)
+        try:
+            await self.hass.services.async_call(domain, service, data, blocking=True)
+        except Exception as err:  # noqa: BLE001 - log and go on
+            _LOGGER.warning("Heat pump %s: %s.%s failed: %s", device.slug, domain, service, err)
+        finally:
+            device.power_busy = False
+
     def schedule_history_save(self) -> None:
         """Keep the history soon (Eco set by Control must survive a restart)."""
         self._store.async_delay_save(self._history_data, 1)
@@ -1209,6 +1283,7 @@ class PowerPilotHub:
             days={"solar": self.solar_day, "battery": self.battery_day, "grid": self.grid_day},
             running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             eco={d.slug: d.eco_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
+            power={d.slug: d.power_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             latches={d.slug: d.latch for d in self.ev_chargers},
             notices=self.recent_notices,
             meters=self.grid_meters,

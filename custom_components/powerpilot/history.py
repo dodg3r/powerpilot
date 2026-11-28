@@ -132,6 +132,9 @@ class HistoryParts:
     # Heat pump Eco set by Control (v0.35.0), so it is given back after a
     # restart: slug -> EcoControl.
     eco: dict = field(default_factory=dict)
+    # A heat pump turned off by Control (v0.39.0), so it is turned on again
+    # after a restart: slug -> PowerControl.
+    power: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -143,6 +146,7 @@ def dump(parts: HistoryParts) -> dict:
         "notices": parts.notices.dump() if parts.notices is not None else [],
         "meters": parts.meters.dump() if parts.meters is not None else {},
         "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.owned},
+        "power": {k: v.as_dict() for k, v in parts.power.items() if v.owned},
     }
 
 
@@ -163,6 +167,8 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         parts.meters.load(data.get("meters"), today)
     for slug, control in parts.eco.items():
         control.restore((data.get("eco") or {}).get(slug))
+    for slug, control in parts.power.items():
+        control.restore((data.get("power") or {}).get(slug))
     if "hourly_load" in data:
         return load_load(data.get("hourly_load"))
     return parts.hourly_load
