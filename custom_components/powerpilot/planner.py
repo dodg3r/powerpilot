@@ -420,17 +420,97 @@ _FOLLOWS: dict[str, tuple[str, ...]] = {
 }
 
 
-def followed_plan(planned: str | None, actual: str | None) -> bool | None:
-    """Did the battery do what the plan wanted in an hour; None = unknown."""
+def followed_plan(
+    planned: str | None, actual: str | None, planned_reason: str | None = None
+) -> bool | None:
+    """Did the battery do what the plan wanted in an hour; None = unknown.
+
+    ``planned`` / ``planned_reason`` are the plan's decision when the hour
+    began (v0.39.0, ``hour_start_plan``). A rest only because the plan
+    expected the battery to be empty (``battery_low``) is met by covering
+    the house too: the battery lasted longer than the plan counted on,
+    which is what the plan wanted had it known (``lasted_longer``).
+    """
     if planned not in _FOLLOWS or actual is None:
         return None
+    if lasted_longer(planned, actual, planned_reason):
+        return True
     return actual in _FOLLOWS[planned]
 
 
+def lasted_longer(
+    planned: str | None, actual: str | None, planned_reason: str | None
+) -> bool:
+    """The plan rested because it expected an empty battery, and the
+    battery still covered the house (v0.39.0)."""
+    return (
+        planned == ACTION_IDLE
+        and planned_reason == REASON_EMPTY
+        and actual == ACTION_DISCHARGE
+    )
+
+
 def with_followed(hours: list[dict] | None) -> list[dict]:
-    """Copies of past hours with ``followed`` from their planned / actual."""
-    return [
-        {**h, "followed": followed_plan(h.get("planned"), h.get("actual"))}
-        for h in (hours or [])
-        if isinstance(h, dict)
-    ]
+    """Copies of past hours with ``followed`` from their planned / actual
+    (and ``lasted_longer`` where the battery outlasted the plan)."""
+    out = []
+    for h in hours or []:
+        if not isinstance(h, dict):
+            continue
+        planned, actual = h.get("planned"), h.get("actual")
+        reason = h.get("planned_reason")
+        out.append(
+            {
+                **h,
+                "followed": followed_plan(planned, actual, reason),
+                "lasted_longer": lasted_longer(planned, actual, reason),
+            }
+        )
+    return out
+
+
+def hour_start_plan(
+    kept: dict | None,
+    hour_start: datetime,
+    action: str | None,
+    reason: str | None = None,
+    soc: float | None = None,
+) -> dict | None:
+    """The plan's decision for an hour as it stood when the hour began
+    (v0.39.0).
+
+    The plan is made again during the hour (every 5 minutes, on new prices,
+    after the battery did something off plan), so its decision for the hour
+    now can change before the hour ends. An hour is judged against the
+    first decision made for it: ``kept`` is returned while it belongs to
+    ``hour_start``; otherwise this decision starts a new one. Without a
+    decision (no prices, no level, Read) nothing is kept yet, so the first
+    plan with one counts.
+    """
+    key = hour_start.isoformat()
+    if isinstance(kept, dict) and kept.get("start") == key and kept.get("action"):
+        return kept
+    if not action:
+        return None
+    return {"start": key, "action": action, "reason": reason, "soc": soc}
+
+
+def clean_hour_plan(value) -> dict | None:
+    """A kept hour-start plan read back after a restart, or None."""
+    if not isinstance(value, dict):
+        return None
+    start, action = value.get("start"), value.get("action")
+    if not isinstance(start, str) or action not in _FOLLOWS:
+        return None
+    try:
+        datetime.fromisoformat(start)
+    except ValueError:
+        return None
+    reason = value.get("reason")
+    soc = value.get("soc")
+    return {
+        "start": start,
+        "action": action,
+        "reason": reason if isinstance(reason, str) else None,
+        "soc": float(soc) if isinstance(soc, (int, float)) else None,
+    }

@@ -10,6 +10,7 @@ from custom_components.powerpilot.day_history import (
     HourMeter,
     StatIds,
     add_plan,
+    clean_hour,
     build_day,
     day_starts,
     spot_from_total,
@@ -65,6 +66,16 @@ def test_meter_gap_is_capped():
     done = meter.add(H11 + timedelta(minutes=1), H11, vals, 1.0, 0.5)
     # Only 120 s of the 30 min gap and 120 s of the gap to the hour's end.
     assert abs(done["import_kwh"] - 3.6 * 240 / 3600) < 0.001
+
+
+def test_add_plan_keeps_the_planned_reason():
+    # v0.39.0: the reason lets the day view tell a battery that lasted
+    # longer than planned from one that did not follow the plan.
+    record = {"planned": None, "planned_reason": None, "actual": "discharge"}
+    out = add_plan(record, {"planned": "idle", "planned_reason": "battery_low"})
+    assert out["planned"] == "idle" and out["planned_reason"] == "battery_low"
+    assert clean_hour({"planned_reason": "battery_low"})["planned_reason"] == "battery_low"
+    assert clean_hour({"planned_reason": 3})["planned_reason"] is None
 
 
 def test_add_plan_takes_the_planners_view():

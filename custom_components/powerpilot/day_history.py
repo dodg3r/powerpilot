@@ -34,8 +34,8 @@ FLOWS = ("import", "export", "solar", "house", "battery")
 # The keys of a finished hour.
 HOUR_KEYS = (
     "price", "spot", "import_kwh", "export_kwh", "import_cost", "export_value",
-    "solar_kwh", "house_kwh", "battery_kwh", "soc", "planned", "actual",
-    "saving_planned", "saving_actual", "seconds",
+    "solar_kwh", "house_kwh", "battery_kwh", "soc", "planned", "planned_reason",
+    "actual", "saving_planned", "saving_actual", "seconds",
 )
 TOTAL_KEYS = (
     "import_kwh", "import_cost", "export_kwh", "export_value",
@@ -191,6 +191,7 @@ class HourMeter:
             "battery_kwh": _round(kwh["battery"]),
             "soc": self.soc,
             "planned": None,
+            "planned_reason": None,
             "actual": classify_actual(battery_w, grid_w),
             "saving_planned": None,
             "saving_actual": None,
@@ -204,7 +205,7 @@ def add_plan(record: dict, plan_hour: dict | None) -> dict:
     if not isinstance(plan_hour, dict):
         return record
     out = dict(record)
-    for key in ("planned", "actual", "saving_planned", "saving_actual"):
+    for key in ("planned", "planned_reason", "actual", "saving_planned", "saving_actual"):
         if plan_hour.get(key) is not None:
             out[key] = plan_hour[key]
     if out.get("soc") is None and _number(plan_hour.get("soc")) is not None:
@@ -218,7 +219,7 @@ def clean_hour(value) -> dict | None:
     out = {}
     for key in HOUR_KEYS:
         v = value.get(key)
-        if key in ("planned", "actual"):
+        if key in ("planned", "planned_reason", "actual"):
             out[key] = v if isinstance(v, str) else None
         else:
             out[key] = _number(v)
@@ -471,7 +472,7 @@ def build_day(
             record, source = dict(stat), "stats"
             if log is not None:
                 # A short log hour still knows what the battery planned.
-                for k in ("planned", "saving_planned", "soc"):
+                for k in ("planned", "planned_reason", "saving_planned", "soc"):
                     if log.get(k) is not None:
                         record[k] = log[k]
         if record is None:

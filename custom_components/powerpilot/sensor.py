@@ -230,7 +230,9 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
     _attr_name = "Battery plan"
     _attr_translation_key = "battery_plan"
     _attr_icon = "mdi:home-battery-outline"
-    _unrecorded_attributes = frozenset({"hours", "history", "load_profile", "days"})
+    _unrecorded_attributes = frozenset(
+        {"hours", "history", "load_profile", "days", "hour_plan"}
+    )
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "battery_plan")
@@ -244,6 +246,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
                 last.attributes.get("history"),
                 last.attributes.get("load_profile"),
                 last.attributes.get("days"),
+                last.attributes.get("hour_plan"),
             )
             self.hub.refresh()
         await super().async_added_to_hass()
@@ -280,6 +283,9 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "hours": with_energy(snap.hours, capacity),
             "history": with_energy(with_followed(snap.history), capacity),
             "days": snap.days,
+            # The decision for the hour now as it stood when the hour began
+            # (v0.39.0): the hour is judged against it.
+            "hour_plan": snap.hour_plan,
         }
 
 

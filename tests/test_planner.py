@@ -11,7 +11,12 @@ from custom_components.powerpilot.planner import (
     BatterySpec,
     PlanHour,
     classify_actual,
+    REASON_EMPTY,
+    REASON_HOLD,
+    clean_hour_plan,
     followed_plan,
+    hour_start_plan,
+    lasted_longer,
     with_followed,
     distribute_solar,
     plan_battery,
@@ -280,6 +285,63 @@ def test_with_followed_adds_flag_without_changing_input():
     assert [h["followed"] for h in out] == [False, True, None]
     assert "followed" not in hours[0]
     assert with_followed(None) == []
+
+
+def test_rest_for_an_empty_battery_is_met_by_covering_the_house():
+    # v0.39.0: the plan rested only because it expected the battery to be
+    # empty; the battery still covered the house: not a miss.
+    assert followed_plan(ACTION_IDLE, ACTION_DISCHARGE, REASON_EMPTY) is True
+    assert lasted_longer(ACTION_IDLE, ACTION_DISCHARGE, REASON_EMPTY) is True
+    # A rest to save the battery for dearer hours is still a miss.
+    assert followed_plan(ACTION_IDLE, ACTION_DISCHARGE, REASON_HOLD) is False
+    assert followed_plan(ACTION_IDLE, ACTION_DISCHARGE) is False
+    assert lasted_longer(ACTION_IDLE, ACTION_IDLE, REASON_EMPTY) is False
+    # Charging from the grid in such an hour is still a miss.
+    assert followed_plan(ACTION_IDLE, ACTION_CHARGE, REASON_EMPTY) is False
+
+
+def test_with_followed_reads_the_planned_reason():
+    out = with_followed(
+        [
+            {"start": "a", "planned": ACTION_IDLE, "planned_reason": REASON_EMPTY,
+             "actual": ACTION_DISCHARGE},
+            {"start": "b", "planned": ACTION_IDLE, "actual": ACTION_DISCHARGE},
+        ]
+    )
+    assert [h["followed"] for h in out] == [True, False]
+    assert [h["lasted_longer"] for h in out] == [True, False]
+
+
+def test_hour_start_plan_keeps_the_first_decision_of_the_hour():
+    # v0.39.0: the case from 2026-11-28. At 18:00 the plan covers the house;
+    # later in the hour it plans again, thinks the battery is empty and
+    # rests. The hour is judged against the decision from 18:00.
+    h18 = T0.replace(hour=18)
+    kept = hour_start_plan(None, h18, ACTION_DISCHARGE, "expensive_hour", 20.0)
+    assert kept == {"start": h18.isoformat(), "action": ACTION_DISCHARGE,
+                    "reason": "expensive_hour", "soc": 20.0}
+    again = hour_start_plan(kept, h18, ACTION_IDLE, REASON_EMPTY, 10.0)
+    assert again is kept
+    assert followed_plan(again["action"], ACTION_DISCHARGE, again["reason"]) is True
+    # A new hour starts a new decision.
+    h19 = h18 + timedelta(hours=1)
+    nxt = hour_start_plan(kept, h19, ACTION_IDLE, REASON_EMPTY, 10.0)
+    assert nxt["start"] == h19.isoformat() and nxt["action"] == ACTION_IDLE
+    # Without a decision nothing is kept yet; the first plan with one counts.
+    assert hour_start_plan(kept, h19, None) is None
+    assert hour_start_plan(None, h19, ACTION_CHARGE)["action"] == ACTION_CHARGE
+
+
+def test_clean_hour_plan_after_a_restart():
+    h = T0.replace(hour=18).isoformat()
+    good = {"start": h, "action": ACTION_DISCHARGE, "reason": "expensive_hour", "soc": 20}
+    assert clean_hour_plan(good) == {**good, "soc": 20.0}
+    assert clean_hour_plan({"start": h, "action": ACTION_IDLE})["reason"] is None
+    assert clean_hour_plan({"start": h, "action": "fly"}) is None
+    assert clean_hour_plan({"start": "nope", "action": ACTION_IDLE}) is None
+    assert clean_hour_plan({"action": ACTION_IDLE}) is None
+    assert clean_hour_plan(None) is None
+    assert clean_hour_plan("junk") is None
 
 
 def test_shown_levels_start_from_the_real_level():

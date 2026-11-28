@@ -206,7 +206,7 @@ const TEXT = {
       modeNote: "Read: PowerPilot only shows the heat pump. Shadow: PowerPilot also shows when the heat pump would run and its Eco hours. Control: PowerPilot also switches the heat pump's Eco entity on its Eco hours. Nothing else is sent to the heat pump.",
       schedule: "Schedule",
       schedules: { auto: "Auto", manual: "Manual" },
-      autoNote: "Auto: the heat pump would run during the day's cheapest hours. An hour with forecast solar surplus counts at the price the solar power would sell for.",
+      autoNote: "Auto: the heat pump is planned to run during the day's cheapest hours. An hour with forecast solar surplus counts at the price the solar power would sell for.",
       manualNote: "Manual: a start and stop time per weekday. A stop time before the start time runs past midnight.",
       runHours: "Run hours per day",
       outdoorLimit: "Only below an outdoor temperature",
@@ -216,6 +216,8 @@ const TEXT = {
       stop: "Stop",
       wouldRun: "Would run now",
       wouldRest: "Would not run now",
+      willRun: "Will run now",
+      willRest: "Will not run now",
       plannedUntil: "Planned until {until}",
       settingsTitle: "Settings",
       next: "next {time}",
@@ -223,6 +225,7 @@ const TEXT = {
       readNote: "Read mode: no schedule. Pick Shadow below to see one.",
       reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet" },
       legendRun: "Would run",
+      legendWillRun: "Will run",
       legendBlocked: "Stopped by the outdoor limit",
       legendSolar: "On solar surplus",
       solarHours: "On solar",
@@ -243,6 +246,8 @@ const TEXT = {
       ecoFailed: "the heat pump did not go to Eco",
       ecoByHand: "turned off by hand, left alone",
       ecoWould: "would set Eco",
+      ecoSets: "sets Eco",
+      ecoNoEntity: "no Eco entity picked, so nothing is set",
       ecoHours: "Eco {hours}",
       legendEco: "Eco (the battery cannot cover)",
       legendEcoNoBattery: "Eco (expensive hour)",
@@ -294,9 +299,10 @@ const TEXT = {
     shadowNote: "Shadow mode: the plan is only shown; the battery is not controlled.",
     planShort: "Plan",
     outcome: "Outcome",
-    stripLegend: "Bar: the plan · strip below: what the battery did",
+    stripLegend: "Bar: the plan when the hour began · strip below: what the battery did",
     missLegend: "Red edge: did not follow the plan",
     followed: "Followed the plan",
+    lastedLonger: "The battery lasted longer than the plan expected",
     missed: "Did not follow the plan",
     cheap: "Cheap hour",
     socLine: "Battery level",
@@ -607,7 +613,7 @@ const TEXT = {
       modeNote: "Läsa: PowerPilot visar bara värmepumpen. Skugga: PowerPilot visar också när värmepumpen skulle gå och dess Eco-timmar. Styra: PowerPilot ställer också värmepumpens Eco-entitet på Eco under Eco-timmarna. Inget annat skickas till värmepumpen.",
       schedule: "Schema",
       schedules: { auto: "Auto", manual: "Manuellt" },
-      autoNote: "Auto: värmepumpen skulle gå under dygnets billigaste timmar. En timme med prognostiserat solöverskott räknas till det pris solelen skulle säljas för.",
+      autoNote: "Auto: värmepumpen planeras gå under dygnets billigaste timmar. En timme med prognostiserat solöverskott räknas till det pris solelen skulle säljas för.",
       manualNote: "Manuellt: start- och stopptid per veckodag. En stopptid före starttiden går över midnatt.",
       runHours: "Drifttimmar per dygn",
       outdoorLimit: "Bara under en viss utetemperatur",
@@ -617,6 +623,8 @@ const TEXT = {
       stop: "Stopp",
       wouldRun: "Skulle gå nu",
       wouldRest: "Skulle inte gå nu",
+      willRun: "Ska gå nu",
+      willRest: "Ska inte gå nu",
       plannedUntil: "Planerat till {until}",
       settingsTitle: "Inställningar",
       next: "nästa {time}",
@@ -624,6 +632,7 @@ const TEXT = {
       readNote: "Läsläge: inget schema. Välj Skugga nedan för att se ett.",
       reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än" },
       legendRun: "Skulle gå",
+      legendWillRun: "Ska gå",
       legendBlocked: "Stoppad av utetemperaturgränsen",
       legendSolar: "På solöverskott",
       solarHours: "På sol",
@@ -644,6 +653,8 @@ const TEXT = {
       ecoFailed: "värmepumpen gick inte till Eco",
       ecoByHand: "avstängt för hand, lämnas ifred",
       ecoWould: "skulle sätta Eco",
+      ecoSets: "sätter Eco",
+      ecoNoEntity: "ingen Eco-entitet vald, så inget ställs om",
       ecoHours: "Eco {hours}",
       legendEco: "Eco (batteriet räcker inte)",
       legendEcoNoBattery: "Eco (dyr timme)",
@@ -695,9 +706,10 @@ const TEXT = {
     shadowNote: "Skuggläge: planen visas bara; batteriet styrs inte.",
     planShort: "Plan",
     outcome: "Utfall",
-    stripLegend: "Stapel: planen · remsan under: det batteriet gjorde",
+    stripLegend: "Stapel: planen när timmen började · remsan under: det batteriet gjorde",
     missLegend: "Röd kant: följde inte planen",
     followed: "Följde planen",
+    lastedLonger: "Batteriet räckte längre än planen trodde",
     missed: "Följde inte planen",
     cheap: "Billig timme",
     socLine: "Batterinivå",
@@ -1055,8 +1067,10 @@ class PowerPilotPanel extends HTMLElement {
     const hours = this._ecoRanges(a.eco_hours);
     if (a.eco_now) {
       const control = { owned: h.ecoSet, pending: h.ecoPending, failed: h.ecoFailed, by_hand: h.ecoByHand };
-      const who = a.mode === "control" && a.eco_entity
-        ? (control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : "")) : h.ecoWould;
+      // Control says what it does, Shadow what it would do (v0.39.0).
+      const who = a.mode !== "control" ? h.ecoWould
+        : !a.eco_entity ? h.ecoNoEntity
+        : control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : h.ecoSets);
       // Eco is a saving mode, not off: running is expected (v0.38.0).
       const runs = running ? `<p class="muted small">${h.ecoRunning}</p>` : "";
       return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${why}${who ? ` · ${who}` : ""}</span></div>${runs}`;
@@ -2084,7 +2098,7 @@ class PowerPilotPanel extends HTMLElement {
         .slice(-keep)
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
-          actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed,
+          actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed, lasted: h.lasted_longer,
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
@@ -2136,7 +2150,7 @@ class PowerPilotPanel extends HTMLElement {
     if (col.past) {
       if (col.action) parts.push(`<span class="act a-${col.action}">${t.planShort}: ${t.action[col.action] || col.action}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
-      if (col.followed === true) parts.push(`<span class="followed">✓ ${t.followed}</span>`);
+      if (col.followed === true) parts.push(`<span class="followed">✓ ${col.lasted ? t.lastedLonger : t.followed}</span>`);
       if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
       parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
@@ -2446,7 +2460,7 @@ class PowerPilotPanel extends HTMLElement {
     const unit = data.unit || "";
     const cols = (data.hours || []).map((h) => ({
       start: h.start, price: h.price, level: h.level, past: true, day: true,
-      action: h.planned, actual: h.actual, followed: h.followed, soc: h.soc,
+      action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
       imp: h.import_kwh, exp: h.export_kwh,
     }));
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
@@ -3161,19 +3175,21 @@ class PowerPilotPanel extends HTMLElement {
   // purple (yellow on solar), hours held back by the outdoor limit outlined.
   _hpChart(t, a) {
     const h = t.hp;
+    // Control: "Will run"; Shadow: "Would run" (v0.39.0).
+    const runLabel = a.mode === "control" ? h.legendWillRun : h.legendRun;
     const cols = a.hours.map((hour) => {
       const run = Number(hour.run) || 0;
       const blocked = !run && Number(hour.scheduled) > 0;
       const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
       return {
         start: hour.start, price: hour.price, kind, eco: hour.eco === true,
-        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? h.legendRun : kind === "blocked" ? h.legendBlocked : "",
+        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? runLabel : kind === "blocked" ? h.legendBlocked : "",
       };
     });
     const has = (k) => cols.some((c) => c.kind === k);
     const hasBattery = this._devices().some((x) => x.type === "battery");
     const legend = [
-      `<span><i class="dot a-charge"></i>${h.legendRun}</span>`,
+      `<span><i class="dot a-charge"></i>${runLabel}</span>`,
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
       has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
       cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${hasBattery ? h.legendEco : h.legendEcoNoBattery}</span>` : "",
@@ -3412,7 +3428,9 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${h.title} <span class="shadow">${t.modes[a.mode] || t.modes.shadow}</span></h2>
         ${a.eco_now && a.eco_expensive ? "" : `<div class="plan-now">
-          <b>${st.state === "run" ? h.wouldRun : h.wouldRest}</b>
+          <b>${a.mode === "control"
+            ? (st.state === "run" ? h.willRun : h.willRest)
+            : (st.state === "run" ? h.wouldRun : h.wouldRest)}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>`}
         ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}

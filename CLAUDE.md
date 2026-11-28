@@ -136,7 +136,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `battery_energy.py` — pure (v0.36.0): kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
-  energy), solar spread, saving, outcome classification
+  energy), solar spread, saving, outcome classification; since v0.39.0 an
+  hour is judged against its decision from when it began (`hour_start_plan`)
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
   Assistant (level, total prices, house-use estimate, solar forecast,
   planned EV charging), plans every 5 min / new hour / new prices / new
@@ -280,6 +281,34 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.39.0
+- **Past battery hours are judged against the plan from when the hour
+  began.** The plan is made again during an hour (every 5 minutes, on new
+  prices, after the battery did something off plan), and a past hour used
+  to show and judge the last plan made in it. A battery discharged off
+  plan earlier in the day made the plan think the battery would be empty
+  sooner; when it still lasted and covered the house, the hour got a red
+  edge for a plan made after the fact. The first decision made for each
+  hour is now kept (pure `hour_start_plan` in `planner.py`, kept over a
+  restart as the battery plan's `hour_plan` attribute) and the past bar
+  and the red edge follow it. Planning itself is unchanged (the hour now
+  is still planned again during the hour).
+- **A battery that lasted longer is not a miss.** An hour the plan rested
+  only because it expected the battery to be empty (`battery_low`) and the
+  battery still covered the house counts as followed; the readout says
+  "The battery lasted longer than the plan expected" (pure
+  `lasted_longer`). A rest to save the battery for dearer hours is still a
+  miss when the battery discharges.
+- Battery plan history: each hour has `planned_reason` and `planned_last`
+  (the last decision made in the hour) and `lasted_longer`; the day log
+  keeps `planned_reason`. The legend says "Bar: the plan when the hour
+  began".
+- Heat pump texts follow the mode: in Control the schedule says "Will run
+  now" / "Ska gå nu" and "Will run" / "Ska gå", and Eco "sets Eco" /
+  "sätter Eco" (or that no Eco entity is picked); "Would run" / "Skulle
+  gå" and "would set Eco" / "skulle sätta Eco" only in Shadow. The Auto
+  note says the heat pump "is planned to run". EN / SV.
 
 ### v0.38.0
 - **Running in Eco is normal.** Eco is a saving mode, not off: the heat
