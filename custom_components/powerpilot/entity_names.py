@@ -52,6 +52,8 @@ NAMES_SV = {
     "Run hours per day": "Drifttimmar per dygn",
     "Max outdoor temperature": "Högsta utetemperatur",
     "Only below outdoor temperature": "Bara under utetemperatur",
+    "Eco when the battery runs short": "Eco när batteriet inte räcker",
+    "Max Eco hours per day": "Högst Eco-timmar per dygn",
     "start": "start",
     "stop": "stopp",
     # EV chargers

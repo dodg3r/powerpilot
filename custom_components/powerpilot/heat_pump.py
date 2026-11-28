@@ -3,7 +3,9 @@
 The user maps whatever entities their heat pump integration offers: a
 running indicator, an eco mode, indoor / outdoor temperature, power and an
 energy meter. This module turns those states into one snapshot. It never
-sends a command.
+sends a command (Control's Eco switching, v0.35.0, is in the hub and
+``heat_pump_eco.py``). Without an eco indicator the Eco entity Control
+switches tells whether the heat pump is in Eco.
 
 The classification helpers are pure so they can be tested without Home
 Assistant.
@@ -18,6 +20,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CONF_HP_ECO,
+    CONF_HP_ECO_CONTROL,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
     CONF_HP_OUTDOOR,
@@ -163,6 +166,7 @@ class HeatPumpReader:
             CONF_HP_OUTDOOR,
             CONF_HP_POWER,
             CONF_HP_ENERGY,
+            CONF_HP_ECO_CONTROL,
         )
         return [self.config[key] for key in keys if self.config.get(key)]
 
@@ -186,6 +190,8 @@ class HeatPumpReader:
         eco_state = self._state(CONF_HP_ECO)
         running = is_on_state(running_state.state) if running_state else None
         eco = is_eco_state(eco_state.state) if eco_state else None
+        if eco_state is None:
+            eco = self._eco_from_control()
 
         energy = energy_to_kwh(self._value(CONF_HP_ENERGY), self._unit(CONF_HP_ENERGY))
         self._track_energy(energy, now)
@@ -207,6 +213,14 @@ class HeatPumpReader:
             power_source=source,
             energy_kwh=energy,
         )
+
+    def _eco_from_control(self) -> bool | None:
+        state = self._state(CONF_HP_ECO_CONTROL)
+        if state is None:
+            return None
+        if state.entity_id.startswith("climate."):
+            return is_eco_state(state.attributes.get("preset_mode"))
+        return is_eco_state(state.state)
 
     def _track_energy(self, energy: float | None, now: float) -> None:
         """Derive the power from the energy meter's steps."""

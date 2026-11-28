@@ -64,6 +64,11 @@ HEAT_PUMP_SETTINGS = (
         "max_outdoor_temp", "max_outdoor_c", "Max outdoor temperature",
         "mdi:thermometer-chevron-up", -30, 30, 0.5, "°C",
     ),
+    # Eco hours per day at most (v0.35.0).
+    SettingDef(
+        "eco_max_hours", "eco_max_hours", "Max Eco hours per day", "mdi:leaf",
+        0, 12, 1, "h",
+    ),
 )
 
 

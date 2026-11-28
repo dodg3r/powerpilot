@@ -13,12 +13,17 @@ Charger:
 Both can be limited to "only when the outdoor temperature is below X". The
 outdoor temperature now is used for every hour ahead (there is no forecast).
 
-Shadow mode only: the result is shown, nothing is sent to the heat pump.
+The schedule is only shown (Shadow and Control): nothing is sent to the
+heat pump for it. Since v0.35.0 Control switches the heat pump's Eco entity
+on expensive hours the home battery can not cover (``heat_pump_eco.py``);
+its settings live here too.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
+
+from .heat_pump_eco import DEFAULT_ECO_MAX_HOURS
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SCHEDULE_AUTO = "auto"
@@ -80,6 +85,9 @@ class ScheduleSettings:
     outdoor_limit: bool = False
     max_outdoor_c: float = DEFAULT_MAX_OUTDOOR_C
     days: dict[str, DaySetting] = field(default_factory=_default_days)
+    # Eco on expensive hours the home battery can not cover (v0.35.0).
+    eco_expensive: bool = True
+    eco_max_hours: float = DEFAULT_ECO_MAX_HOURS
 
     def get(self, key: str):
         """The value behind an entity key (see ``set``)."""
@@ -93,7 +101,7 @@ class ScheduleSettings:
         """Change one setting; True when it changed.
 
         Keys: mode, schedule_mode, run_hours, outdoor_limit, max_outdoor_c,
-        <day>_enabled, <day>_start, <day>_stop.
+        eco_expensive, eco_max_hours, <day>_enabled, <day>_start, <day>_stop.
         """
         day, _, part = key.partition("_")
         if day in DAYS:
@@ -108,9 +116,9 @@ class ScheduleSettings:
                 return False
             self.days[day] = new
             return True
-        if key in ("run_hours", "max_outdoor_c"):
+        if key in ("run_hours", "max_outdoor_c", "eco_max_hours"):
             value = float(value)
-        elif key == "outdoor_limit":
+        elif key in ("outdoor_limit", "eco_expensive"):
             value = bool(value)
         elif key not in ("mode", "schedule_mode"):
             return False
@@ -195,7 +203,7 @@ def plan_heat_pump(
     pump would use (Auto picks on it); ``surplus``: kWh per hour.
     """
     surplus = surplus or {}
-    if settings.mode != "shadow":
+    if settings.mode not in ("shadow", "control"):
         return HeatPumpPlan(None, REASON_READ_MODE, [])
     last_price = max((s for s, p in prices.items() if p is not None), default=None)
     count = HOURS_AHEAD

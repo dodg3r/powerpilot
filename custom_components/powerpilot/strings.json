@@ -82,7 +82,8 @@
           "heat_pump_indoor_temp": "Indoor temperature",
           "heat_pump_outdoor_temp": "Outdoor temperature",
           "heat_pump_power": "Power",
-          "heat_pump_energy": "Energy meter"
+          "heat_pump_energy": "Energy meter",
+          "heat_pump_eco_control": "Eco control (for Control)"
         },
         "data_description": {
           "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
@@ -90,7 +91,8 @@
           "heat_pump_indoor_temp": "Optional.",
           "heat_pump_outdoor_temp": "Optional.",
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
-          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on expensive hours the home battery cannot cover: a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Nothing else is sent to the heat pump."
         }
       },
       "device_ev_charger": {
@@ -313,7 +315,8 @@
           "heat_pump_indoor_temp": "Indoor temperature",
           "heat_pump_outdoor_temp": "Outdoor temperature",
           "heat_pump_power": "Power",
-          "heat_pump_energy": "Energy meter"
+          "heat_pump_energy": "Energy meter",
+          "heat_pump_eco_control": "Eco control (for Control)"
         },
         "data_description": {
           "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
@@ -321,7 +324,8 @@
           "heat_pump_indoor_temp": "Optional.",
           "heat_pump_outdoor_temp": "Optional.",
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
-          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on expensive hours the home battery cannot cover: a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Nothing else is sent to the heat pump."
         }
       },
       "device_ev_charger": {

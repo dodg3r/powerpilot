@@ -129,6 +129,9 @@ class HistoryParts:
     latches: dict[str, TargetLatch] = field(default_factory=dict)        # slug
     notices: RecentNotices | None = None            # the latest notices (v0.27.0)
     meters: GridMeters | None = None                # grid energy meters (v0.33.0)
+    # Heat pump Eco set by Control (v0.35.0), so it is given back after a
+    # restart: slug -> EcoControl.
+    eco: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -139,6 +142,7 @@ def dump(parts: HistoryParts) -> dict:
         "latches": {k: d for k, d in ((k, dump_latch(v)) for k, v in parts.latches.items()) if d},
         "notices": parts.notices.dump() if parts.notices is not None else [],
         "meters": parts.meters.dump() if parts.meters is not None else {},
+        "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.owned},
     }
 
 
@@ -157,6 +161,8 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         parts.notices.load(data.get("notices"))
     if parts.meters is not None:
         parts.meters.load(data.get("meters"), today)
+    for slug, control in parts.eco.items():
+        control.restore((data.get("eco") or {}).get(slug))
     if "hourly_load" in data:
         return load_load(data.get("hourly_load"))
     return parts.hourly_load

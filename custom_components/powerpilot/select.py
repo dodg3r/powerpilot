@@ -18,6 +18,7 @@ from .const import (
     DEVICE_MODES_OFFERED,
     DOMAIN,
     EV_MODES_OFFERED,
+    HP_MODES_OFFERED,
     HOUSE_STYLE_GABLED,
     HOUSE_STYLES,
     MANUFACTURER,
@@ -38,10 +39,11 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [HouseStyleSelect(entry)]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
+    # Heat pumps: Read / Shadow / Control (v0.35.0: Control switches Eco).
     for device in heat_pumps(hub):
         entities += [
             DeviceSelect(hub, entry, device, "mode", "mode", "Mode",
-                         "mdi:eye-outline", list(DEVICE_MODES_OFFERED)),
+                         "mdi:eye-outline", list(HP_MODES_OFFERED)),
             DeviceSelect(hub, entry, device, "schedule_mode", "schedule_mode",
                          "Schedule mode", "mdi:calendar-sync", list(SCHEDULE_MODES)),
         ]
@@ -159,7 +161,7 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
 
 
 class DeviceSelect(DeviceSettingEntity, SelectEntity):
-    """A heat pump's mode (Read / Shadow; Control is not offered), its
+    """A device's mode (heat pump: Read / Shadow / Control since v0.35.0), its
     schedule mode (Auto / Manual) or a start / stop time of a weekday."""
 
     def __init__(

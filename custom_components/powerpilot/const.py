@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.34.0"
+VERSION = "0.35.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -142,8 +142,12 @@ DEVICE_MODE_CONTROL = "control"
 # The modes the user can pick (Control is hidden on purpose).
 DEVICE_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW]
 # EV chargers (v0.16.0): Control is offered, so PowerPilot may set the
-# charger's current and start / stop it. Battery and heat pump stay without.
+# charger's current and start / stop it. The home battery stays without.
 EV_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL]
+# Heat pumps (v0.35.0, the maintainer's decision): Control only switches the
+# Eco entity the user picked (Eco on expensive hours the battery can not
+# cover). Nothing else is sent to the heat pump.
+HP_MODES_OFFERED = [DEVICE_MODE_READ, DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL]
 DEFAULT_DEVICE_MODE = DEVICE_MODE_READ
 
 # Heat pump (generic, read only). Every role is an entity the user picks.
@@ -153,6 +157,10 @@ CONF_HP_INDOOR = "heat_pump_indoor_temp"
 CONF_HP_OUTDOOR = "heat_pump_outdoor_temp"
 CONF_HP_POWER = "heat_pump_power"
 CONF_HP_ENERGY = "heat_pump_energy"
+# The entity Control switches to Eco (v0.35.0): a switch / input_boolean
+# (on = Eco), a select / input_select with an option containing "eco" or a
+# climate entity with an Eco preset, from the heat pump's own integration.
+CONF_HP_ECO_CONTROL = "heat_pump_eco_control"
 
 HEAT_PUMP_KEYS = (
     CONF_HP_RUNNING,
@@ -161,11 +169,13 @@ HEAT_PUMP_KEYS = (
     CONF_HP_OUTDOOR,
     CONF_HP_POWER,
     CONF_HP_ENERGY,
+    CONF_HP_ECO_CONTROL,
 )
 
 # Entity domains offered per role in the setup.
 HP_RUNNING_DOMAINS = ["switch", "binary_sensor", "input_boolean", "sensor"]
 HP_ECO_DOMAINS = ["switch", "binary_sensor", "input_boolean", "select", "sensor"]
+HP_ECO_CONTROL_DOMAINS = ["switch", "input_boolean", "select", "input_select", "climate"]
 SENSOR_DOMAINS = ["sensor"]
 
 # Heat pump states published by the status sensor.

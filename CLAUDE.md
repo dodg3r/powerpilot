@@ -15,10 +15,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 
 - **Read only until the maintainer decides otherwise.** No module sends a
   command to a device, except an EV charger in the mode Control (decided by
-  the maintainer for v0.16.0: the charger's current and on / off only).
-  Control code lives behind a per device mode (Read / Shadow / Control) that
-  defaults to Read. The home battery and heat pumps never offer Control.
-  Reason: warranties of battery and heat pump.
+  the maintainer for v0.16.0: the charger's current and on / off only) and
+  a heat pump in the mode Control (decided by the maintainer for v0.35.0:
+  only its user-picked Eco entity, on expensive hours the home battery can
+  not cover). Control code lives behind a per device mode (Read / Shadow /
+  Control) that defaults to Read. The home battery never offers Control.
+  Reason: the battery's warranty.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
@@ -42,9 +44,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   without a battery is a common, first-class case.
 - When we make a change, include everything in the change backlog (user
   rule; the backlog lives in project memory).
-- Mode per device: Read (default) / Shadow. Control is offered only for EV
-  chargers (`EV_MODES_OFFERED`); heat pumps and the battery use
-  `DEVICE_MODES_OFFERED` (no Control). The panel never calls a device
+- Mode per device: Read (default) / Shadow. Control is offered for EV
+  chargers (`EV_MODES_OFFERED`) and heat pumps (`HP_MODES_OFFERED`, Eco
+  only); the battery uses `DEVICE_MODES_OFFERED` (no Control). The panel never calls a device
   service itself; Control is carried out by the hub.
 - Fixed facts (battery size, charge / discharge power) belong in the config
   flow; settings that change over time are number / select / switch
@@ -183,6 +185,16 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   number or select current, Tuya stop-set-start, 30 s raise limit, button
   state for 60 s, no rejected presses). The hub runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
+- `heat_pump_eco.py` — pure (v0.35.0): Eco on expensive hours (price level
+  `high`) the home battery can not cover (`cover_share` < 0.8 from the
+  battery plan hour's `covered`; without a battery every expensive hour; a
+  battery without a plan gives none), at most `eco_max_hours` per day,
+  dearest first (`plan_eco`). `EcoControl` switches the Eco control entity
+  (`heat_pump_eco_control`: switch / input_boolean / select / input_select
+  / climate preset, `eco_command`) in Control only: sets Eco when wanted
+  and not in Eco, gives back only what it set (to the earlier state, kept
+  in the history store), leaves hand changes alone, one command per 10
+  min. The hub runs it after the battery plan (`_update_eco`)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
@@ -195,7 +207,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `ScheduleSettings` (mode, Auto / Manual, run hours, outdoor limit, start /
   stop per weekday), Auto = the day's cheapest hours, Manual = windows per
   weekday (past midnight when stop ≤ start), outdoor limit from the
-  temperature now. Shadow only
+  temperature now. Shown in Shadow and Control (never sent); the Eco
+  settings (`eco_expensive`, `eco_max_hours`) live here too
 - `device_settings.py` — base for a device's own setting entities (kept over
   restarts, `hub.set_device_setting`); `switch.py` — a heat pump's outdoor
   limit and weekday switches
@@ -257,6 +270,40 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.35.0
+- **Heat pump Eco when the home battery runs short.** When the home
+  battery does not have the energy for every expensive hour (it ran short,
+  or the plan saves it for dearer hours), the heat pump goes to Eco on the
+  expensive hours the battery leaves to the grid, so less is bought at the
+  highest prices. Expensive = the dearest third of the known hours;
+  covered = the battery plan gives at least 80 % of what the house needs
+  from it (new `covered` on each battery plan hour). Without a home
+  battery every expensive hour counts; a home battery in Read (no plan)
+  gives no Eco hours. At most `number.powerpilot_<slug>_eco_max_hours`
+  (3) per day, the dearest first; `switch.powerpilot_<slug>_eco_expensive`
+  (on) turns it off (pure `heat_pump_eco.py`).
+- **Control for heat pumps** (the maintainer's decision): the heat pump's
+  mode is Read (default) / Shadow / Control. Control only switches the new
+  optional device field **Eco control** (a switch / input_boolean turned
+  on, a select / input_select set to its option containing "eco", or a
+  climate entity's Eco preset) from the heat pump's own integration, and
+  sets it back to what it was afterwards (kept over a restart). It only
+  gives back an Eco it set itself, leaves a change made by hand alone and
+  sends at most one command per 10 minutes (leaving Control gives back at
+  once). The schedule (run hours) is still only shown. Without an Eco mode
+  entity the Eco control entity gives the heat pump's Eco status.
+- Schedule sensor: new attributes `eco_expensive`, `eco_max_hours`,
+  `eco_now`, `eco_reason`, `eco_hours`, `eco_uncovered`, `eco_entity`,
+  `eco_set_by_powerpilot`; each hour has `eco`. The schedule is now also
+  made in Control.
+- PowerPilot page: the heat pump's tab has Control in its mode, the Eco
+  settings (with which entity it switches, or a hint to pick one), "Eco
+  now" or the Eco hours under the schedule, and green marks under the Eco
+  hours in its price chart. The Overview's price chart marks the heat
+  pumps' Eco hours (legend "Heat pump Eco") and the device rows say "Eco
+  17–19". The badge says "Controls heat pump Eco" / "Controls devices".
+  EN / SV.
 
 ### v0.34.0
 - **No hourly prices: the page says why and how to fix it.** When the

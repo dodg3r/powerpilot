@@ -43,6 +43,7 @@ from .const import (
     entity_list,
 )
 from .heat_pump import _number, energy_to_kwh
+from .heat_pump_eco import cover_share
 from .house import HouseSnapshot
 from .load_profile import LoadProfile
 from .weather import temps_ahead
@@ -477,6 +478,10 @@ class BatteryPlanner:
                 "load_kwh": round(h.load_kwh, 2),
                 "ev_kwh": round(h.ev_kwh, 2),
                 "temp": temps.get(h.start),
+                # How much of what the house needs from the battery the plan
+                # gives (v0.35.0): a heat pump goes to Eco on an expensive
+                # hour the battery can not cover.
+                "covered": cover_share(p.battery_kwh, h.load_kwh, h.solar_kwh, eta_out),
             }
             for h, p, shown in zip(hours, plan, levels)
         ]
