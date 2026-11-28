@@ -33,6 +33,14 @@ car, heat).
 | Charger priority when the main fuse runs short (per car: high / normal / auto) | 0.28 |
 | English and Swedish everywhere (setup, entity names and states, page, notifications) | 0.28 |
 | The PowerPilot page in EV Smart Charger's design (aurora background, glass cards, level ring) | 0.25 |
+| History kept over a restart, mobile app notifications | 0.22 |
+| History per day (365 days, older days from long-term statistics) | 0.24 |
+| Per-phase values from a sensor's L1 / L2 / L3 attributes (OCPP) | 0.29 |
+| Charge plan made before the car is plugged in; past bars show the plan, the strip the outcome | 0.30 |
+| A price chart for every device that runs by price (charge plan, heat pump schedule) | 0.31 |
+| Hours without a published price shown as "Price not known yet" | 0.32 |
+| Bought and sold from the grid's import / export energy meters | 0.33 |
+| Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
 
 ## Installation
 
@@ -57,8 +65,12 @@ PowerPilot adds its own page to the sidebar:
   November to March.
 - **Bought and sold** (0.20): bought and sold now and today (kWh and money:
   bought at the total price, sold at the spot price) for the whole house,
-  since the meter can not tell whether the sun or the battery sells
-  (`sensor.powerpilot_house`: `grid_today`).
+  since the meter cannot tell whether the sun or the battery sells
+  (`sensor.powerpilot_house`: `grid_today`). Since 0.33 the figures come
+  from the grid's energy meters when they are picked (exact, and energy
+  bought while Home Assistant was down is still counted the same day);
+  otherwise the grid power is integrated. The card says which source today
+  comes from.
 - **History per day** (0.24): the arrows on Bought and sold and the price
   chart step back day by day (up to 365 days). A past day shows each hour's
   price and what the battery did, and the day's bought and sold, net cost,
@@ -106,13 +118,20 @@ panels and the home battery are devices (see below).
 | --- | --- |
 | Grid power | Net, W or kW. Plus = buying. Tick "shows plus when selling" if yours is the other way round |
 | Grid export power | Only if import and export are separate sensors |
+| Grid energy bought (kWh meter) | Optional (0.33). The grid's import energy meter (always increasing), the same one the Energy dashboard uses. Bought today and per hour are counted from it |
+| Grid energy sold (kWh meter) | Optional (0.33). The grid's export energy meter. Sold today and per hour are counted from it |
 | Outdoor temperature | Optional. The house use estimate follows it (else the first heat pump's outdoor sensor) |
-| Weather forecast | Optional weather entity; the battery plan counts on more use in colder hours ahead |
+| Weather forecast | Optional weather entity; the battery plan expects higher use in colder hours ahead |
 | Main fuse (A) | Optional (0.16). 0 = no load balancing |
 | Fuse margin (A) | Room kept below the fuse, default 1 A |
 | Load balancing | Show and limit (default), only show, or off (0.18) |
 | Hard limit above the fuse (A) | A phase this far above the fuse stops the chargers at once, default 10 A (0.18) |
 | Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
+
+When the setup has never had the energy meters, the grid step suggests
+the grid meters from the Energy dashboard. One meter works too: the other
+direction then comes from the grid power. Past days read the meters'
+hourly sums from Home Assistant's long-term statistics.
 
 **Load balancing** (0.16): with a main fuse, `sensor.powerpilot_main_fuse`
 shows the highest phase current, each phase, the room left for the EV
@@ -138,19 +157,44 @@ solar minus what is sold) and `export_w`, with or without a battery.
 
 ## Electricity price
 
-Pick a price sensor: the built-in Nord Pool integration, or a sensor with
-`raw_today` / `raw_tomorrow` or `today` / `tomorrow` price lists. The chart
-shows the total price per kWh: (price + addition) × (1 + VAT / 100). Put
-energy tax, supplier markup and grid fee per kWh (excluding VAT) in the
-addition.
+Pick a price sensor. The price chart and every plan need it. PowerPilot
+reads hourly prices for today and tomorrow from:
+
+- **Nord Pool from HACS** and similar sensors with `raw_today` /
+  `raw_tomorrow` attributes (lists of `{start, end, value}`).
+- Sensors with plain `today` / `tomorrow` attributes: lists of 24 hourly or
+  96 quarter-hourly prices from local midnight.
+- **The core Nord Pool integration** (Home Assistant's built-in one). Its
+  sensor has no price list, so PowerPilot asks the
+  `nordpool.get_prices_for_date` service for today and tomorrow (price per
+  MWh, converted to per kWh). This needs the integration **installed on the
+  same Home Assistant** as PowerPilot: the service works from the sensor's
+  config entry.
+
+15-minute prices (Nord Pool since October 2025) are averaged into one
+price per hour. The chart shows the total price per kWh: (price +
+addition) × (1 + VAT / 100). Put energy tax, supplier markup and grid fee
+per kWh (excluding VAT) in the addition; set VAT to 0 if the sensor already
+includes it.
+
+**A sensor synced from another Home Assistant** (Remote Home Assistant)
+works when it carries the price lists as attributes (Nord Pool from HACS,
+for example). A core Nord Pool sensor synced that way only brings its state:
+there is no config entry and no service on this instance, so there are no
+hourly prices. Since 0.34 the page then says so ("No hourly prices from
+…") with the fix: install Nord Pool on this Home Assistant and pick its
+sensor, or pick a sensor with `today` / `tomorrow` attributes.
 
 At start the price sensor is often not ready yet (Nord Pool still loading,
 or a sensor synced from another Home Assistant not connected yet).
 PowerPilot then re-reads it every 30 seconds for up to 10 minutes, when
 Home Assistant has started and when the Nord Pool service appears. A read
 that comes back empty keeps the prices already known for today and later.
-The page says whether no sensor is picked or it is waiting for the sensor;
-`sensor.powerpilot_price` has the attributes `source` and `price_sensor`.
+The page says whether no sensor is picked, it is waiting for the sensor,
+or the sensor has no hourly prices PowerPilot can read;
+`sensor.powerpilot_price` has the attributes `source` (`attributes`,
+`nordpool_service`, `not_mapped`, `sensor_missing` or `unsupported`) and
+`price_sensor`.
 
 ## Home battery planner (shadow mode)
 
@@ -483,7 +527,7 @@ services). Each kind can be turned off on the Settings tab
 - **Car ready** (`target_reached`): the car reached its target before its
   ready time.
 - **Target at risk** (`target_risk`): the planned hours before the ready time
-  can not give the car what it misses (at least 1 kWh short), once per ready
+  cannot give the car what it misses (at least 1 kWh short), once per ready
   time.
 - **Plug in the car** (`plug_in`): from 20:00, the car is needed within a day,
   misses energy and is not plugged in (chargers with a status sensor).

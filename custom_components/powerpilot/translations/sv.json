@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "PowerPilot",
-        "description": "PowerPilot läser av huset och visar det på en egen sida i sidomenyn. Den läser bara: den skickar aldrig kommandon till någon enhet.",
+        "description": "PowerPilot läser av huset och visar det på en egen sida i sidomenyn. Inga kommandon skickas någonsin till hemmabatteriet eller värmepumpar; bara en elbilsladdare i läget Styra styrs.",
         "data": {
           "name": "Namn"
         }
@@ -13,7 +13,7 @@
         "description": "Nätmätaren (eller huvudsäkringens mätare) är valfri, men husvyn behöver den. Solceller och hemmabatteri läggs till som enheter i nästa steg. PowerPilot läser bara.",
         "data": {
           "grid_power": "Nätets effekt",
-          "grid_export_power": "Export till nätet",
+          "grid_export_power": "Exporteffekt till nätet",
           "grid_invert": "Nätsensorn visar plus vid försäljning",
           "grid_import_energy": "Köpt energi från nätet (kWh-mätare)",
           "grid_export_energy": "Såld energi till nätet (kWh-mätare)",
@@ -31,22 +31,22 @@
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
           "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
           "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
-          "grid_import_energy": "Valfri. Nätets importmätare (kWh, ökar hela tiden), samma som i Energipanelen. Är den vald räknas köpt idag och per timme från den: exakt, även över omstarter. Annars räknas det från nätets effekt.",
-          "grid_export_energy": "Valfri. Nätets exportmätare (kWh, ökar hela tiden). Är den vald räknas sålt idag och per timme från den.",
-          "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används första värmepumpens utegivare.",
+          "grid_import_energy": "Valfri. Nätets importmätare (kWh, ökar hela tiden), samma som i Energipanelen. Är den vald räknas köpt energi i dag och per timme från den, exakt och även över omstarter. Annars räknas den från nätets effekt.",
+          "grid_export_energy": "Valfri. Nätets exportmätare (kWh, ökar hela tiden). Är den vald räknas såld energi i dag och per timme från den.",
+          "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används den första värmepumpens utegivare.",
           "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
-          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
+          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 direkt nedanför. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
           "phase_current_l3": "Valfri.",
-          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
+          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme som säkringen lämnar (utförs i läget Styra). Bara visa: utrymmet räknas ut och visas, men laddarna begränsas inte. Av: ingen lastbalansering.",
           "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10)."
         }
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen. Den inbyggda Nord Pool-integrationen och sensorer med prislistor för i dag och i morgon fungerar. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Totalpriset är (pris + tillägg) × (1 + moms).",
         "data": {
           "price_sensor": "Prissensor",
           "price_addition": "Tillägg per kWh",
@@ -60,7 +60,7 @@
       },
       "devices": {
         "title": "Enheter",
-        "description": "Solceller, hemmabatteri, värmepumpar, billaddare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. Lägg bara till det du har: inget kräver solceller eller batteri. PowerPilot läser bara.\n\n{devices}",
+        "description": "Solceller, hemmabatteri, värmepumpar, elbilsladdare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. Lägg bara till det du har: inget kräver solceller eller batteri. PowerPilot läser bara.\n\n{devices}",
         "data": {
           "action": "Vad vill du göra?"
         }
@@ -85,7 +85,7 @@
           "heat_pump_energy": "Energimätare"
         },
         "data_description": {
-          "heat_pump_running": "Switch, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
+          "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
           "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
           "heat_pump_indoor_temp": "Valfri.",
           "heat_pump_outdoor_temp": "Valfri.",
@@ -94,8 +94,8 @@
         }
       },
       "device_ev_charger": {
-        "title": "Billaddare: {name}",
-        "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
+        "title": "Elbilsladdare: {name}",
+        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddas gästbilen.",
         "data": {
           "device_power": "Laddeffekt (totalen, eller L1) *",
           "charging_power_l2": "Laddeffekt L2 (valfri)",
@@ -104,7 +104,7 @@
           "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
           "charger_model": "Laddarmodell",
-          "charger_switch": "Laddning på / av (switch)",
+          "charger_switch": "Laddning på / av (brytare)",
           "charger_start_button": "Starta laddning (knapp)",
           "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
@@ -116,18 +116,18 @@
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas av sig själv. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas för sig. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
-          "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
+          "charger_status": "Valfri. Visar om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
           "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om).",
           "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
-          "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
-          "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
-          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
+          "charger_model": "Generisk: valfri ström mellan lägsta och högsta, och den kan sänkas under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24 eller 32 A; en lägre ström under laddning görs med stopp, ändra, start.",
+          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styra.",
+          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en brytare.",
           "charger_stop_button": "Valfri, tillsammans med startknappen.",
-          "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
-          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. En sensor: dess attribut L1, L2 och L3 om den har dem, annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
+          "charger_current": "Valfri. Den number- eller select-entitet som ställer in laddströmmen (A). Används bara i läget Styra.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. Med en sensor används dess attribut L1, L2 och L3 om den har dem; annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
           "charger_current_l2": "Valfri.",
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
@@ -149,23 +149,23 @@
       },
       "device_solar": {
         "title": "Solceller: {name}",
-        "description": "Välj det din växelriktarintegration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
+        "description": "Välj de entiteter som växelriktarens integration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
           "solar_power": "Soleffekt *",
           "device_energy": "Energimätare *",
-          "solar_forecast_today": "Solprognos idag",
-          "solar_forecast_tomorrow": "Solprognos imorgon"
+          "solar_forecast_today": "Solprognos i dag",
+          "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
-          "solar_forecast_tomorrow": "Valfri. Samma för imorgon (en sensor per håll)."
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per håll)."
         }
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
@@ -180,12 +180,12 @@
           "battery_phase_invert": "Äldre fassensorer visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas av sig själv; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas för sig; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
-          "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
-          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
+          "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
+          "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gränser vid urladdning.",
           "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
           "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
           "battery_phase_power_l2": "Valfri.",
@@ -194,7 +194,7 @@
       },
       "device_car": {
         "title": "Bil: {name}",
-        "description": "En bil som billaddarna kan ladda (som bilprofilerna i EV Smart Charger). Välj entiteterna bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir själv bilen på sin laddare.",
+        "description": "En bil som elbilsladdarna kan ladda (som bilprofilerna i EV Smart Charger). Välj de entiteter som bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir automatiskt bilen på sin laddare.",
         "data": {
           "car_soc": "Batterinivå",
           "car_soc_limit": "Laddgräns",
@@ -203,7 +203,7 @@
           "car_battery_kwh": "Batteristorlek (kWh)"
         },
         "data_description": {
-          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klar-tiden).",
+          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klartiden).",
           "car_soc_limit": "Valfri. Laddgränsen som är inställd i bilen (%). Målet går aldrig över den och bilen räknas som full vid den.",
           "car_location": "Valfri. En device_tracker eller person; \"home\" räknas som hemma. Används för automatiskt val.",
           "car_connection": "Valfri. En sensor eller binary_sensor; connected / on / plugged in räknas som ansluten. Används för automatiskt val.",
@@ -225,7 +225,7 @@
       "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen."
     },
     "abort": {
-      "already_configured": "PowerPilot är redan uppsatt."
+      "already_configured": "PowerPilot är redan konfigurerat."
     }
   },
   "options": {
@@ -244,7 +244,7 @@
         "description": "Nätmätaren (eller huvudsäkringens mätare) är valfri, men husvyn behöver den. Solceller och hemmabatteri läggs till som enheter i nästa steg. PowerPilot läser bara.",
         "data": {
           "grid_power": "Nätets effekt",
-          "grid_export_power": "Export till nätet",
+          "grid_export_power": "Exporteffekt till nätet",
           "grid_invert": "Nätsensorn visar plus vid försäljning",
           "grid_import_energy": "Köpt energi från nätet (kWh-mätare)",
           "grid_export_energy": "Såld energi till nätet (kWh-mätare)",
@@ -262,22 +262,22 @@
           "grid_power": "Nettoeffekt mot nätet i W eller kW: plus = köper, minus = säljer. Har du en separat exportsensor nedan väljer du importsensorn här.",
           "grid_export_power": "Valfri. Bara om import och export är separata sensorer.",
           "grid_invert": "Kryssa i om nätsensorn är positiv när du säljer.",
-          "grid_import_energy": "Valfri. Nätets importmätare (kWh, ökar hela tiden), samma som i Energipanelen. Är den vald räknas köpt idag och per timme från den: exakt, även över omstarter. Annars räknas det från nätets effekt.",
-          "grid_export_energy": "Valfri. Nätets exportmätare (kWh, ökar hela tiden). Är den vald räknas sålt idag och per timme från den.",
-          "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används första värmepumpens utegivare.",
+          "grid_import_energy": "Valfri. Nätets importmätare (kWh, ökar hela tiden), samma som i Energipanelen. Är den vald räknas köpt energi i dag och per timme från den, exakt och även över omstarter. Annars räknas den från nätets effekt.",
+          "grid_export_energy": "Valfri. Nätets exportmätare (kWh, ökar hela tiden). Är den vald räknas såld energi i dag och per timme från den.",
+          "outdoor_temp": "Valfri. Uppskattningen av husets förbrukning följer utetemperaturen. Utan den används den första värmepumpens utegivare.",
           "weather_entity": "Valfri. En väderentitet med prognos (timvis om den finns, t.ex. Met.no). Batteriplanen räknar då med högre förbrukning i kallare timmar framåt.",
-          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Billaddare hålls under den (lastbalansering). 0 = av.",
+          "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
           "fuse_margin": "Ampere som hålls lediga under säkringen.",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 direkt nedanför. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
           "phase_current_l3": "Valfri.",
-          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme säkringen lämnar (utförs i Styrning). Bara visa: utrymmet räknas ut och visas, laddarna begränsas inte. Av: ingen lastbalansering.",
+          "fuse_mode": "Visa och begränsa: laddarna får bara det utrymme som säkringen lämnar (utförs i läget Styra). Bara visa: utrymmet räknas ut och visas, men laddarna begränsas inte. Av: ingen lastbalansering.",
           "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10)."
         }
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen. Den inbyggda Nord Pool-integrationen och sensorer med prislistor för i dag och i morgon fungerar. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Totalpriset är (pris + tillägg) × (1 + moms).",
         "data": {
           "price_sensor": "Prissensor",
           "price_addition": "Tillägg per kWh",
@@ -291,7 +291,7 @@
       },
       "devices": {
         "title": "Enheter",
-        "description": "Solceller, hemmabatteri, värmepumpar, billaddare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. Lägg bara till det du har: inget kräver solceller eller batteri. PowerPilot läser bara.\n\n{devices}",
+        "description": "Solceller, hemmabatteri, värmepumpar, elbilsladdare och andra enheter. Varje enhet får en egen flik på PowerPilot-sidan. Lägg bara till det du har: inget kräver solceller eller batteri. PowerPilot läser bara.\n\n{devices}",
         "data": {
           "action": "Vad vill du göra?"
         }
@@ -316,7 +316,7 @@
           "heat_pump_energy": "Energimätare"
         },
         "data_description": {
-          "heat_pump_running": "Switch, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
+          "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
           "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
           "heat_pump_indoor_temp": "Valfri.",
           "heat_pump_outdoor_temp": "Valfri.",
@@ -325,8 +325,8 @@
         }
       },
       "device_ev_charger": {
-        "title": "Billaddare: {name}",
-        "description": "Välj entiteterna som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddar laddaren gästen.",
+        "title": "Elbilsladdare: {name}",
+        "description": "Välj de entiteter som laddarens integration har. En effektsensor eller en energimätare behövs. Bilens nivå och batteristorlek hör till bilen (enhetstyp Bil); utan bil laddas gästbilen.",
         "data": {
           "device_power": "Laddeffekt (totalen, eller L1) *",
           "charging_power_l2": "Laddeffekt L2 (valfri)",
@@ -335,7 +335,7 @@
           "device_energy": "Energimätare *",
           "charge_plan": "Laddplan",
           "charger_model": "Laddarmodell",
-          "charger_switch": "Laddning på / av (switch)",
+          "charger_switch": "Laddning på / av (brytare)",
           "charger_start_button": "Starta laddning (knapp)",
           "charger_stop_button": "Stoppa laddning (knapp)",
           "charger_current": "Inställning för laddström",
@@ -347,18 +347,18 @@
           "charger_max_a": "Högsta ström (A)"
         },
         "data_description": {
-          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas av sig själv. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
+          "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas för sig. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
           "charging_power_l2": "Valfri.",
           "charging_power_l3": "Valfri.",
-          "charger_status": "Valfri. Säger om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
+          "charger_status": "Valfri. Visar om en bil är inkopplad (Tuya charger_free, OCPP Available = ingen bil) och om en laddsession pågår.",
           "device_energy": "* Den här eller effekten behövs. Ökande mätare i kWh (Wh och MWh räknas om).",
           "charge_plan": "Valfri. EV Smart Chargers laddplanssensor. Dess planerade timmar räknas som last i batteriplanen i stället för PowerPilots egen plan.",
-          "charger_model": "Generisk: valfri ström från lägsta till högsta, sänks under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24, 32 A; lägre ström under laddning görs med stopp, ändra, start.",
-          "charger_switch": "Valfri. Switchen som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styr.",
-          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en switch.",
+          "charger_model": "Generisk: valfri ström mellan lägsta och högsta, och den kan sänkas under laddning. Tuya: bara 6, 8, 10, 13, 16, 20, 24 eller 32 A; en lägre ström under laddning görs med stopp, ändra, start.",
+          "charger_switch": "Valfri. Brytaren som startar och stoppar laddningen. Eller välj båda knapparna nedan i stället (t.ex. Growatt THOR). Används bara i läget Styra.",
+          "charger_start_button": "Valfri, tillsammans med stoppknappen, när laddaren har knappar i stället för en brytare.",
           "charger_stop_button": "Valfri, tillsammans med startknappen.",
-          "charger_current": "Valfri. Number eller select som ställer laddströmmen (A). Används bara i läget Styr.",
-          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. En sensor: dess attribut L1, L2 och L3 om den har dem, annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
+          "charger_current": "Valfri. Den number- eller select-entitet som ställer in laddströmmen (A). Används bara i läget Styra.",
+          "charger_current_l1": "Valfri. Strömmen laddaren mäter (A). Huvudsäkringen räknar den som laddarens del. Med en sensor används dess attribut L1, L2 och L3 om den har dem; annars gäller den för alla faser. Utan den räknas strömmen per fas fram ur laddeffekten per fas.",
           "charger_current_l2": "Valfri.",
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
@@ -380,23 +380,23 @@
       },
       "device_solar": {
         "title": "Solceller: {name}",
-        "description": "Välj det din växelriktarintegration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
+        "description": "Välj de entiteter som växelriktarens integration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
           "solar_power": "Soleffekt *",
           "device_energy": "Energimätare *",
-          "solar_forecast_today": "Solprognos idag",
-          "solar_forecast_tomorrow": "Solprognos imorgon"
+          "solar_forecast_today": "Solprognos i dag",
+          "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
-          "solar_forecast_tomorrow": "Valfri. Samma för imorgon (en sensor per håll)."
+          "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per håll)."
         }
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj det din batteri- eller växelriktarintegration har, och batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
@@ -411,12 +411,12 @@
           "battery_phase_invert": "Äldre fassensorer visar plus vid urladdning"
         },
         "data_description": {
-          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas av sig själv; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
+          "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas för sig; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
-          "battery_max_charge_kw": "Den lägre av batteriets och växelriktarens gräns vid laddning.",
-          "battery_max_discharge_kw": "Den lägre av batteriets och växelriktarens gräns vid urladdning.",
+          "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
+          "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gränser vid urladdning.",
           "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
           "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
           "battery_phase_power_l2": "Valfri.",
@@ -425,7 +425,7 @@
       },
       "device_car": {
         "title": "Bil: {name}",
-        "description": "En bil som billaddarna kan ladda (som bilprofilerna i EV Smart Charger). Välj entiteterna bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir själv bilen på sin laddare.",
+        "description": "En bil som elbilsladdarna kan ladda (som bilprofilerna i EV Smart Charger). Välj de entiteter som bilens integration har; alla är valfria. Varje laddare får ett val Bil (med Gäst, en bil utan sensorer); en bil som kommer hem och kopplas in blir automatiskt bilen på sin laddare.",
         "data": {
           "car_soc": "Batterinivå",
           "car_soc_limit": "Laddgräns",
@@ -434,7 +434,7 @@
           "car_battery_kwh": "Batteristorlek (kWh)"
         },
         "data_description": {
-          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klar-tiden).",
+          "car_soc": "Bilens nivå i %. Utan den laddas bilen som en gäst (de billigaste timmarna före klartiden).",
           "car_soc_limit": "Valfri. Laddgränsen som är inställd i bilen (%). Målet går aldrig över den och bilen räknas som full vid den.",
           "car_location": "Valfri. En device_tracker eller person; \"home\" räknas som hemma. Används för automatiskt val.",
           "car_connection": "Valfri. En sensor eller binary_sensor; connected / on / plugged in räknas som ansluten. Används för automatiskt val.",
@@ -442,14 +442,14 @@
         }
       },
       "device_name": {
-        "title": "Lägg till bil",
+        "title": "Lägg till en bil",
         "data": {
           "name": "Namn"
         }
       },
       "notifications": {
         "title": "Notiser",
-        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / slutad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen och priser saknas. Varje sort kan stängas av under Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
+        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen och priser saknas. Varje typ kan stängas av på fliken Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
         "data": {
           "notify_services": "Telefoner"
         }
@@ -530,16 +530,16 @@
       },
       "schedule": {
         "state": {
-          "run": "Gå",
+          "run": "Går",
           "off": "Av"
         }
       },
       "charge_plan": {
         "state": {
-          "charge": "Ladda",
-          "solar": "Solladdning",
+          "charge": "Laddar",
+          "solar": "Laddar med sol",
           "paused": "Pausad av huvudsäkringen",
-          "idle": "Vilar"
+          "idle": "Laddar inte"
         }
       }
     }
