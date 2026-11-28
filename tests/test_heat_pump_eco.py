@@ -187,12 +187,36 @@ def test_a_retry_that_works_is_ours():
     assert c.owned and c.tries == 0
 
 
-def test_control_leaves_eco_set_by_hand():
+def test_control_takes_away_eco_set_by_someone_else():
+    """v0.42.0: Eco on when it should be off is turned off, whoever set it."""
     c = EcoControl()
-    # Already Eco by hand: not touched, and not turned off afterwards.
+    # Already Eco when the Eco hour starts: taken over, turned off after.
     assert c.step(True, True, "switch", True, "on", [], 0) is None
-    assert c.step(True, False, "switch", True, "on", [], 1000) is None
-    assert c.step(False, False, "switch", True, "on", [], 2000) is None
+    assert c.claimed
+    assert c.step(True, False, "switch", True, "on", [], 1000) == ("switch", "turn_off", {})
+    # Eco set by hand outside the Eco hours: turned off too, to the normal option.
+    d = EcoControl()
+    opts = ["Comfort", "Eco"]
+    assert d.step(True, False, "select", True, "Eco", opts, 0) == (
+        "select", "select_option", {"option": "Comfort"})
+    assert d.state == "releasing"
+    assert d.step(True, False, "select", False, "Comfort", opts, 5) is None
+    assert not d.claimed
+
+
+def test_shadow_and_read_never_touch_eco_set_by_someone_else():
+    c = EcoControl()
+    assert c.step(False, False, "switch", True, "on", [], 0) is None
+    assert c.step(False, True, "switch", True, "on", [], 0) is None
+    assert not c.claimed
+
+
+def test_eco_off_by_hand_in_an_eco_hour_is_still_left_alone():
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    c.step(True, True, "switch", True, "on", [], 5)
+    assert c.step(True, True, "switch", False, "off", [], 700) is None
+    assert c.state == "by_hand"
 
 
 def test_off_by_hand_after_eco_was_seen_is_left_alone():
@@ -257,9 +281,13 @@ def test_give_back_is_checked_and_sent_again():
     t += CONFIRM_SECONDS
     assert c.step(True, False, "select", True, "Eco", opts, t) is None
     assert c.release_failed and not c.claimed
-    # Said once.
+    # Said once, and not tried again while it stays in Eco.
     assert c.step(True, False, "select", True, "Eco", opts, t + 500) is None
     assert not c.release_failed
+    assert c.step(True, False, "select", True, "Eco", opts, t + 5000) is None
+    # Once out of Eco, Eco set again by someone is taken away again.
+    assert c.step(True, False, "select", False, "Comfort", opts, t + 6000) is None
+    assert c.step(True, False, "select", True, "Eco", opts, t + 7000) is not None
 
 
 def test_give_back_seen_ends_the_claim():

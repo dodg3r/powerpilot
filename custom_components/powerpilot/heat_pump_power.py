@@ -90,6 +90,10 @@ class PowerControl(EcoControl):
     fighting the user. ``EcoControl`` with off in the place of Eco: call
     ``step(active, want_off, domain, is_off, state, hvac_modes, mono)``."""
 
+    # A heat pump turned on by someone else is left alone (v0.42.0 is about
+    # Eco only).
+    corrects_foreign = False
+
     def _send_eco(self, domain: str, options: list | None, mono: float):
         command = power_command(domain, False, None, options)
         if command is None:

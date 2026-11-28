@@ -231,7 +231,17 @@ class EcoControl:
     - after a restart (also one in the middle of giving back) the entity's
       real state decides: Eco outside the Eco hours is given back, a missing
       Eco inside them is sent again (not taken as a change by hand).
+
+    v0.42.0 (the maintainer's decision): in Control the real state is
+    corrected against the wanted one whoever set it. Eco outside the Eco
+    hours is taken away also when PowerPilot did not set it (by hand, an
+    automation, the heat pump itself), with the same confirmation and
+    retries; Eco already on when an Eco hour starts counts as PowerPilot's.
+    Eco turned off by hand during an Eco hour is still left alone until the
+    period ends. ``corrects_foreign`` is off for ``PowerControl``.
     """
+
+    corrects_foreign = True
 
     def __init__(self) -> None:
         self.owned = False                 # Eco set by PowerPilot and seen
@@ -248,6 +258,7 @@ class EcoControl:
         self.release_at: float | None = None
         self.release_tries = 0
         self.release_failed = False        # gave up giving back just now
+        self.release_gave_up = False       # gave up; not tried again while in Eco
         self.restored = False              # claim read back after a restart
 
     def as_dict(self) -> dict:
@@ -288,6 +299,8 @@ class EcoControl:
         """The command to send now, or None. Call it on every update."""
         self.failed = False
         self.release_failed = False
+        if is_eco is False or (active and want):
+            self.release_gave_up = False
         if not active or not want:
             return self._step_off(active, domain, is_eco, options, mono)
         # Eco is wanted now.
@@ -329,9 +342,11 @@ class EcoControl:
                 return None
             return self._send_eco(domain, options, mono)
         if is_eco:
-            if self.claimed:
-                self.owned = True           # a late Eco of ours
-            return None                     # else Eco by hand: not ours
+            if self.claimed or self.corrects_foreign:
+                # A late Eco of ours, or (v0.42.0) Eco already on: taken
+                # over, so it is taken away when the period ends.
+                self.owned = self.claimed = True
+            return None
         if self.last_at is not None and mono - self.last_at < MIN_SWITCH_SECONDS:
             return None
         self.restore_to = state
@@ -356,11 +371,18 @@ class EcoControl:
             if self.release_tries > RETRIES:
                 self._drop()
                 self.release_failed = True
+                self.release_gave_up = True
                 return None
             return self._send_back(domain, options, mono)
         if not self.claimed:
-            self.owned = False
-            return None
+            if not (self.corrects_foreign and active and is_eco is True
+                    and not self.release_gave_up):
+                self.owned = False
+                return None
+            # v0.42.0: Eco outside the Eco hours that PowerPilot did not
+            # set is taken away too (back to the normal option).
+            self.owned = self.claimed = True
+            self.restore_to = None
         if is_eco is None:
             return None                     # unknown: decide when it is known
         if is_eco is False:
