@@ -16,6 +16,7 @@ from custom_components.powerpilot.planner import (
     distribute_solar,
     plan_battery,
     plan_saving,
+    shown_levels,
 )
 
 T0 = datetime(2026, 11, 25, 0)
@@ -279,3 +280,22 @@ def test_with_followed_adds_flag_without_changing_input():
     assert [h["followed"] for h in out] == [False, True, None]
     assert "followed" not in hours[0]
     assert with_followed(None) == []
+
+
+def test_shown_levels_start_from_the_real_level():
+    # v0.32.0: a battery below its lowest level rests at the real level in
+    # the chart; the first hour that charges starts from it.
+    hours = _hours([2.0, 2.0, 0.2, 5.0])
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=10)
+    plan = plan_battery(hours, 4, spec)
+    assert plan[0].soc_start == 10  # the planner works from its lowest level
+    levels = shown_levels(plan, 4)
+    assert levels[0] == (4.0, 4.0)
+    first_move = next(i for i, p in enumerate(plan) if p.soc_end != p.soc_start)
+    assert all(levels[i] == (4.0, 4.0) for i in range(first_move))
+    assert levels[first_move] == (4.0, plan[first_move].soc_end)
+    for i in range(first_move + 1, len(plan)):
+        assert levels[i] == (plan[i].soc_start, plan[i].soc_end)
+    for before, after in zip(levels, levels[1:]):
+        assert before[1] == after[0]
+    assert shown_levels(plan, None) == [(p.soc_start, p.soc_end) for p in plan]

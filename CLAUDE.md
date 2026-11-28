@@ -249,6 +249,29 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.32.0
+- FIX: the battery level line in the price chart jumped up at the hour
+  now as if the battery had charged, while the plan rested. The planner
+  works on a grid of levels and never below the lowest level, so a battery
+  at 4 % with a lowest level of 10 % was drawn resting at 10 %. The plan's
+  hours now carry the real level while the plan rests from now on, and the
+  first hour that changes the level starts from it (pure `shown_levels` in
+  `planner.py`, used for `soc` / `soc_start` in the battery plan's
+  `hours`).
+- Price charts (the Overview, a past day, the charge plan and the heat
+  pump schedule): an hour whose price is not published yet is a faint
+  hatched placeholder over the whole height instead of a tiny bar that
+  looked like very cheap power; the legend says "Price not known yet" /
+  "Pris inte känt än" and so do the readout and the tooltip.
+- Charger hero: the inner home battery ring (an EV Smart Charger leftover)
+  shows only when the home battery is set to cover the car
+  (`switch.powerpilot_battery_covers_ev`); otherwise the ring is the car's.
+- Charge plan chart: every hour with a known price is shown, also after
+  the ready time (was cut at it); the ready time is a green line with its
+  label ("Ready Sat 07:00" / "Klar lör 07:00"). Charge plan `hours` run past
+  the deadline (pure `shown_hours` in `ev_charge.py`), each with
+  `after_deadline`; those hours are never planned or cheapest.
+
 ### v0.31.0
 - The charger's charge plan shows a **price chart** like the Overview's
   instead of the bare hour strip (`_evChart`): bar height is the hour's

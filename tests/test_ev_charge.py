@@ -284,3 +284,18 @@ def test_kwh_by_hour_without_a_need():
     start = HOUR
     plan = EvPlan(EV_STATE_IDLE, REASON_WAITING, planned=[start], power_kw=7.0)
     assert plan.kwh_by_hour() == {start: 7.0}
+
+
+def test_hours_after_the_ready_time_are_shown():
+    # v0.32.0: every hour with a known price is shown, also after the ready
+    # time (marked ``after_deadline``, never planned).
+    prices = _prices(cheap=(1, 2, 3, 4))
+    for n in range(11, 20):
+        prices[HOUR + timedelta(hours=n)] = 0.3
+    plan = plan_ev(_shadow(), CHARGER, NOW, HOUR, prices, 20.0)
+    starts = [datetime.fromisoformat(r["start"]) for r in plan.hours]
+    assert starts[0] == HOUR and starts[-1] == HOUR + timedelta(hours=19)
+    after = [r for r in plan.hours if r["after_deadline"]]
+    assert after and all(datetime.fromisoformat(r["start"]) >= DEADLINE for r in after)
+    assert not any(r["charge"] or r["cheapest"] for r in after)
+    assert [s.hour for s in plan.planned] == [1, 2, 3, 4]

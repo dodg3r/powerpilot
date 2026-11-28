@@ -53,6 +53,7 @@ from .planner import (
     distribute_solar,
     plan_battery,
     plan_saving,
+    shown_levels,
 )
 from .price import price_level
 from .savings import actual_saving, add_hour, clean_days, planned_saving
@@ -459,6 +460,7 @@ class BatteryPlanner:
             hours, float(soc), self.spec, discharged_today_kwh=discharged / eta_out
         )
         values = [p for _, p in upcoming]
+        levels = shown_levels(plan, float(soc))
         snap.hours = [
             {
                 "start": h.start.isoformat(),
@@ -466,16 +468,17 @@ class BatteryPlanner:
                 "level": price_level(h.price, values),
                 "action": p.action,
                 "reason": p.reason,
-                "soc": p.soc_end,
+                "soc": shown[1],
                 # The level at the start of the hour (v0.19.1): the chart
-                # draws each hour from its start to its end level.
-                "soc_start": p.soc_start,
+                # draws each hour from its start to its end level. From the
+                # real level while the plan rests (v0.32.0, ``shown_levels``).
+                "soc_start": shown[0],
                 "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
                 "load_kwh": round(h.load_kwh, 2),
                 "ev_kwh": round(h.ev_kwh, 2),
                 "temp": temps.get(h.start),
             }
-            for h, p in zip(hours, plan)
+            for h, p, shown in zip(hours, plan, levels)
         ]
         self._planned_saving = None
         if plan:
