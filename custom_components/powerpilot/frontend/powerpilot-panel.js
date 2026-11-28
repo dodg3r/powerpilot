@@ -258,6 +258,9 @@ const TEXT = {
       ecoPending: "sent, waiting for the heat pump",
       ecoFailed: "the heat pump did not go to Eco",
       ecoByHand: "turned off by hand, left alone",
+      ecoOutside: "In Eco outside the Eco hours",
+      ecoReleasing: "PowerPilot is taking it out of Eco",
+      ecoOutsideHand: "not set by PowerPilot (by hand or by something else), so it is left alone",
       ecoWould: "would set Eco",
       ecoSets: "sets Eco",
       ecoNoEntity: "no Eco entity picked, so nothing is set",
@@ -678,6 +681,9 @@ const TEXT = {
       ecoPending: "skickat, väntar på värmepumpen",
       ecoFailed: "värmepumpen gick inte till Eco",
       ecoByHand: "avstängt för hand, lämnas ifred",
+      ecoOutside: "I Eco utanför Eco-timmarna",
+      ecoReleasing: "PowerPilot tar den ur Eco",
+      ecoOutsideHand: "inte satt av PowerPilot (för hand eller av något annat), så den lämnas ifred",
       ecoWould: "skulle sätta Eco",
       ecoSets: "sätter Eco",
       ecoNoEntity: "ingen Eco-entitet vald, så inget ställs om",
@@ -1088,6 +1094,11 @@ class PowerPilotPanel extends HTMLElement {
   // Eco now or later (v0.35.0): what it is and why.
   _ecoLine(t, a, running) {
     const h = t.hp;
+    // v0.41.1: the entity is in Eco although this is no Eco hour.
+    if (a.eco_outside_hours && a.mode !== "read") {
+      const why = a.eco_control === "releasing" ? h.ecoReleasing : h.ecoOutsideHand;
+      return `<div class="plan-now"><b class="warn-text">${h.ecoOutside}</b><span class="plan-label">· ${why}</span></div>`;
+    }
     if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode" || a.control_type === "onoff") return "";
     const why = h.ecoReasons[a.eco_reason] || "";
     const hours = this._ecoRanges(a.eco_hours);

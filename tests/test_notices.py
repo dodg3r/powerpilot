@@ -250,3 +250,17 @@ def test_heat_pump_eco_failed_notice():
     assert "4 gånger" in notice.message and "NIBE driftläge" in notice.message
     en = _N("en").eco_failed("Heat pump", "switch.eco", 4)
     assert en.title == "Heat pump: Eco could not be set"
+
+
+def test_heat_pump_give_back_failed_notices():
+    """v0.41.1: Eco not left / heat pump not turned on after the retries."""
+    from custom_components.powerpilot.notices import (
+        EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER, Notifier as _N,
+    )
+    sv = _N("sv").eco_back_failed("Värmepump", "NIBE driftläge", 4)
+    assert sv.event == EVENT_HEAT_PUMP_ECO
+    assert sv.title == "Värmepump: står kvar i Eco"
+    assert "4 gånger" in sv.message
+    en = _N("en").power_back_failed("Heat pump", "climate.hp", 4)
+    assert en.event == EVENT_HEAT_PUMP_POWER
+    assert en.title == "Heat pump: could not be turned on"

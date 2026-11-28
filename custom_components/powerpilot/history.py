@@ -145,8 +145,8 @@ def dump(parts: HistoryParts) -> dict:
         "latches": {k: d for k, d in ((k, dump_latch(v)) for k, v in parts.latches.items()) if d},
         "notices": parts.notices.dump() if parts.notices is not None else [],
         "meters": parts.meters.dump() if parts.meters is not None else {},
-        "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.owned},
-        "power": {k: v.as_dict() for k, v in parts.power.items() if v.owned},
+        "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.claimed},
+        "power": {k: v.as_dict() for k, v in parts.power.items() if v.claimed},
     }
 
 

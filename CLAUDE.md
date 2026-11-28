@@ -207,8 +207,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   else sent again every 2 min, 3 retries, then `failed` and the
   `heat_pump_eco` notice), gives back only what it set (to the earlier
   state, kept in the history store), leaves Eco turned off by hand after
-  it was seen alone for the period, 10 min between Eco periods. The hub
-  runs it after the battery plan (`_update_eco`). Since v0.38.0
+  it was seen alone for the period, 10 min between Eco periods. Since
+  v0.41.1 the claim on a sent Eco (`claimed`, stored as `owned`) lasts until
+  the entity is seen out of Eco: the give back is confirmed and retried
+  like Eco on (`releasing`, then `release_failed` and a notice), a late Eco
+  after the period is still given back (`LATE_SECONDS`) and after a restart
+  the entity's real state decides (Eco outside the hours given back, a
+  missing Eco in them sent again). The hub waits
+  `CONTROL_STARTUP_GRACE_SECONDS` (30) after setup before heat pump
+  Control acts. The hub runs it after the battery plan (`_update_eco`). Since v0.38.0
   `eco_load_cut` / `add_cuts`: Eco hours take `eco_during_kwh` (0.2) off
   the house use in the battery plan and the hour after each Eco period
   `eco_after_kwh` (0.5); the hub feeds the round before's Eco hours of heat
@@ -301,6 +308,32 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.41.1
+- FIX: heat pump Eco could stay on after the Eco hours. PowerPilot let go
+  of an Eco it had set as soon as it *sent* the command to take it out of
+  Eco, without checking that the entity followed, and stored that over a
+  restart. A Home Assistant restart (or a command that did not arrive)
+  right at the end of an Eco period left the heat pump in Eco while
+  PowerPilot showed Eco off. An Eco period that ended before a sent Eco
+  showed up, or a restart before it showed up, lost it the same way.
+- Now PowerPilot keeps its claim on an Eco it sent until the entity is
+  seen out of Eco again, also over a restart. Taking it out of Eco is
+  checked like setting it: not followed within 2 minutes, sent again (3
+  more times), then the notification "<heat pump>: still in Eco"
+  (`switch.powerpilot_notify_heat_pump_eco`). A late Eco after the period
+  is still given back. After a restart the entity's real state decides:
+  Eco outside the Eco hours is given back, a missing Eco inside them is
+  sent again. Only a clear change by hand (Eco turned off after it was
+  seen, or Eco PowerPilot never sent) is left alone. The same holds for
+  the on / off control (turned on again and checked, "could not be turned
+  on"). Heat pump Control waits 30 seconds after start so synced entities
+  and PowerPilot's settings are back first; an entity that is unavailable
+  decides nothing.
+- The heat pump's tab says "In Eco outside the Eco hours" with
+  "PowerPilot is taking it out of Eco" or "not set by PowerPilot, so it is
+  left alone". New schedule attributes `eco_actual`, `eco_outside_hours`;
+  `eco_control` can be `releasing`. EN / SV.
 
 ### v0.41.0
 - **Heat pump Eco on the day's most expensive hours.** Eco is for saving

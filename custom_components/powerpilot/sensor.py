@@ -586,6 +586,12 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_set_by_powerpilot": self.device.eco_control.owned,
             # v0.37.0: owned / pending / by_hand / failed / idle.
             "eco_control": self.device.eco_control.state,
+            # v0.41.1: the Eco entity's real state, and Eco outside the Eco
+            # hours (by hand, or not given back yet).
+            "eco_actual": self.device.eco_actual,
+            "eco_outside_hours": bool(
+                self.device.eco_actual is True and not (eco and eco.now)
+            ),
             # On / off by the schedule (v0.39.0): what Control controls
             # (eco / onoff / both), the entity, whether the schedule wants
             # the heat pump off now and the control's state.
