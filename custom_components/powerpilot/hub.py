@@ -1139,9 +1139,13 @@ class PowerPilotHub:
             settings.mode == DEVICE_MODE_CONTROL and settings.eco_expensive and state is not None
         )
         want = bool(device.eco_plan and device.eco_plan.now)
-        command = device.eco_control.step(
-            active, want, domain, is_eco, current, list(options), mono
-        )
+        control = device.eco_control
+        command = control.step(active, want, domain, is_eco, current, list(options), mono)
+        if control.failed:
+            # The entity did not follow Eco after the retries (v0.37.0).
+            _LOGGER.warning("Heat pump %s: %s did not go to Eco", device.slug, entity_id)
+            name = attrs.get("friendly_name") or entity_id
+            self._deliver([self.notifier.eco_failed(device.name, name, control.tries)], dt_util.now())
         if command is None:
             return
         service_domain, service, data = command
@@ -1310,7 +1314,9 @@ class PowerPilotHub:
         return view
 
     def _send_notices(self, now: datetime) -> None:
-        notices = self.notifier.check(self._house_view(now))
+        self._deliver(self.notifier.check(self._house_view(now)), now)
+
+    def _deliver(self, notices: list, now: datetime) -> None:
         services = self.notify_services
         added = False
         for notice in notices:

@@ -239,3 +239,14 @@ def test_recent_notices_load_skips_broken_rows():
     assert [x["title"] for x in recent.items] == ["Ok"]
     recent.load(None)
     assert [x["title"] for x in recent.items] == ["Ok"]
+
+
+def test_heat_pump_eco_failed_notice():
+    from custom_components.powerpilot.notices import EVENT_HEAT_PUMP_ECO, Notifier as _N
+    assert EVENT_HEAT_PUMP_ECO in EVENTS and EVENT_HEAT_PUMP_ECO not in EVENTS_OFF_BY_DEFAULT
+    notice = _N("sv").eco_failed("Värmepump", "NIBE driftläge", 4)
+    assert notice.event == EVENT_HEAT_PUMP_ECO
+    assert notice.title == "Värmepump: Eco gick inte att sätta"
+    assert "4 gånger" in notice.message and "NIBE driftläge" in notice.message
+    en = _N("en").eco_failed("Heat pump", "switch.eco", 4)
+    assert en.title == "Heat pump: Eco could not be set"

@@ -70,7 +70,7 @@ def test_units():
 
 def test_status():
     assert heat_pump_status(None, None) == "unknown"
-    assert heat_pump_status(False, True) == "off"
+    assert heat_pump_status(False, True) == "eco_off"  # v0.37.0
     assert heat_pump_status(True, None) == "on"
     assert heat_pump_status(True, False) == "on"
     assert heat_pump_status(True, True) == "eco"

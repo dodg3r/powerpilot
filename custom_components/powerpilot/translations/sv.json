@@ -521,7 +521,8 @@
         "state": {
           "on": "På",
           "off": "Av",
-          "eco": "Eco",
+          "eco": "Eco · Går",
+          "eco_off": "Eco · Av",
           "unknown": "Okänt",
           "charging": "Laddar",
           "discharging": "Laddar ur",

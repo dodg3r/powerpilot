@@ -30,6 +30,7 @@ NOTIFY_NAMES = {
     "battery_plan": ("Notify battery plan changes", "mdi:home-battery-outline"),
     "battery_mismatch": ("Notify battery not following the plan", "mdi:battery-alert-variant-outline"),
     "battery_state": ("Notify battery charging / discharging", "mdi:battery-sync-outline"),
+    "heat_pump_eco": ("Notify heat pump Eco not set", "mdi:leaf-off"),
 }
 
 

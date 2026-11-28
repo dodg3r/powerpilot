@@ -29,6 +29,7 @@ from .const import (
     HP_DERIVED_POWER_TIMEOUT_SECONDS,
     HP_RUNNING_W,
     HP_STATE_ECO,
+    HP_STATE_ECO_OFF,
     HP_STATE_OFF,
     HP_STATE_ON,
     HP_STATE_UNKNOWN,
@@ -119,7 +120,8 @@ def energy_to_kwh(value: float | None, unit: str | None) -> float | None:
 def heat_pump_status(
     running: bool | None, eco: bool | None, power_w: float | None = None
 ) -> str:
-    """Status shown in the house view: off, on, eco or unknown.
+    """Status shown in the house view: off, on, eco (running), eco_off
+    (Eco while standing still, v0.37.0) or unknown.
 
     A measured power of at least ``HP_RUNNING_W`` counts as running, whatever
     the running sensor says (v0.14.1: "Off" next to 1.8 kW).
@@ -129,7 +131,7 @@ def heat_pump_status(
     if running is None:
         return HP_STATE_UNKNOWN
     if not running:
-        return HP_STATE_OFF
+        return HP_STATE_ECO_OFF if eco else HP_STATE_OFF
     return HP_STATE_ECO if eco else HP_STATE_ON
 
 

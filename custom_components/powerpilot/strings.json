@@ -521,7 +521,8 @@
         "state": {
           "on": "On",
           "off": "Off",
-          "eco": "Eco",
+          "eco": "Eco · Running",
+          "eco_off": "Eco · Off",
           "unknown": "Unknown",
           "charging": "Charging",
           "discharging": "Discharging",

@@ -171,7 +171,12 @@ async def test_control_sets_eco_on_an_expensive_hour_and_gives_it_back(hass):
     await hass.async_block_till_done()
     assert len(on) == 1
     assert on[0].data["entity_id"] == "input_boolean.hp_eco"
+    # Sent, but Eco counts as set only once the entity shows it (v0.37.0).
+    assert hass.states.get(SCHEDULE).attributes["eco_control"] == "pending"
+    hass.states.async_set("input_boolean.hp_eco", "on")
+    await hass.async_block_till_done()
     assert hass.states.get(SCHEDULE).attributes["eco_set_by_powerpilot"] is True
+    assert hass.states.get(SCHEDULE).attributes["eco_control"] == "owned"
 
     await _select(hass, "select.powerpilot_heat_pump_mode", "read")
     await hass.async_block_till_done()

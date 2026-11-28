@@ -31,9 +31,13 @@ COVER_SHARE = 0.8
 # Below this the house needs nothing from the battery (solar covers it).
 _NEED_KWH = 0.05
 DEFAULT_ECO_MAX_HOURS = 3.0
-# At least this long between two commands (the battery plan may change its
-# mind within an hour; v0.32.0 decided mid-hour re-planning is right).
+# At least this long between two Eco periods (the battery plan may change
+# its mind within an hour; v0.32.0 decided mid-hour re-planning is right).
 MIN_SWITCH_SECONDS = 600.0
+# v0.37.0: a command the entity does not follow within this long is sent
+# again, at most RETRIES more times; then a notice.
+CONFIRM_SECONDS = 120.0
+RETRIES = 3
 
 REASON_OFF = "off"                  # the setting is off
 REASON_READ_MODE = "read_mode"
@@ -172,17 +176,27 @@ def entity_is_eco(domain: str, state: str | None, preset: str | None = None) -> 
 class EcoControl:
     """Switches the Eco entity in Control, without fighting the user.
 
-    PowerPilot only sets Eco when it wants Eco and the entity is not in Eco,
-    and only turns Eco off again when it set it itself (back to what the
-    entity was before). A change made by hand is left alone until the plan
-    changes its mind. At most one command per ``MIN_SWITCH_SECONDS``, except
-    giving back when Control is left.
+    v0.37.0: Eco counts as set only once the entity shows it. A command the
+    entity does not follow within ``CONFIRM_SECONDS`` is sent again, at most
+    ``RETRIES`` more times; then PowerPilot gives up for the Eco period and
+    ``failed`` is set once (the hub sends a notice). Only Eco turned off
+    after the entity showed it counts as a change by hand, which is left
+    alone until the Eco period ends. PowerPilot only gives back an Eco it
+    set (to what the entity was before). Between two Eco periods at least
+    ``MIN_SWITCH_SECONDS`` pass; giving back when Control is left goes at
+    once.
     """
 
     def __init__(self) -> None:
-        self.owned = False                 # PowerPilot set the Eco now on
+        self.owned = False                 # Eco set by PowerPilot and seen
         self.restore_to: str | None = None  # the entity's state before
-        self.last_at: float | None = None
+        self.last_at: float | None = None   # last Eco on / give back
+        self.pending = False               # Eco sent, not seen yet
+        self.sent_at: float | None = None
+        self.tries = 0
+        self.by_hand = False               # turned off by hand this period
+        self.gave_up = False               # not followed this period
+        self.failed = False                # gave up just now (one notice)
 
     def as_dict(self) -> dict:
         return {"owned": self.owned, "restore_to": self.restore_to}
@@ -192,6 +206,19 @@ class EcoControl:
             self.owned = bool(data.get("owned"))
             restore_to = data.get("restore_to")
             self.restore_to = restore_to if isinstance(restore_to, str) else None
+
+    @property
+    def state(self) -> str:
+        """For the page: owned / pending / by_hand / failed / idle."""
+        if self.owned:
+            return "owned"
+        if self.pending:
+            return "pending"
+        if self.gave_up:
+            return "failed"
+        if self.by_hand:
+            return "by_hand"
+        return "idle"
 
     def step(
         self,
@@ -204,32 +231,66 @@ class EcoControl:
         mono: float,
     ) -> tuple[str, str, dict] | None:
         """The command to send now, or None. Call it on every update."""
-        if not active:
-            if self.owned:
-                return self._give_back(domain, options, mono)
-            return None
-        if self.last_at is not None and mono - self.last_at < MIN_SWITCH_SECONDS:
-            return None    # too soon; looked at again on the next update
-        if want:
-            if self.owned or is_eco is None:
+        self.failed = False
+        if not active or not want:
+            # The Eco period is over (or Control left): start afresh.
+            self.by_hand = False
+            self.gave_up = False
+            was_pending = self.pending
+            self.pending = False
+            self.tries = 0
+            mine = self.owned or (was_pending and is_eco is True)
+            if not mine:
+                self.owned = False
                 return None
+            if is_eco is False:
+                # Already off (by hand): nothing to give back.
+                self.owned = False
+                self.restore_to = None
+                return None
+            if active and self.last_at is not None and mono - self.last_at < MIN_SWITCH_SECONDS:
+                self.owned = True            # too soon; given back later
+                return None
+            return self._give_back(domain, options, mono)
+        # Eco is wanted now.
+        if self.owned:
+            if is_eco is False:
+                self.owned = False          # turned off by hand: leave it
+                self.by_hand = True
+            return None
+        if self.by_hand or self.gave_up or is_eco is None:
+            return None
+        if self.pending:
             if is_eco:
-                return None        # already Eco by hand: not ours to undo
-            command = eco_command(domain, True, options)
-            if command is None:
+                self.pending = False        # seen: it is ours now
+                self.owned = True
+                self.tries = 0
                 return None
-            self.owned = True
-            self.restore_to = state
-            self.last_at = mono
-            return command
-        if not self.owned:
+            if self.sent_at is not None and mono - self.sent_at < CONFIRM_SECONDS:
+                return None
+            if self.tries > RETRIES:
+                self.pending = False
+                self.gave_up = True
+                self.failed = True
+                return None
+            return self._send_eco(domain, options, mono)
+        if is_eco:
+            return None                     # already Eco by hand: not ours
+        if self.last_at is not None and mono - self.last_at < MIN_SWITCH_SECONDS:
             return None
-        if is_eco is False:
-            # Turned off by hand meanwhile: nothing to give back.
-            self.owned = False
-            self.restore_to = None
+        self.restore_to = state
+        self.tries = 0
+        self.last_at = mono
+        return self._send_eco(domain, options, mono)
+
+    def _send_eco(self, domain: str, options: list | None, mono: float):
+        command = eco_command(domain, True, options)
+        if command is None:
             return None
-        return self._give_back(domain, options, mono)
+        self.pending = True
+        self.sent_at = mono
+        self.tries += 1
+        return command
 
     def _give_back(self, domain: str, options: list | None, mono: float):
         command = eco_command(domain, False, options, self.restore_to)
