@@ -51,7 +51,9 @@ from .planner import (
     BatterySpec,
     PlanHour,
     classify_actual,
+    clean_hour_plan,
     distribute_solar,
+    hour_start_plan,
     plan_battery,
     plan_saving,
     shown_levels,
@@ -78,6 +80,9 @@ class PlanSnapshot:
     reason: str | None = None
     hours: list[dict] = field(default_factory=list)    # from the current hour
     history: list[dict] = field(default_factory=list)  # past hours
+    # The plan's decision for the hour now as it stood when the hour began
+    # (v0.39.0), kept over a restart.
+    hour_plan: dict | None = None
     load_kw: float = DEFAULT_HOUSE_LOAD_KW      # estimate for the current hour
     load_average_kw: float = DEFAULT_HOUSE_LOAD_KW
     load_profile: dict = field(default_factory=dict)
@@ -194,8 +199,11 @@ class BatteryPlanner:
         self._hour: _HourAverage | None = None
         self._last_sample: datetime | None = None
         self._planned_now: str | None = None
+        self._planned_reason: str | None = None
         self._planned_soc: float | None = None
         self._planned_saving: float | None = None
+        # The decision for the hour now when it began (v0.39.0).
+        self._hour_plan: dict | None = None
         self._days: list[dict] = []
         # Read until the mode entity says otherwise (shadow plans).
         self.mode = DEFAULT_DEVICE_MODE
@@ -252,7 +260,9 @@ class BatteryPlanner:
         self._last_plan = None
         return True
 
-    def restore(self, load_kw, history, load_profile=None, days=None) -> None:
+    def restore(
+        self, load_kw, history, load_profile=None, days=None, hour_plan=None
+    ) -> None:
         """Values the plan sensor kept over a restart.
 
         ``load_kw`` is the single average kept before v0.4.0; it seeds the
@@ -272,6 +282,10 @@ class BatteryPlanner:
         if isinstance(history, list):
             self._history = [h for h in history if isinstance(h, dict) and "start" in h]
             self.snapshot.history = list(self._history)
+        # A restart in the middle of an hour keeps judging it against the
+        # decision from when it began (v0.39.0).
+        self._hour_plan = clean_hour_plan(hour_plan)
+        self.snapshot.hour_plan = self._hour_plan
         self._last_plan = None
 
     def update(
@@ -364,15 +378,26 @@ class BatteryPlanner:
             self._planned_saving,
             saved,
         )
+        # Judge the hour against the plan as it stood when the hour began
+        # (v0.39.0), not the last plan made in it: a plan made again after
+        # the battery did something off plan must not turn the hour red.
+        start_plan = self._hour_plan
+        if not (isinstance(start_plan, dict) and start_plan.get("start") == hour.start.isoformat()):
+            start_plan = None
         self._history.append(
             {
                 "start": hour.start.isoformat(),
                 "price": prices.get(hour.start),
-                "planned": self._planned_now,
+                "planned": start_plan["action"] if start_plan else self._planned_now,
+                "planned_reason": start_plan["reason"] if start_plan else self._planned_reason,
+                # The last decision made in the hour, for troubleshooting.
+                "planned_last": self._planned_now,
                 "actual": actual,
                 "battery_w": None if hour.battery_w is None else round(hour.battery_w),
                 "soc": house.battery_soc if house else None,
-                "planned_soc": self._planned_soc,
+                "planned_soc": start_plan["soc"]
+                if start_plan and start_plan.get("soc") is not None
+                else self._planned_soc,
                 "saving_planned": None
                 if self._planned_saving is None
                 else round(self._planned_saving, 3),
@@ -427,6 +452,7 @@ class BatteryPlanner:
             load_average_kw=round(self.load.average_kw, 2),
             load_profile=self.load.as_dict(),
             history=list(self._history),
+            hour_plan=self._hour_plan,
             days=list(self._days),
             updated=now,
             outdoor_c=self._outdoor_c,
@@ -442,6 +468,7 @@ class BatteryPlanner:
             snap.reason = REASON_NO_SOC
         if snap.reason:
             self._planned_now = None
+            self._planned_reason = None
             self._planned_soc = None
             self._planned_saving = None
             self.snapshot = snap
@@ -504,6 +531,12 @@ class BatteryPlanner:
             snap.action = plan[0].action
             snap.reason = plan[0].reason
             self._planned_now = plan[0].action
+            self._planned_reason = plan[0].reason
+            self._hour_plan = hour_start_plan(
+                self._hour_plan, current_hour, plan[0].action, plan[0].reason,
+                plan[0].soc_end,
+            )
+            snap.hour_plan = self._hour_plan
             self._planned_soc = plan[0].soc_end
             self._planned_saving = planned_saving(
                 hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh

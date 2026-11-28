@@ -22,6 +22,7 @@ from .battery_energy import stored_kwh, usable_kwh, with_energy
 from .entity_names import localize_entities
 from .const import (
     CONF_HP_ECO_CONTROL,
+    CONF_HP_POWER_CONTROL,
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
@@ -230,7 +231,9 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
     _attr_name = "Battery plan"
     _attr_translation_key = "battery_plan"
     _attr_icon = "mdi:home-battery-outline"
-    _unrecorded_attributes = frozenset({"hours", "history", "load_profile", "days"})
+    _unrecorded_attributes = frozenset(
+        {"hours", "history", "load_profile", "days", "hour_plan"}
+    )
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "battery_plan")
@@ -244,6 +247,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
                 last.attributes.get("history"),
                 last.attributes.get("load_profile"),
                 last.attributes.get("days"),
+                last.attributes.get("hour_plan"),
             )
             self.hub.refresh()
         await super().async_added_to_hass()
@@ -280,6 +284,9 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "hours": with_energy(snap.hours, capacity),
             "history": with_energy(with_followed(snap.history), capacity),
             "days": snap.days,
+            # The decision for the hour now as it stood when the hour began
+            # (v0.39.0): the hour is judged against it.
+            "hour_plan": snap.hour_plan,
         }
 
 
@@ -548,6 +555,14 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_set_by_powerpilot": self.device.eco_control.owned,
             # v0.37.0: owned / pending / by_hand / failed / idle.
             "eco_control": self.device.eco_control.state,
+            # On / off by the schedule (v0.39.0): what Control controls
+            # (eco / onoff / both), the entity, whether the schedule wants
+            # the heat pump off now and the control's state.
+            "control_type": settings.control_type,
+            "power_entity": self.device.config.get(CONF_HP_POWER_CONTROL),
+            "power_want_off": self.device.power_want_off,
+            "power_set_by_powerpilot": self.device.power_control.owned,
+            "power_control": self.device.power_control.state,
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }

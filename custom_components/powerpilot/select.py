@@ -29,6 +29,7 @@ from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .hub import Device, PowerPilotHub
 from .cars import car_options
 from .ev_charge import PROFILES
+from .heat_pump_power import CONTROL_TYPES
 from .charger_priority import PRIORITIES
 
 
@@ -46,6 +47,9 @@ async def async_setup_entry(
                          "mdi:eye-outline", list(HP_MODES_OFFERED)),
             DeviceSelect(hub, entry, device, "schedule_mode", "schedule_mode",
                          "Schedule mode", "mdi:calendar-sync", list(SCHEDULE_MODES)),
+            # What Control controls (v0.39.0): Eco / on-off / both.
+            DeviceSelect(hub, entry, device, "control_type", "control_type",
+                         "Control type", "mdi:tune-variant", list(CONTROL_TYPES)),
         ]
         for day, name in DAY_NAMES.items():
             for part, label, icon in (
@@ -83,7 +87,7 @@ async def async_setup_entry(
 
 
 # Selects whose options are translated (``entity.select.<key>.state``).
-_TRANSLATED = ("mode", "schedule_mode", "profile", "priority")
+_TRANSLATED = ("mode", "schedule_mode", "control_type", "profile", "priority")
 
 
 class HouseStyleSelect(SelectEntity, RestoreEntity):

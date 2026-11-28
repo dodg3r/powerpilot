@@ -18,7 +18,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the maintainer for v0.16.0: the charger's current and on / off only) and
   a heat pump in the mode Control (decided by the maintainer for v0.35.0:
   only its user-picked Eco entity, on expensive hours the home battery can
-  not cover). Control code lives behind a per device mode (Read / Shadow /
+  not cover; since v0.39.0, also by the maintainer's decision, its
+  user-picked on / off entity outside its run hours, only when the control
+  type `select.powerpilot_<slug>_control_type` says On / off or Both; the
+  default is Eco only, since a heat pump cannot be turned off in winter).
+  Control code lives behind a per device mode (Read / Shadow /
   Control) that defaults to Read. The home battery never offers Control.
   Reason: the battery's warranty.
 - PowerPilot's own settings (planner and heat pump number entities,
@@ -136,7 +140,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `battery_energy.py` — pure (v0.36.0): kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
-  energy), solar spread, saving, outcome classification
+  energy), solar spread, saving, outcome classification; since v0.39.0 an
+  hour is judged against its decision from when it began (`hour_start_plan`)
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
   Assistant (level, total prices, house-use estimate, solar forecast,
   planned EV charging), plans every 5 min / new hour / new prices / new
@@ -205,6 +210,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `eco_after_kwh` (0.5); the hub feeds the round before's Eco hours of heat
   pumps in Control (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`),
   `covered` is judged on the use before the cut
+- `heat_pump_power.py` — pure (v0.39.0): what heat pump Control controls
+  (`control_type`: `eco` default / `onoff` / `both`, `controls_eco`,
+  `controls_onoff`) and on / off by the schedule: `wants_off` (the
+  schedule says off and the hour has a price), `power_command` (switch /
+  input_boolean, climate HVAC mode off and back), `PowerControl`
+  (`EcoControl` with off in the place of Eco: confirm, retries, hand
+  changes left alone, given back only when PowerPilot turned it off, kept
+  in the history store under `power`). The hub runs it after Eco
+  (`_control_power`); a failure sends the `heat_pump_power` notice
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
@@ -280,6 +294,56 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.39.0
+- **Past battery hours are judged against the plan from when the hour
+  began.** The plan is made again during an hour (every 5 minutes, on new
+  prices, after the battery did something off plan), and a past hour used
+  to show and judge the last plan made in it. A battery discharged off
+  plan earlier in the day made the plan think the battery would be empty
+  sooner; when it still lasted and covered the house, the hour got a red
+  edge for a plan made after the fact. The first decision made for each
+  hour is now kept (pure `hour_start_plan` in `planner.py`, kept over a
+  restart as the battery plan's `hour_plan` attribute) and the past bar
+  and the red edge follow it. Planning itself is unchanged (the hour now
+  is still planned again during the hour).
+- **A battery that lasted longer is not a miss.** An hour the plan rested
+  only because it expected the battery to be empty (`battery_low`) and the
+  battery still covered the house counts as followed; the readout says
+  "The battery lasted longer than the plan expected" (pure
+  `lasted_longer`). A rest to save the battery for dearer hours is still a
+  miss when the battery discharges.
+- Battery plan history: each hour has `planned_reason` and `planned_last`
+  (the last decision made in the hour) and `lasted_longer`; the day log
+  keeps `planned_reason`. The legend says "Bar: the plan when the hour
+  began".
+- **Two kinds of heat pump Control** (the maintainer's decision): new
+  `select.powerpilot_<slug>_control_type` "Control" with **Eco only**
+  (default), **On / off only** and **Both**. Eco works as before. On / off
+  turns the heat pump off outside its run hours (the schedule: the day's
+  cheapest hours on Auto, the week on Manual) and on again when a run hour
+  comes, through the new optional device field **On / off control**
+  (`heat_pump_power_control`: a switch / input_boolean, or a climate
+  entity whose HVAC mode goes to off and back). Like Eco it counts only
+  once the entity shows off, retries every 2 minutes (3 more times, then
+  the new notification "Heat pump could not be turned off",
+  `switch.powerpilot_notify_heat_pump_power`), turns on only a heat pump
+  it turned off itself (to its earlier HVAC mode, kept over a restart),
+  leaves one turned on by hand alone until the next run hour, waits 10
+  minutes between off periods and turns it on at once when Control is
+  left. Never off while the hour now has no price. With On / off only
+  there are no Eco hours. Pure `heat_pump_power.py`.
+- Schedule sensor: new attributes `control_type`, `power_entity`,
+  `power_want_off`, `power_set_by_powerpilot`, `power_control`. The heat
+  pump's tab has the control type under the mode (with which entity it
+  switches, or a hint to pick one), "Off outside the run hours" with what
+  Control did, and the Eco settings only when Eco is used. The badge says
+  "Controls the heat pump". EN / SV.
+- Heat pump texts follow the mode: in Control the schedule says "Will run
+  now" / "Ska gå nu" and "Will run" / "Ska gå", and Eco "sets Eco" /
+  "sätter Eco" (or that no Eco entity is picked); "Would run" / "Skulle
+  gå" and "would set Eco" / "skulle sätta Eco" only in Shadow. The Auto
+  note says the heat pump "is planned to run". EN / SV.
 
 ### v0.38.0
 - **Running in Eco is normal.** Eco is a saving mode, not off: the heat
