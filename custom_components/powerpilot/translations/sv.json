@@ -89,7 +89,7 @@
           "heat_pump_outdoor_temp": "Valfri.",
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
+          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
           "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
         }
       },
@@ -321,7 +321,7 @@
           "heat_pump_outdoor_temp": "Valfri.",
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
-          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dyra timmar som hemmabatteriet inte räcker till: en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
+          "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
           "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
         }
       },
@@ -462,14 +462,14 @@
           "price_vat": "Moms på spotpriset (%)",
           "buy_markup": "Elhandelns påslag per kWh (inkl. moms)",
           "buy_grid_fee": "Nätavgift per kWh (inkl. moms)",
-          "buy_grid_fee_low": "Nätavgift per kWh vid låglast (inkl. moms)",
+          "buy_grid_fee_low": "Nätavgift per kWh vid låglast, bara tidstariff (inkl. moms)",
           "buy_energy_tax": "Energiskatt per kWh (inkl. moms)"
         },
         "data_description": {
           "price_vat": "25 i Sverige. 0 om prissensorn redan har moms.",
           "buy_markup": "Elhandlarens påslag, till exempel 0,125 för 12,5 öre.",
-          "buy_grid_fee": "Nätbolagets överföringsavgift. Med tidstariff: avgiften vid höglast.",
-          "buy_grid_fee_low": "Bara med tidstariff (höglasttiderna står på nästa sida). Lämna tomt för samma avgift alla timmar.",
+          "buy_grid_fee": "Nätbolagets överföringsavgift. Gäller alla timmar du köper.",
+          "buy_grid_fee_low": "Lämna tomt (de flesta avtal). Bara för en nätavgift som är lägre vissa timmar (tidstariff): då gäller den här avgiften utanför höglasttiderna på nästa sida och avgiften ovan under dem.",
           "buy_energy_tax": "0,45 i Sverige 2026 (36 öre + moms)."
         }
       },

@@ -11,8 +11,9 @@ car, heat).
 
 > **Read only by default.** PowerPilot sends nothing to a device unless you
 > pick the mode Control for it. EV chargers offer Control since 0.16
-> (their current and on / off) and heat pumps since 0.35 (only their Eco
-> entity, on expensive hours the home battery cannot cover); the home
+> (their current and on / off) and heat pumps since 0.35 (their Eco
+> entity on the day's most expensive hours, and since 0.39 optionally on /
+> off outside their run hours); the home
 > battery stays read only / shadow, so its warranty is not affected.
 
 ## Status
@@ -42,11 +43,12 @@ car, heat).
 | Hours without a published price shown as "Price not known yet" | 0.32 |
 | Bought and sold from the grid's import / export energy meters | 0.33 |
 | Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
-| Heat pump Eco on expensive hours the home battery cannot cover | Read / Shadow / Control (0.35) |
+| Heat pump Eco on expensive hours | Read / Shadow / Control (0.35) |
 | Heat pump Eco checked and retried, notice when it fails; "Eco · Off" status | 0.37 |
 | Heat pump Eco lowers the house use in the battery plan; running in Eco is normal | 0.38 |
 | Energy left in the home battery in kWh (level × battery size) | 0.36 |
 | Real buy and sell prices from their parts (VAT, markup, grid fee, energy tax, grid benefit by high / low load) | 0.40 |
+| Heat pump Eco on the day's most expensive hours (any battery); no run hours with Eco only | 0.41 |
 
 ## Installation
 
@@ -404,7 +406,7 @@ page, below the schedule (also entities, kept over restarts):
 | Manual: start / stop time (every 15 minutes) | `select.powerpilot_<slug>_monday_start` / `_stop` … |
 | Only below outdoor temperature | `switch.powerpilot_<slug>_outdoor_limit` |
 | Outdoor temperature limit (°C) | `number.powerpilot_<slug>_max_outdoor_temp` |
-| Eco when the battery runs short (on) | `switch.powerpilot_<slug>_eco_expensive` |
+| Eco on expensive hours (on) | `switch.powerpilot_<slug>_eco_expensive` |
 | At most Eco hours per day (3) | `number.powerpilot_<slug>_eco_max_hours` |
 | Less use during Eco (0.2 kWh per hour) | `number.powerpilot_<slug>_eco_during_kwh` |
 | Less use the hour after Eco (0.5 kWh) | `number.powerpilot_<slug>_eco_after_kwh` |
@@ -432,18 +434,20 @@ tomorrow's prices are in).
 The heat pump's tab on the page draws the hours ahead. The schedule itself
 is never sent to the heat pump.
 
-#### Eco when the home battery runs short (0.35)
+#### Eco on expensive hours (0.35, 0.41)
 
-When the home battery does not have the energy for every expensive hour
-(it ran short, or the plan saves it for dearer hours), the heat pump goes
-to Eco on the expensive hours the battery leaves to the grid:
+Eco saves electricity on the dearest hours. With `eco_max_hours` set to N,
+the heat pump goes to Eco on the N most expensive hours of each calendar
+day, with or without a home battery and whatever the battery plan covers
+(since 0.41; 0.35-0.40 used only expensive hours the battery could not
+cover). The day's hours are picked among all its known hours, the past
+ones included, so the Eco hours stay put as the day goes on.
 
-- An hour is expensive when it is in the dearest third of the known hours.
-- With a home battery, an hour is covered when the battery plan gives at
-  least 80 % of what the house needs from it (house use minus solar).
-  A home battery in Read has no plan, so no Eco hours are made. Without a
-  home battery every expensive hour counts.
-- At most `eco_max_hours` per calendar day, the dearest first.
+With the control type **Eco only** (the default) the heat pump runs every
+hour, so the run hours (Auto / Manual, outdoor limit) are not used: the
+heat pump's tab hides them and its chart shows only the prices and the Eco
+hours (`schedule_used` on the schedule sensor). They are used with On /
+off only and Both.
 
 In **Shadow** the Eco hours are only shown: green marks under the bars in
 the heat pump's price chart and in the Overview's price chart, "Eco

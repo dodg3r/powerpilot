@@ -1,4 +1,4 @@
-"""Heat pump Eco on expensive hours the home battery cannot cover (v0.35.0)."""
+"""Heat pump Eco on the most expensive hours of each day (v0.35.0, v0.41.0)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -7,17 +7,16 @@ from custom_components.powerpilot.heat_pump_eco import (
     CONFIRM_SECONDS,
     MIN_SWITCH_SECONDS,
     RETRIES,
-    REASON_BATTERY_SHORT,
-    REASON_EXPENSIVE,
-    REASON_NO_BATTERY_PLAN,
+    REASON_DEAREST,
     REASON_NO_PRICES,
+    REASON_NONE_LEFT,
     REASON_NONE_NOW,
-    REASON_NOT_NEEDED,
     REASON_OFF,
     EcoControl,
     EcoHour,
     add_cuts,
     cover_share,
+    eco_count,
     eco_load_cut,
     eco_command,
     entity_is_eco,
@@ -27,13 +26,8 @@ from custom_components.powerpilot.heat_pump_eco import (
 NOW = datetime(2026, 11, 28, 16, 0, tzinfo=timezone.utc)
 
 
-def _hours(levels, covered=None, prices=None):
-    out = []
-    for i, level in enumerate(levels):
-        price = prices[i] if prices else {"low": 1.0, "normal": 2.0, "high": 3.0}[level]
-        out.append(EcoHour(NOW + timedelta(hours=i), price, level,
-                           None if covered is None else covered[i]))
-    return out
+def _hours(prices, start=NOW):
+    return [EcoHour(start + timedelta(hours=i), p) for i, p in enumerate(prices)]
 
 
 def test_cover_share():
@@ -45,57 +39,81 @@ def test_cover_share():
     assert cover_share(None, 2.0, 0.0) == 0.0
 
 
-def test_battery_covers_17_but_not_18():
-    """The user's case: the battery covers the first expensive hour, then
-    runs short; only the uncovered one goes to Eco."""
-    hours = _hours(["high", "high", "normal"], covered=[1.0, 0.2, 0.0])
-    plan = plan_eco(hours, NOW, True, 3, has_battery=True, battery_planned=True)
-    assert plan.hours == {NOW + timedelta(hours=1)}
+def test_the_dearest_hours_of_the_day_whatever_the_battery():
+    """The user's case: max 6 Eco hours = the day's 6 most expensive hours."""
+    morning = datetime(2026, 11, 28, 8, 0, tzinfo=timezone.utc)
+    prices = [1.0, 2.0, 9.0, 8.0, 3.0, 7.0, 6.0, 5.0, 4.0, 0.5]
+    plan = plan_eco(_hours(prices, morning), morning, True, 6)
+    assert plan.hours == {morning + timedelta(hours=i) for i in (2, 3, 5, 6, 7, 8)}
     assert plan.now is False
     assert plan.reason == REASON_NONE_NOW
-    assert plan.uncovered == 1
 
-    later = plan_eco(hours, NOW + timedelta(hours=1), True, 3, True, True)
+    later = plan_eco(_hours(prices, morning), morning + timedelta(hours=2), True, 6)
     assert later.now is True
-    assert later.reason == REASON_BATTERY_SHORT
-
-
-def test_all_covered_needs_no_eco():
-    hours = _hours(["high", "high"], covered=[1.0, 0.9])
-    plan = plan_eco(hours, NOW, True, 3, True, True)
-    assert plan.hours == frozenset()
-    assert plan.reason == REASON_NOT_NEEDED
-
-
-def test_without_battery_every_expensive_hour_counts():
-    hours = _hours(["high", "low", "high"])
-    plan = plan_eco(hours, NOW, True, 3, has_battery=False, battery_planned=False)
-    assert plan.hours == {NOW, NOW + timedelta(hours=2)}
-    assert plan.reason == REASON_EXPENSIVE
-
-
-def test_battery_without_plan_gives_no_eco():
-    plan = plan_eco(_hours(["high"]), NOW, True, 3, has_battery=True, battery_planned=False)
-    assert plan.hours == frozenset()
-    assert plan.reason == REASON_NO_BATTERY_PLAN
-
-
-def test_off_and_no_prices():
-    assert plan_eco(_hours(["high"]), NOW, False, 3, False, False).reason == REASON_OFF
-    assert plan_eco([EcoHour(NOW, None, None)], NOW, True, 3, False, False).reason == REASON_NO_PRICES
+    assert later.reason == REASON_DEAREST
 
 
 def test_max_hours_per_day_takes_the_dearest():
-    hours = _hours(["high"] * 4, covered=[0.0] * 4, prices=[3.0, 5.0, 4.0, 3.5])
-    plan = plan_eco(hours, NOW, True, 2, True, True)
+    hours = _hours([3.0, 5.0, 4.0, 3.5])
+    plan = plan_eco(hours, NOW, True, 2)
     assert plan.hours == {NOW + timedelta(hours=1), NOW + timedelta(hours=2)}
-    assert plan_eco(hours, NOW, True, 0, True, True).hours == frozenset()
+    none = plan_eco(hours, NOW, True, 0)
+    assert none.hours == frozenset()
+    assert none.reason == REASON_NONE_LEFT
 
 
-def test_past_hours_are_left_out():
-    hours = _hours(["high", "high"], covered=[0.0, 0.0])
-    plan = plan_eco(hours, NOW + timedelta(hours=1), True, 3, True, True)
+def test_part_hours_count_as_whole():
+    assert eco_count(2.5) == 3
+    assert eco_count(0) == 0
+    assert eco_count(None) == 0
+    assert eco_count(-1) == 0
+
+
+def test_past_hours_keep_the_days_picks():
+    """An Eco hour that has passed still counts for its day: the day never
+    gets more than max hours as it goes on."""
+    hours = _hours([9.0, 8.0, 1.0, 2.0])
+    plan = plan_eco(hours, NOW + timedelta(hours=1), True, 2)
     assert plan.hours == {NOW + timedelta(hours=1)}
+    assert plan.now is True
+    gone = plan_eco(hours, NOW + timedelta(hours=2), True, 2)
+    assert gone.hours == frozenset()
+    assert gone.reason == REASON_NONE_LEFT
+
+
+def test_each_day_on_its_own():
+    day1 = datetime(2026, 11, 28, 20, 0, tzinfo=timezone.utc)
+    hours = _hours([5.0, 4.0, 1.0, 9.0, 8.0, 7.0], start=day1)
+    # 20-23 on day one, 00-01 on day two.
+    hours = [
+        EcoHour(h.start, h.price, h.start.date()) for h in hours
+    ]
+    plan = plan_eco(hours, day1, True, 1)
+    assert plan.hours == {day1 + timedelta(hours=3), day1 + timedelta(hours=4)}
+
+
+def test_local_day_is_used_when_given():
+    """The hub gives the local calendar day; it wins over the UTC date."""
+    start = datetime(2026, 11, 28, 22, 0, tzinfo=timezone.utc)
+    hours = [
+        EcoHour(start, 9.0, start.date()),
+        EcoHour(start + timedelta(hours=1), 8.0, start.date()),  # local day one
+        EcoHour(start + timedelta(hours=2), 1.0, (start + timedelta(hours=2)).date()),
+    ]
+    plan = plan_eco(hours, start, True, 1)
+    assert plan.hours == {start, start + timedelta(hours=2)}
+
+
+def test_ties_go_to_the_earlier_hour():
+    plan = plan_eco(_hours([2.0, 2.0, 2.0]), NOW, True, 1)
+    assert plan.hours == {NOW}
+
+
+def test_off_and_no_prices():
+    assert plan_eco(_hours([3.0]), NOW, False, 3).reason == REASON_OFF
+    assert plan_eco([EcoHour(NOW, None)], NOW, True, 3).reason == REASON_NO_PRICES
+    # Only past prices: nothing to plan.
+    assert plan_eco(_hours([3.0]), NOW + timedelta(hours=1), True, 3).reason == REASON_NO_PRICES
 
 
 def test_eco_command():

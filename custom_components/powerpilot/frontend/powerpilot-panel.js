@@ -243,9 +243,8 @@ const TEXT = {
       legendBlocked: "Stopped by the outdoor limit",
       legendSolar: "On solar surplus",
       solarHours: "On solar",
-      ecoTitle: "Eco when the battery runs short",
-      ecoNote: "On expensive hours that the home battery cannot cover, the heat pump goes to Eco, so less power is bought at the highest prices. At most the set number of hours per day, the most expensive first.",
-      ecoNoteNoBattery: "Without a home battery, every expensive hour counts (the most expensive third of the known hours).",
+      ecoTitle: "Eco on expensive hours",
+      ecoNote: "The heat pump goes to Eco on the day's most expensive hours, so less power is bought at the highest prices. With 6 Eco hours per day, the 6 most expensive hours of each day get Eco, whatever the home battery does.",
       ecoMax: "At most Eco hours per day",
       ecoDuring: "Less use during Eco (kWh per hour)",
       ecoAfter: "Less use the hour after Eco (kWh)",
@@ -263,14 +262,13 @@ const TEXT = {
       ecoSets: "sets Eco",
       ecoNoEntity: "no Eco entity picked, so nothing is set",
       ecoHours: "Eco {hours}",
-      legendEco: "Eco (the battery cannot cover)",
-      legendEcoNoBattery: "Eco (expensive hour)",
+      legendEco: "Eco on expensive hours",
+      noScheduleNote: "Eco only: the heat pump runs every hour, so it needs no run hours. They are used only when Control also turns it on and off.",
+      ecoHoursToday: "Eco hours ahead",
       ecoReasons: {
-        battery_short: "the home battery cannot cover this hour",
-        expensive: "expensive hour",
+        dearest: "one of the day's most expensive hours",
         not_now: "Eco planned later",
-        not_needed: "the home battery covers the expensive hours",
-        no_battery_plan: "the home battery has no plan (Read), so no Eco hours",
+        none_left: "no more Eco hours",
         no_prices: "no prices yet",
         off: "off",
       },
@@ -665,9 +663,8 @@ const TEXT = {
       legendBlocked: "Stoppad av utetemperaturgränsen",
       legendSolar: "På solöverskott",
       solarHours: "På sol",
-      ecoTitle: "Eco när batteriet inte räcker",
-      ecoNote: "Under dyra timmar som hemmabatteriet inte räcker till går värmepumpen på Eco, så att mindre el köps till de högsta priserna. Högst det valda antalet timmar per dygn, de dyraste först.",
-      ecoNoteNoBattery: "Utan hemmabatteri räknas varje dyr timme (den dyraste tredjedelen av de kända timmarna).",
+      ecoTitle: "Eco vid dyra timmar",
+      ecoNote: "Värmepumpen går på Eco under dygnets dyraste timmar, så att mindre el köps till de högsta priserna. Med 6 Eco-timmar per dygn får dygnets 6 dyraste timmar Eco, oavsett vad hemmabatteriet gör.",
       ecoMax: "Högst Eco-timmar per dygn",
       ecoDuring: "Mindre förbrukning under Eco (kWh per timme)",
       ecoAfter: "Mindre förbrukning timmen efter Eco (kWh)",
@@ -685,14 +682,13 @@ const TEXT = {
       ecoSets: "sätter Eco",
       ecoNoEntity: "ingen Eco-entitet vald, så inget ställs om",
       ecoHours: "Eco {hours}",
-      legendEco: "Eco (batteriet räcker inte)",
-      legendEcoNoBattery: "Eco (dyr timme)",
+      legendEco: "Eco vid dyra timmar",
+      noScheduleNote: "Bara Eco: värmepumpen går alla timmar och behöver inga drifttimmar. De används bara när Styra också slår av och på den.",
+      ecoHoursToday: "Eco-timmar framåt",
       ecoReasons: {
-        battery_short: "hemmabatteriet räcker inte till den här timmen",
-        expensive: "dyr timme",
+        dearest: "en av dygnets dyraste timmar",
         not_now: "Eco planerat senare",
-        not_needed: "hemmabatteriet täcker de dyra timmarna",
-        no_battery_plan: "hemmabatteriet har ingen plan (Läsa), så inga Eco-timmar",
+        none_left: "inga fler Eco-timmar",
         no_prices: "inga priser än",
         off: "av",
       },
@@ -2860,12 +2856,20 @@ class PowerPilotPanel extends HTMLElement {
     </select>`;
   }
 
+  // Run hours are used only when Control turns the heat pump on / off
+  // (v0.41.0); with Eco only it runs every hour.
+  _hpUsesSchedule(d) {
+    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
+    return !ctype || ["onoff", "both"].includes(ctype.state);
+  }
+
   _hpSettingsCard(t, d) {
     const h = t.hp;
     const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
     const manual = sched && sched.state === "manual";
     const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
     const onoffOnly = ctype && ctype.state === "onoff";
+    const usesSchedule = this._hpUsesSchedule(d);
     const today = DAYS[(new Date().getDay() + 6) % 7];
     const week = DAYS.map((day) => `
       <div class="day-row${day === today ? " today" : ""}">
@@ -2884,7 +2888,7 @@ class PowerPilotPanel extends HTMLElement {
           <p class="muted small">${h.modeNote}</p>
         </div>
         ${this._hpControlType(t, d)}
-        <div class="setting-block">
+        ${usesSchedule ? `<div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
           <p class="muted small">${manual ? h.manualNote : h.autoNote}</p>
@@ -2901,7 +2905,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting">
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
-        </div>
+        </div>` : `<p class="muted small">${h.noScheduleNote}</p>`}
         ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
   }
@@ -2942,7 +2946,7 @@ class PowerPilotPanel extends HTMLElement {
     return `<div class="plan-now"><b>${h.powerOff}</b><span class="plan-label">· ${who}</span></div>`;
   }
 
-  // Eco on expensive hours the home battery cannot cover (v0.35.0).
+  // Eco on the day's most expensive hours (v0.35.0, v0.41.0).
   _hpEcoSettings(t, d) {
     const h = t.hp;
     const sched = this._hass.states[this._scheduleId(d)];
@@ -2965,7 +2969,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${h.ecoMax}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
-        <p class="muted small">${h.ecoNote}${hasBattery ? "" : ` ${h.ecoNoteNoBattery}`}</p>
+        <p class="muted small">${h.ecoNote}</p>
         ${hasBattery ? `
         <div class="setting">
           <span class="setting-name">${h.ecoDuring}</span>
@@ -3255,9 +3259,11 @@ class PowerPilotPanel extends HTMLElement {
     const h = t.hp;
     // Control: "Will run"; Shadow: "Would run" (v0.39.0).
     const runLabel = a.mode === "control" ? h.legendWillRun : h.legendRun;
+    // Eco only (v0.41.0): no run hours, only the prices and the Eco hours.
+    const usesSchedule = a.schedule_used !== false;
     const cols = a.hours.map((hour) => {
-      const run = Number(hour.run) || 0;
-      const blocked = !run && Number(hour.scheduled) > 0;
+      const run = usesSchedule ? Number(hour.run) || 0 : 0;
+      const blocked = usesSchedule && !run && Number(hour.scheduled) > 0;
       const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
       return {
         start: hour.start, price: hour.price, kind, eco: hour.eco === true,
@@ -3265,12 +3271,11 @@ class PowerPilotPanel extends HTMLElement {
       };
     });
     const has = (k) => cols.some((c) => c.kind === k);
-    const hasBattery = this._devices().some((x) => x.type === "battery");
     const legend = [
-      `<span><i class="dot a-charge"></i>${runLabel}</span>`,
+      usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
       has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
-      cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${hasBattery ? h.legendEco : h.legendEcoNoBattery}</span>` : "",
+      cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${h.legendEco}</span>` : "",
       this._unknownLegend(t, cols),
     ].join("");
     return this._planChart(t, cols, legend);
@@ -3505,7 +3510,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="card">
         <h2>${h.title} <span class="shadow">${t.modes[a.mode] || t.modes.shadow}</span></h2>
-        ${a.eco_now && a.eco_expensive ? "" : `<div class="plan-now">
+        ${(a.eco_now && a.eco_expensive) || a.schedule_used === false ? "" : `<div class="plan-now">
           <b>${a.mode === "control"
             ? (st.state === "run" ? h.willRun : h.willRest)
             : (st.state === "run" ? h.wouldRun : h.wouldRest)}</b>
@@ -3514,12 +3519,15 @@ class PowerPilotPanel extends HTMLElement {
         ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}
         ${this._powerLine(t, a)}
         ${chart}
-        <div class="stats">
+        ${a.schedule_used === false ? `<div class="stats">
+          <div><span>${h.ecoHoursToday}</span><b>${(a.eco_hours || []).length} h</b></div>
+          <div><span>${h.ecoMax}</span><b>${this._num(Number(a.eco_max_hours) || 0, 0)} h</b></div>
+        </div>` : `<div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
             <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
           ${a.schedule_mode === "auto" ? `<div><span>${h.runHours}</span><b>${this._num(Number(a.run_hours) || 0, 0)} h</b></div>` : ""}
           ${Number(a.solar_hours) > 0 ? `<div><span>${h.solarHours}</span><b>${this._num(Number(a.solar_hours), 1)} h</b></div>` : ""}
-        </div>
+        </div>`}
       </div>`;
   }
 
@@ -3566,13 +3574,19 @@ class PowerPilotPanel extends HTMLElement {
       const st = this._hass.states[this._scheduleId(d)];
       const a = st ? st.attributes : null;
       if (!a || a.mode === "read" || !Array.isArray(a.hours) || !a.hours.length) return null;
+      // Eco hours (v0.35.0).
+      const eco = a.eco_now ? h.ecoNow : this._ecoRanges(a.eco_hours);
+      const ecoText = eco ? (a.eco_now ? eco : h.ecoHours.replace("{hours}", eco)) : "";
+      if (a.schedule_used === false) {
+        // Eco only (v0.41.0): it runs every hour; show the Eco hours.
+        if (!ecoText) return null;
+        return { text: ecoText, strip: this._miniStrip(a.hours.map((x) => [x.start, x.eco ? 1 : 0]), "eco") };
+      }
       const next = a.hours.find((x) => Number(x.run) > 0);
       const total = `${this._num(Number(a.planned_hours) || 0, 1)} h · ${h.plannedUntil
         .replace("{until}", this._untilLabel(a.planned_until))}`;
       let text = next ? `${total} · ${h.next.replace("{time}", `${this._hourLabel(next.start)}:00`)}` : h.notPlanned;
-      // Eco hours (v0.35.0).
-      const eco = a.eco_now ? h.ecoNow : this._ecoRanges(a.eco_hours);
-      if (eco) text += ` · ${a.eco_now ? eco : h.ecoHours.replace("{hours}", eco)}`;
+      if (ecoText) text += ` · ${ecoText}`;
       return { text, strip: this._miniStrip(a.hours.map((x) => [x.start, Number(x.run) || 0])) };
     }
     if (d.type === "ev_charger") {
@@ -4422,6 +4436,7 @@ const STYLE = `
     background: color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
   .mini i.on { background: var(--pp-purple); }
   .mini.ev i.on { background: #58a6ff; }
+  .mini.eco i.on { background: #2fbf71; }
   .np-ev { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #58a6ff; }
   .np-eco { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #2fbf71; }
   .dot.eco { background: #2fbf71; height: 3px; vertical-align: 2px; }

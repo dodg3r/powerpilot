@@ -89,7 +89,7 @@
           "heat_pump_outdoor_temp": "Optional.",
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on expensive hours the home battery cannot cover: a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
           "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
         }
       },
@@ -321,7 +321,7 @@
           "heat_pump_outdoor_temp": "Optional.",
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on expensive hours the home battery cannot cover: a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
           "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
         }
       },
@@ -462,14 +462,14 @@
           "price_vat": "VAT on the spot price (%)",
           "buy_markup": "Supplier markup per kWh (incl. VAT)",
           "buy_grid_fee": "Grid fee per kWh (incl. VAT)",
-          "buy_grid_fee_low": "Grid fee per kWh in low load (incl. VAT)",
+          "buy_grid_fee_low": "Grid fee per kWh in low load, time tariff only (incl. VAT)",
           "buy_energy_tax": "Energy tax per kWh (incl. VAT)"
         },
         "data_description": {
           "price_vat": "25 in Sweden. 0 if the price sensor already includes VAT.",
           "buy_markup": "Your electricity supplier's markup, for example 0.125 for 12.5 öre.",
-          "buy_grid_fee": "The grid company's transfer fee. With a time tariff: the high-load fee.",
-          "buy_grid_fee_low": "Only with a time tariff (high-load hours on the next page). Leave empty for the same fee every hour.",
+          "buy_grid_fee": "The grid company's transfer fee. It applies to every hour you buy.",
+          "buy_grid_fee_low": "Leave empty (most contracts). Only for a grid fee that is lower at some hours (a time tariff): then this fee applies outside the high-load hours on the next page and the fee above inside them.",
           "buy_energy_tax": "0.45 in Sweden in 2026 (36 öre + VAT)."
         }
       },
