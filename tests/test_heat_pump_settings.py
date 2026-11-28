@@ -135,8 +135,8 @@ async def test_no_heat_pump_no_settings(hass):
 
 
 async def test_control_sets_eco_on_an_expensive_hour_and_gives_it_back(hass):
-    """No home battery: the dearest hour is uncovered, so Control sets the
-    Eco entity and turns it back when Control is left (v0.35.0)."""
+    """The day's dearest hour: Control sets the Eco entity and turns it back
+    when Control is left (v0.35.0; v0.41.0 the day's dearest hours)."""
     start = dt_util.now().replace(minute=0, second=0, microsecond=0)
     today = start.replace(hour=0)
     raw = []
@@ -165,7 +165,9 @@ async def test_control_sets_eco_on_an_expensive_hour_and_gives_it_back(hass):
     await _select(hass, "select.powerpilot_heat_pump_mode", "shadow")
     schedule = hass.states.get(SCHEDULE)
     assert schedule.attributes["eco_now"] is True
-    assert schedule.attributes["eco_reason"] == "expensive"
+    assert schedule.attributes["eco_reason"] == "dearest"
+    # Eco only (the default control type): no run hours used (v0.41.0).
+    assert schedule.attributes["schedule_used"] is False
     assert start.isoformat() in schedule.attributes["eco_hours"]
     assert schedule.attributes["hours"][0]["eco"] is True
     assert not on  # Shadow only shows

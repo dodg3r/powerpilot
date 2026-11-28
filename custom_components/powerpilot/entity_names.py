@@ -56,7 +56,7 @@ NAMES_SV = {
     "Run hours per day": "Drifttimmar per dygn",
     "Max outdoor temperature": "Högsta utetemperatur",
     "Only below outdoor temperature": "Bara under utetemperatur",
-    "Eco when the battery runs short": "Eco när batteriet inte räcker",
+    "Eco on expensive hours": "Eco vid dyra timmar",
     "Max Eco hours per day": "Högst Eco-timmar per dygn",
     "Less use during Eco": "Mindre förbrukning under Eco",
     "Less use the hour after Eco": "Mindre förbrukning timmen efter Eco",

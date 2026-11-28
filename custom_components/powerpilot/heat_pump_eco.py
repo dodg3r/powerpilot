@@ -1,18 +1,14 @@
-"""Heat pump Eco on expensive hours the home battery cannot cover (v0.35.0).
+"""Heat pump Eco on the most expensive hours of each day (v0.35.0, v0.41.0).
 
-Pure, no Home Assistant. When the home battery does not have the energy for
-every expensive hour (it ran short, or the plan saves it for dearer hours),
-the heat pump (or its boiler) is set to Eco during the expensive hours the
-battery leaves to the grid, so less is bought at the dearest prices.
+Pure, no Home Assistant. Eco saves electricity on the dearest hours: with
+at most ``max_hours`` Eco hours per day, the heat pump (or its boiler) is set
+to Eco on that many of the most expensive hours of each calendar day, with
+or without a home battery and whatever the battery plan covers (v0.41.0;
+before, only expensive hours the battery could not cover).
 
-- An hour is *expensive* when its price level is ``high`` (the dearest third
-  of the known hours, ``price.price_level``).
-- With a home battery plan, an hour counts as *covered* when the plan lets
-  the battery give at least ``COVER_SHARE`` of what the house needs from it
-  (house use minus solar). Without a home battery every expensive hour is
-  uncovered; a home battery that has no plan (Read) gives no Eco hours, since
-  nothing is known about what it covers.
-- At most ``max_hours`` Eco hours per calendar day, the dearest first.
+The day's hours are picked among all its known hours, the ones already past
+included, so the Eco hours stay put as the day goes on (a day never gets
+more than ``max_hours``).
 
 Shadow shows the Eco hours; Control switches the entity the user picked from
 the heat pump's own integration (``EcoControl``, ``eco_command``). The heat
@@ -21,13 +17,14 @@ pump's own integration stays in charge of everything else.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Iterable
 
 from .heat_pump import _norm, is_eco_state
 
-# The battery covers an hour when it gives at least this share of what the
-# house needs from it (house use minus solar).
+# The battery plan's ``covered`` per hour: the battery covers an hour when
+# it gives at least this share of what the house needs from it (house use
+# minus solar). Shown in the plan; Eco no longer depends on it (v0.41.0).
 COVER_SHARE = 0.8
 # Below this the house needs nothing from the battery (solar covers it).
 _NEED_KWH = 0.05
@@ -49,11 +46,9 @@ RETRIES = 3
 REASON_OFF = "off"                  # the setting is off
 REASON_READ_MODE = "read_mode"
 REASON_NO_PRICES = "no_prices"
-REASON_NO_BATTERY_PLAN = "no_battery_plan"
-REASON_BATTERY_SHORT = "battery_short"   # Eco now: the battery cannot cover it
-REASON_EXPENSIVE = "expensive"           # Eco now: expensive, no home battery
-REASON_NONE_NOW = "not_now"              # Eco planned later, not now
-REASON_NOT_NEEDED = "not_needed"         # every expensive hour is covered
+REASON_DEAREST = "dearest"          # Eco now: one of the day's dearest hours
+REASON_NONE_NOW = "not_now"         # Eco planned later, not now
+REASON_NONE_LEFT = "none_left"      # no Eco hours ahead (max 0, or all past)
 
 # Domains the Eco entity may have (Control). switch / input_boolean: on =
 # Eco. select / input_select: the option whose name contains "eco". climate:
@@ -81,19 +76,22 @@ def cover_share(
 class EcoHour:
     start: datetime
     price: float | None
-    level: str | None            # low / normal / high
-    covered: float | None = None  # the battery's cover share, None = no battery
+    day: date | None = None      # the local calendar day (default: start's date)
 
 
 @dataclass(frozen=True)
 class EcoPlan:
-    hours: frozenset             # the starts set to Eco
+    hours: frozenset             # the starts set to Eco, from the current hour on
     reason: str
     now: bool = False            # Eco in the current hour
-    uncovered: int = 0           # expensive hours the battery leaves (all days)
 
     def is_eco(self, start: datetime) -> bool:
         return start in self.hours
+
+
+def eco_count(max_hours: float | None) -> int:
+    """Whole Eco hours per day (a part hour counts as a whole one)."""
+    return max(0, int(-(-float(max_hours or 0) // 1)))
 
 
 def plan_eco(
@@ -101,39 +99,34 @@ def plan_eco(
     current_hour: datetime,
     enabled: bool,
     max_hours: float,
-    has_battery: bool,
-    battery_planned: bool,
 ) -> EcoPlan:
-    """The hours the heat pump goes to Eco, from the current hour on."""
+    """The hours the heat pump goes to Eco, from the current hour on.
+
+    ``hours``: every known hour of the days concerned, past hours of today
+    included (they keep the day's picks stable). Per calendar day the
+    ``max_hours`` dearest hours are picked; ties go to the earlier hour.
+    """
     if not enabled:
         return EcoPlan(frozenset(), REASON_OFF)
-    ahead = [h for h in hours if h.start >= current_hour and h.price is not None]
-    if not ahead:
+    priced = [h for h in hours if h.price is not None]
+    if not any(h.start >= current_hour for h in priced):
         return EcoPlan(frozenset(), REASON_NO_PRICES)
-    if has_battery and not battery_planned:
-        return EcoPlan(frozenset(), REASON_NO_BATTERY_PLAN)
-    uncovered = [
-        h for h in ahead
-        if h.level == "high" and (
-            not has_battery or h.covered is None or h.covered < COVER_SHARE
-        )
-    ]
-    count = max(0, int(-(-float(max_hours or 0) // 1)))
+    count = eco_count(max_hours)
     by_day: dict = {}
-    for h in uncovered:
-        by_day.setdefault(h.start.date(), []).append(h)
+    for h in priced:
+        by_day.setdefault(h.day or h.start.date(), []).append(h)
     picked: set[datetime] = set()
     for day_hours in by_day.values():
         day_hours.sort(key=lambda h: (-h.price, h.start))
-        picked.update(h.start for h in day_hours[:count])
+        picked.update(h.start for h in day_hours[:count] if h.start >= current_hour)
     now = current_hour in picked
     if now:
-        reason = REASON_BATTERY_SHORT if has_battery else REASON_EXPENSIVE
+        reason = REASON_DEAREST
     elif picked:
         reason = REASON_NONE_NOW
     else:
-        reason = REASON_NOT_NEEDED
-    return EcoPlan(frozenset(picked), reason, now, len(uncovered))
+        reason = REASON_NONE_LEFT
+    return EcoPlan(frozenset(picked), reason, now)
 
 
 def eco_load_cut(

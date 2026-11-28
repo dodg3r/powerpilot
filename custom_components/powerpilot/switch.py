@@ -53,7 +53,7 @@ async def async_setup_entry(
         # Eco on expensive hours the home battery can not cover (v0.35.0).
         entities.append(
             DeviceSwitch(hub, entry, device, "eco_expensive", "eco_expensive",
-                         "Eco when the battery runs short", "mdi:leaf")
+                         "Eco on expensive hours", "mdi:leaf")
         )
         for day, name in DAY_NAMES.items():
             entities.append(

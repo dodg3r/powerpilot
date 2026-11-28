@@ -17,8 +17,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   command to a device, except an EV charger in the mode Control (decided by
   the maintainer for v0.16.0: the charger's current and on / off only) and
   a heat pump in the mode Control (decided by the maintainer for v0.35.0:
-  only its user-picked Eco entity, on expensive hours the home battery can
-  not cover; since v0.39.0, also by the maintainer's decision, its
+  only its user-picked Eco entity, on the day's most expensive hours (since
+  v0.41.0; before, expensive hours the home battery could not cover); since v0.39.0, also by the maintainer's decision, its
   user-picked on / off entity outside its run hours, only when the control
   type `select.powerpilot_<slug>_control_type` says On / off or Both; the
   default is Eco only, since a heat pump cannot be turned off in winter).
@@ -197,11 +197,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   number or select current, Tuya stop-set-start, 30 s raise limit, button
   state for 60 s, no rejected presses). The hub runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
-- `heat_pump_eco.py` — pure (v0.35.0): Eco on expensive hours (price level
-  `high`) the home battery can not cover (`cover_share` < 0.8 from the
-  battery plan hour's `covered`; without a battery every expensive hour; a
-  battery without a plan gives none), at most `eco_max_hours` per day,
-  dearest first (`plan_eco`). `EcoControl` switches the Eco control entity
+- `heat_pump_eco.py` — pure (v0.35.0): Eco on the `eco_max_hours` most
+  expensive hours of each local calendar day (`plan_eco`, v0.41.0: any
+  battery, the day's past hours count so the picks stay put; `cover_share`
+  stays only for the battery plan's `covered`). `EcoControl` switches the Eco control entity
   (`heat_pump_eco_control`: switch / input_boolean / select / input_select
   / climate preset, `eco_command`) in Control only: sets Eco when wanted
   and not in Eco, counts it as set only once the entity shows Eco (v0.37.0:
@@ -302,6 +301,31 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.41.0
+- **Heat pump Eco on the day's most expensive hours.** Eco is for saving
+  electricity on expensive hours, not only for the home battery: with at
+  most N Eco hours per day, the N most expensive hours of each calendar
+  day get Eco, with or without a home battery and whatever the battery
+  plan covers (v0.35.0-v0.40.0: only expensive hours the battery could not
+  cover). The day's hours are picked among all its known hours, the past
+  ones included, so the picks stay put as the day goes on. Control,
+  Shadow, the confirmation and retries, hand changes and the battery
+  plan's Eco cuts are unchanged. Pure `plan_eco` in `heat_pump_eco.py`
+  (reasons `dearest`, `not_now`, `none_left`, `no_prices`, `off`,
+  `read_mode`); the schedule sensor's `eco_uncovered` is gone.
+- Texts: the switch is now "Eco on expensive hours" / "Eco vid dyra
+  timmar" (entity id unchanged), and so are the chart legends (were "Eco
+  (the battery cannot cover)" / "Eco (batteriet räcker inte)"). EN / SV.
+- **No run hours with Eco only.** With the control type Eco only (the
+  default) the heat pump runs every hour, so its tab hides the schedule
+  (Auto / Manual, run hours, the week, the outdoor limit) and says why;
+  its chart shows only the prices and the Eco hours, the stats the Eco
+  hours ahead and the most per day, and the Overview's device row the Eco
+  hours with a green strip. New schedule attribute `schedule_used`.
+- Configure → Prices: the grid fee says it applies to every hour you buy;
+  the low-load grid fee is marked "time tariff only" and says to leave it
+  empty for most contracts. EN / SV.
 
 ### v0.40.0
 - **Real buy and sell prices, without helpers.** The price sensor still

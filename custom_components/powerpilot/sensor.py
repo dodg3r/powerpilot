@@ -32,6 +32,7 @@ from .const import (
     VERSION,
 )
 from .house import describe
+from .heat_pump_power import controls_onoff
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .hub import Device, PowerPilotHub
@@ -569,7 +570,7 @@ class HeatPumpScheduleSensor(DeviceEntity):
             ),
             "solar_hours": plan.solar_hours if plan else 0.0,
             "running_kw": self.device.running_power.kw,
-            # Eco on expensive hours the home battery can not cover (v0.35.0);
+            # Eco on the most expensive hours of each day (v0.35.0, v0.41.0);
             # each hour also has ``eco``.
             "eco_expensive": settings.eco_expensive,
             "eco_max_hours": settings.eco_max_hours,
@@ -581,7 +582,6 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_now": bool(eco and eco.now),
             "eco_reason": eco.reason if eco else None,
             "eco_hours": sorted(s.isoformat() for s in eco.hours) if eco else [],
-            "eco_uncovered": eco.uncovered if eco else 0,
             "eco_entity": self.device.config.get(CONF_HP_ECO_CONTROL),
             "eco_set_by_powerpilot": self.device.eco_control.owned,
             # v0.37.0: owned / pending / by_hand / failed / idle.
@@ -590,6 +590,9 @@ class HeatPumpScheduleSensor(DeviceEntity):
             # (eco / onoff / both), the entity, whether the schedule wants
             # the heat pump off now and the control's state.
             "control_type": settings.control_type,
+            # v0.41.0: run hours are only used when PowerPilot turns the
+            # heat pump on / off; with Eco only it runs every hour.
+            "schedule_used": controls_onoff(settings.control_type),
             "power_entity": self.device.config.get(CONF_HP_POWER_CONTROL),
             "power_want_off": self.device.power_want_off,
             "power_set_by_powerpilot": self.device.power_control.owned,

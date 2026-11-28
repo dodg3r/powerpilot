@@ -152,7 +152,6 @@ from .price import (
     build_snapshot,
     buy_prices,
     keep_known_prices,
-    price_level,
     price_settings,
     sell_prices,
 )
@@ -1136,23 +1135,18 @@ class PowerPilotHub:
     # ---------- Heat pump Eco (v0.35.0) ----------
 
     def _update_eco(self, current_hour: datetime, prices: dict) -> None:
-        """Each heat pump's Eco hours (expensive hours the home battery can
-        not cover) and, in Control, switching its Eco entity."""
+        """Each heat pump's Eco hours (the most expensive hours of each day,
+        v0.41.0) and, in Control, switching its Eco entity."""
         pumps = self.heat_pumps
         if not pumps:
             return
-        snap = self.planner.snapshot if self.planner is not None else None
-        plan_rows = {h.get("start"): h for h in (snap.hours if snap else [])}
-        ahead = sorted((s, p) for s, p in prices.items() if s >= current_hour)
-        values = [p for _, p in ahead if p is not None]
-        hours = [
-            EcoHour(
-                s, p, price_level(p, values) if p is not None else None,
-                (plan_rows.get(s.isoformat()) or {}).get("covered"),
-            )
-            for s, p in ahead
-        ]
-        has_battery = self.battery is not None
+        # Today's past hours too, so the day's picks stay put (v0.41.0).
+        today = dt_util.as_local(current_hour).date()
+        hours = []
+        for s, p in sorted(prices.items()):
+            day = dt_util.as_local(s).date()
+            if day >= today:
+                hours.append(EcoHour(s, p, day))
         mono = time.monotonic()
         for device in pumps:
             settings = device.settings
@@ -1163,7 +1157,7 @@ class PowerPilotHub:
                 device.eco_plan = plan_eco(
                     hours, current_hour,
                     settings.eco_expensive and controls_eco(settings.control_type),
-                    settings.eco_max_hours, has_battery, bool(plan_rows),
+                    settings.eco_max_hours,
                 )
             else:
                 device.eco_plan = EcoPlan(frozenset(), ECO_REASON_READ_MODE)
