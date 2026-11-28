@@ -3855,10 +3855,10 @@ class PowerPilotPanel extends HTMLElement {
       inner = null;
       outer = pct(a.level);
       // The energy in the home battery under its level (v0.36.0).
-      if (outer !== null && this._hasPrice(a.energy_kwh)) {
+      if (outer !== null && this._hasPrice(a.stored_kwh)) {
         sub = this._hasPrice(a.capacity_kwh)
-          ? `${this._num(Number(a.energy_kwh), 1)} / ${this._num(Number(a.capacity_kwh), 1)} kWh`
-          : `${this._num(Number(a.energy_kwh), 1)} kWh`;
+          ? `${this._num(Number(a.stored_kwh), 1)} / ${this._num(Number(a.capacity_kwh), 1)} kWh`
+          : `${this._num(Number(a.stored_kwh), 1)} kWh`;
       }
       status = this._deviceStateText(t, device.type, a.status || device.status);
       legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);

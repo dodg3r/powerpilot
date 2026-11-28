@@ -285,7 +285,7 @@ release (release notes in English).
   hours). The house view and the readout without Details are unchanged.
   EN / SV.
 - New attributes: `sensor.powerpilot_house` `battery_energy_kwh`; the
-  battery's status sensor `capacity_kwh`, `energy_kwh`, `usable_kwh`;
+  battery's status sensor `capacity_kwh`, `stored_kwh`, `usable_kwh`;
   each hour of the battery plan's `hours` and `history` has `soc_kwh`.
 
 ### v0.35.0

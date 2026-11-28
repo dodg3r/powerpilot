@@ -368,7 +368,7 @@ async def test_battery_energy_in_kwh(hass):
     assert house.attributes["battery_energy_kwh"] == 5.0
     battery = hass.states.get("sensor.powerpilot_battery_status")
     assert battery.attributes["capacity_kwh"] == 10
-    assert battery.attributes["energy_kwh"] == 5.0
+    assert battery.attributes["stored_kwh"] == 5.0
     assert battery.attributes["usable_kwh"] == 4.0
     plan = hass.states.get("sensor.powerpilot_battery_plan")
     hours = plan.attributes["hours"]

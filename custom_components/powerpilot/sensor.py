@@ -347,7 +347,7 @@ class DeviceStatusSensor(DeviceEntity):
                 level = self.hub.house_snapshot.battery_soc
             capacity = self.hub.battery_capacity_kwh
             attributes["capacity_kwh"] = capacity
-            attributes["energy_kwh"] = stored_kwh(level, capacity)
+            attributes["stored_kwh"] = stored_kwh(level, capacity)
             attributes["usable_kwh"] = usable_kwh(
                 level, capacity, self.hub.battery_min_soc
             )
