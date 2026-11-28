@@ -95,3 +95,34 @@ async def test_recent_notices(hass, hass_ws_client):
     assert titles == ["Main fuse", "Battery: rest"]
     assert msg["result"]["notices"][0]["sent"] is False
     assert msg["result"]["phones"] == 0
+
+
+async def test_bought_and_sold_from_energy_meters(hass):
+    """v0.33.0: the grid's energy meters count bought and sold today."""
+    from custom_components.powerpilot.const import (
+        CONF_GRID_EXPORT_ENERGY,
+        CONF_GRID_IMPORT_ENERGY,
+    )
+
+    hass.states.async_set("sensor.grid_in", "1000.0", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.grid_out", "200000", {"unit_of_measurement": "Wh"})
+    entry = await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_IMPORT_ENERGY: "sensor.grid_in",
+        CONF_GRID_EXPORT_ENERGY: "sensor.grid_out",
+    })
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hub.has_grid_meter
+    hass.states.async_set("sensor.grid_in", "1001.5", {"unit_of_measurement": "kWh"})
+    hass.states.async_set("sensor.grid_out", "200500", {"unit_of_measurement": "Wh"})
+    await hass.async_block_till_done()
+    hub.refresh()
+    await hass.async_block_till_done()
+    today = hub.grid_day.as_dict()
+    assert today["import_kwh"] == 1.5
+    assert today["export_kwh"] == 0.5
+    assert today["source"] == "meter"
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["has_grid"] is True
+    assert house.attributes["grid_today"]["import_kwh"] == 1.5
+    assert hub._hour_meter.meter_kwh["import"] == 1.5

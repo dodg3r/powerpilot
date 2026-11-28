@@ -354,16 +354,24 @@ class EvPlan:
         return out
 
 
+# The charge plan chart shows at least this many hours (v0.33.0), the same
+# window as the heat pump schedule (``heat_pump_schedule.HOURS_AHEAD``).
+SHOWN_HOURS_MIN = 24
+
+
 def shown_hours(
     plan_hours: list[datetime], current_hour: datetime, known: dict[datetime, float]
 ) -> list[datetime]:
     """The hours the charge plan shows (v0.32.0): the plan's window and every
     later hour with a known price, so a ready time does not cut the chart
-    off (the page marks the ready time instead)."""
+    off (the page marks the ready time instead). Since v0.33.0 at least
+    ``SHOWN_HOURS_MIN`` hours, like the heat pump schedule: hours whose
+    price is not published yet carry no price (the page hatches them)."""
     last = max((h for h in known if h >= current_hour), default=None)
     end = plan_hours[-1] + timedelta(hours=1) if plan_hours else current_hour
     if last is not None and last + timedelta(hours=1) > end:
         end = last + timedelta(hours=1)
+    end = max(end, current_hour + timedelta(hours=SHOWN_HOURS_MIN))
     return window_hours(current_hour, end)
 
 

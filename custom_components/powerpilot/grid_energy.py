@@ -1,0 +1,161 @@
+"""Bought and sold from the grid's energy meters (pure, v0.33.0).
+
+Without meters PowerPilot integrates the grid power to get bought and sold.
+That misses what happens while Home Assistant is down and drifts with the
+sampling. With an import and / or export energy meter (kWh,
+``total_increasing``, the same meters the Energy dashboard uses) every
+reading's increase is the energy bought or sold since the reading before:
+exact, and the last reading is kept over a restart, so what was bought
+while Home Assistant was down is counted when it is back (same day only).
+
+``MeterDelta`` turns one meter's readings into increases. ``energy_changes``
+turns Home Assistant's hourly statistic sums of a meter into kWh per hour
+for past days.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+
+# A drop to below this share of the last reading is a meter reset (a new
+# cycle); a smaller drop is noise and ignored.
+RESET_SHARE = 0.9
+# An increase above this between two readings is not believed (a wrong
+# unit, a swapped sensor): the reading becomes the new starting point.
+MAX_STEP_KWH = 200.0
+
+
+def _number(value) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return float(value)
+
+
+@dataclass
+class MeterDelta:
+    """One energy meter: the increase since the reading before (kWh)."""
+
+    last: float | None = None
+    day: date | None = None  # the local day of ``last``
+
+    def step(self, value: float | None, today: date) -> float | None:
+        """The kWh since the reading before, None when nothing is counted
+        (no reading, the first reading, a reset start or a jump)."""
+        if value is None or value < 0:
+            return None
+        last, day = self.last, self.day
+        self.day = today
+        if last is None or day is None:
+            self.last = value
+            return None
+        if value >= last:
+            delta = value - last
+            self.last = value
+            if delta > MAX_STEP_KWH:
+                return None
+            return delta
+        if value < last * RESET_SHARE:
+            # The meter started over: what it shows was used since then.
+            self.last = value
+            return value if value <= MAX_STEP_KWH else None
+        # A small drop is noise: keep the higher reading.
+        return 0.0
+
+    def dump(self) -> dict | None:
+        if self.last is None or self.day is None:
+            return None
+        return {"last": round(self.last, 4), "day": self.day.isoformat()}
+
+    def load(self, data, today: date) -> bool:
+        """The last reading back, only from the same day (a reading from an
+        earlier day would put yesterday's energy on today)."""
+        if not isinstance(data, dict) or data.get("day") != today.isoformat():
+            return False
+        last = _number(data.get("last"))
+        if last is None or last < 0:
+            return False
+        self.last, self.day = last, today
+        return True
+
+
+class GridMeters:
+    """The grid's import and export meters (either may be missing)."""
+
+    imp: MeterDelta
+    exp: MeterDelta
+
+    def __init__(self) -> None:
+        self.imp = MeterDelta()
+        self.exp = MeterDelta()
+
+    def step(
+        self, import_kwh: float | None, export_kwh: float | None, today: date
+    ) -> tuple[float | None, float | None]:
+        return self.imp.step(import_kwh, today), self.exp.step(export_kwh, today)
+
+    def dump(self) -> dict:
+        return {k: d for k, d in (("import", self.imp.dump()), ("export", self.exp.dump())) if d}
+
+    def load(self, data, today: date) -> None:
+        if not isinstance(data, dict):
+            return
+        self.imp.load(data.get("import"), today)
+        self.exp.load(data.get("export"), today)
+
+
+def _stat_time(value) -> datetime | None:
+    if isinstance(value, datetime):
+        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        seconds = value / 1000 if value > 1e11 else value
+        return datetime.fromtimestamp(seconds, timezone.utc)
+    if isinstance(value, str):
+        try:
+            when = datetime.fromisoformat(value)
+        except ValueError:
+            return None
+        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
+    return None
+
+
+def energy_changes(rows) -> dict[datetime, float]:
+    """kWh per hour (UTC start) from Home Assistant's hourly statistics of
+    an energy meter: each row's ``sum`` is the running total at the end of
+    its hour, so an hour's energy is its sum less the hour before's. An
+    hour without the hour before is left out; a negative change counts 0."""
+    sums: dict[datetime, float] = {}
+    for row in rows or []:
+        if not isinstance(row, dict):
+            continue
+        when = _stat_time(row.get("start"))
+        total = _number(row.get("sum"))
+        if when is not None and total is not None:
+            sums[when] = total
+    out = {}
+    for when, total in sums.items():
+        before = sums.get(when - timedelta(hours=1))
+        if before is None:
+            continue
+        out[when] = round(max(0.0, total - before), 4)
+    return out
+
+
+def energy_dashboard_grid(prefs) -> tuple[str | None, str | None]:
+    """The grid's import and export meters from the Energy dashboard's
+    settings (``energy_sources``), the first sensor of each; None where the
+    dashboard has none."""
+    imp = exp = None
+    if not isinstance(prefs, dict):
+        return None, None
+    for source in prefs.get("energy_sources") or []:
+        if not isinstance(source, dict) or source.get("type") != "grid":
+            continue
+        for flow in source.get("flow_from") or []:
+            stat = flow.get("stat_energy_from") if isinstance(flow, dict) else None
+            if imp is None and isinstance(stat, str) and stat.startswith("sensor."):
+                imp = stat
+        for flow in source.get("flow_to") or []:
+            stat = flow.get("stat_energy_to") if isinstance(flow, dict) else None
+            if exp is None and isinstance(stat, str) and stat.startswith("sensor."):
+                exp = stat
+    return imp, exp

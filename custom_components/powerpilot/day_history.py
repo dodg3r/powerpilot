@@ -71,8 +71,28 @@ class HourMeter:
     export_value: float = 0.0
     soc: float | None = None
     seconds: float = 0.0
+    # From the grid's energy meters (v0.33.0): kWh and money this hour,
+    # None while the meter gave nothing. They win over the power's figures.
+    meter_kwh: dict = field(default_factory=lambda: {"import": None, "export": None})
+    meter_money: dict = field(default_factory=lambda: {"import": 0.0, "export": 0.0})
     _last: datetime | None = None
     _values: dict = field(default_factory=dict)
+
+    @property
+    def has_meter(self) -> bool:
+        return any(v is not None for v in self.meter_kwh.values())
+
+    def add_kwh(self, import_kwh: float | None, export_kwh: float | None) -> None:
+        """An energy meter's increase in this hour (call after ``add``)."""
+        for key, kwh, price in (
+            ("import", import_kwh, self.price), ("export", export_kwh, self.spot)
+        ):
+            if kwh is None:
+                continue
+            kwh = max(0.0, kwh)
+            self.meter_kwh[key] = (self.meter_kwh[key] or 0.0) + kwh
+            if price is not None:
+                self.meter_money[key] += kwh * price
 
     def add(
         self,
@@ -114,6 +134,8 @@ class HourMeter:
         self.import_cost = self.export_value = 0.0
         self.soc = None
         self.seconds = 0.0
+        self.meter_kwh = {"import": None, "export": None}
+        self.meter_money = {"import": 0.0, "export": 0.0}
 
     def _count(self, seconds: float) -> None:
         """The readings held for ``seconds``."""
@@ -144,13 +166,26 @@ class HourMeter:
         grid_w = None
         if self.seen["import"]:
             grid_w = (self.ws["import"] - self.ws["export"]) / self.seen["import"]
+        import_cost = self.import_cost if kwh["import"] is not None else None
+        export_value = self.export_value if kwh["export"] is not None else None
+        # The energy meters win over the integrated power (v0.33.0).
+        if self.meter_kwh["import"] is not None:
+            kwh["import"] = self.meter_kwh["import"]
+            import_cost = self.meter_money["import"] if self.price is not None else None
+        if self.meter_kwh["export"] is not None:
+            kwh["export"] = self.meter_kwh["export"]
+            export_value = self.meter_money["export"] if self.spot is not None else None
+        if grid_w is None and self.seconds > 0 and self.meter_kwh["import"] is not None:
+            # Only meters: the hour's mean net power from them.
+            net = self.meter_kwh["import"] - (self.meter_kwh["export"] or 0.0)
+            grid_w = net * 3_600_000 / self.seconds
         return {
             "price": self.price,
             "spot": self.spot,
             "import_kwh": _round(kwh["import"]),
             "export_kwh": _round(kwh["export"]),
-            "import_cost": _round(self.import_cost) if kwh["import"] is not None else None,
-            "export_value": _round(self.export_value) if kwh["export"] is not None else None,
+            "import_cost": _round(import_cost),
+            "export_value": _round(export_value),
             "solar_kwh": _round(kwh["solar"]),
             "house_kwh": _round(kwh["house"]),
             "battery_kwh": _round(kwh["battery"]),
@@ -289,6 +324,12 @@ class StatIds:
     solar: list[str] = field(default_factory=list)
     battery: str | None = None
     battery_invert: bool = False
+    # The grid's energy meters (v0.33.0), read as hourly sums.
+    import_energy: str | None = None
+    export_energy: str | None = None
+
+    def energy(self) -> list[str]:
+        return sorted({i for i in (self.import_energy, self.export_energy) if i})
 
     def all(self) -> list[str]:
         ids = [self.price, self.house, self.grid, self.grid_export, self.battery, *self.solar]
@@ -335,9 +376,14 @@ def stats_hours(
     ids: StatIds,
     addition: float,
     vat_percent: float,
+    energy: dict[str, dict[datetime, float]] | None = None,
 ) -> dict[datetime, dict]:
-    """Hours from Home Assistant's hourly means (powers in W)."""
+    """Hours from Home Assistant's hourly means (powers in W). ``energy``
+    (v0.33.0): kWh per hour (UTC start) from the grid's energy meters,
+    keys ``import`` / ``export``; they win over the estimate from the
+    power's means."""
     means = {key: _means(value) for key, value in (rows or {}).items()}
+    energy = energy or {}
 
     def mean(entity: str | None, start: datetime) -> float | None:
         if not entity:
@@ -362,11 +408,20 @@ def stats_hours(
         if battery is not None and ids.battery_invert:
             battery = -battery
         house = mean(ids.house, start)
-        if all(v is None for v in (price, net, solar, battery, house)):
+        utc = start.astimezone(timezone.utc)
+        meter_imp = (energy.get("import") or {}).get(utc)
+        meter_exp = (energy.get("export") or {}).get(utc)
+        if all(v is None for v in (price, net, solar, battery, house, meter_imp, meter_exp)):
             continue
         spot = spot_from_total(price, addition, vat_percent)
         imp = max(0.0, net) / 1000 if net is not None else None
         exp = max(0.0, -net) / 1000 if net is not None else None
+        if meter_imp is not None:
+            imp = meter_imp
+        if meter_exp is not None:
+            exp = meter_exp
+        if net is None and meter_imp is not None:
+            net = (meter_imp - (meter_exp or 0.0)) * 1000
         out[start] = {
             "price": _round(price, 4),
             "spot": _round(spot, 4),

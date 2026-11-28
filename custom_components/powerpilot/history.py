@@ -3,7 +3,8 @@
 Before v0.22.0 a restart lost the house use learnt without a battery
 planner, today's counters (solar used at home, the battery used at home,
 bought and sold), each heat pump's power when it runs and each charger's
-target-reached latch (since v0.27.0 also the latest notices). The battery planner already kept its own profile and
+target-reached latch (since v0.27.0 also the latest notices, since v0.33.0
+the grid energy meters' last readings). The battery planner already kept its own profile and
 plan against outcome in its sensor.
 
 ``dump`` turns those objects into plain data for Home Assistant's storage
@@ -17,6 +18,7 @@ from datetime import date, datetime
 
 from .const import DEFAULT_HOUSE_LOAD_KW, LOAD_AVERAGE_WEIGHT
 from .ev_charge import TargetLatch
+from .grid_energy import GridMeters
 from .load_profile import LoadProfile
 from .notices import RecentNotices
 from .solar_surplus import HourlyLoad, PowerWhileRunning, SolarDay
@@ -126,6 +128,7 @@ class HistoryParts:
     running: dict[str, PowerWhileRunning] = field(default_factory=dict)  # slug
     latches: dict[str, TargetLatch] = field(default_factory=dict)        # slug
     notices: RecentNotices | None = None            # the latest notices (v0.27.0)
+    meters: GridMeters | None = None                # grid energy meters (v0.33.0)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -135,6 +138,7 @@ def dump(parts: HistoryParts) -> dict:
         "running": {k: d for k, d in ((k, dump_running(v)) for k, v in parts.running.items()) if d},
         "latches": {k: d for k, d in ((k, dump_latch(v)) for k, v in parts.latches.items()) if d},
         "notices": parts.notices.dump() if parts.notices is not None else [],
+        "meters": parts.meters.dump() if parts.meters is not None else {},
     }
 
 
@@ -151,6 +155,8 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         load_latch(latch, (data.get("latches") or {}).get(slug))
     if parts.notices is not None:
         parts.notices.load(data.get("notices"))
+    if parts.meters is not None:
+        parts.meters.load(data.get("meters"), today)
     if "hourly_load" in data:
         return load_load(data.get("hourly_load"))
     return parts.hourly_load

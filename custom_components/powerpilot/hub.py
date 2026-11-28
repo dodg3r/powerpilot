@@ -25,6 +25,9 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_GRID_EXPORT_ENERGY,
+    CONF_GRID_IMPORT_ENERGY,
+    CONF_GRID_POWER,
     CONF_NOTIFY_SERVICES,
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
@@ -130,7 +133,8 @@ from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG
-from .heat_pump import _number
+from .heat_pump import _number, energy_to_kwh
+from .grid_energy import GridMeters
 from .weather import forecast_temps, temps_ahead
 from .solar_surplus import (
     BatteryDay,
@@ -513,6 +517,10 @@ class PowerPilotHub:
         self.battery_day = BatteryDay()
         # Bought and sold today for the whole house (v0.20.0).
         self.grid_day = GridDay()
+        # The grid's energy meters (v0.33.0): bought and sold from them when
+        # set; this refresh's increases (kWh, None where not counted).
+        self.grid_meters = GridMeters()
+        self._grid_delta: tuple[float | None, float | None] = (None, None)
         # What is learnt and counted, kept over a restart (v0.22.0).
         self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
         self._history_asked: float | None = None
@@ -587,6 +595,11 @@ class PowerPilotHub:
     def tracked_entities(self) -> list[str]:
         entities = self.house.entities()
         entities += [self.config[k] for k in CONF_PHASE_CURRENTS if self.config.get(k)]
+        entities += [
+            self.config[k]
+            for k in (CONF_GRID_IMPORT_ENERGY, CONF_GRID_EXPORT_ENERGY)
+            if self.config.get(k)
+        ]
         for device in self.devices:
             entities += device.reader.entities()
         return list(dict.fromkeys(entities))
@@ -657,7 +670,7 @@ class PowerPilotHub:
             # The hour in progress so far; after a restart the rest of the
             # hour is added to it.
             meter = self._hour_meter
-            if meter.start is not None and meter.seconds > 0:
+            if meter.start is not None and (meter.seconds > 0 or meter.has_meter):
                 self.day_log.add(dt_util.as_local(meter.start), meter.finish())
                 self._hour_meter = HourMeter()
             await self._day_store.async_save(self.day_log.dump())
@@ -852,6 +865,40 @@ class PowerPilotHub:
         return split_export(house.grid_w, house.solar_w, house.battery_w, house.house_w)
 
     @property
+    def has_import_meter(self) -> bool:
+        return bool(self.config.get(CONF_GRID_IMPORT_ENERGY))
+
+    @property
+    def has_export_meter(self) -> bool:
+        return bool(self.config.get(CONF_GRID_EXPORT_ENERGY))
+
+    @property
+    def has_grid_meter(self) -> bool:
+        """A grid power sensor or a grid energy meter (v0.33.0)."""
+        return bool(
+            self.config.get(CONF_GRID_POWER) or self.has_import_meter or self.has_export_meter
+        )
+
+    def _meter_kwh(self, key: str) -> float | None:
+        entity = self.config.get(key)
+        state = self.hass.states.get(entity) if entity else None
+        if state is None:
+            return None
+        return energy_to_kwh(
+            _number(state.state), state.attributes.get("unit_of_measurement")
+        )
+
+    def _read_grid_meters(self, now: datetime) -> tuple[float | None, float | None]:
+        """The energy meters' increases since the last refresh (kWh)."""
+        if not (self.has_import_meter or self.has_export_meter):
+            return None, None
+        return self.grid_meters.step(
+            self._meter_kwh(CONF_GRID_IMPORT_ENERGY),
+            self._meter_kwh(CONF_GRID_EXPORT_ENERGY),
+            dt_util.as_local(now).date(),
+        )
+
+    @property
     def has_solar(self) -> bool:
         return any(d.type == DEVICE_TYPE_SOLAR for d in self.devices)
 
@@ -866,10 +913,23 @@ class PowerPilotHub:
         self.export_price = self._raw_prices.get(current_hour)
         if self.planner is None and house is not None:
             self._hourly_load.add(now, current_hour, house.house_w, outdoor)
-        if house is not None and house.grid_w is not None:
+        # Bought and sold: from the energy meters where set (v0.33.0), else
+        # from the grid power.
+        meter_imp, meter_exp = self.has_import_meter, self.has_export_meter
+        self.grid_day.source = (
+            "meter" if meter_imp and meter_exp else "mixed" if meter_imp or meter_exp else "power"
+        )
+        if house is not None and house.grid_w is not None and not (meter_imp and meter_exp):
             self.grid_day.add(
-                now, max(0.0, house.grid_w), max(0.0, -house.grid_w),
+                now,
+                0.0 if meter_imp else max(0.0, house.grid_w),
+                0.0 if meter_exp else max(0.0, -house.grid_w),
                 prices.get(current_hour), self.export_price,
+            )
+        d_imp, d_exp = self._grid_delta
+        if d_imp is not None or d_exp is not None:
+            self.grid_day.add_kwh(
+                now, d_imp, d_exp, prices.get(current_hour), self.export_price
             )
         # Export is solar only up to what the solar has left after the
         # house; the rest is the battery's (v0.19.0).
@@ -921,6 +981,11 @@ class PowerPilotHub:
             "Price snapshot: source %s, %d hours ahead, now %s",
             self._price_source, len(self.price_snapshot.hours), self.price_snapshot.current,
         )
+        try:
+            self._grid_delta = self._read_grid_meters(now)
+        except Exception:  # noqa: BLE001 - the meters must never stop the hub
+            self._grid_delta = (None, None)
+            _LOGGER.exception("Reading the grid energy meters failed")
         try:
             self._update_solar(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - solar must never stop the hub
@@ -990,6 +1055,7 @@ class PowerPilotHub:
             running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             latches={d.slug: d.latch for d in self.ev_chargers},
             notices=self.recent_notices,
+            meters=self.grid_meters,
         )
 
     def _history_data(self) -> dict:
@@ -1027,6 +1093,10 @@ class PowerPilotHub:
             self._raw_prices.get(current_hour),
             house.battery_soc if house else None,
         )
+        # The energy meters' increases go to the hour now (v0.33.0).
+        d_imp, d_exp = self._grid_delta
+        if d_imp is not None or d_exp is not None:
+            self._hour_meter.add_kwh(d_imp, d_exp)
         if done is None or start is None:
             return
         plan_hour = None

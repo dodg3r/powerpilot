@@ -104,11 +104,7 @@ class SolarDay:
         price: float | None,
         export_price: float | None,
     ) -> None:
-        if self.day != now.date():
-            self.day = now.date()
-            self.self_use_kwh = self.export_kwh = 0.0
-            self.self_use_value = self.export_value = 0.0
-            self._last = None
+        self._roll(now)
         seconds = 0.0
         if self._last is not None:
             seconds = max(0.0, min(MAX_SAMPLE_SECONDS, (now - self._last).total_seconds()))
@@ -118,6 +114,33 @@ class SolarDay:
         hours = seconds / 3600
         used = max(0.0, self_use_w or 0.0) / 1000 * hours
         sold = max(0.0, export_w or 0.0) / 1000 * hours
+        self.self_use_kwh += used
+        self.export_kwh += sold
+        if price is not None:
+            self.self_use_value += used * price
+        if export_price is not None:
+            self.export_value += sold * export_price
+
+    def _roll(self, now: datetime) -> None:
+        """A new day starts the counters over."""
+        if self.day != now.date():
+            self.day = now.date()
+            self.self_use_kwh = self.export_kwh = 0.0
+            self.self_use_value = self.export_value = 0.0
+            self._last = None
+
+    def add_kwh(
+        self,
+        now: datetime,
+        self_use_kwh: float | None,
+        export_kwh: float | None,
+        price: float | None,
+        export_price: float | None,
+    ) -> None:
+        """Energy counted elsewhere (an energy meter's increase, v0.33.0)."""
+        self._roll(now)
+        used = max(0.0, self_use_kwh or 0.0)
+        sold = max(0.0, export_kwh or 0.0)
         self.self_use_kwh += used
         self.export_kwh += sold
         if price is not None:
@@ -183,7 +206,12 @@ class BatteryDay(SolarDay):
 class GridDay(SolarDay):
     """Bought and sold so far today, with their worth (v0.20.0): bought at
     the total price, sold at the spot price. Sold is one figure for the
-    whole house, since the meter can not tell which source sells."""
+    whole house, since the meter can not tell which source sells.
+
+    ``source`` (v0.33.0): ``meter`` when both directions come from energy
+    meters, ``mixed`` when one does, else ``power``."""
+
+    source: str = "power"
 
     def as_dict(self) -> dict:
         return {
@@ -191,6 +219,7 @@ class GridDay(SolarDay):
             "import_cost": round(self.self_use_value, 2),
             "export_kwh": round(self.export_kwh, 2),
             "export_value": round(self.export_value, 2),
+            "source": self.source,
         }
 
 

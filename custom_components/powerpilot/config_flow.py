@@ -41,6 +41,8 @@ from .const import (
     CONF_DEVICE_TYPE,
     CONF_DEVICES,
     CONF_GRID_EXPORT,
+    CONF_GRID_EXPORT_ENERGY,
+    CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_HP_ECO,
@@ -105,6 +107,7 @@ from .const import (
     CONF_BATTERY_PHASE_INVERT,
     CONF_BATTERY_PHASE_POWERS,
 )
+from .grid_energy import energy_dashboard_grid
 from .devices import (
     clean_device,
     device_errors,
@@ -228,6 +231,10 @@ def house_schema(current: dict | None = None, labels: dict | None = None) -> vol
     fields[vol.Optional(CONF_GRID_INVERT, default=bool(current.get(CONF_GRID_INVERT)))] = (
         selector.BooleanSelector()
     )
+    # The grid's energy meters (v0.33.0): bought and sold from them.
+    for key in (CONF_GRID_IMPORT_ENERGY, CONF_GRID_EXPORT_ENERGY):
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        fields[marker] = sel
     # The house use follows the outdoor temperature (v0.14.0).
     marker, sel = _entity_field(CONF_OUTDOOR_TEMP, current, SENSOR_DOMAINS)
     fields[marker] = sel
@@ -261,6 +268,28 @@ def house_schema(current: dict | None = None, labels: dict | None = None) -> vol
         marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
         fields[marker] = sel
     return vol.Schema(fields)
+
+
+async def async_energy_prefill(hass, current: dict) -> dict:
+    """The grid's energy meters from the Energy dashboard (v0.33.0), as
+    suggestions where the setup has never had the field (a field cleared on
+    purpose is stored as None and stays empty)."""
+    if all(key in current for key in (CONF_GRID_IMPORT_ENERGY, CONF_GRID_EXPORT_ENERGY)):
+        return current
+    if "energy" not in hass.config.components:
+        return current
+    try:
+        from homeassistant.components.energy.data import async_get_manager
+
+        manager = await async_get_manager(hass)
+        imp, exp = energy_dashboard_grid(manager.data)
+    except Exception:  # noqa: BLE001 - a suggestion only
+        return current
+    out = dict(current)
+    for key, value in ((CONF_GRID_IMPORT_ENERGY, imp), (CONF_GRID_EXPORT_ENERGY, exp)):
+        if key not in out and value:
+            out[key] = value
+    return out
 
 
 def normalize_house(user_input: dict) -> dict:
@@ -630,8 +659,9 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
         if user_input is not None:
             self._data.update(normalize_house(user_input))
             return await self.async_step_price()
+        current = await async_energy_prefill(self.hass, {})
         return self.async_show_form(
-            step_id="house", data_schema=house_schema(labels=_labels(self.hass))
+            step_id="house", data_schema=house_schema(current, _labels(self.hass))
         )
 
     async def async_step_price(self, user_input: dict | None = None):
@@ -711,8 +741,9 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
         if user_input is not None:
             self._data.update(normalize_house(user_input))
             return await self.async_step_price()
+        current = await async_energy_prefill(self.hass, self._current())
         return self.async_show_form(
-            step_id="house", data_schema=house_schema(self._current(), _labels(self.hass))
+            step_id="house", data_schema=house_schema(current, _labels(self.hass))
         )
 
     async def async_step_notifications(self, user_input: dict | None = None):
