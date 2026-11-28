@@ -1,13 +1,15 @@
-"""Electricity price with addition and VAT (read only).
+"""Electricity prices: buy and sell price per kWh (read only).
 
 The price sensor's prices (usually spot prices without VAT) are turned into
-the total price per kWh: (price + addition) x (1 + VAT / 100). The math is
-pure; reading the sensor is done by ``price_source``.
+the buy price and the sell price per kWh from the parts set under
+Configure -> Prices (v0.40.0, ``PriceSettings``; before: (price + addition)
+x (1 + VAT / 100), ``total_price``). The math is pure; reading the sensor is
+done by ``price_source``.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime, timedelta
 
 
 def total_price(price: float, addition: float, vat_percent: float) -> float:
@@ -48,6 +50,8 @@ class PriceSnapshot:
     minimum: float | None = None
     maximum: float | None = None
     average: float | None = None
+    sell_current: float | None = None  # what a sold kWh earns now (v0.40.0)
+    spot_current: float | None = None
 
 
 def build_snapshot(
@@ -55,14 +59,21 @@ def build_snapshot(
     current_hour: datetime,
     unit: str | None,
     source: str,
+    sell: dict[datetime, float] | None = None,
+    spot: dict[datetime, float] | None = None,
 ) -> PriceSnapshot:
-    """Hours from the current one to the last known price."""
+    """Hours from the current one to the last known price. ``prices`` are
+    the buy prices; ``sell`` / ``spot`` (v0.40.0) go along per hour."""
+    sell = sell or {}
+    spot = spot or {}
     upcoming = sorted(
         (start, price) for start, price in prices.items() if start >= current_hour
     )
     values = [price for _, price in upcoming]
     snapshot = PriceSnapshot(unit=unit, source=source)
     snapshot.current = prices.get(current_hour)
+    snapshot.sell_current = sell.get(current_hour)
+    snapshot.spot_current = spot.get(current_hour)
     if values:
         snapshot.minimum = min(values)
         snapshot.maximum = max(values)
@@ -72,6 +83,7 @@ def build_snapshot(
             "start": start.isoformat(),
             "price": price,
             "level": price_level(price, values),
+            **({"sell": sell[start]} if start in sell else {}),
         }
         for start, price in upcoming
     ]
@@ -93,3 +105,240 @@ def keep_known_prices(
     today = current_hour.date()
     kept = {start: price for start, price in old.items() if start.date() >= today}
     return kept, bool(kept)
+
+
+# ---------------------------------------------------------------------------
+# Buy and sell prices from their parts (v0.40.0).
+#
+# The price sensor gives the spot price (Nord Pool: without VAT). What a kWh
+# really costs to buy, and what a sold kWh really earns, is built from parts
+# set under Configure -> Prices:
+#
+#   buy  = spot x (1 + VAT) + supplier markup + grid fee + energy tax
+#   sell = spot + grid benefit + other sell addition
+#
+# The markup, grid fee and energy tax are entered with VAT (as on the bill);
+# the sell parts carry no VAT (a private seller does not charge VAT). The
+# grid fee (optionally) and the grid benefit depend on the grid company's
+# high-load window: months, weekdays, hours and whether public holidays are
+# low load.
+# ---------------------------------------------------------------------------
+
+WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+# Ellevio's high load (the default): weekdays 06-22, November to March,
+# public holidays low load.
+DEFAULT_PEAK_MONTHS = (11, 12, 1, 2, 3)
+DEFAULT_PEAK_WEEKDAYS = (0, 1, 2, 3, 4)
+DEFAULT_PEAK_START = 6
+DEFAULT_PEAK_END = 22
+
+
+def _easter(year: int) -> date:
+    """Easter Sunday (the anonymous Gregorian algorithm)."""
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7  # noqa: E741
+    m = (a + 11 * h + 22 * l) // 451
+    month, day = divmod(h + l - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def swedish_holidays(year: int) -> set[date]:
+    """Swedish public holidays that fall on a weekday in some years, plus
+    the eves the grid companies treat as holidays (Midsummer, Christmas and
+    New Year's Eve). Saturdays and Sundays are low load anyway."""
+    easter = _easter(year)
+    midsummer_eve = next(
+        date(year, 6, d) for d in range(19, 26) if date(year, 6, d).weekday() == 4
+    )
+    return {
+        date(year, 1, 1),
+        date(year, 1, 6),
+        easter - timedelta(days=2),   # Good Friday
+        easter + timedelta(days=1),   # Easter Monday
+        date(year, 5, 1),
+        easter + timedelta(days=39),  # Ascension Day
+        date(year, 6, 6),
+        midsummer_eve,
+        date(year, 12, 24),
+        date(year, 12, 25),
+        date(year, 12, 26),
+        date(year, 12, 31),
+    }
+
+
+@dataclass(frozen=True)
+class PeakWindow:
+    """The grid company's high-load hours. ``end`` is exclusive; an end at
+    or before the start runs past midnight (the hour belongs to the day it
+    starts on)."""
+
+    months: frozenset = frozenset(DEFAULT_PEAK_MONTHS)
+    weekdays: frozenset = frozenset(DEFAULT_PEAK_WEEKDAYS)
+    start: int = DEFAULT_PEAK_START
+    end: int = DEFAULT_PEAK_END
+    holidays_low: bool = True
+
+    def is_peak(self, local: datetime) -> bool:
+        """Is the hour starting at ``local`` (local time) high load?"""
+        if local.month not in self.months or local.weekday() not in self.weekdays:
+            return False
+        if self.holidays_low and local.date() in swedish_holidays(local.year):
+            return False
+        hour = local.hour
+        if self.start == self.end:
+            return True
+        if self.start < self.end:
+            return self.start <= hour < self.end
+        return hour >= self.start or hour < self.end
+
+
+@dataclass(frozen=True)
+class PriceSettings:
+    """The parts of the buy and sell prices, per kWh in the price sensor's
+    currency. ``grid_fee_low`` None = the same grid fee every hour."""
+
+    vat_percent: float = 0.0
+    markup: float = 0.0        # supplier markup, incl. VAT
+    grid_fee: float = 0.0      # grid transfer fee, incl. VAT (high load)
+    grid_fee_low: float | None = None
+    energy_tax: float = 0.0    # incl. VAT
+    benefit_high: float = 0.0  # grid benefit for sold power, high load
+    benefit_low: float = 0.0   # grid benefit for sold power, low load
+    sell_addition: float = 0.0  # anything else per sold kWh (+ or -)
+    window: PeakWindow = field(default_factory=PeakWindow)
+
+    def _fixed_buy(self, local: datetime) -> float:
+        peak = self.window.is_peak(local)
+        fee = self.grid_fee if peak or self.grid_fee_low is None else self.grid_fee_low
+        return self.markup + fee + self.energy_tax
+
+    def buy(self, spot: float, local: datetime) -> float:
+        return spot * (1 + self.vat_percent / 100) + self._fixed_buy(local)
+
+    def sell(self, spot: float, local: datetime) -> float:
+        benefit = self.benefit_high if self.window.is_peak(local) else self.benefit_low
+        return spot + benefit + self.sell_addition
+
+    def spot_from_buy(self, buy: float | None, local: datetime) -> float | None:
+        """The spot price back from the buy price (past days' statistics)."""
+        if buy is None:
+            return None
+        return (buy - self._fixed_buy(local)) / (1 + self.vat_percent / 100)
+
+    def parts(self, local: datetime) -> dict:
+        """The parts of the hour starting at ``local``, for the price sensor."""
+        peak = self.window.is_peak(local)
+        fee = self.grid_fee if peak or self.grid_fee_low is None else self.grid_fee_low
+        return {
+            "vat_percent": self.vat_percent,
+            "markup": self.markup,
+            "grid_fee": fee,
+            "energy_tax": self.energy_tax,
+            "grid_benefit": self.benefit_high if peak else self.benefit_low,
+            "sell_addition": self.sell_addition,
+            "high_load": peak,
+        }
+
+
+def _identity(when: datetime) -> datetime:
+    return when
+
+
+def buy_prices(
+    raw: dict[datetime, float], settings: PriceSettings, to_local=_identity
+) -> dict[datetime, float]:
+    return {
+        start: round(settings.buy(price, to_local(start)), 4)
+        for start, price in raw.items()
+    }
+
+
+def sell_prices(
+    raw: dict[datetime, float], settings: PriceSettings, to_local=_identity
+) -> dict[datetime, float]:
+    return {
+        start: round(settings.sell(price, to_local(start)), 4)
+        for start, price in raw.items()
+    }
+
+
+def _float(value, default: float | None = 0.0) -> float | None:
+    if value is None or value == "":
+        return default
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _hour_option(value, default: int) -> int:
+    """"06:00" / 6 -> 6; "24:00" -> 24 (an end at midnight)."""
+    if isinstance(value, str):
+        value = value.split(":", 1)[0]
+    try:
+        hour = int(value)
+    except (TypeError, ValueError):
+        return default
+    return hour if 0 <= hour <= 24 else default
+
+
+def peak_window(
+    months=None, weekdays=None, start=None, end=None, holidays_low=None
+) -> PeakWindow:
+    """A high-load window from stored settings (missing = Ellevio's)."""
+    month_set = frozenset(
+        int(m) for m in (months if months is not None else DEFAULT_PEAK_MONTHS)
+        if str(m).isdigit() and 1 <= int(m) <= 12
+    )
+    day_set = frozenset(
+        WEEKDAY_KEYS.index(d) if d in WEEKDAY_KEYS else int(d)
+        for d in (weekdays if weekdays is not None else DEFAULT_PEAK_WEEKDAYS)
+        if d in WEEKDAY_KEYS or (str(d).isdigit() and 0 <= int(d) <= 6)
+    )
+    start_h = _hour_option(start, DEFAULT_PEAK_START) % 24
+    end_h = _hour_option(end, DEFAULT_PEAK_END) % 24
+    return PeakWindow(
+        months=month_set,
+        weekdays=day_set,
+        start=start_h,
+        end=end_h,
+        holidays_low=True if holidays_low is None else bool(holidays_low),
+    )
+
+
+def price_settings(config: dict) -> PriceSettings:
+    """The price parts from the config entry.
+
+    Before v0.40.0 there was one addition (without VAT) and the VAT, giving
+    (spot + addition) x (1 + VAT). Until the prices are saved under
+    Configure -> Prices the addition becomes the supplier markup with VAT,
+    addition x (1 + VAT), which gives exactly the same buy price; the sell
+    price stays the spot price.
+    """
+    vat = _float(config.get("price_vat"))
+    if config.get("buy_markup") is None:
+        addition = _float(config.get("price_addition"))
+        return PriceSettings(vat_percent=vat, markup=addition * (1 + vat / 100))
+    return PriceSettings(
+        vat_percent=vat,
+        markup=_float(config.get("buy_markup")),
+        grid_fee=_float(config.get("buy_grid_fee")),
+        grid_fee_low=_float(config.get("buy_grid_fee_low"), None),
+        energy_tax=_float(config.get("buy_energy_tax")),
+        benefit_high=_float(config.get("sell_grid_benefit_high")),
+        benefit_low=_float(config.get("sell_grid_benefit_low")),
+        sell_addition=_float(config.get("sell_addition")),
+        window=peak_window(
+            config.get("peak_months"),
+            config.get("peak_weekdays"),
+            config.get("peak_start"),
+            config.get("peak_end"),
+            config.get("peak_holidays_low"),
+        ),
+    )

@@ -20,7 +20,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
 from .planner import classify_actual
-from .price import price_level
+from .price import PriceSettings, price_level
 
 DAYS_KEPT = 365
 DAY_LOG_VERSION = 1
@@ -33,7 +33,7 @@ MIN_LOG_SECONDS = 1800.0
 FLOWS = ("import", "export", "solar", "house", "battery")
 # The keys of a finished hour.
 HOUR_KEYS = (
-    "price", "spot", "import_kwh", "export_kwh", "import_cost", "export_value",
+    "price", "spot", "sell", "import_kwh", "export_kwh", "import_cost", "export_value",
     "solar_kwh", "house_kwh", "battery_kwh", "soc", "planned", "planned_reason",
     "actual", "saving_planned", "saving_actual", "seconds",
 )
@@ -64,6 +64,8 @@ class HourMeter:
 
     start: datetime | None = None
     price: float | None = None
+    # What a sold kWh earns this hour: the spot price before v0.40.0, the
+    # sell price (spot + grid benefit) since. The key stays ``spot``.
     spot: float | None = None
     ws: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
     seen: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
@@ -182,6 +184,7 @@ class HourMeter:
         return {
             "price": self.price,
             "spot": self.spot,
+            "sell": self.spot,
             "import_kwh": _round(kwh["import"]),
             "export_kwh": _round(kwh["export"]),
             "import_cost": _round(import_cost),
@@ -375,14 +378,15 @@ def stats_hours(
     starts: list[datetime],
     rows: dict,
     ids: StatIds,
-    addition: float,
-    vat_percent: float,
+    settings: PriceSettings,
     energy: dict[str, dict[datetime, float]] | None = None,
 ) -> dict[datetime, dict]:
     """Hours from Home Assistant's hourly means (powers in W). ``energy``
     (v0.33.0): kWh per hour (UTC start) from the grid's energy meters,
     keys ``import`` / ``export``; they win over the estimate from the
-    power's means."""
+    power's means. ``settings`` (v0.40.0): the price parts; the spot price
+    comes back from the buy price and sold energy earns the sell price
+    (``starts`` are local times)."""
     means = {key: _means(value) for key, value in (rows or {}).items()}
     energy = energy or {}
 
@@ -414,7 +418,8 @@ def stats_hours(
         meter_exp = (energy.get("export") or {}).get(utc)
         if all(v is None for v in (price, net, solar, battery, house, meter_imp, meter_exp)):
             continue
-        spot = spot_from_total(price, addition, vat_percent)
+        spot = settings.spot_from_buy(price, start)
+        sell = settings.sell(spot, start) if spot is not None else None
         imp = max(0.0, net) / 1000 if net is not None else None
         exp = max(0.0, -net) / 1000 if net is not None else None
         if meter_imp is not None:
@@ -426,10 +431,11 @@ def stats_hours(
         out[start] = {
             "price": _round(price, 4),
             "spot": _round(spot, 4),
+            "sell": _round(sell, 4),
             "import_kwh": _round(imp),
             "export_kwh": _round(exp),
             "import_cost": _round(imp * price) if imp is not None and price is not None else None,
-            "export_value": _round(exp * spot) if exp is not None and spot is not None else None,
+            "export_value": _round(exp * sell) if exp is not None and sell is not None else None,
             "solar_kwh": _round(solar / 1000) if solar is not None else None,
             "house_kwh": _round(house / 1000) if house is not None else None,
             "battery_kwh": _round(battery / 1000) if battery is not None else None,

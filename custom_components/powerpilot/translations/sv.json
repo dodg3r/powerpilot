@@ -46,16 +46,12 @@
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
         "data": {
-          "price_sensor": "Prissensor",
-          "price_addition": "Tillägg per kWh",
-          "price_vat": "Moms (%)"
+          "price_sensor": "Prissensor"
         },
         "data_description": {
-          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den.",
-          "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
-          "price_vat": "0 om sensorn redan har moms."
+          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den."
         }
       },
       "devices": {
@@ -240,6 +236,7 @@
           "devices": "Enheter",
           "cars": "Bilar",
           "house": "Alla inställningar",
+          "prices": "Priser",
           "notifications": "Notiser"
         }
       },
@@ -281,16 +278,12 @@
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Totalpriset är (pris + tillägg) × (1 + moms).",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
         "data": {
-          "price_sensor": "Prissensor",
-          "price_addition": "Tillägg per kWh",
-          "price_vat": "Moms (%)"
+          "price_sensor": "Prissensor"
         },
         "data_description": {
-          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den.",
-          "price_addition": "Energiskatt, elhandlarens påslag och elnätets överföringsavgift per kWh, utan moms.",
-          "price_vat": "0 om sensorn redan har moms."
+          "price_sensor": "Valfri, men prisgrafen och alla planer behöver den."
         }
       },
       "devices": {
@@ -460,6 +453,48 @@
         "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen och priser saknas. Varje typ kan stängas av på fliken Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
         "data": {
           "notify_services": "Telefoner"
+        }
+      },
+      "prices": {
+        "title": "Priser: köpa",
+        "description": "Vad en köpt kWh kostar: spotpris × (1 + moms) + elhandelns påslag + nätavgift + energiskatt. Ange beloppen per kWh i prissensorns valuta (kr: 0,125 = 12,5 öre), med moms, så som de står på fakturan. Prissensorn ska ge spotpriset utan moms (det gör Nord Pool).",
+        "data": {
+          "price_vat": "Moms på spotpriset (%)",
+          "buy_markup": "Elhandelns påslag per kWh (inkl. moms)",
+          "buy_grid_fee": "Nätavgift per kWh (inkl. moms)",
+          "buy_grid_fee_low": "Nätavgift per kWh vid låglast (inkl. moms)",
+          "buy_energy_tax": "Energiskatt per kWh (inkl. moms)"
+        },
+        "data_description": {
+          "price_vat": "25 i Sverige. 0 om prissensorn redan har moms.",
+          "buy_markup": "Elhandlarens påslag, till exempel 0,125 för 12,5 öre.",
+          "buy_grid_fee": "Nätbolagets överföringsavgift. Med tidstariff: avgiften vid höglast.",
+          "buy_grid_fee_low": "Bara med tidstariff (höglasttiderna står på nästa sida). Lämna tomt för samma avgift alla timmar.",
+          "buy_energy_tax": "0,45 i Sverige 2026 (36 öre + moms)."
+        }
+      },
+      "prices_sell": {
+        "title": "Priser: sälja",
+        "description": "Vad en såld kWh ger: spotpris (utan moms) + nätbolagets nätnytta för timmen + eventuellt annat tillägg. Nätnyttan är högre under höglasttiderna nedan; dem bestämmer ditt nätbolag (förvalt är Ellevios: vardagar 06–22, november till mars).",
+        "data": {
+          "sell_grid_benefit_high": "Nätnytta per kWh, höglast",
+          "sell_grid_benefit_low": "Nätnytta per kWh, låglast",
+          "sell_addition": "Annat tillägg per såld kWh",
+          "peak_months": "Månader med höglast",
+          "peak_weekdays": "Veckodagar med höglast",
+          "peak_start": "Höglast från",
+          "peak_end": "Höglast till",
+          "peak_holidays_low": "Helgdagar är låglast"
+        },
+        "data_description": {
+          "sell_grid_benefit_high": "Ellevio: 0,063 (6,3 öre).",
+          "sell_grid_benefit_low": "Ellevio: 0,051 (5,1 öre).",
+          "sell_addition": "Till exempel en bonus (+) eller avgift (−) från elhandlaren per såld kWh. Oftast 0.",
+          "peak_months": "Månader med höglast. Ingen vald: alla timmar är låglast.",
+          "peak_weekdays": "Dagar med höglast.",
+          "peak_start": "Den första höglasttimmen.",
+          "peak_end": "Slutet på den sista höglasttimmen (24:00 = midnatt). Före starten: går över midnatt.",
+          "peak_holidays_low": "Svenska helgdagar samt midsommarafton, julafton och nyårsafton räknas som låglast."
         }
       }
     },

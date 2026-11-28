@@ -5,6 +5,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+from custom_components.powerpilot.price import PriceSettings, price_settings
 from custom_components.powerpilot.day_history import (
     DayLog,
     HourMeter,
@@ -138,7 +139,7 @@ def test_stats_hours_from_means():
         "sensor.house": [{"start": _utc(H10), "mean": 1000.0}],
         "sensor.bat": [{"start": _utc(H10), "mean": -500.0}],
     }
-    hours = stats_hours([H10, H11], rows, ids, 0.5, 25)
+    hours = stats_hours([H10, H11], rows, ids, price_settings({"price_addition": 0.5, "price_vat": 25}))
     assert list(hours) == [H10]
     h = hours[H10]
     assert h["price"] == 2.5 and h["spot"] == 1.5
@@ -156,7 +157,7 @@ def test_stats_hours_with_an_export_sensor_and_price_only():
         "sensor.grid": [{"start": _utc(H10), "mean": 2000.0}],
         "sensor.exp": [{"start": _utc(H10), "mean": 500.0}],
     }
-    hours = stats_hours([H10, H11], rows, ids, 0.0, 0.0)
+    hours = stats_hours([H10, H11], rows, ids, PriceSettings())
     assert hours[H10]["import_kwh"] == 1.5 and hours[H10]["import_cost"] == 3.0
     assert hours[H11]["price"] == 1.0 and hours[H11]["import_kwh"] is None
 

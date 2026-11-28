@@ -51,3 +51,17 @@ def test_clean_days():
     ])
     assert [d["date"] for d in days] == ["2026-11-26", "2026-11-27"]
     assert days[1] == {"date": "2026-11-27", "planned": 1.0, "actual": None, "hours": 3}
+
+
+def test_actual_saving_with_a_sell_price():
+    """v0.40.0: export earns the sell price."""
+    # Charging 1 kWh of solar that would have been sold at 0.5: costs 0.5.
+    assert actual_saving(2.0, -1.0, 1.0, 0.5) == pytest.approx(-0.5)
+    # Discharging 1 kWh into the house instead of buying at 2.0.
+    assert actual_saving(2.0, 0.0, -1.0, 0.5) == pytest.approx(2.0)
+    # Without a sell price: as before.
+    assert actual_saving(1.0, -1.0, 2.0) == pytest.approx(0.0)
+
+
+def test_planned_saving_with_lost_sales():
+    assert planned_saving(2.0, 1.0, 3.0, 0.0, 0.5, 2.0, 0.0) == pytest.approx(-1.0)

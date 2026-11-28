@@ -6,7 +6,8 @@ For every finished hour two amounts are kept:
   for the hour), None when no plan was made (read mode, no prices, ...).
 - actual: what the battery really saved, from the meters: the grid cost the
   house would have had without the battery minus the real grid cost. Export
-  is not valued, the same way the planner sees it.
+  earns the hour's sell price (v0.40.0; not valued before), the same way the
+  planner sees it.
 
 The hours are summed per calendar day and the last days are kept.
 """
@@ -16,26 +17,40 @@ DAYS_KEPT = 30
 
 
 def actual_saving(
-    price: float | None, grid_kwh: float | None, battery_kwh: float | None
+    price: float | None,
+    grid_kwh: float | None,
+    battery_kwh: float | None,
+    sell: float | None = None,
 ) -> float | None:
     """What the battery saved in an hour.
 
     ``grid_kwh``: net grid energy, + = import. ``battery_kwh``: + = charging.
-    Without the battery the grid would have seen ``grid - battery``.
+    Without the battery the grid would have seen ``grid - battery``. Bought
+    energy costs ``price``, sold energy earns ``sell`` (v0.40.0, None = 0).
     """
     if price is None or grid_kwh is None or battery_kwh is None:
         return None
-    without = max(0.0, grid_kwh - battery_kwh)
-    real = max(0.0, grid_kwh)
-    return price * (without - real)
+    earn = sell or 0.0
+
+    def cost(net: float) -> float:
+        return price * max(0.0, net) - earn * max(0.0, -net)
+
+    return cost(grid_kwh - battery_kwh) - cost(grid_kwh)
 
 
 def planned_saving(
-    price: float, load_kwh: float, solar_kwh: float, grid_kwh: float
+    price: float,
+    load_kwh: float,
+    solar_kwh: float,
+    grid_kwh: float,
+    sell: float = 0.0,
+    export_without_kwh: float = 0.0,
+    export_kwh: float = 0.0,
 ) -> float:
-    """What the plan counts on saving in an hour (grid it avoids buying)."""
+    """What the plan counts on saving in an hour (grid it avoids buying,
+    less the sales it gives up by storing solar, v0.40.0)."""
     need = max(0.0, load_kwh - solar_kwh)
-    return price * (need - grid_kwh)
+    return price * (need - grid_kwh) - sell * (export_without_kwh - export_kwh)
 
 
 def add_hour(

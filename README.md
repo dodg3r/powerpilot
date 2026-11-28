@@ -24,7 +24,7 @@ car, heat).
 | Solar panels and the home battery as devices; nothing needs them | Read only (0.13) |
 | Heat pump schedule: Auto (cheapest hours) / Manual (per weekday) | Shadow mode (0.9): shown, nothing is sent |
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
-| Price chart (price + addition, VAT) | Read only (0.2) |
+| Price chart (buy price from its parts, see Electricity price) | Read only (0.2, parts 0.40) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
 | EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
@@ -46,6 +46,7 @@ car, heat).
 | Heat pump Eco checked and retried, notice when it fails; "Eco · Off" status | 0.37 |
 | Heat pump Eco lowers the house use in the battery plan; running in Eco is normal | 0.38 |
 | Energy left in the home battery in kWh (level × battery size) | 0.36 |
+| Real buy and sell prices from their parts (VAT, markup, grid fee, energy tax, grid benefit by high / low load) | 0.40 |
 
 ## Installation
 
@@ -69,7 +70,7 @@ PowerPilot adds its own page to the sidebar:
   with a hipped roof, a basement floor and an outdoor stair, with snow from
   November to March.
 - **Bought and sold** (0.20): bought and sold now and today (kWh and money:
-  bought at the total price, sold at the spot price) for the whole house,
+  bought at the buy price, sold at the sell price) for the whole house,
   since the meter cannot tell whether the sun or the battery sells
   (`sensor.powerpilot_house`: `grid_today`). Since 0.33 the figures come
   from the grid's energy meters when they are picked (exact, and energy
@@ -178,10 +179,40 @@ reads hourly prices for today and tomorrow from:
   config entry.
 
 15-minute prices (Nord Pool since October 2025) are averaged into one
-price per hour. The chart shows the total price per kWh: (price +
-addition) × (1 + VAT / 100). Put energy tax, supplier markup and grid fee
-per kWh (excluding VAT) in the addition; set VAT to 0 if the sensor already
-includes it.
+price per hour.
+
+### Buy and sell prices (0.40)
+
+The price sensor gives the spot price (Nord Pool: without VAT). What you
+really pay and earn is set under **Configure → Prices**, in two pages; no
+helpers are needed. Amounts are per kWh in the price sensor's currency
+(kr: 0.125 = 12.5 öre).
+
+- **Buying**: spot × (1 + VAT) + supplier markup + grid fee + energy tax.
+  The markup, grid fee and energy tax are entered **with VAT**, as on the
+  bills. With a time tariff the grid fee can have a lower low-load value.
+- **Selling**: spot (without VAT) + the grid company's **grid benefit**
+  (nätnytta) for the hour + any other addition per sold kWh (+ or −). No
+  VAT.
+- **High load**: months, weekdays, from / until (hourly; an end before the
+  start runs past midnight) and whether public holidays are low load
+  (Swedish holidays plus Midsummer, Christmas and New Year's Eve). The grid
+  company decides these; the defaults are Ellevio's: weekdays 06–22,
+  November to March.
+
+Example (Tibber + Ellevio, SE3, November 2026): VAT 25 %, markup 0.125,
+grid fee 0.26, energy tax 0.45; grid benefit 0.063 high load and 0.051 low
+load. A spot price of 1.00 kr then costs 2.085 kr to buy and earns 1.063 kr
+sold on a weekday at noon.
+
+The buy price is what the price chart, the plans and Bought show
+(`sensor.powerpilot_price`, with `spot`, `sell` and `parts` attributes and
+`sell` per hour). The sell price (`sensor.powerpilot_sell_price`) is what
+sold power earns in Sold, the solar and battery worth, solar surplus hours
+for heat pumps and chargers, and in the battery plan: storing solar costs
+what it would have sold for. A setup from before 0.40 keeps its price
+((spot + addition) × (1 + VAT), sold at the spot price) until Prices is
+saved; the form starts from the old addition as the markup.
 
 **A sensor synced from another Home Assistant** (Remote Home Assistant)
 works when it carries the price lists as attributes (Nord Pool from HACS,
@@ -238,7 +269,10 @@ How it plans, for every known price hour from now on:
   efficiency. Energy left at the end counts at the median price, so the
   battery is neither emptied nor filled up just because the price list
   ends.
-- Discharging only covers the house's own use; nothing is sold.
+- Discharging only covers the house's own use; nothing is sold from the
+  battery. Solar the battery stores costs what it would have sold for (the
+  sell price, 0.40), so it stores solar only when a later hour is dearer
+  after losses.
 - The house's use is estimated per hour of the day from the measured hours.
   The first measurement of an hour replaces the start value (1 kW), later
   ones weigh less and less, down to 20 %. Hours not measured yet use the

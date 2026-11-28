@@ -23,8 +23,11 @@ User limits (v0.5.0):
 
 Assumptions (kept simple on purpose):
 - Discharging only covers the house's own use; energy is never sold.
-- Solar beyond what the house uses can charge the battery for free; what is
-  left is exported and not valued.
+- Solar beyond what the house uses can charge the battery; what is left is
+  exported and earns the hour's sell price (v0.40.0, ``PlanHour.sell_price``;
+  0 = not valued, as before). Storing solar therefore costs the sell price
+  it would have earned, so the battery only takes it when a later hour's
+  buy price is worth more after losses.
 - The house use per hour is an estimate given by the caller (per clock hour
   from its history, see ``load_profile.py``).
 - Planned EV charging (v0.10.0, e.g. EV Smart Charger's charge plan) is an
@@ -90,6 +93,7 @@ class PlanHour:
     load_kwh: float       # what the house uses this hour
     solar_kwh: float = 0.0
     ev_kwh: float = 0.0   # planned EV charging this hour
+    sell_price: float = 0.0  # what an exported kWh earns (v0.40.0)
 
     @property
     def total_load_kwh(self) -> float:
@@ -105,6 +109,7 @@ class PlannedHour:
     soc_end: float        # percent
     grid_kwh: float       # bought from the grid this hour with the plan
     battery_kwh: float    # + charged into the battery, - taken out
+    export_kwh: float = 0.0  # solar sold this hour with the plan (v0.40.0)
 
 
 def _leftover_price(hours: list[PlanHour]) -> float:
@@ -116,14 +121,15 @@ def _leftover_price(hours: list[PlanHour]) -> float:
     return (ordered[middle - 1] + ordered[middle]) / 2
 
 
-def _hour_cost(
+def _hour_flows(
     hour: PlanHour,
     delta: float,
     eta_in: float,
     eta_out: float,
     covers_ev: bool = False,
 ) -> tuple[float, float, float]:
-    """(cost, grid kWh, grid kWh used for charging) for a change of ``delta``."""
+    """(grid kWh, grid kWh used for charging, exported kWh) for a change of
+    ``delta``."""
     need = max(0.0, hour.load_kwh - hour.solar_kwh)
     surplus = max(0.0, hour.solar_kwh - hour.load_kwh)
     # The car takes solar surplus first, then the grid.
@@ -137,11 +143,28 @@ def _hour_cost(
         drawn = delta / eta_in
         from_solar = min(surplus, drawn)
         from_grid = drawn - from_solar
-        grid = need + from_grid + ev_grid
-        return hour.price * grid, grid, from_grid
+        return need + from_grid + ev_grid, from_grid, surplus - from_solar
     delivered = -delta * eta_out
-    grid = max(0.0, need - delivered) + ev_grid
-    return hour.price * grid, grid, 0.0
+    return max(0.0, need - delivered) + ev_grid, 0.0, surplus
+
+
+def surplus_export(hour: PlanHour) -> float:
+    """What the hour exports with the battery resting (v0.40.0)."""
+    return _hour_flows(hour, 0.0, 1.0, 1.0)[2]
+
+
+def _hour_cost(
+    hour: PlanHour,
+    delta: float,
+    eta_in: float,
+    eta_out: float,
+    covers_ev: bool = False,
+) -> tuple[float, float, float]:
+    """(cost, grid kWh, grid kWh used for charging) for a change of ``delta``.
+    The cost is what is bought at the buy price less what is sold at the
+    sell price."""
+    grid, from_grid, export = _hour_flows(hour, delta, eta_in, eta_out, covers_ev)
+    return hour.price * grid - hour.sell_price * export, grid, from_grid
 
 
 def _day_key(start: datetime):
@@ -265,7 +288,7 @@ def plan_battery(
             used = 0
         nxt = choice[h][used][level - lo]
         delta = (nxt - level) * step
-        _cost, grid, from_grid = _hour_cost(
+        grid, from_grid, export = _hour_flows(
             hour, delta, eta_in, eta_out, spec.covers_ev
         )
         if limited:
@@ -283,6 +306,7 @@ def plan_battery(
                 soc_end=round(nxt / steps * 100, 1),
                 grid_kwh=round(grid, 3),
                 battery_kwh=round(delta, 3),
+                export_kwh=round(export, 3),
             )
         )
         level = nxt
@@ -379,8 +403,11 @@ def plan_saving(
     """
     if not hours or len(plan) != len(hours):
         return None
-    base = sum(h.price * max(0.0, h.total_load_kwh - h.solar_kwh) for h in hours)
-    cost = sum(h.price * p.grid_kwh for h, p in zip(hours, plan))
+    base = sum(
+        h.price * max(0.0, h.total_load_kwh - h.solar_kwh) - h.sell_price * surplus_export(h)
+        for h in hours
+    )
+    cost = sum(h.price * p.grid_kwh - h.sell_price * p.export_kwh for h, p in zip(hours, plan))
     stored = (plan[-1].soc_end - plan[0].soc_start) / 100 * spec.capacity_kwh
     eta_out = math.sqrt(max(0.5, min(1.0, spec.efficiency)))
     return round(base - cost + stored * eta_out * _leftover_price(hours), 2)

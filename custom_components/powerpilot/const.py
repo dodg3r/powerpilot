@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.39.0"
+VERSION = "0.40.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -85,6 +85,29 @@ CONF_PRICE_ADDITION = "price_addition"  # per kWh, excl. VAT
 CONF_PRICE_VAT = "price_vat"            # percent
 DEFAULT_PRICE_ADDITION = 0.0
 DEFAULT_PRICE_VAT = 0.0
+# Buy and sell prices from their parts (v0.40.0, Configure -> Prices). Per
+# kWh in the price sensor's currency. Buy parts with VAT, sell parts without.
+CONF_BUY_MARKUP = "buy_markup"              # supplier markup, incl. VAT
+CONF_BUY_GRID_FEE = "buy_grid_fee"          # grid fee, incl. VAT (high load)
+CONF_BUY_GRID_FEE_LOW = "buy_grid_fee_low"  # empty = the same every hour
+CONF_BUY_ENERGY_TAX = "buy_energy_tax"      # incl. VAT
+CONF_SELL_BENEFIT_HIGH = "sell_grid_benefit_high"
+CONF_SELL_BENEFIT_LOW = "sell_grid_benefit_low"
+CONF_SELL_ADDITION = "sell_addition"
+CONF_PEAK_MONTHS = "peak_months"            # ["11", "12", "1", ...]
+CONF_PEAK_WEEKDAYS = "peak_weekdays"        # ["mon", ...]
+CONF_PEAK_START = "peak_start"              # "06:00"
+CONF_PEAK_END = "peak_end"                  # "22:00" ("24:00" = midnight)
+CONF_PEAK_HOLIDAYS_LOW = "peak_holidays_low"
+# Form defaults for a setup that never had prices (Swedish example:
+# Tibber + Ellevio, November 2026). A setup from before v0.40.0 shows its
+# own addition as the markup and zero for the rest, which keeps its price.
+DEFAULT_PRICES_VAT = 25.0
+DEFAULT_BUY_MARKUP = 0.125
+DEFAULT_BUY_GRID_FEE = 0.26
+DEFAULT_BUY_ENERGY_TAX = 0.45
+DEFAULT_SELL_BENEFIT_HIGH = 0.063
+DEFAULT_SELL_BENEFIT_LOW = 0.051
 # Prices are re-read this often (and whenever the price sensor changes).
 PRICE_REFRESH_SECONDS = 10 * 60
 # Quick re-reads while the price sensor is not ready at start (v0.12.0):

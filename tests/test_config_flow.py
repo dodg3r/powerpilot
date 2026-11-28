@@ -24,6 +24,17 @@ from custom_components.powerpilot.const import (
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
     CONF_PRICE_VAT,
+    CONF_BUY_ENERGY_TAX,
+    CONF_BUY_GRID_FEE,
+    CONF_BUY_GRID_FEE_LOW,
+    CONF_BUY_MARKUP,
+    CONF_PEAK_END,
+    CONF_PEAK_HOLIDAYS_LOW,
+    CONF_PEAK_MONTHS,
+    CONF_PEAK_START,
+    CONF_PEAK_WEEKDAYS,
+    CONF_SELL_BENEFIT_HIGH,
+    CONF_SELL_BENEFIT_LOW,
     CONF_SOLAR_POWER,
     CONF_DEVICE_ENERGY,
     CONF_DEVICE_POWER,
@@ -81,7 +92,7 @@ async def test_full_flow_creates_entry(hass):
     assert result["step_id"] == "price"
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"],
-        {CONF_PRICE_SENSOR: "sensor.nordpool", CONF_PRICE_ADDITION: 0.48, CONF_PRICE_VAT: 25},
+        {CONF_PRICE_SENSOR: "sensor.nordpool"},
     )
     assert result["step_id"] == "devices"
     result = await _add_device(
@@ -146,8 +157,9 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_GRID_POWER] == "sensor.grid"
     assert result["data"][CONF_GRID_INVERT] is False
     assert result["data"][CONF_PRICE_SENSOR] == "sensor.nordpool"
-    assert result["data"][CONF_PRICE_ADDITION] == 0.48
-    assert result["data"][CONF_PRICE_VAT] == 25
+    # The price parts live under Configure -> Prices (v0.40.0).
+    assert CONF_PRICE_ADDITION not in result["data"]
+    assert CONF_PRICE_VAT not in result["data"]
     # Settings that change over time are number entities, not setup fields.
     assert CONF_BATTERY_MIN_SOC not in result["data"]
 
@@ -240,7 +252,7 @@ async def test_single_instance(hass):
 async def _options_menu(hass, entry, choice):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert result["menu_options"] == ["devices", "cars", "house", "notifications"]
+    assert result["menu_options"] == ["devices", "cars", "house", "prices", "notifications"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": choice}
     )
@@ -260,11 +272,11 @@ async def test_options_change_mapping(hass):
     )
     assert result["step_id"] == "price"
     result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_PRICE_VAT: 25}
+        result["flow_id"], {CONF_PRICE_SENSOR: "sensor.nordpool"}
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_GRID_INVERT] is True
-    assert entry.options[CONF_PRICE_VAT] == 25
+    assert entry.options[CONF_PRICE_SENSOR] == "sensor.nordpool"
     # Load balancing (v0.18.0): show and limit, hard limit 10 A by default.
     assert entry.options["fuse_mode"] == "adjust"
     assert entry.options["fuse_hard_trip"] == 10
@@ -511,3 +523,47 @@ async def test_options_notifications(hass):
     assert entry.options["notify_services"] == ["mobile_app_pixel"]
     assert entry.options["kept"] == 1
 
+
+
+async def test_options_prices_buy_and_sell(hass):
+    """Configure -> Prices (v0.40.0): the buy parts, then the sell parts and
+    the high-load window."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.nordpool",
+              CONF_PRICE_ADDITION: 0.48, CONF_PRICE_VAT: 25},
+        options={"kept": 1},
+    )
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "prices")
+    assert result["step_id"] == "prices"
+    # The old addition is shown as the markup with VAT (same buy price).
+    defaults = {
+        str(key): key.default() for key in result["data_schema"].schema
+        if callable(getattr(key, "default", None))
+    }
+    assert defaults[CONF_BUY_MARKUP] == 0.6
+    assert defaults[CONF_PRICE_VAT] == 25
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_PRICE_VAT: 25, CONF_BUY_MARKUP: 0.125, CONF_BUY_GRID_FEE: 0.26,
+         CONF_BUY_ENERGY_TAX: 0.45},
+    )
+    assert result["step_id"] == "prices_sell"
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_SELL_BENEFIT_HIGH: 0.063, CONF_SELL_BENEFIT_LOW: 0.051,
+         CONF_PEAK_MONTHS: ["1", "2", "3", "11", "12"],
+         CONF_PEAK_WEEKDAYS: ["mon", "tue", "wed", "thu", "fri"],
+         CONF_PEAK_START: "06:00", CONF_PEAK_END: "22:00",
+         CONF_PEAK_HOLIDAYS_LOW: True},
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    o = entry.options
+    assert o[CONF_BUY_MARKUP] == 0.125 and o[CONF_BUY_GRID_FEE] == 0.26
+    assert o[CONF_BUY_ENERGY_TAX] == 0.45 and o[CONF_BUY_GRID_FEE_LOW] is None
+    assert o[CONF_PRICE_ADDITION] == 0.0
+    assert o[CONF_SELL_BENEFIT_HIGH] == 0.063 and o[CONF_SELL_BENEFIT_LOW] == 0.051
+    assert o[CONF_PEAK_MONTHS] == ["1", "2", "3", "11", "12"]
+    assert o[CONF_PEAK_START] == "06:00" and o[CONF_PEAK_END] == "22:00"
+    assert o["kept"] == 1

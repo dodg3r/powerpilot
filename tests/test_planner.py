@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from custom_components.powerpilot.planner import (
     ACTION_CHARGE,
     ACTION_DISCHARGE,
@@ -361,3 +363,40 @@ def test_shown_levels_start_from_the_real_level():
     for before, after in zip(levels, levels[1:]):
         assert before[1] == after[0]
     assert shown_levels(plan, None) == [(p.soc_start, p.soc_end) for p in plan]
+
+
+def test_sell_price_makes_storing_solar_cost_what_it_would_sell_for():
+    """v0.40.0: an exported kWh earns the sell price. Solar is stored only
+    when a later hour's buy price beats the sell price after losses."""
+    spec = BatterySpec(10, 5, min_soc=10)
+
+    def hours(sell, later):
+        return [
+            PlanHour(T0, 1.0, 1.0, 4.0, sell_price=sell),
+            PlanHour(T0 + timedelta(hours=1), later, 1.0, 0.0, sell_price=sell),
+        ]
+
+    # Selling earns 1.0, the evening costs 1.05: losses eat the gap, sell.
+    plan = plan_battery(hours(1.0, 1.05), 10, spec)
+    assert plan[0].action == ACTION_IDLE
+    assert plan[0].export_kwh == pytest.approx(3.0)
+    # The evening costs 2.0: store it.
+    plan = plan_battery(hours(1.0, 2.0), 10, spec)
+    assert plan[0].action == ACTION_SOLAR
+    # Not valued (the old behaviour): stored even for a small gap.
+    plan = plan_battery(hours(0.0, 1.05), 10, spec)
+    assert plan[0].action == ACTION_SOLAR
+
+
+def test_plan_saving_counts_lost_sales():
+    spec = BatterySpec(10, 5, min_soc=10, max_soc=20)
+    hours = [
+        PlanHour(T0, 1.0, 0.0, 1.0, sell_price=0.5),
+        PlanHour(T0 + timedelta(hours=1), 3.0, 1.0, 0.0, sell_price=0.5),
+    ]
+    plan = plan_battery(hours, 10, spec)
+    assert plan[0].action == ACTION_SOLAR
+    saving = plan_saving(hours, plan, spec)
+    without_sales = plan_saving([PlanHour(h.start, h.price, h.load_kwh, h.solar_kwh) for h in hours], plan, spec)
+    # Storing the solar gave up selling about 1 kWh at 0.5.
+    assert saving == pytest.approx(without_sales - 0.5, abs=0.05)
