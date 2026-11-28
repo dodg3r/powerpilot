@@ -294,8 +294,20 @@ def test_hours_after_the_ready_time_are_shown():
         prices[HOUR + timedelta(hours=n)] = 0.3
     plan = plan_ev(_shadow(), CHARGER, NOW, HOUR, prices, 20.0)
     starts = [datetime.fromisoformat(r["start"]) for r in plan.hours]
-    assert starts[0] == HOUR and starts[-1] == HOUR + timedelta(hours=19)
+    # v0.33.0: at least 24 hours, like the heat pump schedule.
+    assert starts[0] == HOUR and starts[-1] == HOUR + timedelta(hours=23)
     after = [r for r in plan.hours if r["after_deadline"]]
     assert after and all(datetime.fromisoformat(r["start"]) >= DEADLINE for r in after)
     assert not any(r["charge"] or r["cheapest"] for r in after)
     assert [s.hour for s in plan.planned] == [1, 2, 3, 4]
+
+
+def test_hours_without_a_price_fill_the_day():
+    # v0.33.0: the chart shows the same 24 hours as the heat pump schedule;
+    # hours whose price is not published yet carry no price.
+    prices = _prices(cheap=(1, 2, 3, 4))
+    plan = plan_ev(_shadow(), CHARGER, NOW, HOUR, prices, 20.0)
+    starts = [datetime.fromisoformat(r["start"]) for r in plan.hours]
+    assert len(starts) == 24 and starts[-1] == HOUR + timedelta(hours=23)
+    unknown = [r for r in plan.hours if r["price"] is None]
+    assert unknown and not any(r["charge"] or r["cheapest"] for r in unknown)

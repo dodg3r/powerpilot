@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.32.0"
+VERSION = "0.33.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -23,6 +23,11 @@ PANEL_FILENAME = "powerpilot-panel.js"
 CONF_GRID_POWER = "grid_power"          # net grid power, + = import
 CONF_GRID_EXPORT = "grid_export_power"  # optional separate export sensor
 CONF_GRID_INVERT = "grid_invert"        # sensor reports + = export
+# Optional grid energy meters (v0.33.0, kWh, total_increasing): bought and
+# sold are counted from them when set (exact, survive restarts), else
+# from the grid power.
+CONF_GRID_IMPORT_ENERGY = "grid_import_energy"
+CONF_GRID_EXPORT_ENERGY = "grid_export_energy"
 CONF_SOLAR_POWER = "solar_power"
 CONF_BATTERY_POWER = "battery_power"    # + = charging
 CONF_BATTERY_INVERT = "battery_invert"  # sensor reports + = discharging
@@ -62,7 +67,8 @@ FUSE_MODES = (FUSE_MODE_ADJUST, FUSE_MODE_DISPLAY, FUSE_MODE_NONE)
 CONF_FUSE_HARD_TRIP = "fuse_hard_trip"
 DEFAULT_FUSE_HARD_TRIP = 10.0
 HOUSE_ENTITY_KEYS = (
-    CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_OUTDOOR_TEMP, CONF_WEATHER,
+    CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_GRID_IMPORT_ENERGY,
+    CONF_GRID_EXPORT_ENERGY, CONF_OUTDOOR_TEMP, CONF_WEATHER,
 ) + CONF_PHASE_CURRENTS
 HOUSE_NUMBER_KEYS = (CONF_MAIN_FUSE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP)
 HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)

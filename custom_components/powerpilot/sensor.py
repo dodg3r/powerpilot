@@ -23,7 +23,6 @@ from .const import (
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
-    CONF_GRID_POWER,
     CONF_SOLAR_POWER,
     DOMAIN,
     MANUFACTURER,
@@ -131,14 +130,17 @@ class HouseSensor(PowerPilotEntity):
             "solar_export_w": split.solar_export_w if split else None,
             "battery_home_w": split.battery_home_w if split else None,
             "battery_export_w": split.battery_export_w if split else None,
-            "has_grid": bool(self.hub.config.get(CONF_GRID_POWER)),
+            # A grid power sensor or energy meter (v0.33.0).
+            "has_grid": self.hub.has_grid_meter,
             # Solar's worth and the surplus ahead (v0.15.0): used at home at
             # the total price, sold at the spot price (``export_price``).
             "export_price": self.hub.export_price,
             # Bought and sold today for the whole house (v0.20.0).
             "grid_today": (
                 self.hub.grid_day.as_dict()
-                if house is not None and house.grid_w is not None else None
+                if (house is not None and house.grid_w is not None)
+                or self.hub.has_import_meter or self.hub.has_export_meter
+                else None
             ),
             "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
             "battery_today": (

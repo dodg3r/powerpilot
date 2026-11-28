@@ -145,6 +145,9 @@ const TEXT = {
       soldToday: "Sold today",
       priceNow: "Now: buy {buy} · sell {sell}",
       note: "Bought costs the total price (with markup and VAT); sold earns the spot price. The meter can not tell whether the sun or the battery sells, so sold is shown for the whole house.",
+      sourceMeter: "Today counted from the grid's energy meters.",
+      sourcePower: "Today counted from the grid power. Pick the grid's energy meters under Configure for exact figures that also cover restarts.",
+      sourceMixed: "Today partly counted from an energy meter, partly from the grid power.",
     },
     day: {
       today: "Today",
@@ -504,6 +507,9 @@ const TEXT = {
       soldToday: "Sålt idag",
       priceNow: "Nu: köpa {buy} · sälja {sell}",
       note: "Köpt kostar hela priset (med påslag och moms); sålt ger spotpriset. Mätaren kan inte se om solen eller batteriet säljer, så sålt visas för hela huset.",
+      sourceMeter: "Idag räknat från nätets energimätare.",
+      sourcePower: "Idag räknat från nätets effekt. Välj nätets energimätare under Konfigurera för exakta värden som även täcker omstarter.",
+      sourceMixed: "Idag delvis räknat från en energimätare, delvis från nätets effekt.",
     },
     day: {
       today: "Idag",
@@ -722,7 +728,7 @@ const TEXT = {
       charger: "Laddare",
       noCar: "Ingen bil inkopplad",
       plugInPlan: "Laddar från {at} när bilen kopplas in",
-      control: { switch: "switch", buttons: "start-/stoppknappar" },
+      control: { switch: "brytare", buttons: "start-/stoppknappar" },
       legendCheap: "Billigaste timmarna",
       wouldSet: "Skulle ställa laddaren på {a}",
       sets: "Ställer laddaren på {a}",
@@ -2927,7 +2933,8 @@ class PowerPilotPanel extends HTMLElement {
 
   // The charge plan as a price chart (v0.31.0), like the Overview's.
   // Planned charging filled purple (yellow on solar), the cheapest hours
-  // only outlined, the sunny-day reserve striped; it ends at the ready time.
+  // only outlined, the sunny-day reserve striped. Since v0.33.0 it covers
+  // the same 24 hours as the heat pump schedule, unpublished hours hatched.
   _evChart(t, a) {
     const e = t.ev;
     const hours = Array.isArray(a.hours) ? a.hours : [];
@@ -2950,6 +2957,7 @@ class PowerPilotPanel extends HTMLElement {
       has("solar") ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : "",
       has("cheap") ? `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>` : "",
       a.deadline ? `<span><i class="dot ready"></i>${e.chartEnds.replace("{at}", this._untilLabel(a.deadline))}</span>` : "",
+      this._unknownLegend(t, cols),
     ].join("");
     // Every known hour is shown (v0.32.0, was cut at the ready time); the
     // ready time is a green line where it falls.
@@ -3484,7 +3492,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
-        <p class="muted small">${g.note}</p>
+        <p class="muted small">${g.note}${today.source ? ` ${g[`source${today.source[0].toUpperCase()}${today.source.slice(1)}`] || ""}` : ""}</p>
       </div>`;
   }
 

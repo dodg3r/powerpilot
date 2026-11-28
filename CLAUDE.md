@@ -110,6 +110,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hour covered). `day_view.py` — websocket command `powerpilot/day`
   (`date`), reads the recorder's statistics (`statistics_during_period`,
   hourly mean, powers in W; nothing without the recorder)
+- `grid_energy.py` — pure (v0.33.0): bought and sold from the grid's
+  optional import / export energy meters (`grid_import_energy` /
+  `grid_export_energy`, kWh, total_increasing). `MeterDelta` turns
+  readings into increases (reset, noise and jumps handled; last reading
+  kept in the history store, same day only), `energy_changes` gives kWh per
+  hour from the recorder's hourly sums for past days and
+  `energy_dashboard_grid` reads the Energy dashboard's grid meters (a
+  suggestion in the grid step). Without meters the grid power is
+  integrated as before
 - `notices.py` — pure (v0.22.0, not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
   target reached, target at risk, plug in, hard trip, prices missing; since
@@ -248,6 +257,29 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.33.0
+- **Bought and sold from the grid's energy meters.** New optional fields
+  in the grid step: the grid's import and export energy meters (kWh,
+  always increasing, the same meters the Energy dashboard uses; picked from
+  the Energy dashboard as a suggestion when the setup has never had them).
+  When set, "Bought / Sold today" and every hour in the day history are
+  counted from the meters' increases at the hour's total price (sold at
+  the spot price): exact, and the last reading is kept over a restart, so
+  energy bought while Home Assistant was down is still counted (same day).
+  Past days read the meters' hourly sums from the long-term statistics.
+  Without meters the grid power is integrated as before; one meter works
+  too (the other direction from the power). `grid_today` has a new
+  `source` (`meter` / `mixed` / `power`), said under Bought and sold. A
+  setup with only the meters (no grid power sensor) shows Bought and sold
+  too (pure `grid_energy.py`).
+- Charge plan chart: shows the same window as the heat pump schedule, at
+  least 24 hours from now, with hours whose price is not published yet as
+  the hatched "Price not known yet" bars (was cut at the last known price).
+  Those hours are never planned or cheapest (`ev_charge.SHOWN_HOURS_MIN`).
+- Swedish: the last English word on the page (the charger's "switch" in the
+  control text) is now "brytare"; every text in the page, the setup, the
+  entity names and states and the notifications has its Swedish version.
 
 ### v0.32.0
 - FIX: the battery level line in the price chart jumped up at the hour

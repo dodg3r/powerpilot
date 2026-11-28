@@ -22,6 +22,8 @@ from .const import (
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_GRID_EXPORT,
+    CONF_GRID_EXPORT_ENERGY,
+    CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_PRICE_ADDITION,
@@ -33,6 +35,7 @@ from .const import (
 )
 from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
 from .devices import entity_list
+from .grid_energy import energy_changes
 from .planner import with_followed
 
 _LOGGER = logging.getLogger(__name__)
@@ -67,6 +70,8 @@ def _stat_ids(hass: HomeAssistant, hub) -> StatIds:
         solar=entity_list(config.get(CONF_SOLAR_POWER)),
         battery=config.get(CONF_BATTERY_POWER) or None,
         battery_invert=bool(config.get(CONF_BATTERY_INVERT)),
+        import_energy=config.get(CONF_GRID_IMPORT_ENERGY) or None,
+        export_energy=config.get(CONF_GRID_EXPORT_ENERGY) or None,
     )
 
 
@@ -89,18 +94,46 @@ async def async_statistics(hass: HomeAssistant, ids: list[str], start, end) -> d
         return {}
 
 
+async def async_energy_sums(hass: HomeAssistant, ids: list[str], start, end) -> dict:
+    """Hourly sums of energy meters from the recorder (kWh, v0.33.0); {}
+    without it."""
+    if not ids or "recorder" not in hass.config.components:
+        return {}
+    try:
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import (
+            statistics_during_period,
+        )
+
+        return await get_instance(hass).async_add_executor_job(
+            statistics_during_period,
+            hass, start, end, set(ids), "hour", {"energy": "kWh"}, {"sum"},
+        ) or {}
+    except Exception:  # noqa: BLE001 - statistics are a bonus, never an error
+        _LOGGER.debug("Reading energy statistics failed", exc_info=True)
+        return {}
+
+
 async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
     tz = dt_util.get_time_zone(hass.config.time_zone) or dt_util.DEFAULT_TIME_ZONE
     starts = day_starts(day, tz)
     ids = _stat_ids(hass, hub)
     rows = {}
+    energy = {}
     if starts:
         rows = await async_statistics(
             hass, ids.all(), starts[0], starts[-1] + timedelta(hours=1)
         )
+        # One hour earlier: an hour's energy is its sum less the hour before.
+        sums = await async_energy_sums(
+            hass, ids.energy(), starts[0] - timedelta(hours=1), starts[-1] + timedelta(hours=1)
+        )
+        for key, entity in (("import", ids.import_energy), ("export", ids.export_energy)):
+            if entity and sums.get(entity):
+                energy[key] = energy_changes(sums[entity])
     addition = float(hub.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION)
     vat = float(hub.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT)
-    stat_hours = stats_hours(starts, rows, ids, addition, vat)
+    stat_hours = stats_hours(starts, rows, ids, addition, vat, energy)
     result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
     result["hours"] = with_followed(result.get("hours"))
     today = dt_util.now().date()
@@ -110,7 +143,7 @@ async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
             "unit": hub.price_unit,
             "first_log_day": hub.day_log.first_day,
             "oldest_day": (today - timedelta(days=DAYS_KEPT - 1)).isoformat(),
-            "has_grid": bool(hub.config.get(CONF_GRID_POWER)),
+            "has_grid": hub.has_grid_meter,
         }
     )
     return result
