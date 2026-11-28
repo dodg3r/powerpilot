@@ -156,6 +156,8 @@ from .heat_pump_eco import (
     EcoControl,
     EcoHour,
     EcoPlan,
+    add_cuts,
+    eco_load_cut,
     entity_is_eco,
     plan_eco,
 )
@@ -563,6 +565,36 @@ class PowerPilotHub:
     @property
     def heat_pumps(self) -> list[Device]:
         return [d for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP]
+
+    def eco_counts(self, device: Device) -> bool:
+        """Does this heat pump's Eco lower the house use in the battery plan
+        (v0.38.0)? Only in Control with an Eco entity, where Eco is set."""
+        settings = device.settings
+        return bool(
+            settings is not None
+            and settings.mode == DEVICE_MODE_CONTROL
+            and settings.eco_expensive
+            and device.config.get(CONF_HP_ECO_CONTROL)
+        )
+
+    def eco_load_cuts(self, current_hour: datetime) -> dict[datetime, float]:
+        """kWh less house use per hour from the heat pumps' Eco hours
+        (v0.38.0): a little during Eco, clearly less the hour after. Uses
+        the Eco hours of the round before (they follow from the plan)."""
+        cuts = []
+        for device in self.heat_pumps:
+            eco = device.eco_plan
+            if eco is None or not eco.hours or not self.eco_counts(device):
+                continue
+            hours = set(eco.hours)
+            if device.eco_control.state in ("failed", "by_hand"):
+                # Not in Eco this hour after all.
+                hours.discard(current_hour)
+            cuts.append(eco_load_cut(
+                (h for h in hours if h >= current_hour),
+                device.settings.eco_during_kwh, device.settings.eco_after_kwh,
+            ))
+        return {s: v for s, v in add_cuts(*cuts).items() if s >= current_hour}
 
     @property
     def battery(self) -> Device | None:
@@ -1043,6 +1075,7 @@ class PowerPilotHub:
                 self.planner.update(
                     now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w,
                     self.outdoor_temp(), self._temp_forecast,
+                    eco_cut=self.eco_load_cuts(current_hour),
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")

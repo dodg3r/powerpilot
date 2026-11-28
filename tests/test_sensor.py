@@ -673,3 +673,25 @@ async def test_notifications_go_to_the_phones(hass):
     await hass.async_block_till_done()
     assert len(calls) == 1
 
+
+
+async def test_eco_lowers_the_house_use_in_the_plan(hass):
+    """Heat pump Eco takes its part off the house use (v0.38.0)."""
+    entry = await _setup_planner(hass)
+    await _shadow(hass)
+    hub = hass.data[DOMAIN][entry.entry_id]
+    planner = hub.planner
+    rows = planner.snapshot.hours
+    assert rows and all(r["eco_cut_kwh"] == 0 for r in rows)
+    first = dt_util.parse_datetime(rows[0]["start"])
+    second = dt_util.parse_datetime(rows[1]["start"])
+    base = rows[1]["load_kwh"]
+    prices = {dt_util.parse_datetime(r["start"]): r["price"] for r in rows}
+    now = dt_util.now()
+    planner.update(now, hub.house_snapshot, prices, first, eco_cut={second: 0.3})
+    row = planner.snapshot.hours[1]
+    assert row["eco_cut_kwh"] == 0.3
+    assert row["load_kwh"] == round(base - 0.3, 2)
+    # Never below zero.
+    planner.update(now, hub.house_snapshot, prices, first, eco_cut={second: 50})
+    assert planner.snapshot.hours[1]["load_kwh"] == 0

@@ -23,7 +23,11 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
-from .heat_pump_eco import DEFAULT_ECO_MAX_HOURS
+from .heat_pump_eco import (
+    DEFAULT_ECO_AFTER_KWH,
+    DEFAULT_ECO_DURING_KWH,
+    DEFAULT_ECO_MAX_HOURS,
+)
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SCHEDULE_AUTO = "auto"
@@ -88,6 +92,9 @@ class ScheduleSettings:
     # Eco on expensive hours the home battery can not cover (v0.35.0).
     eco_expensive: bool = True
     eco_max_hours: float = DEFAULT_ECO_MAX_HOURS
+    # Less house use in the battery plan during Eco / the hour after (v0.38.0).
+    eco_during_kwh: float = DEFAULT_ECO_DURING_KWH
+    eco_after_kwh: float = DEFAULT_ECO_AFTER_KWH
 
     def get(self, key: str):
         """The value behind an entity key (see ``set``)."""
@@ -101,7 +108,7 @@ class ScheduleSettings:
         """Change one setting; True when it changed.
 
         Keys: mode, schedule_mode, run_hours, outdoor_limit, max_outdoor_c,
-        eco_expensive, eco_max_hours, <day>_enabled, <day>_start, <day>_stop.
+        eco_expensive, eco_max_hours, eco_during_kwh, eco_after_kwh, <day>_enabled, <day>_start, <day>_stop.
         """
         day, _, part = key.partition("_")
         if day in DAYS:
@@ -116,7 +123,9 @@ class ScheduleSettings:
                 return False
             self.days[day] = new
             return True
-        if key in ("run_hours", "max_outdoor_c", "eco_max_hours"):
+        if key in (
+            "run_hours", "max_outdoor_c", "eco_max_hours", "eco_during_kwh", "eco_after_kwh",
+        ):
             value = float(value)
         elif key in ("outdoor_limit", "eco_expensive"):
             value = bool(value)

@@ -69,6 +69,15 @@ HEAT_PUMP_SETTINGS = (
         "eco_max_hours", "eco_max_hours", "Max Eco hours per day", "mdi:leaf",
         0, 12, 1, "h",
     ),
+    # Less house use in the battery plan during Eco / the hour after (v0.38.0).
+    SettingDef(
+        "eco_during_kwh", "eco_during_kwh", "Less use during Eco", "mdi:leaf",
+        0, 3, 0.1, "kWh",
+    ),
+    SettingDef(
+        "eco_after_kwh", "eco_after_kwh", "Less use the hour after Eco", "mdi:leaf",
+        0, 5, 0.1, "kWh",
+    ),
 )
 
 

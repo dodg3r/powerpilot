@@ -535,6 +535,11 @@ class HeatPumpScheduleSensor(DeviceEntity):
             # each hour also has ``eco``.
             "eco_expensive": settings.eco_expensive,
             "eco_max_hours": settings.eco_max_hours,
+            # Less house use in the battery plan (v0.38.0); counted only in
+            # Control, where the Eco is really set.
+            "eco_during_kwh": settings.eco_during_kwh,
+            "eco_after_kwh": settings.eco_after_kwh,
+            "eco_in_battery_plan": bool(self.hub.eco_counts(self.device)),
             "eco_now": bool(eco and eco.now),
             "eco_reason": eco.reason if eco else None,
             "eco_hours": sorted(s.isoformat() for s in eco.hours) if eco else [],
