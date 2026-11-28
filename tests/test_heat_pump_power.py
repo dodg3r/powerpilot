@@ -1,7 +1,7 @@
 """Heat pump on / off by the schedule (v0.39.0)."""
 from __future__ import annotations
 
-from custom_components.powerpilot.heat_pump_eco import MIN_SWITCH_SECONDS
+from custom_components.powerpilot.heat_pump_eco import CONFIRM_SECONDS, MIN_SWITCH_SECONDS
 from custom_components.powerpilot.heat_pump_power import (
     CONTROL_BOTH,
     CONTROL_ECO,
@@ -115,3 +115,29 @@ def test_kept_over_a_restart():
     assert fresh.owned and fresh.restore_to == "heat"
     assert fresh.step(True, False, "climate", True, "off", ["off", "heat"], 0) == (
         "climate", "set_hvac_mode", {"hvac_mode": "heat"})
+
+
+def test_restart_just_as_the_heat_pump_was_to_be_turned_on():
+    """v0.41.1: a restart right after the turn-on command (lost) still turns
+    the heat pump on: the claim is kept until it is seen on."""
+    c = PowerControl()
+    modes = ["off", "heat"]
+    c.step(True, True, "climate", False, "heat", modes, 0)
+    c.step(True, True, "climate", True, "off", modes, 10)
+    assert c.step(True, False, "climate", True, "off", modes, MIN_SWITCH_SECONDS) == (
+        "climate", "set_hvac_mode", {"hvac_mode": "heat"})
+    fresh = PowerControl()
+    fresh.restore(c.as_dict())
+    assert fresh.step(True, False, "climate", True, "off", modes, 0) == (
+        "climate", "set_hvac_mode", {"hvac_mode": "heat"})
+    assert fresh.step(True, False, "climate", False, "heat", modes, 5) is None
+    assert not fresh.claimed
+
+
+def test_turn_on_is_checked_and_sent_again():
+    c = PowerControl()
+    c.step(True, True, "switch", False, "on", [], 0)
+    c.step(True, True, "switch", True, "off", [], 10)
+    t = MIN_SWITCH_SECONDS
+    assert c.step(True, False, "switch", True, "off", [], t) == ("switch", "turn_on", {})
+    assert c.step(True, False, "switch", True, "off", [], t + CONFIRM_SECONDS) == ("switch", "turn_on", {})

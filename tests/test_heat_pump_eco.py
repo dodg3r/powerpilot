@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 from custom_components.powerpilot.heat_pump_eco import (
     CONFIRM_SECONDS,
+    LATE_SECONDS,
     MIN_SWITCH_SECONDS,
     RETRIES,
     REASON_DEAREST,
@@ -232,6 +233,129 @@ def test_control_kept_over_a_restart():
     assert fresh.owned and fresh.restore_to == "Comfort"
     assert fresh.step(True, False, "select", True, "Eco", ["Comfort", "Eco"], 0) == (
         "select", "select_option", {"option": "Comfort"})
+
+
+def _owned_select():
+    c = EcoControl()
+    opts = ["Comfort", "Eco"]
+    c.step(True, True, "select", False, "Comfort", opts, 0)
+    c.step(True, True, "select", True, "Eco", opts, 1)
+    return c, opts
+
+
+def test_give_back_is_checked_and_sent_again():
+    """v0.41.1: the entity must leave Eco after a give back, like Eco on."""
+    c, opts = _owned_select()
+    back = ("select", "select_option", {"option": "Comfort"})
+    t = MIN_SWITCH_SECONDS
+    assert c.step(True, False, "select", True, "Eco", opts, t) == back
+    assert c.claimed and c.state == "releasing"
+    assert c.step(True, False, "select", True, "Eco", opts, t + 60) is None   # waiting
+    for _ in range(RETRIES):
+        t += CONFIRM_SECONDS
+        assert c.step(True, False, "select", True, "Eco", opts, t) == back
+    t += CONFIRM_SECONDS
+    assert c.step(True, False, "select", True, "Eco", opts, t) is None
+    assert c.release_failed and not c.claimed
+    # Said once.
+    assert c.step(True, False, "select", True, "Eco", opts, t + 500) is None
+    assert not c.release_failed
+
+
+def test_give_back_seen_ends_the_claim():
+    c, opts = _owned_select()
+    c.step(True, False, "select", True, "Eco", opts, MIN_SWITCH_SECONDS)
+    assert c.step(True, False, "select", False, "Comfort", opts, MIN_SWITCH_SECONDS + 5) is None
+    assert not c.claimed and c.state == "idle"
+    assert c.as_dict()["owned"] is False
+
+
+def test_restart_in_the_middle_of_giving_back_gives_back_again():
+    """The user's case: Home Assistant restarted just as Eco was to be
+    turned off, so the command was lost. The claim is kept until the entity
+    is seen out of Eco, and the next start gives it back."""
+    c, opts = _owned_select()
+    c.step(True, False, "select", True, "Eco", opts, MIN_SWITCH_SECONDS)  # sent, lost
+    stored = c.as_dict()
+    assert stored == {"owned": True, "restore_to": "Comfort"}
+    fresh = EcoControl()
+    fresh.restore(stored)
+    assert fresh.step(True, False, "select", True, "Eco", opts, 0) == (
+        "select", "select_option", {"option": "Comfort"})
+    # Also when Control was left meanwhile (Read): still given back.
+    other = EcoControl()
+    other.restore(stored)
+    assert other.step(False, False, "select", True, "Eco", opts, 0) is not None
+
+
+def test_restart_while_eco_was_sent_but_not_seen():
+    """A restart before the entity showed Eco keeps the claim too."""
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    assert c.pending and c.as_dict()["owned"] is True
+    fresh = EcoControl()
+    fresh.restore(c.as_dict())
+    # Eco arrived meanwhile, and the Eco hour is over: given back.
+    assert fresh.step(True, False, "switch", True, "on", [], 0) == ("switch", "turn_off", {})
+
+
+def test_restart_in_an_eco_hour_sets_a_missing_eco_again():
+    """Read back after a restart, Eco hour, entity not in Eco: Eco is sent
+    again (a lost command, not a change by hand)."""
+    c, opts = _owned_select()
+    fresh = EcoControl()
+    fresh.restore(c.as_dict())
+    assert fresh.step(True, True, "select", False, "Comfort", opts, 0) == (
+        "select", "select_option", {"option": "Eco"})
+    assert fresh.state == "pending"
+
+
+def test_restart_outside_eco_with_eco_already_gone_drops_the_claim():
+    c, opts = _owned_select()
+    fresh = EcoControl()
+    fresh.restore(c.as_dict())
+    assert fresh.step(True, False, "select", False, "Comfort", opts, 0) is None
+    assert not fresh.claimed
+
+
+def test_unknown_state_waits():
+    """An entity not back yet (unavailable) decides nothing."""
+    c, opts = _owned_select()
+    fresh = EcoControl()
+    fresh.restore(c.as_dict())
+    assert fresh.step(True, False, "select", None, None, opts, 0) is None
+    assert fresh.claimed
+    assert fresh.step(True, False, "select", True, "Eco", opts, 5) is not None
+
+
+def test_a_late_eco_after_the_period_is_given_back():
+    """The Eco period ends before a sent Eco shows up: the claim is kept
+    for a while and the late Eco is given back."""
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    assert c.step(True, False, "switch", False, "off", [], 30) is None
+    assert c.claimed
+    # It shows up: ours, given back once the 10 minutes between periods pass.
+    assert c.step(True, False, "switch", True, "on", [], 90) is None
+    assert c.owned
+    assert c.step(True, False, "switch", True, "on", [], MIN_SWITCH_SECONDS) == ("switch", "turn_off", {})
+
+
+def test_a_sent_eco_that_never_comes_is_let_go():
+    c = EcoControl()
+    c.step(True, True, "switch", False, "off", [], 0)
+    c.step(True, False, "switch", False, "off", [], 30)
+    assert c.step(True, False, "switch", False, "off", [], LATE_SECONDS + 1) is None
+    assert not c.claimed
+    # Eco set by hand later is not ours.
+    assert c.step(True, False, "switch", True, "on", [], LATE_SECONDS + 100) is None
+
+
+def test_eco_wanted_again_while_giving_back_keeps_it():
+    c, opts = _owned_select()
+    c.step(True, False, "select", True, "Eco", opts, MIN_SWITCH_SECONDS)
+    assert c.step(True, True, "select", True, "Eco", opts, MIN_SWITCH_SECONDS + 5) is None
+    assert c.owned and c.claimed and c.state == "owned"
 
 
 def test_eco_load_cut_during_and_the_hour_after():

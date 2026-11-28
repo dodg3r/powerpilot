@@ -95,13 +95,10 @@ class PowerControl(EcoControl):
         if command is None:
             return None
         self.pending = True
+        self.claimed = True
         self.sent_at = mono
         self.tries += 1
         return command
 
-    def _give_back(self, domain: str, options: list | None, mono: float):
-        command = power_command(domain, True, self.restore_to, options)
-        self.owned = False
-        self.restore_to = None
-        self.last_at = mono
-        return command
+    def _back_command(self, domain: str, options: list | None):
+        return power_command(domain, True, self.restore_to, options)

@@ -164,6 +164,7 @@ from .heat_pump_power import (
 )
 from .heat_pump_eco import (
     REASON_READ_MODE as ECO_REASON_READ_MODE,
+    RETRIES,
     EcoControl,
     EcoHour,
     EcoPlan,
@@ -177,6 +178,9 @@ from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 _LOGGER = logging.getLogger(__name__)
 # The history is written at most once a minute (v0.22.0).
 HISTORY_SAVE_DELAY_SECONDS = 60
+# v0.41.1: heat pump Control compares and corrects only after this long
+# from setup, so synced entities and restored settings are back first.
+CONTROL_STARTUP_GRACE_SECONDS = 30.0
 
 # A plan reason that is not solar's: solar charging starts over after it.
 _SOLAR_RESET_REASONS = frozenset({
@@ -225,10 +229,12 @@ class Device:
             ScheduleSettings() if self.type == DEVICE_TYPE_HEAT_PUMP else None
         )
         self.plan: HeatPumpPlan | None = None
-        # Eco on expensive hours the home battery can not cover (v0.35.0).
+        # Eco on the day's most expensive hours (v0.35.0, v0.41.0).
         self.eco_plan: EcoPlan | None = None
         self.eco_control = EcoControl()
         self.eco_busy = False
+        # The Eco entity's real state (v0.41.1): True / False / None.
+        self.eco_actual: bool | None = None
         # On / off by the schedule (v0.39.0, control type onoff / both).
         self.power_control = PowerControl()
         self.power_busy = False
@@ -559,6 +565,8 @@ class PowerPilotHub:
         # What is learnt and counted, kept over a restart (v0.22.0).
         self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
         self._history_asked: float | None = None
+        # Heat pump Control waits a moment after setup (v0.41.1).
+        self._started_mono: float | None = None
         # Every finished hour per day, ~365 days, to browse back (v0.24.0).
         self.day_log = DayLog()
         self._hour_meter = HourMeter()
@@ -1196,13 +1204,24 @@ class PowerPilotHub:
             and state is not None
         )
         want = bool(device.eco_plan and device.eco_plan.now)
+        # v0.41.1: the entity's real Eco state, shown when it differs.
+        device.eco_actual = is_eco
+        if self._in_startup_grace(mono):
+            # Let the entities and PowerPilot's own settings come back first.
+            return
         control = device.eco_control
+        claimed = control.claimed
         command = control.step(active, want, domain, is_eco, current, list(options), mono)
+        name = attrs.get("friendly_name") or entity_id
         if control.failed:
             # The entity did not follow Eco after the retries (v0.37.0).
             _LOGGER.warning("Heat pump %s: %s did not go to Eco", device.slug, entity_id)
-            name = attrs.get("friendly_name") or entity_id
             self._deliver([self.notifier.eco_failed(device.name, name, control.tries)], dt_util.now())
+        if control.release_failed:
+            _LOGGER.warning("Heat pump %s: %s did not leave Eco", device.slug, entity_id)
+            self._deliver([self.notifier.eco_back_failed(device.name, name, RETRIES + 1)], dt_util.now())
+        if control.claimed != claimed:
+            self.schedule_history_save()
         if command is None:
             return
         service_domain, service, data = command
@@ -1250,14 +1269,22 @@ class PowerPilotHub:
             and controls_onoff(settings.control_type)
             and state is not None
         )
+        if self._in_startup_grace(mono):
+            return
         control = device.power_control
+        claimed = control.claimed
         command = control.step(
             active, device.power_want_off, domain, is_off, current, list(options), mono
         )
+        name = attrs.get("friendly_name") or entity_id
         if control.failed:
             _LOGGER.warning("Heat pump %s: %s did not turn off", device.slug, entity_id)
-            name = attrs.get("friendly_name") or entity_id
             self._deliver([self.notifier.power_failed(device.name, name, control.tries)], dt_util.now())
+        if control.release_failed:
+            _LOGGER.warning("Heat pump %s: %s did not turn on again", device.slug, entity_id)
+            self._deliver([self.notifier.power_back_failed(device.name, name, RETRIES + 1)], dt_util.now())
+        if control.claimed != claimed:
+            self.schedule_history_save()
         if command is None:
             return
         service_domain, service, data = command
@@ -1275,6 +1302,14 @@ class PowerPilotHub:
             _LOGGER.warning("Heat pump %s: %s.%s failed: %s", device.slug, domain, service, err)
         finally:
             device.power_busy = False
+
+    def _in_startup_grace(self, mono: float) -> bool:
+        """The first seconds after setup (v0.41.1): heat pump Control waits
+        for the entities (also ones synced from another Home Assistant) and
+        PowerPilot's restored settings before it compares and corrects."""
+        if self._started_mono is None:
+            self._started_mono = mono
+        return mono - self._started_mono < CONTROL_STARTUP_GRACE_SECONDS
 
     def schedule_history_save(self) -> None:
         """Keep the history soon (Eco set by Control must survive a restart)."""

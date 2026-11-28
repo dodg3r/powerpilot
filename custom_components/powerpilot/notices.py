@@ -129,6 +129,10 @@ TEXTS = {
                               "PowerPilot tried {tries} times to set {entity} to Eco, but it did not change. Check the heat pump's integration."),
         EVENT_HEAT_PUMP_POWER: ("{name}: could not be turned off",
                                 "PowerPilot tried {tries} times to turn off {entity} outside the run hours, but it did not change. Check the heat pump's integration."),
+        "heat_pump_eco_back": ("{name}: still in Eco",
+                               "PowerPilot tried {tries} times to take {entity} out of Eco after the Eco hours, but it did not change. Check the heat pump's integration."),
+        "heat_pump_power_back": ("{name}: could not be turned on",
+                                 "PowerPilot tried {tries} times to turn {entity} on again for a run hour, but it did not change. Check the heat pump."),
         "now": "The battery is {state}{power}{soc}.",
         "match": "That matches.",
         "nomatch": "Check that it follows the plan.",
@@ -153,6 +157,10 @@ TEXTS = {
                               "PowerPilot försökte {tries} gånger ställa {entity} på Eco, men den ändrades inte. Kontrollera värmepumpens integration."),
         EVENT_HEAT_PUMP_POWER: ("{name}: gick inte att stänga av",
                                 "PowerPilot försökte {tries} gånger stänga av {entity} utanför drifttimmarna, men den ändrades inte. Kontrollera värmepumpens integration."),
+        "heat_pump_eco_back": ("{name}: står kvar i Eco",
+                               "PowerPilot försökte {tries} gånger ta {entity} ur Eco efter Eco-timmarna, men den ändrades inte. Kontrollera värmepumpens integration."),
+        "heat_pump_power_back": ("{name}: gick inte att slå på",
+                                 "PowerPilot försökte {tries} gånger slå på {entity} igen till en drifttimme, men den ändrades inte. Kontrollera värmepumpen."),
         "now": "Batteriet {state}{power}{soc}.",
         "match": "Det stämmer.",
         "nomatch": "Kontrollera att batteriet följer planen.",
@@ -349,6 +357,16 @@ class Notifier:
     def eco_failed(self, name: str, entity: str, tries: int) -> Notice:
         """Control could not set a heat pump to Eco (v0.37.0)."""
         return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
+                            name=name, entity=entity, tries=tries)
+
+    def eco_back_failed(self, name: str, entity: str, tries: int) -> Notice:
+        """Control could not take a heat pump out of Eco (v0.41.1)."""
+        return self._notice(EVENT_HEAT_PUMP_ECO, "heat_pump_eco_back",
+                            name=name, entity=entity, tries=tries)
+
+    def power_back_failed(self, name: str, entity: str, tries: int) -> Notice:
+        """Control could not turn a heat pump on again (v0.41.1)."""
+        return self._notice(EVENT_HEAT_PUMP_POWER, "heat_pump_power_back",
                             name=name, entity=entity, tries=tries)
 
     def power_failed(self, name: str, entity: str, tries: int) -> Notice:

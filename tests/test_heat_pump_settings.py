@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import timedelta
 
+import pytest
+
 from homeassistant.core import State
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -41,6 +43,12 @@ async def _select(hass, entity_id, option):
     )
     await hass.async_block_till_done()
 
+
+
+@pytest.fixture(autouse=True)
+def _no_startup_grace(monkeypatch):
+    """Heat pump Control waits 30 s after setup (v0.41.1); not in these tests."""
+    monkeypatch.setattr("custom_components.powerpilot.hub.CONTROL_STARTUP_GRACE_SECONDS", 0)
 
 async def test_settings_entities_and_read_mode(hass):
     await _setup(hass)
