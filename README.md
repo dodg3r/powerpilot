@@ -43,6 +43,7 @@ car, heat).
 | Bought and sold from the grid's import / export energy meters | 0.33 |
 | Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
 | Heat pump Eco on expensive hours the home battery cannot cover | Read / Shadow / Control (0.35) |
+| Energy left in the home battery in kWh (level × battery size) | 0.36 |
 
 ## Installation
 
@@ -87,7 +88,8 @@ PowerPilot adds its own page to the sidebar:
   **Details** adds the planned battery level as a line, the outcome of past
   hours (a strip under each bar; a past bar has the colour of what
   happened), the lowest, average and highest price and
-  the estimated saving.
+  the estimated saving. Tapping an hour in Details also gives the battery
+  level in kWh ("Battery after the hour: 65 % (6.5 kWh)", 0.36).
 - **Automation** (0.15): a card on the Overview with the devices
   PowerPilot can run on automation (heat pumps, the home battery, EV
   chargers), what the automated ones draw now in total and each one's

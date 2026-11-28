@@ -133,6 +133,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the latest 30 notices of the kinds that are on (in the history store),
   the hub also writes them to the logbook and `day_view.py` serves them as
   `powerpilot/notices` for the Settings tab
+- `battery_energy.py` — pure (v0.36.0): kWh in the home battery from its
+  level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
@@ -270,6 +272,21 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.36.0
+- **Energy left in the home battery in kWh.** The level in percent times
+  the battery size set in PowerPilot gives the energy in the battery (pure
+  `battery_energy.py`: `stored_kwh`, `usable_kwh` above the plan's lowest
+  level, `with_energy` for plan hours). Nothing without a battery size.
+- PowerPilot page, kept to a few places: the home battery's level ring
+  says "6.5 / 10 kWh" under the percentage and its tiles have "Usable
+  above lowest level"; tapping an hour in the price chart with Details on
+  says "Battery after the hour: 65 % (6.5 kWh)" (also measured past
+  hours). The house view and the readout without Details are unchanged.
+  EN / SV.
+- New attributes: `sensor.powerpilot_house` `battery_energy_kwh`; the
+  battery's status sensor `capacity_kwh`, `stored_kwh`, `usable_kwh`;
+  each hour of the battery plan's `hours` and `history` has `soc_kwh`.
 
 ### v0.35.0
 - **Heat pump Eco when the home battery runs short.** When the home
