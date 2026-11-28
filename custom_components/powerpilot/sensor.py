@@ -20,6 +20,7 @@ from homeassistant.util import dt as dt_util
 
 from .entity_names import localize_entities
 from .const import (
+    CONF_HP_ECO_CONTROL,
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
@@ -480,8 +481,9 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
 
 
 class HeatPumpScheduleSensor(DeviceEntity):
-    """Would the heat pump run now (shadow mode): run / off; the hours ahead
-    and the settings are attributes. Nothing is sent to the heat pump."""
+    """Would the heat pump run now (Shadow / Control): run / off; the hours
+    ahead, the settings and the Eco hours (v0.35.0) are attributes. Only
+    Control's Eco switching sends anything to the heat pump."""
 
     _attr_name = "Schedule"
     _attr_translation_key = "schedule"
@@ -494,6 +496,7 @@ class HeatPumpScheduleSensor(DeviceEntity):
     def _update_from_hub(self) -> None:
         plan = self.device.plan
         settings = self.device.settings
+        eco = self.device.eco_plan
         self._attr_native_value = plan.state if plan else None
         self._attr_extra_state_attributes = {
             "mode": settings.mode,
@@ -511,6 +514,16 @@ class HeatPumpScheduleSensor(DeviceEntity):
             ),
             "solar_hours": plan.solar_hours if plan else 0.0,
             "running_kw": self.device.running_power.kw,
+            # Eco on expensive hours the home battery can not cover (v0.35.0);
+            # each hour also has ``eco``.
+            "eco_expensive": settings.eco_expensive,
+            "eco_max_hours": settings.eco_max_hours,
+            "eco_now": bool(eco and eco.now),
+            "eco_reason": eco.reason if eco else None,
+            "eco_hours": sorted(s.isoformat() for s in eco.hours) if eco else [],
+            "eco_uncovered": eco.uncovered if eco else 0,
+            "eco_entity": self.device.config.get(CONF_HP_ECO_CONTROL),
+            "eco_set_by_powerpilot": self.device.eco_control.owned,
             "unit": self.hub.price_unit,
             "hours": plan.hours if plan else [],
         }

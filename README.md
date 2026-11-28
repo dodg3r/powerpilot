@@ -10,9 +10,10 @@ that marks what the planner would do (charge battery, discharge, idle, charge
 car, heat).
 
 > **Read only by default.** PowerPilot sends nothing to a device unless you
-> pick the mode Control for it. Since 0.16 only EV chargers offer Control
-> (their current and on / off); the home battery and heat pumps stay read
-> only / shadow, so their warranties are not affected.
+> pick the mode Control for it. EV chargers offer Control since 0.16
+> (their current and on / off) and heat pumps since 0.35 (only their Eco
+> entity, on expensive hours the home battery cannot cover); the home
+> battery stays read only / shadow, so its warranty is not affected.
 
 ## Status
 
@@ -41,6 +42,7 @@ car, heat).
 | Hours without a published price shown as "Price not known yet" | 0.32 |
 | Bought and sold from the grid's import / export energy meters | 0.33 |
 | Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
+| Heat pump Eco on expensive hours the home battery cannot cover | Read / Shadow / Control (0.35) |
 
 ## Installation
 
@@ -90,7 +92,7 @@ PowerPilot adds its own page to the sidebar:
   PowerPilot can run on automation (heat pumps, the home battery, EV
   chargers), what the automated ones draw now in total and each one's
   planned run. Since 0.20 each has a switch: off = Read, on = the mode it
-  had before (Shadow by default, Control for a charger that was in
+  had before (Shadow by default, Control for a device that was in
   Control). The switches are the Overview's only controls.
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
@@ -340,12 +342,14 @@ Works with any brand: you pick the entities its integration offers.
 | Outdoor temperature | sensor | No |
 | Power (W or kW) | sensor | No |
 | Energy (kWh, increasing meter) | sensor | No |
+| Eco control (for Control) | switch, input_boolean, select, input_select, climate | No |
 
 - Running understands on/off, text states such as `heating` / `idle` /
   `standby`, and numbers (above 0 = running, e.g. compressor frequency).
 - Eco is on when the state is on, or when a mode name contains `eco`.
 - Status: `off`, `on`, `eco` or `unknown`, with temperatures, power and
-  energy as attributes.
+  energy as attributes. Without an Eco mode entity the Eco control entity
+  tells whether the heat pump is in Eco.
 
 #### Schedule (shadow mode)
 
@@ -354,13 +358,15 @@ page, below the schedule (also entities, kept over restarts):
 
 | Setting | Entity |
 | --- | --- |
-| Mode: Read (default) / Shadow | `select.powerpilot_<slug>_mode` |
+| Mode: Read (default) / Shadow / Control | `select.powerpilot_<slug>_mode` |
 | Schedule: Auto / Manual | `select.powerpilot_<slug>_schedule_mode` |
 | Auto: run hours per day (on the day's cheapest hours) | `number.powerpilot_<slug>_run_hours` |
 | Manual: the weekday on / off | `switch.powerpilot_<slug>_monday` … `_sunday` |
 | Manual: start / stop time (every 15 minutes) | `select.powerpilot_<slug>_monday_start` / `_stop` … |
 | Only below outdoor temperature | `switch.powerpilot_<slug>_outdoor_limit` |
 | Outdoor temperature limit (°C) | `number.powerpilot_<slug>_max_outdoor_temp` |
+| Eco when the battery runs short (on) | `switch.powerpilot_<slug>_eco_expensive` |
+| At most Eco hours per day (3) | `number.powerpilot_<slug>_eco_max_hours` |
 
 A stop before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
@@ -382,8 +388,38 @@ now (`run` / `off`, nothing in Read), with the reason (`auto`, `manual`,
 (`planned_today`) and the planned hours over every hour with a known price
 (`planned_hours`, up to `planned_until`; at least a day ahead, more once
 tomorrow's prices are in).
-The heat pump's tab on the page draws the hours ahead. Nothing is sent to
-the heat pump.
+The heat pump's tab on the page draws the hours ahead. The schedule itself
+is never sent to the heat pump.
+
+#### Eco when the home battery runs short (0.35)
+
+When the home battery does not have the energy for every expensive hour
+(it ran short, or the plan saves it for dearer hours), the heat pump goes
+to Eco on the expensive hours the battery leaves to the grid:
+
+- An hour is expensive when it is in the dearest third of the known hours.
+- With a home battery, an hour is covered when the battery plan gives at
+  least 80 % of what the house needs from it (house use minus solar).
+  A home battery in Read has no plan, so no Eco hours are made. Without a
+  home battery every expensive hour counts.
+- At most `eco_max_hours` per calendar day, the dearest first.
+
+In **Shadow** the Eco hours are only shown: green marks under the bars in
+the heat pump's price chart and in the Overview's price chart, "Eco
+17–19" on the Overview's device rows. In **Control** PowerPilot switches
+the Eco control entity from the heat pump's own integration: a switch or
+input_boolean is turned on, a select gets its option containing `eco`, a
+climate entity its Eco preset. Afterwards it is set back to what it was
+(kept over a restart). PowerPilot only gives back an Eco it set itself and
+leaves a change made by hand alone; it sends at most one command per 10
+minutes (giving back when Control is left goes at once). Nothing else is
+sent to the heat pump.
+
+`sensor.powerpilot_<slug>_schedule` attributes: `eco_now`, `eco_reason`
+(`battery_short`, `expensive`, `not_now`, `not_needed`, `no_battery_plan`,
+`no_prices`, `off`), `eco_hours`, `eco_uncovered`, `eco_entity`,
+`eco_set_by_powerpilot`; each hour has `eco`. Each battery plan hour has
+`covered` (0-1).
 
 ### EV charger
 

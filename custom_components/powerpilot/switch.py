@@ -48,6 +48,11 @@ async def async_setup_entry(
             DeviceSwitch(hub, entry, device, "outdoor_limit", "outdoor_limit",
                          "Only below outdoor temperature", "mdi:thermometer-low")
         )
+        # Eco on expensive hours the home battery can not cover (v0.35.0).
+        entities.append(
+            DeviceSwitch(hub, entry, device, "eco_expensive", "eco_expensive",
+                         "Eco when the battery runs short", "mdi:leaf")
+        )
         for day, name in DAY_NAMES.items():
             entities.append(
                 DeviceSwitch(hub, entry, device, day, f"{day}_enabled", name,

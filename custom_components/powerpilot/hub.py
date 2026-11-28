@@ -50,6 +50,8 @@ from .const import (
     DEVICE_TYPE_CAR,
     DEVICE_MODE_CONTROL,
     DEVICE_MODE_READ,
+    DEVICE_MODE_SHADOW,
+    CONF_HP_ECO_CONTROL,
     GUEST_CAR,
     CONF_CHARGER_CURRENT,
     CONF_CHARGER_SWITCH,
@@ -148,7 +150,15 @@ from .solar_surplus import (
     surplus_by_hour,
 )
 from .phases import PHASE_VOLTAGE, phase_attributes
-from .price import PriceSnapshot, build_snapshot, keep_known_prices, total_prices
+from .price import PriceSnapshot, build_snapshot, keep_known_prices, price_level, total_prices
+from .heat_pump_eco import (
+    REASON_READ_MODE as ECO_REASON_READ_MODE,
+    EcoControl,
+    EcoHour,
+    EcoPlan,
+    entity_is_eco,
+    plan_eco,
+)
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
@@ -202,6 +212,10 @@ class Device:
             ScheduleSettings() if self.type == DEVICE_TYPE_HEAT_PUMP else None
         )
         self.plan: HeatPumpPlan | None = None
+        # Eco on expensive hours the home battery can not cover (v0.35.0).
+        self.eco_plan: EcoPlan | None = None
+        self.eco_control = EcoControl()
+        self.eco_busy = False
         # EV chargers (v0.16.0): own settings, the plan and the fuse limiter.
         self.ev: EvCharger | None = None
         self.ev_plan: EvPlan | None = None
@@ -1029,6 +1043,10 @@ class PowerPilotHub:
                     len(snap.hours), snap.saving, snap.ev_kwh,
                 )
         try:
+            self._update_eco(current_hour, prices)
+        except Exception:  # noqa: BLE001 - Eco must never stop the hub
+            _LOGGER.exception("Heat pump Eco failed")
+        try:
             self._update_day_log(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - the day log must never stop the hub
             _LOGGER.exception("Day log failed")
@@ -1046,6 +1064,94 @@ class PowerPilotHub:
         for listener in list(self._listeners):
             listener()
 
+    # ---------- Heat pump Eco (v0.35.0) ----------
+
+    def _update_eco(self, current_hour: datetime, prices: dict) -> None:
+        """Each heat pump's Eco hours (expensive hours the home battery can
+        not cover) and, in Control, switching its Eco entity."""
+        pumps = self.heat_pumps
+        if not pumps:
+            return
+        snap = self.planner.snapshot if self.planner is not None else None
+        plan_rows = {h.get("start"): h for h in (snap.hours if snap else [])}
+        ahead = sorted((s, p) for s, p in prices.items() if s >= current_hour)
+        values = [p for _, p in ahead if p is not None]
+        hours = [
+            EcoHour(
+                s, p, price_level(p, values) if p is not None else None,
+                (plan_rows.get(s.isoformat()) or {}).get("covered"),
+            )
+            for s, p in ahead
+        ]
+        has_battery = self.battery is not None
+        mono = time.monotonic()
+        for device in pumps:
+            settings = device.settings
+            if settings is None:
+                continue
+            if settings.mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL):
+                device.eco_plan = plan_eco(
+                    hours, current_hour, settings.eco_expensive,
+                    settings.eco_max_hours, has_battery, bool(plan_rows),
+                )
+            else:
+                device.eco_plan = EcoPlan(frozenset(), ECO_REASON_READ_MODE)
+            eco = device.eco_plan
+            if device.plan is not None:
+                starts = {s.isoformat() for s in eco.hours}
+                for row in device.plan.hours:
+                    row["eco"] = row.get("start") in starts
+            self._log_change(
+                f"eco_{device.slug}", (eco.now, eco.reason, len(eco.hours)),
+                "Heat pump %s Eco: now %s (%s), %d hour(s) ahead",
+                device.slug, eco.now, eco.reason, len(eco.hours),
+            )
+            self._control_eco(device, mono)
+
+    def _control_eco(self, device: Device, mono: float) -> None:
+        entity_id = device.config.get(CONF_HP_ECO_CONTROL)
+        if not entity_id or device.eco_busy:
+            return
+        settings = device.settings
+        domain = entity_id.split(".", 1)[0]
+        state = self.hass.states.get(entity_id)
+        attrs = state.attributes if state is not None else {}
+        if domain == "climate":
+            current = attrs.get("preset_mode")
+            options = attrs.get("preset_modes") or []
+        else:
+            current = state.state if state is not None else None
+            options = attrs.get("options") or []
+        is_eco = entity_is_eco(domain, state.state if state else None, current) if state else None
+        active = bool(
+            settings.mode == DEVICE_MODE_CONTROL and settings.eco_expensive and state is not None
+        )
+        want = bool(device.eco_plan and device.eco_plan.now)
+        command = device.eco_control.step(
+            active, want, domain, is_eco, current, list(options), mono
+        )
+        if command is None:
+            return
+        service_domain, service, data = command
+        device.eco_busy = True
+        self.hass.async_create_task(
+            self._async_eco_call(device, service_domain, service, {**data, "entity_id": entity_id})
+        )
+        self.schedule_history_save()
+
+    async def _async_eco_call(self, device: Device, domain: str, service: str, data: dict) -> None:
+        _LOGGER.info("Heat pump %s Eco control: %s.%s %s", device.slug, domain, service, data)
+        try:
+            await self.hass.services.async_call(domain, service, data, blocking=True)
+        except Exception as err:  # noqa: BLE001 - log and go on
+            _LOGGER.warning("Heat pump %s: %s.%s failed: %s", device.slug, domain, service, err)
+        finally:
+            device.eco_busy = False
+
+    def schedule_history_save(self) -> None:
+        """Keep the history soon (Eco set by Control must survive a restart)."""
+        self._store.async_delay_save(self._history_data, 1)
+
     # ---------- History over a restart (v0.22.0) ----------
 
     def _history_parts(self) -> HistoryParts:
@@ -1053,6 +1159,7 @@ class PowerPilotHub:
             hourly_load=self._hourly_load,
             days={"solar": self.solar_day, "battery": self.battery_day, "grid": self.grid_day},
             running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
+            eco={d.slug: d.eco_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             latches={d.slug: d.latch for d in self.ev_chargers},
             notices=self.recent_notices,
             meters=self.grid_meters,

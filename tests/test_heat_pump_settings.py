@@ -1,12 +1,21 @@
-"""A heat pump's own settings and its schedule sensor (shadow only)."""
+"""A heat pump's own settings, its schedule sensor and Eco in Control."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from homeassistant.core import State
-from pytest_homeassistant_custom_component.common import MockConfigEntry, mock_restore_cache
+from homeassistant.util import dt as dt_util
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+    mock_restore_cache,
+)
 
 from custom_components.powerpilot.const import (
+    CONF_HP_ECO_CONTROL,
     CONF_HP_OUTDOOR,
     CONF_HP_RUNNING,
+    CONF_PRICE_SENSOR,
     DOMAIN,
 )
 
@@ -37,7 +46,10 @@ async def test_settings_entities_and_read_mode(hass):
     await _setup(hass)
     mode = hass.states.get("select.powerpilot_heat_pump_mode")
     assert mode.state == "read"
-    assert mode.attributes["options"] == ["read", "shadow"]  # Control is not offered
+    # Control is offered since v0.35.0 (it switches the Eco entity only).
+    assert mode.attributes["options"] == ["read", "shadow", "control"]
+    assert hass.states.get("switch.powerpilot_heat_pump_eco_expensive").state == "on"
+    assert float(hass.states.get("number.powerpilot_heat_pump_eco_max_hours").state) == 3
     assert hass.states.get("select.powerpilot_heat_pump_schedule_mode").state == "auto"
     assert float(hass.states.get("number.powerpilot_heat_pump_run_hours").state) == 8
     assert float(hass.states.get("number.powerpilot_heat_pump_max_outdoor_temp").state) == 5
@@ -117,3 +129,51 @@ async def test_no_heat_pump_no_settings(hass):
     await hass.async_block_till_done()
     assert hass.states.get("select.powerpilot_heat_pump_mode") is None
     assert hass.states.async_entity_ids("switch") == ["switch.powerpilot_debug_log"]
+
+
+async def test_control_sets_eco_on_an_expensive_hour_and_gives_it_back(hass):
+    """No home battery: the dearest hour is uncovered, so Control sets the
+    Eco entity and turns it back when Control is left (v0.35.0)."""
+    start = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    today = start.replace(hour=0)
+    raw = []
+    for h in range(48):
+        at = today + timedelta(hours=h)
+        raw.append({"start": at.isoformat(), "value": 5.0 if at == start else 1.0 + h / 100})
+    hass.states.async_set("sensor.nordpool", "1.0", {
+        "raw_today": raw[:24], "raw_tomorrow": raw[24:], "unit_of_measurement": "SEK/kWh",
+    })
+    hass.states.async_set("switch.hp", "on")
+    hass.states.async_set("input_boolean.hp_eco", "off")
+    on = async_mock_service(hass, "input_boolean", "turn_on")
+    off = async_mock_service(hass, "input_boolean", "turn_off")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={
+            "name": "PowerPilot", CONF_HP_RUNNING: "switch.hp",
+            CONF_HP_ECO_CONTROL: "input_boolean.hp_eco",
+            CONF_PRICE_SENSOR: "sensor.nordpool",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    await _select(hass, "select.powerpilot_heat_pump_mode", "shadow")
+    schedule = hass.states.get(SCHEDULE)
+    assert schedule.attributes["eco_now"] is True
+    assert schedule.attributes["eco_reason"] == "expensive"
+    assert start.isoformat() in schedule.attributes["eco_hours"]
+    assert schedule.attributes["hours"][0]["eco"] is True
+    assert not on  # Shadow only shows
+
+    await _select(hass, "select.powerpilot_heat_pump_mode", "control")
+    await hass.async_block_till_done()
+    assert len(on) == 1
+    assert on[0].data["entity_id"] == "input_boolean.hp_eco"
+    assert hass.states.get(SCHEDULE).attributes["eco_set_by_powerpilot"] is True
+
+    await _select(hass, "select.powerpilot_heat_pump_mode", "read")
+    await hass.async_block_till_done()
+    assert len(off) == 1
+    assert hass.states.get(SCHEDULE).attributes["eco_set_by_powerpilot"] is False
