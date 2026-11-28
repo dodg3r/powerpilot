@@ -13,7 +13,7 @@ def test_swedish_names():
     assert localize("Charge plan", "sv") == "Laddplan"
     assert localize("Priority", "sv-SE") == "Prioritet"
     assert localize("Monday", "sv") == "Måndag"
-    assert localize("Monday ready time", "sv") == "Måndag klar-tid"
+    assert localize("Monday ready time", "sv") == "Måndag klartid"
     assert localize("Friday start", "sv") == "Fredag start"
     assert localize("Sunday target", "sv") == "Söndag mål"
     # Unknown names are kept.

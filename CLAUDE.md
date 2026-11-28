@@ -258,6 +258,34 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.34.0
+- **No hourly prices: the page says why and how to fix it.** When the
+  price sensor exists but has no price list PowerPilot can read (no
+  `today` / `tomorrow` or `raw_today` / `raw_tomorrow` attributes, and no
+  prices from the Nord Pool service on this Home Assistant; price source
+  `unsupported`), the price card shows an orange warning "No hourly prices
+  from <sensor>" instead of "Waiting for prices…". It explains the usual
+  cause (the core Nord Pool sensor synced from another Home Assistant with
+  Remote Home Assistant: the state comes along, the prices only exist
+  through the service where the integration is installed) and the fix
+  (install Nord Pool on this Home Assistant, or pick a sensor with today /
+  tomorrow attributes, such as Nord Pool from HACS).
+- Text review, English and Swedish (page, setup, entity names and states,
+  notifications). Clearer word order and full sentences; "cannot";
+  Swedish uses "i dag" / "i morgon" / "i går", "klartid", "hemmabatteri"
+  (was also "husbatteri"), "elbilsladdare", "brytare" for switch and the
+  mode names Läsa / Skugga / Styra everywhere. The setup's first step no
+  longer says PowerPilot never sends a command (an EV charger in Control
+  is controlled). State texts: the heat pump schedule's `run` is
+  "Running" / "Går"; the charge plan's `charge` / `solar` / `idle` are
+  "Charging" / "Charging on solar" / "Not charging". The price step
+  explains which sensors work (core Nord Pool on this instance, sensors
+  with price lists) and that 15-minute prices are averaged per hour.
+  Keys and meaning are unchanged.
+- README: the grid's energy meters (0.33), the price sensor requirements
+  (Nord Pool from HACS, core Nord Pool on the same instance, synced
+  sensors, 15-minute prices) and the recent versions in the status table.
+
 ### v0.33.0
 - **Bought and sold from the grid's energy meters.** New optional fields
   in the grid step: the grid's import and export energy meters (kWh,

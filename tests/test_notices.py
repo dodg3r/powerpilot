@@ -46,7 +46,7 @@ def test_swedish_texts():
     n.check(_view(0))
     n.check(_view(10, charging=True, power_w=7400))
     out = n.check(_view(80, charging=True, power_w=7400))
-    assert out[0].title == "Garage: laddar" and "7.4 kW" in out[0].message
+    assert out[0].title == "Garage: laddningen startade" and "7.4 kW" in out[0].message
 
 
 def test_target_reached_once_and_not_at_start():
@@ -143,7 +143,7 @@ def test_battery_plan_change_held_and_not_at_start():
     assert out[0].title == "Battery: charge from the grid"
     msg = out[0].message
     assert "(cheap hour, 0.85 kr/kWh)" in msg and "is idle, 50 %" in msg
-    assert "Check that it follows." in msg and "Next change at 15:00: rest." in msg
+    assert "Check that it follows the plan." in msg and "Next change at 15:00: rest." in msg
     assert n.check(_bview(210, action="charge", reason="cheap_hour")) == []
 
 
@@ -180,7 +180,7 @@ def test_battery_mismatch_once_per_decision():
     assert n.check(_bview(300, **args)) == []
     out = n.check(_bview(610, now=NOW.replace(minute=10), **args))
     assert _events(out) == [EVENT_BATTERY_MISMATCH]
-    assert out[0].message == ("Since 12:00 the battery is charging 1.5 kW, 50 %, "
+    assert out[0].message == ("Since 12:00, the battery has been charging 1.5 kW, 50 %, "
                               "but the plan wants it to cover the house.")
     assert n.check(_bview(1300, **args)) == []                        # once per decision
     # Following for a while resets the clock, not the once.
