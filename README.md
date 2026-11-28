@@ -44,6 +44,7 @@ car, heat).
 | Clear warning when the price sensor has no hourly prices; polished English and Swedish texts | 0.34 |
 | Heat pump Eco on expensive hours the home battery cannot cover | Read / Shadow / Control (0.35) |
 | Heat pump Eco checked and retried, notice when it fails; "Eco · Off" status | 0.37 |
+| Heat pump Eco lowers the house use in the battery plan; running in Eco is normal | 0.38 |
 | Energy left in the home battery in kWh (level × battery size) | 0.36 |
 
 ## Installation
@@ -371,6 +372,8 @@ page, below the schedule (also entities, kept over restarts):
 | Outdoor temperature limit (°C) | `number.powerpilot_<slug>_max_outdoor_temp` |
 | Eco when the battery runs short (on) | `switch.powerpilot_<slug>_eco_expensive` |
 | At most Eco hours per day (3) | `number.powerpilot_<slug>_eco_max_hours` |
+| Less use during Eco (0.2 kWh per hour) | `number.powerpilot_<slug>_eco_during_kwh` |
+| Less use the hour after Eco (0.5 kWh) | `number.powerpilot_<slug>_eco_after_kwh` |
 
 A stop before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
@@ -430,6 +433,21 @@ to the heat pump.
 `eco_set_by_powerpilot`, `eco_control` (`owned`, `pending`, `by_hand`,
 `failed`, `idle`); each hour has `eco`. Each battery plan hour has
 `covered` (0-1).
+
+#### Eco in the battery plan (0.38)
+
+Eco is a saving mode, not off: the heat pump runs in shorter intervals and
+lowers its setpoint, so running during Eco is expected and the heat pump's
+tab says so instead of "Would not run now". The battery plan counts on a
+little less house use during each Eco hour (`eco_during_kwh`, 0.2 kWh)
+and clearly less in the hour after an Eco period (`eco_after_kwh`, 0.5
+kWh), while the house sits at the lowered setpoint; never below zero. This
+counts only in Control with an Eco control entity, where the Eco is really
+set, and not for the hour now when the Eco was not followed or was turned
+off by hand. Whether an hour is covered is still judged on the house use
+before Eco, so Eco's own saving does not undo its hours. Each battery plan
+hour has `eco_cut_kwh`; the schedule sensor has `eco_during_kwh`,
+`eco_after_kwh` and `eco_in_battery_plan`.
 
 ### EV charger
 

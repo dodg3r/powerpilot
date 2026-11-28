@@ -45,6 +45,7 @@ const HP_SETTINGS = [
   ["select", "mode"], ["select", "schedule_mode"], ["number", "run_hours"],
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
+  ["number", "eco_during_kwh"], ["number", "eco_after_kwh"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
 // An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
@@ -229,6 +230,11 @@ const TEXT = {
       ecoNote: "On expensive hours that the home battery cannot cover, the heat pump goes to Eco, so less power is bought at the highest prices. At most the set number of hours per day, the most expensive first.",
       ecoNoteNoBattery: "Without a home battery, every expensive hour counts (the most expensive third of the known hours).",
       ecoMax: "At most Eco hours per day",
+      ecoDuring: "Less use during Eco (kWh per hour)",
+      ecoAfter: "Less use the hour after Eco (kWh)",
+      ecoLoadNote: "Eco is a saving mode, not off: the heat pump runs in shorter intervals and lowers its setpoint. The battery plan counts on a little less house use during Eco and clearly less the hour after.",
+      ecoLoadControlOnly: "Counted in Control, where Eco is really set.",
+      ecoRunning: "runs in shorter intervals, as it should in Eco",
       ecoEntityMissing: "Pick the Eco entity under Configure → Devices → this heat pump → Eco control, so that Control can switch it.",
       ecoEntity: "Switches {entity}",
       ecoNow: "Eco now",
@@ -303,6 +309,7 @@ const TEXT = {
     load: "House use (estimate)",
     solarForecast: "Solar in the plan",
     loadHour: "House",
+    ecoCut: "Eco −{kwh}",
     evHour: "Car",
     evCharging: "Car charging (charge plan)",
     priceUnknown: "Price not known yet",
@@ -624,6 +631,11 @@ const TEXT = {
       ecoNote: "Under dyra timmar som hemmabatteriet inte räcker till går värmepumpen på Eco, så att mindre el köps till de högsta priserna. Högst det valda antalet timmar per dygn, de dyraste först.",
       ecoNoteNoBattery: "Utan hemmabatteri räknas varje dyr timme (den dyraste tredjedelen av de kända timmarna).",
       ecoMax: "Högst Eco-timmar per dygn",
+      ecoDuring: "Mindre förbrukning under Eco (kWh per timme)",
+      ecoAfter: "Mindre förbrukning timmen efter Eco (kWh)",
+      ecoLoadNote: "Eco är ett sparläge, inte av: värmepumpen går i kortare intervaller och sänker börvärdet. Batteriplanen räknar med lite lägre förbrukning under Eco och tydligt lägre timmen efter.",
+      ecoLoadControlOnly: "Räknas i Styra, där Eco verkligen sätts.",
+      ecoRunning: "går i kortare intervaller, som den ska i Eco",
       ecoEntityMissing: "Välj Eco-entiteten under Konfigurera → Enheter → den här värmepumpen → Eco-styrning, så att Styra kan ställa om den.",
       ecoEntity: "Ställer om {entity}",
       ecoNow: "Eco nu",
@@ -698,6 +710,7 @@ const TEXT = {
     load: "Husets förbrukning (uppskattad)",
     solarForecast: "Sol i planen",
     loadHour: "Huset",
+    ecoCut: "Eco −{kwh}",
     evHour: "Bilen",
     evCharging: "Bilen laddar (laddplan)",
     priceUnknown: "Pris inte känt än",
@@ -1035,7 +1048,7 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   // Eco now or later (v0.35.0): what it is and why.
-  _ecoLine(t, a) {
+  _ecoLine(t, a, running) {
     const h = t.hp;
     if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode") return "";
     const why = h.ecoReasons[a.eco_reason] || "";
@@ -1044,7 +1057,9 @@ class PowerPilotPanel extends HTMLElement {
       const control = { owned: h.ecoSet, pending: h.ecoPending, failed: h.ecoFailed, by_hand: h.ecoByHand };
       const who = a.mode === "control" && a.eco_entity
         ? (control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : "")) : h.ecoWould;
-      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${why}${who ? ` · ${who}` : ""}</span></div>`;
+      // Eco is a saving mode, not off: running is expected (v0.38.0).
+      const runs = running ? `<p class="muted small">${h.ecoRunning}</p>` : "";
+      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${why}${who ? ` · ${who}` : ""}</span></div>${runs}`;
     }
     return `<p class="muted small">${hours ? `${h.ecoHours.replace("{hours}", hours)} · ` : ""}${why}</p>`;
   }
@@ -2073,7 +2088,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
+        reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
         eco: ecoAt(h.start),
       }));
       return { cols: history.concat(upcoming), planned: true };
@@ -2141,7 +2156,11 @@ class PowerPilotPanel extends HTMLElement {
     }
     // Details: the estimated house use and solar the plan counts on.
     if (this._details && !col.past) {
-      if (this._hasPrice(col.load)) parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh</span>`);
+      if (this._hasPrice(col.load)) {
+        // Heat pump Eco's part, taken off (v0.38.0).
+        const cut = Number(col.ecoCut) > 0 ? ` (${t.ecoCut.replace("{kwh}", this._num(Number(col.ecoCut), 1))})` : "";
+        parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh${cut}</span>`);
+      }
       if (this._hasPrice(col.temp)) parts.push(`<span class="muted">${t.tempHour} ${this._num(Number(col.temp), 0)} °C</span>`);
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
     }
@@ -2855,6 +2874,16 @@ class PowerPilotPanel extends HTMLElement {
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
         <p class="muted small">${h.ecoNote}${hasBattery ? "" : ` ${h.ecoNoteNoBattery}`}</p>
+        ${hasBattery ? `
+        <div class="setting">
+          <span class="setting-name">${h.ecoDuring}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${h.ecoAfter}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_after_kwh"), 1)}
+        </div>
+        <p class="muted small">${h.ecoLoadNote}${control ? "" : ` ${h.ecoLoadControlOnly}`}</p>` : ""}
         ${entityNote}`;
   }
 
@@ -3382,11 +3411,11 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="card">
         <h2>${h.title} <span class="shadow">${t.modes[a.mode] || t.modes.shadow}</span></h2>
-        <div class="plan-now">
+        ${a.eco_now && a.eco_expensive ? "" : `<div class="plan-now">
           <b>${st.state === "run" ? h.wouldRun : h.wouldRest}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
-        </div>
-        ${this._ecoLine(t, a)}
+        </div>`}
+        ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}
         ${chart}
         <div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>

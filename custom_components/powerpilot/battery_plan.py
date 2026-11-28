@@ -202,6 +202,8 @@ class BatteryPlanner:
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
+        # kWh less house use per hour from heat pump Eco (v0.38.0).
+        self._eco_cut: dict[datetime, float] = {}
         self._outdoor_c: float | None = None
         self._temp_forecast: dict[datetime, float] = {}
 
@@ -282,15 +284,21 @@ class BatteryPlanner:
         ev_w: float | None = None,
         outdoor_c: float | None = None,
         temp_forecast: dict[datetime, float] | None = None,
+        eco_cut: dict[datetime, float] | None = None,
     ) -> None:
         """Record the reading; plan again on a new hour, new prices, a new
-        charge plan or a timer."""
+        charge plan, new heat pump Eco hours or a timer."""
         self._ev_kwh = dict(ev_kwh or {})
+        self._eco_cut = dict(eco_cut or {})
         self._outdoor_c = outdoor_c
         self._temp_forecast = dict(temp_forecast or {})
         new_hour = self._sample(now, house, current_hour, prices, ev_w)
         price_key = hash(
-            (tuple(sorted(prices.items())), tuple(sorted(self._ev_kwh.items())))
+            (
+                tuple(sorted(prices.items())),
+                tuple(sorted(self._ev_kwh.items())),
+                tuple(sorted(self._eco_cut.items())),
+            )
         )
         due = (
             new_hour
@@ -443,11 +451,14 @@ class BatteryPlanner:
         solar = self._solar_by_hour(starts)
         # The house use follows the outdoor temperature ahead (v0.14.0).
         temps = temps_ahead(starts, self._temp_forecast, self._outdoor_c)
+        base = {s: self.load.estimate(_clock_hour(s), temps.get(s)) for s in starts}
+        # Heat pump Eco lowers the house use a little during Eco and clearly
+        # the hour after (v0.38.0); never below zero.
         hours = [
             PlanHour(
                 start=s,
                 price=p,
-                load_kwh=self.load.estimate(_clock_hour(s), temps.get(s)),
+                load_kwh=eco_load(base[s], self._eco_cut.get(s, 0.0)),
                 solar_kwh=solar.get(s, 0.0),
                 ev_kwh=self._ev_kwh.get(s, 0.0),
             )
@@ -481,7 +492,10 @@ class BatteryPlanner:
                 # How much of what the house needs from the battery the plan
                 # gives (v0.35.0): a heat pump goes to Eco on an expensive
                 # hour the battery can not cover.
-                "covered": cover_share(p.battery_kwh, h.load_kwh, h.solar_kwh, eta_out),
+                # Against the house use before Eco takes its part (v0.38.0),
+                # so Eco's own saving does not undo its hours.
+                "covered": cover_share(p.battery_kwh, base[h.start], h.solar_kwh, eta_out),
+                "eco_cut_kwh": round(base[h.start] - h.load_kwh, 2),
             }
             for h, p, shown in zip(hours, plan, levels)
         ]
@@ -499,6 +513,11 @@ class BatteryPlanner:
         ev_total = sum(h.ev_kwh for h in hours)
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
         self.snapshot = snap
+
+
+def eco_load(load_kwh: float, cut_kwh: float) -> float:
+    """The house use with heat pump Eco's part taken off, at least zero."""
+    return max(0.0, float(load_kwh) - max(0.0, float(cut_kwh or 0)))
 
 
 def _clock_hour(start: datetime) -> int:

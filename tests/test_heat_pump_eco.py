@@ -16,7 +16,9 @@ from custom_components.powerpilot.heat_pump_eco import (
     REASON_OFF,
     EcoControl,
     EcoHour,
+    add_cuts,
     cover_share,
+    eco_load_cut,
     eco_command,
     entity_is_eco,
     plan_eco,
@@ -212,3 +214,19 @@ def test_control_kept_over_a_restart():
     assert fresh.owned and fresh.restore_to == "Comfort"
     assert fresh.step(True, False, "select", True, "Eco", ["Comfort", "Eco"], 0) == (
         "select", "select_option", {"option": "Comfort"})
+
+
+def test_eco_load_cut_during_and_the_hour_after():
+    """v0.38.0: a little less during Eco, clearly less the hour after."""
+    h = [NOW + timedelta(hours=i) for i in range(6)]
+    cut = eco_load_cut([h[1], h[2], h[4]], 0.2, 0.5)
+    assert cut == {h[1]: 0.2, h[2]: 0.2, h[3]: 0.5, h[4]: 0.2, h[5]: 0.5}
+    assert eco_load_cut([h[1]], 0, 0.5) == {h[2]: 0.5}
+    assert eco_load_cut([h[1]], -1, 0) == {}
+    assert eco_load_cut([], 0.2, 0.5) == {}
+
+
+def test_cuts_of_two_heat_pumps_add_up():
+    a = {NOW: 0.2}
+    b = {NOW: 0.5, NOW + timedelta(hours=1): 0.3}
+    assert add_cuts(a, b, {}) == {NOW: 0.7, NOW + timedelta(hours=1): 0.3}

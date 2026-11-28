@@ -199,7 +199,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `heat_pump_eco` notice), gives back only what it set (to the earlier
   state, kept in the history store), leaves Eco turned off by hand after
   it was seen alone for the period, 10 min between Eco periods. The hub
-  runs it after the battery plan (`_update_eco`)
+  runs it after the battery plan (`_update_eco`). Since v0.38.0
+  `eco_load_cut` / `add_cuts`: Eco hours take `eco_during_kwh` (0.2) off
+  the house use in the battery plan and the hour after each Eco period
+  `eco_after_kwh` (0.5); the hub feeds the round before's Eco hours of heat
+  pumps in Control (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`),
+  `covered` is judged on the use before the cut
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
@@ -275,6 +280,26 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.38.0
+- **Running in Eco is normal.** Eco is a saving mode, not off: the heat
+  pump runs in shorter intervals and lowers its setpoint. While Eco is on
+  the heat pump's tab no longer says "Would not run now" next to a heat
+  pump that runs; it says "Eco now" and, while it runs, "runs in shorter
+  intervals, as it should in Eco".
+- **Eco in the battery plan.** The battery plan counts on a little less
+  house use during each Eco hour and clearly less in the hour after an Eco
+  period (the house sits at the lowered setpoint, the main saving). New
+  numbers `number.powerpilot_<slug>_eco_during_kwh` (0.2 kWh per hour) and
+  `number.powerpilot_<slug>_eco_after_kwh` (0.5 kWh), on the heat pump's
+  tab with a home battery. Counted only in Control with an Eco control
+  entity, and not for the hour now when Eco was not followed or was turned
+  off by hand; never below zero. Whether an hour is covered is still
+  judged on the house use before Eco, so Eco's saving does not undo its
+  own hours (pure `eco_load_cut` / `add_cuts` in `heat_pump_eco.py`).
+- New attributes: each battery plan hour `eco_cut_kwh` (the price chart's
+  Details readout says "House 2.6 kWh (Eco −0.5)"); the schedule sensor
+  `eco_during_kwh`, `eco_after_kwh`, `eco_in_battery_plan`. EN / SV.
 
 ### v0.37.0
 - **Heat pump Eco is checked.** In Control, Eco now counts as set only

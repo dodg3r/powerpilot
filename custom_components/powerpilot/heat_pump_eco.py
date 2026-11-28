@@ -21,7 +21,8 @@ pump's own integration stays in charge of everything else.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
+from typing import Iterable
 
 from .heat_pump import _norm, is_eco_state
 
@@ -31,6 +32,12 @@ COVER_SHARE = 0.8
 # Below this the house needs nothing from the battery (solar covers it).
 _NEED_KWH = 0.05
 DEFAULT_ECO_MAX_HOURS = 3.0
+# v0.38.0: what Eco takes off the house use in the battery plan (kWh per
+# hour). Eco is a saving mode (shorter run intervals, a lower setpoint), not
+# off: a little less during Eco, clearly less the hour after, while the
+# house sits at the lowered setpoint.
+DEFAULT_ECO_DURING_KWH = 0.2
+DEFAULT_ECO_AFTER_KWH = 0.5
 # At least this long between two Eco periods (the battery plan may change
 # its mind within an hour; v0.32.0 decided mid-hour re-planning is right).
 MIN_SWITCH_SECONDS = 600.0
@@ -127,6 +134,37 @@ def plan_eco(
     else:
         reason = REASON_NOT_NEEDED
     return EcoPlan(frozenset(picked), reason, now, len(uncovered))
+
+
+def eco_load_cut(
+    eco_hours: Iterable[datetime], during_kwh: float, after_kwh: float
+) -> dict[datetime, float]:
+    """kWh less house use per hour start that Eco gives (v0.38.0).
+
+    ``during_kwh`` on every Eco hour, ``after_kwh`` on the hour after each
+    Eco period (an hour that is not Eco itself). Values below zero count as
+    zero.
+    """
+    during = max(0.0, float(during_kwh or 0))
+    after = max(0.0, float(after_kwh or 0))
+    starts = set(eco_hours)
+    cut: dict[datetime, float] = {}
+    for start in starts:
+        if during:
+            cut[start] = cut.get(start, 0.0) + during
+        nxt = start + timedelta(hours=1)
+        if after and nxt not in starts:
+            cut[nxt] = cut.get(nxt, 0.0) + after
+    return {s: round(v, 3) for s, v in cut.items() if v > 0}
+
+
+def add_cuts(*cuts: dict) -> dict:
+    """Several heat pumps' cuts summed per hour start."""
+    total: dict = {}
+    for cut in cuts:
+        for start, kwh in (cut or {}).items():
+            total[start] = round(total.get(start, 0.0) + kwh, 3)
+    return total
 
 
 # ---------- Control: switching the user's Eco entity ----------
