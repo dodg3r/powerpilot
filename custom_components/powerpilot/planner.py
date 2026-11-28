@@ -345,6 +345,30 @@ def distribute_solar(
     }
 
 
+def shown_levels(
+    plan: list[PlannedHour], soc_pct: float | None
+) -> list[tuple[float, float]]:
+    """Start and end level per planned hour as the chart draws them (v0.32.0).
+
+    The planner works on a grid of levels and never below the lowest level,
+    so its first hours can start above the real level (a battery at 4 %
+    with a lowest level of 10 % "rests" at 10 %): the level line jumped up
+    at the hour now as if the battery had charged. The real level is shown
+    for the hours the plan rests from now on, and the first hour that
+    changes the level starts from it.
+    """
+    out: list[tuple[float, float]] = []
+    real = None if soc_pct is None else round(max(0.0, min(100.0, float(soc_pct))), 1)
+    held = real is not None
+    for p in plan:
+        if held and p.soc_end == p.soc_start:
+            out.append((real, real))
+            continue
+        out.append((real if held else p.soc_start, p.soc_end))
+        held = False
+    return out
+
+
 def plan_saving(
     hours: list[PlanHour], plan: list[PlannedHour], spec: BatterySpec
 ) -> float | None:

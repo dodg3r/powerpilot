@@ -354,6 +354,19 @@ class EvPlan:
         return out
 
 
+def shown_hours(
+    plan_hours: list[datetime], current_hour: datetime, known: dict[datetime, float]
+) -> list[datetime]:
+    """The hours the charge plan shows (v0.32.0): the plan's window and every
+    later hour with a known price, so a ready time does not cut the chart
+    off (the page marks the ready time instead)."""
+    last = max((h for h in known if h >= current_hour), default=None)
+    end = plan_hours[-1] + timedelta(hours=1) if plan_hours else current_hour
+    if last is not None and last + timedelta(hours=1) > end:
+        end = last + timedelta(hours=1)
+    return window_hours(current_hour, end)
+
+
 def plan_ev(
     settings: EvSettings,
     charger: EvCharger,
@@ -468,8 +481,9 @@ def plan_ev(
             "price": known.get(s),
             "effective_price": effective.get(s),
             "surplus_kwh": surplus.get(s, 0.0),
+            "after_deadline": deadline is not None and s >= deadline,
         }
-        for s in plan.hours
+        for s in shown_hours(plan.hours, current_hour, known)
     ]
     full = soc is not None and soc >= cap
 
