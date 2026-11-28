@@ -132,13 +132,13 @@ const TEXT = {
       priceNow: "Now: use {buy} · sell {sell}",
       surplus: "Surplus left today",
       surplusWorth: "{kwh} kWh: worth {sold} sold, {used} used at home",
-      note: "Solar used at home saves the total price (with markup and VAT); the surplus earns the spot price if it is sold. Heat pumps on Auto are moved onto the surplus when that is cheaper.",
+      note: "Solar used at home saves the buy price (spot with VAT, markup, grid fee and tax); the surplus earns the sell price (spot + grid benefit) if it is sold. Heat pumps on Auto are moved onto the surplus when that is cheaper. The price parts are set under Configure → Prices.",
     },
     batteryValue: {
       title: "What the battery is worth",
       homeNow: "Used at home now",
       homeToday: "Used at home today",
-      note: "Battery power used at home saves the total price (with markup and VAT). What is sold is shown for the whole house on the Overview.",
+      note: "Battery power used at home saves the buy price (spot with VAT, markup, grid fee and tax). What is sold is shown for the whole house on the Overview.",
     },
     gridValue: {
       title: "Bought and sold",
@@ -147,7 +147,7 @@ const TEXT = {
       boughtToday: "Bought today",
       soldToday: "Sold today",
       priceNow: "Now: buy {buy} · sell {sell}",
-      note: "Bought power costs the total price (with markup and VAT); sold power earns the spot price. The meter cannot tell whether the sun or the battery sells, so sales are shown for the whole house.",
+      note: "Bought power costs the buy price (spot with VAT, markup, grid fee and tax); sold power earns the sell price (spot + grid benefit). The meter cannot tell whether the sun or the battery sells, so sales are shown for the whole house. The price parts are set under Configure → Prices.",
       sourceMeter: "Today counted from the grid's energy meters.",
       sourcePower: "Today counted from the grid power. Pick the grid's energy meters under Configure for exact figures that also survive restarts.",
       sourceMixed: "Today counted partly from an energy meter and partly from the grid power.",
@@ -333,6 +333,7 @@ const TEXT = {
     evHour: "Car",
     evCharging: "Car charging (charge plan)",
     priceUnknown: "Price not known yet",
+    sellHour: "Sell {price}",
     coversEv: "Battery covers EV charging",
     coversEvNote: "Off: the battery does not discharge into the car during the charge plan's hours.",
     plannedCharging: "Planned charging",
@@ -553,13 +554,13 @@ const TEXT = {
       priceNow: "Nu: använda {buy} · sälja {sell}",
       surplus: "Överskott under resten av dagen",
       surplusWorth: "{kwh} kWh: värt {sold} sålt, {used} använt hemma",
-      note: "Solel som används hemma sparar hela priset (med påslag och moms); överskottet ger spotpriset om det säljs. Värmepumpar på Auto flyttas till överskottet när det blir billigare.",
+      note: "Solel som används hemma sparar köppriset (spotpris med moms, påslag, nätavgift och skatt); överskottet ger säljpriset (spotpris + nätnytta) om det säljs. Värmepumpar på Auto flyttas till överskottet när det blir billigare. Prisdelarna ställs in under Konfigurera → Priser.",
     },
     batteryValue: {
       title: "Vad batteriet är värt",
       homeNow: "Används hemma nu",
       homeToday: "Använt hemma i dag",
-      note: "Batterienergi som används hemma sparar hela priset (med påslag och moms). Det som säljs visas för hela huset på fliken Översikt.",
+      note: "Batterienergi som används hemma sparar köppriset (spotpris med moms, påslag, nätavgift och skatt). Det som säljs visas för hela huset på fliken Översikt.",
     },
     gridValue: {
       title: "Köpt och sålt",
@@ -568,7 +569,7 @@ const TEXT = {
       boughtToday: "Köpt i dag",
       soldToday: "Sålt i dag",
       priceNow: "Nu: köpa {buy} · sälja {sell}",
-      note: "Köpt el kostar hela priset (med påslag och moms); såld el ger spotpriset. Mätaren kan inte avgöra om det är solen eller batteriet som säljer, så försäljningen visas för hela huset.",
+      note: "Köpt el kostar köppriset (spotpris med moms, påslag, nätavgift och skatt); såld el ger säljpriset (spotpris + nätnytta). Mätaren kan inte avgöra om det är solen eller batteriet som säljer, så försäljningen visas för hela huset. Prisdelarna ställs in under Konfigurera → Priser.",
       sourceMeter: "I dag räknat från nätets energimätare.",
       sourcePower: "I dag räknat från nätets effekt. Välj nätets energimätare under Konfigurera för exakta värden som även klarar omstarter.",
       sourceMixed: "I dag räknat delvis från en energimätare och delvis från nätets effekt.",
@@ -754,6 +755,7 @@ const TEXT = {
     evHour: "Bilen",
     evCharging: "Bilen laddar (laddplan)",
     priceUnknown: "Pris inte känt än",
+    sellHour: "Sälj {price}",
     coversEv: "Batteriet täcker billaddning",
     coversEvNote: "Av: batteriet laddar inte ur till bilen under laddplanens timmar.",
     plannedCharging: "Planerad laddning",
@@ -2111,6 +2113,10 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   _columns(price, plan) {
+    // What a sold kWh earns per hour (v0.40.0), from the price sensor.
+    const sellMap = new Map((price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [])
+      .filter((h) => this._hasPrice(h.sell)).map((h) => [new Date(h.start).getTime(), h.sell]));
+    const sellAt = (start) => sellMap.get(new Date(start).getTime());
     const ev = this._evPlanKwh();
     const eco = this._ecoPlanHours();
     const ecoAt = (start) => eco.has(new Date(start).getTime());
@@ -2131,13 +2137,13 @@ class PowerPilotPanel extends HTMLElement {
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
         reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
-        eco: ecoAt(h.start),
+        eco: ecoAt(h.start), sell: sellAt(h.start),
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     return {
-      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start), eco: ecoAt(h.start) })),
+      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start), eco: ecoAt(h.start), sell: h.sell })),
       planned: false,
     };
   }
@@ -2170,6 +2176,11 @@ class PowerPilotPanel extends HTMLElement {
     const parts = [`<strong>${this._priceText(col.price, unit)}</strong>`, `<span>${when}</span>`];
     // An hour whose price is not published yet (v0.32.0).
     if (!this._hasPrice(col.price)) parts.push(`<span class="muted">${t.priceUnknown}</span>`);
+    // What a sold kWh earns the hour, when it differs from the buy price
+    // (v0.40.0; past days from the day view).
+    if (this._hasPrice(col.sell) && this._hasPrice(col.price) && Number(col.sell) !== Number(col.price)) {
+      parts.push(`<span class="muted">${t.sellHour.replace("{price}", this._priceText(col.sell, unit))}</span>`);
+    }
     if (col.day) {
       const d2 = t.day;
       if (this._hasPrice(col.imp)) parts.push(`<span>${d2.bought} ${this._num(Number(col.imp), 2)} kWh</span>`);
@@ -2489,7 +2500,7 @@ class PowerPilotPanel extends HTMLElement {
     const cols = (data.hours || []).map((h) => ({
       start: h.start, price: h.price, level: h.level, past: true, day: true,
       action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
-      imp: h.import_kwh, exp: h.export_kwh,
+      imp: h.import_kwh, exp: h.export_kwh, sell: h.sell,
     }));
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     if (!known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;

@@ -44,6 +44,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [HouseSensor(hub, entry)]
     if hub.price_entity:
         entities.append(PriceSensor(hub, entry))
+        entities.append(SellPriceSensor(hub, entry))
     if hub.planner is not None:
         entities.append(BatteryPlanSensor(hub, entry))
     for device in hub.devices:
@@ -192,7 +193,8 @@ class HouseSensor(PowerPilotEntity):
 
 
 class PriceSensor(PowerPilotEntity):
-    """Total price now (price + addition, with VAT); the hours are attributes."""
+    """Buy price now (spot with VAT, markup, grid fee and energy tax,
+    v0.40.0); the hours are attributes."""
 
     _attr_name = "Electricity price"
     _attr_icon = "mdi:cash-clock"
@@ -215,7 +217,36 @@ class PriceSensor(PowerPilotEntity):
             "min": snap.minimum,
             "max": snap.maximum,
             "average": snap.average,
+            "spot": snap.spot_current,
+            "sell": snap.sell_current,
+            "parts": self.hub.price_parts,
             "hours": snap.hours,
+        }
+
+
+class SellPriceSensor(PowerPilotEntity):
+    """What a sold kWh earns now (v0.40.0): spot + grid benefit (high or
+    low load) + any other sell addition, without VAT."""
+
+    _attr_name = "Sell price"
+    _attr_icon = "mdi:cash-plus"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "sell_price")
+
+    def _update_from_hub(self) -> None:
+        snap = self.hub.price_snapshot
+        self._attr_native_value = (
+            None if snap.sell_current is None else round(snap.sell_current, 3)
+        )
+        self._attr_native_unit_of_measurement = snap.unit
+        parts = self.hub.price_parts or {}
+        self._attr_extra_state_attributes = {
+            "spot": snap.spot_current,
+            "grid_benefit": parts.get("grid_benefit"),
+            "sell_addition": parts.get("sell_addition"),
+            "high_load": parts.get("high_load"),
         }
 
 

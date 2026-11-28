@@ -46,16 +46,12 @@
       },
       "price": {
         "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. The total price is (price + addition) × (1 + VAT).",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
         "data": {
-          "price_sensor": "Price sensor",
-          "price_addition": "Addition per kWh",
-          "price_vat": "VAT (%)"
+          "price_sensor": "Price sensor"
         },
         "data_description": {
-          "price_sensor": "Optional, but the price chart and every plan need it.",
-          "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
-          "price_vat": "0 if the sensor already includes VAT."
+          "price_sensor": "Optional, but the price chart and every plan need it."
         }
       },
       "devices": {
@@ -240,6 +236,7 @@
           "devices": "Devices",
           "cars": "Cars",
           "house": "All settings",
+          "prices": "Prices",
           "notifications": "Notifications"
         }
       },
@@ -281,16 +278,12 @@
       },
       "price": {
         "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. The total price is (price + addition) × (1 + VAT).",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
         "data": {
-          "price_sensor": "Price sensor",
-          "price_addition": "Addition per kWh",
-          "price_vat": "VAT (%)"
+          "price_sensor": "Price sensor"
         },
         "data_description": {
-          "price_sensor": "Optional, but the price chart and every plan need it.",
-          "price_addition": "Energy tax, supplier markup and grid fee per kWh, excluding VAT.",
-          "price_vat": "0 if the sensor already includes VAT."
+          "price_sensor": "Optional, but the price chart and every plan need it."
         }
       },
       "devices": {
@@ -460,6 +453,48 @@
         "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop and prices missing. Each kind can be turned off on the Settings tab of the PowerPilot page. None picked = no notifications.",
         "data": {
           "notify_services": "Phones"
+        }
+      },
+      "prices": {
+        "title": "Prices: buying",
+        "description": "What a bought kWh costs: spot price × (1 + VAT) + supplier markup + grid fee + energy tax. Enter the amounts per kWh in the price sensor's currency (kr: 0.125 = 12.5 öre), including VAT, as on your bills. The price sensor should give the spot price without VAT (Nord Pool does).",
+        "data": {
+          "price_vat": "VAT on the spot price (%)",
+          "buy_markup": "Supplier markup per kWh (incl. VAT)",
+          "buy_grid_fee": "Grid fee per kWh (incl. VAT)",
+          "buy_grid_fee_low": "Grid fee per kWh in low load (incl. VAT)",
+          "buy_energy_tax": "Energy tax per kWh (incl. VAT)"
+        },
+        "data_description": {
+          "price_vat": "25 in Sweden. 0 if the price sensor already includes VAT.",
+          "buy_markup": "Your electricity supplier's markup, for example 0.125 for 12.5 öre.",
+          "buy_grid_fee": "The grid company's transfer fee. With a time tariff: the high-load fee.",
+          "buy_grid_fee_low": "Only with a time tariff (high-load hours on the next page). Leave empty for the same fee every hour.",
+          "buy_energy_tax": "0.45 in Sweden in 2026 (36 öre + VAT)."
+        }
+      },
+      "prices_sell": {
+        "title": "Prices: selling",
+        "description": "What a sold kWh earns: spot price (without VAT) + the grid company's grid benefit for the hour + any other addition. The grid benefit is higher in the high-load hours set below; your grid company decides them (the defaults are Ellevio's: weekdays 06–22, November to March).",
+        "data": {
+          "sell_grid_benefit_high": "Grid benefit per kWh, high load",
+          "sell_grid_benefit_low": "Grid benefit per kWh, low load",
+          "sell_addition": "Other addition per sold kWh",
+          "peak_months": "High-load months",
+          "peak_weekdays": "High-load weekdays",
+          "peak_start": "High load from",
+          "peak_end": "High load until",
+          "peak_holidays_low": "Public holidays are low load"
+        },
+        "data_description": {
+          "sell_grid_benefit_high": "Ellevio: 0.063 (6.3 öre).",
+          "sell_grid_benefit_low": "Ellevio: 0.051 (5.1 öre).",
+          "sell_addition": "For example a supplier's bonus (+) or fee (−) per sold kWh. Usually 0.",
+          "peak_months": "Months with high load. None: every hour is low load.",
+          "peak_weekdays": "Days with high load.",
+          "peak_start": "The first high-load hour.",
+          "peak_end": "The end of the last high-load hour (24:00 = midnight). Before the start: runs past midnight.",
+          "peak_holidays_low": "Swedish public holidays and Midsummer, Christmas and New Year's Eve count as low load."
         }
       }
     },

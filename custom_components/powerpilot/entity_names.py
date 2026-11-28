@@ -22,6 +22,7 @@ NAMES_SV = {
     # PowerPilot itself
     "House": "Huset",
     "Electricity price": "Elpris",
+    "Sell price": "Säljpris",
     "Battery plan": "Batteriplan",
     "Main fuse": "Huvudsäkring",
     "House picture": "Husbild",

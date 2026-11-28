@@ -26,11 +26,7 @@ from .const import (
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
-    CONF_PRICE_ADDITION,
-    CONF_PRICE_VAT,
     CONF_SOLAR_POWER,
-    DEFAULT_PRICE_ADDITION,
-    DEFAULT_PRICE_VAT,
     DOMAIN,
 )
 from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
@@ -131,9 +127,7 @@ async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
         for key, entity in (("import", ids.import_energy), ("export", ids.export_energy)):
             if entity and sums.get(entity):
                 energy[key] = energy_changes(sums[entity])
-    addition = float(hub.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION)
-    vat = float(hub.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT)
-    stat_hours = stats_hours(starts, rows, ids, addition, vat, energy)
+    stat_hours = stats_hours(starts, rows, ids, hub.price_settings, energy)
     result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
     result["hours"] = with_followed(result.get("hours"))
     today = dt_util.now().date()

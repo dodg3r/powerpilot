@@ -29,14 +29,10 @@ from .const import (
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_POWER,
     CONF_NOTIFY_SERVICES,
-    CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
     CONF_OUTDOOR_TEMP,
-    CONF_PRICE_VAT,
     CONF_WEATHER,
     WEATHER_REFRESH_SECONDS,
-    DEFAULT_PRICE_ADDITION,
-    DEFAULT_PRICE_VAT,
     PRICE_REFRESH_SECONDS,
     PRICE_RETRY_SECONDS,
     PRICE_RETRY_TRIES,
@@ -151,7 +147,15 @@ from .solar_surplus import (
     surplus_by_hour,
 )
 from .phases import PHASE_VOLTAGE, phase_attributes
-from .price import PriceSnapshot, build_snapshot, keep_known_prices, price_level, total_prices
+from .price import (
+    PriceSnapshot,
+    build_snapshot,
+    buy_prices,
+    keep_known_prices,
+    price_level,
+    price_settings,
+    sell_prices,
+)
 from .heat_pump_power import (
     PowerControl,
     controls_eco,
@@ -527,6 +531,10 @@ class PowerPilotHub:
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
         self._raw_prices: dict[datetime, float] = {}
+        # What a sold kWh earns per hour (v0.40.0).
+        self._sell_prices: dict[datetime, float] = {}
+        self.price_settings = price_settings(self.config)
+        self.price_parts: dict = {}
         self._price_source = PRICE_SOURCE_NOT_MAPPED
         self._listeners: list[Callable[[], None]] = []
         self._refresh_pending = False
@@ -980,8 +988,8 @@ class PowerPilotHub:
         worth of the solar used at home and sold today (v0.15.0)."""
         house = self.house_snapshot
         outdoor = self.outdoor_temp()
-        # The spot price is what sold solar earns.
-        self.export_price = self._raw_prices.get(current_hour)
+        # The sell price (spot + grid benefit, v0.40.0) is what sold power earns.
+        self.export_price = self._sell_prices.get(current_hour)
         if self.planner is None and house is not None:
             self._hourly_load.add(now, current_hour, house.house_w, outdoor)
         # Bought and sold: from the energy meters where set (v0.33.0), else
@@ -1029,7 +1037,7 @@ class PowerPilotHub:
         }
         self.surplus = surplus_by_hour(solar, load)
         self.surplus_today = surplus_ahead(
-            self.surplus, prices, self._raw_prices, dt_util.as_local(current_hour).date()
+            self.surplus, prices, self._sell_prices, dt_util.as_local(current_hour).date()
         )
 
     @callback
@@ -1037,16 +1045,18 @@ class PowerPilotHub:
         for device in self.devices:
             device.read()
         self.house_snapshot = self.house.read()
-        prices = total_prices(
-            self._raw_prices,
-            float(self.config.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION),
-            float(self.config.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
-        )
+        # Buy and sell prices from their parts (v0.40.0): the buy price for
+        # what is bought (plans, costs), the sell price for what is sold.
+        self.price_settings = price_settings(self.config)
+        prices = buy_prices(self._raw_prices, self.price_settings, dt_util.as_local)
+        self._sell_prices = sell_prices(self._raw_prices, self.price_settings, dt_util.as_local)
         now = dt_util.now()
         current_hour = hour_start(now)
         self.price_snapshot = build_snapshot(
-            prices, current_hour, self._price_unit(), self._price_source
+            prices, current_hour, self._price_unit(), self._price_source,
+            sell=self._sell_prices, spot=self._raw_prices,
         )
+        self.price_parts = self.price_settings.parts(dt_util.as_local(current_hour))
         self._log_change(
             "price", (self._price_source, len(self.price_snapshot.hours)),
             "Price snapshot: source %s, %d hours ahead, now %s",
@@ -1063,7 +1073,7 @@ class PowerPilotHub:
             _LOGGER.exception("Solar surplus failed")
         for device in self.devices:
             try:
-                device.update_plan(current_hour, prices, self.surplus, self._raw_prices)
+                device.update_plan(current_hour, prices, self.surplus, self._sell_prices)
             except Exception:  # noqa: BLE001 - a schedule must never stop the hub
                 _LOGGER.exception("Heat pump schedule failed")
             plan = device.plan
@@ -1089,6 +1099,7 @@ class PowerPilotHub:
                     now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w,
                     self.outdoor_temp(), self._temp_forecast,
                     eco_cut=self.eco_load_cuts(current_hour),
+                    sell=self._sell_prices,
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
@@ -1321,7 +1332,7 @@ class PowerPilotHub:
         start = self._hour_meter.start
         done = self._hour_meter.add(
             now, current_hour, values, prices.get(current_hour),
-            self._raw_prices.get(current_hour),
+            self._sell_prices.get(current_hour),
             house.battery_soc if house else None,
         )
         # The energy meters' increases go to the hour now (v0.33.0).
@@ -1687,7 +1698,7 @@ class PowerPilotHub:
         for device in chargers:
             device.sun = self._sun_info(now, device)
             changed = device.update_ev(
-                now, current_hour, prices, self.surplus, self._raw_prices, house, mono
+                now, current_hour, prices, self.surplus, self._sell_prices, house, mono
             )
             for key in changed:
                 _LOGGER.info("EV %s: %s turned off", device.slug, key)

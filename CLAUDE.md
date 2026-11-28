@@ -71,8 +71,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `hub.py` — `PowerPilotHub`: tracks mapped entities, re-reads prices
   (10 min, on change), builds snapshots, notifies entities
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
-- `price.py` — total price (price + addition) × (1 + VAT), levels, chart
-  snapshot, `keep_known_prices` (an empty read keeps today's known prices);
+- `price.py` — buy and sell prices from their parts (v0.40.0,
+  `PriceSettings`: buy = spot × (1 + VAT) + markup + grid fee (high / low
+  load) + energy tax, all with VAT; sell = spot + grid benefit (high / low
+  load) + sell addition; `PeakWindow` months / weekdays / hours / Swedish
+  holidays, Ellevio's by default; `price_settings` reads the entry and
+  turns the old addition into the markup until Prices is saved), levels,
+  chart snapshot, `keep_known_prices` (an empty read keeps today's known prices);
   `price_source.py` (from EV Smart Charger) reads the sensor. The hub
   re-reads every 30 s (up to 10 min), on Home Assistant started and on the
   Nord Pool service registered while it has no prices at start (v0.12.0)
@@ -243,6 +248,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   its size and powers), other). The options flow opens with a menu: Devices
   (the list only) or All settings (grid → price); both store in
   `entry.options` (merged over `entry.data`), keeping what they did not touch.
+  Since v0.40.0 the price step only picks the sensor; Configure → Prices
+  (`prices` → `prices_sell`) holds the buy and sell parts and the high-load
+  window.
   Required fields (v0.27.0): a field a device can not do without is
   `vol.Required` (`REQUIRED_KEYS`, Home Assistant shows an asterisk); where
   one of two fields is needed both labels end in " *" and their
@@ -294,6 +302,44 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.40.0
+- **Real buy and sell prices, without helpers.** The price sensor still
+  gives the spot price; what a kWh really costs and earns is set under the
+  new **Configure → Prices** (two pages):
+  - Buying: spot × (1 + VAT) + supplier markup + grid fee + energy tax.
+    The amounts are entered with VAT, as on the bills; an optional
+    low-load grid fee for a time tariff.
+  - Selling: spot (without VAT) + the grid company's grid benefit
+    (nätnytta), high load or low load, + an optional other addition per
+    sold kWh.
+  - High load: months, weekdays, from / until (hourly, past midnight
+    when the end is before the start) and public holidays as low load
+    (Swedish holidays and Midsummer, Christmas and New Year's Eve). The
+    defaults are Ellevio's: weekdays 06–22, November to March. A new setup
+    starts from the maintainer's Tibber + Ellevio numbers (VAT 25 %, markup
+    0.125, grid fee 0.26, energy tax 0.45, grid benefit 0.063 / 0.051).
+  Pure `PriceSettings` / `PeakWindow` / `price_settings` in `price.py`.
+- The setup's and All settings' price step only picks the sensor. A setup
+  from before v0.40.0 keeps exactly its price ((spot + addition) × (1 +
+  VAT), sold at the spot price) until Prices is saved; the form then starts
+  from the old addition as the markup with VAT (same buy price).
+- **The sell price is used wherever power is sold**: Sold and the day
+  history (also past days from the statistics: the spot price is worked
+  back from the buy price), the solar and battery worth, solar surplus
+  hours for heat pumps on Auto and EV chargers, and the battery plan:
+  exported solar earns the sell price (`PlanHour.sell_price`), so storing
+  solar costs what it would have sold for, and the plan's saving and the
+  measured saving count lost or won sales (`actual_saving` /
+  `planned_saving` take the sell price). Planning against the buy price
+  is unchanged.
+- New `sensor.powerpilot_sell_price` (Säljpris) with `spot`,
+  `grid_benefit`, `sell_addition`, `high_load`. `sensor.powerpilot_price`
+  (the buy price) has new attributes `spot`, `sell`, `parts` and `sell` per
+  hour; battery plan hours have `sell`; day log hours have `sell`.
+- PowerPilot page: tapping an hour in the price chart also shows the sell
+  price ("Sell 1.06 kr/kWh" / "Sälj"). The Bought and sold, solar and
+  battery notes say buy price and sell price. EN / SV.
 
 ### v0.39.0
 - **Past battery hours are judged against the plan from when the hour

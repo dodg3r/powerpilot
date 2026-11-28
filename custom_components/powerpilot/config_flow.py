@@ -56,12 +56,28 @@ from .const import (
     CONF_PRICE_ADDITION,
     CONF_PRICE_SENSOR,
     CONF_PRICE_VAT,
+    CONF_BUY_ENERGY_TAX,
+    CONF_BUY_GRID_FEE,
+    CONF_BUY_GRID_FEE_LOW,
+    CONF_BUY_MARKUP,
+    CONF_PEAK_END,
+    CONF_PEAK_HOLIDAYS_LOW,
+    CONF_PEAK_MONTHS,
+    CONF_PEAK_START,
+    CONF_PEAK_WEEKDAYS,
+    CONF_SELL_ADDITION,
+    CONF_SELL_BENEFIT_HIGH,
+    CONF_SELL_BENEFIT_LOW,
+    DEFAULT_BUY_ENERGY_TAX,
+    DEFAULT_BUY_GRID_FEE,
+    DEFAULT_BUY_MARKUP,
+    DEFAULT_PRICES_VAT,
+    DEFAULT_SELL_BENEFIT_HIGH,
+    DEFAULT_SELL_BENEFIT_LOW,
     CONF_SOLAR_POWER,
     DEFAULT_BATTERY_CAPACITY,
     DEFAULT_BATTERY_MAX_POWER,
     DEFAULT_NAME,
-    DEFAULT_PRICE_ADDITION,
-    DEFAULT_PRICE_VAT,
     DEVICE_TYPE_BOOL_KEYS,
     DEVICE_TYPE_KEYS,
     DEVICE_TYPE_LIST_KEYS,
@@ -112,6 +128,7 @@ from .const import (
     CONF_BATTERY_PHASE_POWERS,
 )
 from .grid_energy import energy_dashboard_grid
+from .price import WEEKDAY_KEYS, price_settings
 from .devices import (
     clean_device,
     device_errors,
@@ -187,6 +204,10 @@ _LABELS = {
         "fuse_adjust": "Show and limit the chargers",
         "fuse_display": "Only show (the chargers are not limited)",
         "fuse_none": "Off",
+        "months": ["January", "February", "March", "April", "May", "June", "July",
+                   "August", "September", "October", "November", "December"],
+        "weekdays": ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+                     "Saturday", "Sunday"],
     },
     "sv": {
         "done": "Klar",
@@ -208,6 +229,10 @@ _LABELS = {
         "fuse_adjust": "Visa och begränsa laddarna",
         "fuse_display": "Bara visa (laddarna begränsas inte)",
         "fuse_none": "Av",
+        "months": ["januari", "februari", "mars", "april", "maj", "juni", "juli",
+                   "augusti", "september", "oktober", "november", "december"],
+        "weekdays": ["måndag", "tisdag", "onsdag", "torsdag", "fredag",
+                     "lördag", "söndag"],
     },
 }
 
@@ -316,39 +341,185 @@ def normalize_house(user_input: dict) -> dict:
 
 
 def price_schema(current: dict | None = None) -> vol.Schema:
+    """The price sensor (setup and All settings). Its parts live under
+    Configure -> Prices since v0.40.0."""
     current = current or {}
     marker, sel = _entity_field(CONF_PRICE_SENSOR, current, SENSOR_DOMAINS)
-    addition = current.get(CONF_PRICE_ADDITION)
-    vat = current.get(CONF_PRICE_VAT)
+    return vol.Schema({marker: sel})
+
+
+def normalize_price(user_input: dict) -> dict:
+    return {CONF_PRICE_SENSOR: user_input.get(CONF_PRICE_SENSOR) or None}
+
+
+def _money(minimum: float = 0) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=minimum, max=10, step=0.001, mode=selector.NumberSelectorMode.BOX
+        )
+    )
+
+
+def price_defaults(current: dict) -> dict:
+    """What the Prices forms start from (v0.40.0): the saved parts; a setup
+    from before v0.40.0 its addition as the markup (with VAT, the same buy
+    price) and zero for the rest; a new setup a Swedish example."""
+    if current.get(CONF_BUY_MARKUP) is not None:
+        return dict(current)
+    if current.get(CONF_PRICE_ADDITION) or current.get(CONF_PRICE_VAT):
+        legacy = price_settings(current)
+        return {
+            **current,
+            CONF_PRICE_VAT: legacy.vat_percent,
+            CONF_BUY_MARKUP: round(legacy.markup, 4),
+            CONF_BUY_GRID_FEE: 0.0,
+            CONF_BUY_ENERGY_TAX: 0.0,
+            CONF_SELL_BENEFIT_HIGH: 0.0,
+            CONF_SELL_BENEFIT_LOW: 0.0,
+        }
+    return {
+        **current,
+        CONF_PRICE_VAT: DEFAULT_PRICES_VAT,
+        CONF_BUY_MARKUP: DEFAULT_BUY_MARKUP,
+        CONF_BUY_GRID_FEE: DEFAULT_BUY_GRID_FEE,
+        CONF_BUY_ENERGY_TAX: DEFAULT_BUY_ENERGY_TAX,
+        CONF_SELL_BENEFIT_HIGH: DEFAULT_SELL_BENEFIT_HIGH,
+        CONF_SELL_BENEFIT_LOW: DEFAULT_SELL_BENEFIT_LOW,
+    }
+
+
+def buy_schema(current: dict) -> vol.Schema:
+    """Configure -> Prices, step 1: what a bought kWh costs."""
+    d = price_defaults(current)
+    low = d.get(CONF_BUY_GRID_FEE_LOW)
     return vol.Schema(
         {
-            marker: sel,
+            vol.Optional(CONF_PRICE_VAT, default=float(d.get(CONF_PRICE_VAT) or 0)):
+                selector.NumberSelector(
+                    selector.NumberSelectorConfig(
+                        min=0, max=50, step=0.5, mode=selector.NumberSelectorMode.BOX
+                    )
+                ),
+            vol.Optional(CONF_BUY_MARKUP, default=float(d.get(CONF_BUY_MARKUP) or 0)): _money(),
+            vol.Optional(CONF_BUY_GRID_FEE, default=float(d.get(CONF_BUY_GRID_FEE) or 0)): _money(),
             vol.Optional(
-                CONF_PRICE_ADDITION,
-                default=DEFAULT_PRICE_ADDITION if addition is None else addition,
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=10, step=0.01, mode=selector.NumberSelectorMode.BOX
-                )
-            ),
+                CONF_BUY_GRID_FEE_LOW,
+                description={"suggested_value": low} if low is not None else None,
+            ): _money(),
             vol.Optional(
-                CONF_PRICE_VAT, default=DEFAULT_PRICE_VAT if vat is None else vat
-            ): selector.NumberSelector(
-                selector.NumberSelectorConfig(
-                    min=0, max=50, step=1, mode=selector.NumberSelectorMode.BOX
-                )
-            ),
+                CONF_BUY_ENERGY_TAX, default=float(d.get(CONF_BUY_ENERGY_TAX) or 0)
+            ): _money(),
         }
     )
 
 
-def normalize_price(user_input: dict) -> dict:
+def normalize_buy(user_input: dict) -> dict:
+    def num(key):
+        try:
+            return max(0.0, float(user_input.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    low = user_input.get(CONF_BUY_GRID_FEE_LOW)
+    try:
+        low = None if low in (None, "") else max(0.0, float(low))
+    except (TypeError, ValueError):
+        low = None
     return {
-        CONF_PRICE_SENSOR: user_input.get(CONF_PRICE_SENSOR) or None,
-        CONF_PRICE_ADDITION: float(
-            user_input.get(CONF_PRICE_ADDITION) or DEFAULT_PRICE_ADDITION
-        ),
-        CONF_PRICE_VAT: float(user_input.get(CONF_PRICE_VAT) or DEFAULT_PRICE_VAT),
+        CONF_PRICE_VAT: num(CONF_PRICE_VAT),
+        CONF_BUY_MARKUP: num(CONF_BUY_MARKUP),
+        CONF_BUY_GRID_FEE: num(CONF_BUY_GRID_FEE),
+        CONF_BUY_GRID_FEE_LOW: low,
+        CONF_BUY_ENERGY_TAX: num(CONF_BUY_ENERGY_TAX),
+        # The old single addition is replaced by the parts.
+        CONF_PRICE_ADDITION: 0.0,
+    }
+
+
+_HOURS = [f"{h:02d}:00" for h in range(24)]
+_END_HOURS = [f"{h:02d}:00" for h in range(1, 25)]
+
+
+def sell_schema(current: dict, labels: dict) -> vol.Schema:
+    """Configure -> Prices, step 2: what a sold kWh earns, and the grid
+    company's high-load hours."""
+    d = price_defaults(current)
+    window = price_settings({**d, CONF_BUY_MARKUP: 0}).window
+    months = [str(m) for m in range(1, 13) if m in window.months]
+    days = [WEEKDAY_KEYS[i] for i in range(7) if i in window.weekdays]
+    start = f"{window.start:02d}:00"
+    end = f"{(window.end or 24):02d}:00"
+    return vol.Schema(
+        {
+            vol.Optional(
+                CONF_SELL_BENEFIT_HIGH, default=float(d.get(CONF_SELL_BENEFIT_HIGH) or 0)
+            ): _money(),
+            vol.Optional(
+                CONF_SELL_BENEFIT_LOW, default=float(d.get(CONF_SELL_BENEFIT_LOW) or 0)
+            ): _money(),
+            vol.Optional(
+                CONF_SELL_ADDITION, default=float(d.get(CONF_SELL_ADDITION) or 0)
+            ): _money(-10),
+            vol.Optional(CONF_PEAK_MONTHS, default=months): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        {"value": str(m), "label": labels["months"][m - 1]}
+                        for m in range(1, 13)
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Optional(CONF_PEAK_WEEKDAYS, default=days): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=[
+                        {"value": key, "label": labels["weekdays"][i]}
+                        for i, key in enumerate(WEEKDAY_KEYS)
+                    ],
+                    multiple=True,
+                    mode=selector.SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Optional(CONF_PEAK_START, default=start): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_HOURS, mode=selector.SelectSelectorMode.DROPDOWN
+                )
+            ),
+            vol.Optional(CONF_PEAK_END, default=end): selector.SelectSelector(
+                selector.SelectSelectorConfig(
+                    options=_END_HOURS, mode=selector.SelectSelectorMode.DROPDOWN
+                )
+            ),
+            vol.Optional(
+                CONF_PEAK_HOLIDAYS_LOW, default=window.holidays_low
+            ): selector.BooleanSelector(),
+        }
+    )
+
+
+def normalize_sell(user_input: dict) -> dict:
+    def num(key, minimum=0.0):
+        try:
+            return max(minimum, float(user_input.get(key) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    months = [
+        str(m) for m in user_input.get(CONF_PEAK_MONTHS) or []
+        if str(m).isdigit() and 1 <= int(m) <= 12
+    ]
+    days = [d for d in user_input.get(CONF_PEAK_WEEKDAYS) or [] if d in WEEKDAY_KEYS]
+    start = user_input.get(CONF_PEAK_START)
+    end = user_input.get(CONF_PEAK_END)
+    return {
+        CONF_SELL_BENEFIT_HIGH: num(CONF_SELL_BENEFIT_HIGH),
+        CONF_SELL_BENEFIT_LOW: num(CONF_SELL_BENEFIT_LOW),
+        CONF_SELL_ADDITION: num(CONF_SELL_ADDITION, -10.0),
+        CONF_PEAK_MONTHS: sorted(months, key=int),
+        CONF_PEAK_WEEKDAYS: [d for d in WEEKDAY_KEYS if d in days],
+        CONF_PEAK_START: start if start in _HOURS else "06:00",
+        CONF_PEAK_END: end if end in _END_HOURS else "22:00",
+        CONF_PEAK_HOLIDAYS_LOW: bool(user_input.get(CONF_PEAK_HOLIDAYS_LOW, True)),
     }
 
 
@@ -732,7 +903,26 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
 
     async def async_step_init(self, user_input: dict | None = None):
         return self.async_show_menu(
-            step_id="init", menu_options=["devices", "cars", "house", "notifications"]
+            step_id="init",
+            menu_options=["devices", "cars", "house", "prices", "notifications"],
+        )
+
+    async def async_step_prices(self, user_input: dict | None = None):
+        """The parts of the buy price (v0.40.0), then the sell price."""
+        if user_input is not None:
+            self._data.update(normalize_buy(user_input))
+            return await self.async_step_prices_sell()
+        return self.async_show_form(
+            step_id="prices", data_schema=buy_schema(self._current())
+        )
+
+    async def async_step_prices_sell(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_sell(user_input))
+            return self._save(self._data)
+        return self.async_show_form(
+            step_id="prices_sell",
+            data_schema=sell_schema(self._current(), _labels(self.hass)),
         )
 
     async def async_step_cars(self, user_input: dict | None = None):

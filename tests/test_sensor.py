@@ -3,6 +3,8 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+import pytest
+
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.util import dt as dt_util
@@ -172,6 +174,40 @@ async def test_price_sensor(hass):
     assert price.attributes["unit_of_measurement"] == "SEK/kWh"
     assert len(price.attributes["hours"]) == 24 - hour
     assert price.attributes["source"] == "attributes"
+
+
+async def test_buy_and_sell_price_sensors(hass):
+    """v0.40.0: buy and sell prices from their parts."""
+    today = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    raw = [
+        {"start": (today + timedelta(hours=h)).isoformat(), "value": 1.0 + h / 10}
+        for h in range(24)
+    ]
+    hass.states.async_set(
+        "sensor.nordpool", "1.0", {"raw_today": raw, "unit_of_measurement": "SEK/kWh"}
+    )
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_PRICE_VAT: 25,
+        "buy_markup": 0.125,
+        "buy_grid_fee": 0.26,
+        "buy_energy_tax": 0.45,
+        "sell_grid_benefit_high": 0.063,
+        "sell_grid_benefit_low": 0.051,
+        # No high-load months: every hour is low load.
+        "peak_months": [],
+        CONF_HP_RUNNING: None,
+    })
+    spot = 1.0 + dt_util.now().hour / 10
+    price = hass.states.get("sensor.powerpilot_price")
+    assert float(price.state) == pytest.approx(spot * 1.25 + 0.835, abs=1e-3)
+    assert price.attributes["spot"] == pytest.approx(spot)
+    assert price.attributes["parts"]["high_load"] is False
+    assert price.attributes["hours"][0]["sell"] == pytest.approx(spot + 0.051, abs=1e-4)
+    sell = hass.states.get("sensor.powerpilot_sell_price")
+    assert float(sell.state) == pytest.approx(spot + 0.051, abs=1e-3)
+    assert sell.attributes["grid_benefit"] == 0.051
 
 
 def _price_state(hass):

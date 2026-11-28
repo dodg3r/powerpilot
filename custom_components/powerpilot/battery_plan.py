@@ -56,6 +56,7 @@ from .planner import (
     hour_start_plan,
     plan_battery,
     plan_saving,
+    surplus_export,
     shown_levels,
 )
 from .price import price_level
@@ -210,6 +211,7 @@ class BatteryPlanner:
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
+        self._sell: dict[datetime, float] = {}
         # kWh less house use per hour from heat pump Eco (v0.38.0).
         self._eco_cut: dict[datetime, float] = {}
         self._outdoor_c: float | None = None
@@ -299,9 +301,12 @@ class BatteryPlanner:
         outdoor_c: float | None = None,
         temp_forecast: dict[datetime, float] | None = None,
         eco_cut: dict[datetime, float] | None = None,
+        sell: dict[datetime, float] | None = None,
     ) -> None:
         """Record the reading; plan again on a new hour, new prices, a new
-        charge plan, new heat pump Eco hours or a timer."""
+        charge plan, new heat pump Eco hours or a timer. ``sell`` (v0.40.0):
+        what a sold kWh earns per hour."""
+        self._sell = dict(sell or {})
         self._ev_kwh = dict(ev_kwh or {})
         self._eco_cut = dict(eco_cut or {})
         self._outdoor_c = outdoor_c
@@ -310,6 +315,7 @@ class BatteryPlanner:
         price_key = hash(
             (
                 tuple(sorted(prices.items())),
+                tuple(sorted(self._sell.items())),
                 tuple(sorted(self._ev_kwh.items())),
                 tuple(sorted(self._eco_cut.items())),
             )
@@ -371,6 +377,7 @@ class BatteryPlanner:
             price,
             None if hour.grid_w is None else hour.grid_w / 1000,
             None if hour.battery_w is None else hour.battery_w / 1000,
+            self._sell.get(hour.start),
         )
         self._days = add_hour(
             self._days,
@@ -488,6 +495,7 @@ class BatteryPlanner:
                 load_kwh=eco_load(base[s], self._eco_cut.get(s, 0.0)),
                 solar_kwh=solar.get(s, 0.0),
                 ev_kwh=self._ev_kwh.get(s, 0.0),
+                sell_price=self._sell.get(s, 0.0),
             )
             for s, p in upcoming
         ]
@@ -504,6 +512,7 @@ class BatteryPlanner:
             {
                 "start": h.start.isoformat(),
                 "price": h.price,
+                "sell": h.sell_price,
                 "level": price_level(h.price, values),
                 "action": p.action,
                 "reason": p.reason,
@@ -539,7 +548,8 @@ class BatteryPlanner:
             snap.hour_plan = self._hour_plan
             self._planned_soc = plan[0].soc_end
             self._planned_saving = planned_saving(
-                hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh
+                hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh,
+                hours[0].sell_price, surplus_export(hours[0]), plan[0].export_kwh,
             )
         snap.saving = plan_saving(hours, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None

@@ -6,6 +6,9 @@ from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from custom_components.powerpilot.day_history import HourMeter, StatIds, stats_hours
+from custom_components.powerpilot.price import price_settings
+
+LEGACY = price_settings({"price_addition": 0.48, "price_vat": 25})
 from custom_components.powerpilot.grid_energy import (
     GridMeters,
     MeterDelta,
@@ -110,10 +113,10 @@ def test_stats_hours_take_the_meters():
         "sensor.price": [{"start": utc.isoformat(), "mean": 2.5}],
         "sensor.grid": [{"start": utc.isoformat(), "mean": 1000.0}],
     }
-    out = stats_hours([start], rows, ids, 0.48, 25, {"import": {utc: 1.4}, "export": {utc: 0.2}})
+    out = stats_hours([start], rows, ids, LEGACY, {"import": {utc: 1.4}, "export": {utc: 0.2}})
     hour = out[start]
     assert hour["import_kwh"] == 1.4 and hour["export_kwh"] == 0.2
     assert hour["import_cost"] == 3.5
     # Only meters, no power: the hour still exists.
-    only = stats_hours([start], {}, StatIds(), 0.48, 25, {"import": {utc: 0.9}})
+    only = stats_hours([start], {}, StatIds(), LEGACY, {"import": {utc: 0.9}})
     assert only[start]["import_kwh"] == 0.9
