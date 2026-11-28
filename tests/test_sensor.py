@@ -360,6 +360,23 @@ async def test_planner_settings_are_numbers(hass):
     assert all(h["soc"] >= 20 for h in plan.attributes["hours"])
 
 
+async def test_battery_energy_in_kwh(hass):
+    """v0.36.0: the level and the battery size give the energy in kWh."""
+    await _setup_planner(hass)
+    await _shadow(hass)
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["battery_energy_kwh"] == 5.0
+    battery = hass.states.get("sensor.powerpilot_battery_status")
+    assert battery.attributes["capacity_kwh"] == 10
+    assert battery.attributes["energy_kwh"] == 5.0
+    assert battery.attributes["usable_kwh"] == 4.0
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    hours = plan.attributes["hours"]
+    assert hours
+    for h in hours:
+        assert h["soc_kwh"] == round(h["soc"] / 100 * 10, 2)
+
+
 async def test_no_setting_numbers_without_planner(hass):
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     assert hass.states.get("number.powerpilot_max_battery_cycles") is None

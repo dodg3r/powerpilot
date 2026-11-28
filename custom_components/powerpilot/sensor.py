@@ -18,6 +18,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.util import dt as dt_util
 
+from .battery_energy import stored_kwh, usable_kwh, with_energy
 from .entity_names import localize_entities
 from .const import (
     CONF_HP_ECO_CONTROL,
@@ -119,6 +120,10 @@ class HouseSensor(PowerPilotEntity):
             "solar_w": house.solar_w if house else None,
             "battery_w": house.battery_w if house else None,
             "battery_soc": house.battery_soc if house else None,
+            # Energy in the home battery from its level and size (v0.36.0).
+            "battery_energy_kwh": stored_kwh(
+                house.battery_soc if house else None, self.hub.battery_capacity_kwh
+            ),
             "situation": describe(house) if house else None,
             # Solar used in the house and sold (v0.13.0), also without a battery.
             # Since v0.19.0 export is split: solar only up to what is left
@@ -250,6 +255,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             return
         self._attr_native_value = snap.action
         planner = self.hub.planner
+        capacity = planner.spec.capacity_kwh if planner else None
         self._attr_extra_state_attributes = {
             "mode": self.hub.battery_mode,
             "reason": snap.reason,
@@ -271,8 +277,8 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "covers_ev": planner.covers_ev if planner else None,
             "unit": self.hub.price_unit,
             "updated": snap.updated.isoformat() if snap.updated else None,
-            "hours": snap.hours,
-            "history": with_followed(snap.history),
+            "hours": with_energy(snap.hours, capacity),
+            "history": with_energy(with_followed(snap.history), capacity),
             "days": snap.days,
         }
 
@@ -334,6 +340,13 @@ class DeviceStatusSensor(DeviceEntity):
             )
         elif self.device.type == "battery":
             attributes["level"] = snap.level
+            # Energy left in kWh from the level and the battery size (v0.36.0).
+            capacity = self.hub.battery_capacity_kwh
+            attributes["capacity_kwh"] = capacity
+            attributes["energy_kwh"] = stored_kwh(snap.level, capacity)
+            attributes["usable_kwh"] = usable_kwh(
+                snap.level, capacity, self.hub.battery_min_soc
+            )
         elif self.device.type == "car":
             # Car (v0.17.0): home / away / connected, and the charger it is on.
             attributes.update(

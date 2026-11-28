@@ -107,6 +107,7 @@ const TEXT = {
     heatPump: "Heat pump",
     deviceTypes: { heat_pump: "Heat pump", ev_charger: "EV charger", car: "Car", solar: "Solar panels", battery: "Home battery", other: "Device" },
     level: "Level",
+    usableEnergy: "Usable above lowest level",
     forecastToday: "Forecast today",
     forecastTomorrow: "Forecast tomorrow",
     selfUse: "Used at home now",
@@ -497,6 +498,7 @@ const TEXT = {
     heatPump: "Värmepump",
     deviceTypes: { heat_pump: "Värmepump", ev_charger: "Elbilsladdare", car: "Bil", solar: "Solceller", battery: "Hemmabatteri", other: "Enhet" },
     level: "Nivå",
+    usableEnergy: "Användbart över lägsta nivå",
     forecastToday: "Prognos i dag",
     forecastTomorrow: "Prognos i morgon",
     selfUse: "Används hemma nu",
@@ -2058,11 +2060,11 @@ class PowerPilotPanel extends HTMLElement {
         .slice(-keep)
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
-          actual: h.actual, soc: h.soc, followed: h.followed,
+          actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed,
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
+        reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
         eco: ecoAt(h.start),
       }));
       return { cols: history.concat(upcoming), planned: true };
@@ -2121,9 +2123,11 @@ class PowerPilotPanel extends HTMLElement {
         ? `<span class="act a-${col.kind}">${col.planLabel}</span>` : `<span>${col.planLabel}</span>`);
     }
     // The battery level: planned at the end of a coming hour, measured at
-    // the end of a past one (v0.13.0, was a bare percentage).
+    // the end of a past one (v0.13.0, was a bare percentage). Details also
+    // give the energy in the battery in kWh (v0.36.0).
     if (this._hasPrice(col.soc)) {
-      const text = (col.past ? t.socMeasured : t.socPlanned).replace("{soc}", this._num(Number(col.soc), 0));
+      let text = (col.past ? t.socMeasured : t.socPlanned).replace("{soc}", this._num(Number(col.soc), 0));
+      if (this._details && this._hasPrice(col.socKwh)) text += ` (${this._num(Number(col.socKwh), 1)} kWh)`;
       parts.push(`<span>${text}</span>`);
     }
     // Details: the estimated house use and solar the plan counts on.
@@ -3745,6 +3749,8 @@ class PowerPilotPanel extends HTMLElement {
     const kwhOf = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "–" : `${this._num(Number(v), 1)} kWh`);
     if (device.type === "battery") {
       tiles.push([t.level, a.level === null || a.level === undefined ? "–" : `${this._num(Number(a.level), 0)} %`]);
+      // What the house can still take from it before the plan's lowest level (v0.36.0).
+      if (this._hasPrice(a.usable_kwh)) tiles.push([t.usableEnergy, kwhOf(a.usable_kwh)]);
       const plan = this._hass.states[PLAN];
       if (plan && t.action[plan.state]) tiles.push([t.planNow, t.action[plan.state]]);
       // The house use estimate follows the outdoor temperature (v0.14.0).
@@ -3810,6 +3816,7 @@ class PowerPilotPanel extends HTMLElement {
     let banner = "";
     let status = "";
     let tone = "";
+    let sub = "";
     const legend = [];
     if (device.type === "ev_charger") {
       const plan = this._hass.states[this._chargePlanId(device)];
@@ -3847,6 +3854,12 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       inner = null;
       outer = pct(a.level);
+      // The energy in the home battery under its level (v0.36.0).
+      if (outer !== null && this._hasPrice(a.energy_kwh)) {
+        sub = this._hasPrice(a.capacity_kwh)
+          ? `${this._num(Number(a.energy_kwh), 1)} / ${this._num(Number(a.capacity_kwh), 1)} kWh`
+          : `${this._num(Number(a.energy_kwh), 1)} kWh`;
+      }
       status = this._deviceStateText(t, device.type, a.status || device.status);
       legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);
     }
@@ -3878,6 +3891,7 @@ class PowerPilotPanel extends HTMLElement {
           <div class="hero-ring-center">
             <div class="ring-headline" style="color:${outerColor}">${outer !== null ? pctText(outer) : "–"}</div>
             ${inner !== null ? `<div class="ring-inner">${pctText(inner)}</div>` : ""}
+            ${sub ? `<div class="ring-sub">${sub}</div>` : ""}
           </div>
         </div>
         <div class="hero-ring-legend">${legend.join("")}</div>
@@ -4466,6 +4480,7 @@ const STYLE = `
   .hero-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 2px; }
   .ring-headline { font-size: 2.2rem; font-weight: 700; letter-spacing: -0.04em; }
+  .ring-sub { margin-top: 2px; font-size: 0.85rem; font-weight: 600; color: var(--evsc-fg-mid); }
   .ring-inner { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; color: var(--evsc-aurora-violet); }
   .hero-ring-legend { display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 12px;
     font-size: 0.78rem; color: var(--evsc-fg-mid); }

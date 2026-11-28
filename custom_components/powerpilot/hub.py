@@ -835,6 +835,18 @@ class PowerPilotHub:
         return state.attributes.get("unit_of_measurement")
 
     @property
+    def battery_capacity_kwh(self) -> float | None:
+        """The home battery size set in PowerPilot (v0.36.0), None without one."""
+        if self.planner is None:
+            return None
+        return self.planner.spec.capacity_kwh or None
+
+    @property
+    def battery_min_soc(self) -> float | None:
+        """The lowest level the battery plan keeps (v0.36.0)."""
+        return self.planner.spec.min_soc if self.planner else None
+
+    @property
     def battery_mode(self) -> str | None:
         return self.planner.mode if self.planner else None
 
