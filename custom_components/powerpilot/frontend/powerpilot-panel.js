@@ -260,7 +260,7 @@ const TEXT = {
       ecoByHand: "turned off by hand, left alone",
       ecoOutside: "In Eco outside the Eco hours",
       ecoReleasing: "PowerPilot is taking it out of Eco",
-      ecoOutsideHand: "not set by PowerPilot (by hand or by something else), so it is left alone",
+      ecoOutsideWould: "PowerPilot would take it out of Eco in Control",
       ecoWould: "would set Eco",
       ecoSets: "sets Eco",
       ecoNoEntity: "no Eco entity picked, so nothing is set",
@@ -683,7 +683,7 @@ const TEXT = {
       ecoByHand: "avstängt för hand, lämnas ifred",
       ecoOutside: "I Eco utanför Eco-timmarna",
       ecoReleasing: "PowerPilot tar den ur Eco",
-      ecoOutsideHand: "inte satt av PowerPilot (för hand eller av något annat), så den lämnas ifred",
+      ecoOutsideWould: "PowerPilot skulle ta den ur Eco i Styra",
       ecoWould: "skulle sätta Eco",
       ecoSets: "sätter Eco",
       ecoNoEntity: "ingen Eco-entitet vald, så inget ställs om",
@@ -1095,9 +1095,12 @@ class PowerPilotPanel extends HTMLElement {
   _ecoLine(t, a, running) {
     const h = t.hp;
     // v0.41.1: the entity is in Eco although this is no Eco hour.
-    if (a.eco_outside_hours && a.mode !== "read") {
-      const why = a.eco_control === "releasing" ? h.ecoReleasing : h.ecoOutsideHand;
-      return `<div class="plan-now"><b class="warn-text">${h.ecoOutside}</b><span class="plan-label">· ${why}</span></div>`;
+    if (a.eco_outside_hours && a.mode !== "read" && a.eco_expensive && a.control_type !== "onoff") {
+      // v0.42.0: Control takes Eco away whoever set it.
+      const why = a.mode !== "control" ? h.ecoOutsideWould
+        : !a.eco_entity ? h.ecoNoEntity
+        : h.ecoReleasing;
+      return `<div class="plan-now"><b class="warn-text">${this._eco(h.ecoOutside)}</b><span class="plan-label">· ${this._eco(why)}</span></div>`;
     }
     if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode" || a.control_type === "onoff") return "";
     const why = h.ecoReasons[a.eco_reason] || "";
@@ -1109,10 +1112,10 @@ class PowerPilotPanel extends HTMLElement {
         : !a.eco_entity ? h.ecoNoEntity
         : control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : h.ecoSets);
       // Eco is a saving mode, not off: running is expected (v0.38.0).
-      const runs = running ? `<p class="muted small">${h.ecoRunning}</p>` : "";
-      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${why}${who ? ` · ${who}` : ""}</span></div>${runs}`;
+      const runs = running ? `<p class="muted small">${this._eco(h.ecoRunning)}</p>` : "";
+      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${this._eco(why)}${who ? ` · ${this._eco(who)}` : ""}</span></div>${runs}`;
     }
-    return `<p class="muted small">${hours ? `${h.ecoHours.replace("{hours}", hours)} · ` : ""}${why}</p>`;
+    return `<p class="muted small">${hours ? `${this._eco(h.ecoHours.replace("{hours}", hours))} · ` : ""}${this._eco(why)}</p>`;
   }
 
   // "17–19, 21–22" from a list of hour starts.
@@ -1217,6 +1220,13 @@ class PowerPilotPanel extends HTMLElement {
     }
   }
 
+  // Every "Eco" in a text in green (v0.42.0): it is Eco. HTML text only,
+  // never attributes or SVG.
+  _eco(text) {
+    return String(text === null || text === undefined ? "" : text)
+      .replace(/\bEco\b/g, '<span class="eco-text">Eco</span>');
+  }
+
   _deviceStateText(t, type, state) {
     const states = t.deviceState[type] || t.deviceState.other;
     return states[state] || state || t.deviceState.other.unknown;
@@ -1293,7 +1303,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="toolbar">
           <span class="menu"></span>
           <div class="title">${t.title}</div>
-          <span class="badge${controlled ? " live" : ""}"><i></i>${controlled ? controlText : t.readOnly}</span>
+          <span class="badge${controlled ? " live" : ""}"><i></i>${controlled ? this._eco(controlText) : t.readOnly}</span>
         </div>
         <div class="tabs-wrap">
           <div class="tabs" role="tablist">
@@ -2350,13 +2360,13 @@ class PowerPilotPanel extends HTMLElement {
       ? ["charge", "solar", "discharge", "idle"].map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
-        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${t.ecoMark}</span>` : "")
+        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(t.ecoMark)}</span>` : "")
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
         + (this._details ? this._stripLegend(t) : "")
         + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
-        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${t.ecoMark}</span>` : "")
+        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(t.ecoMark)}</span>` : "")
         + this._unknownLegend(t, cols);
 
     let summary = "";
@@ -2632,7 +2642,7 @@ class PowerPilotPanel extends HTMLElement {
     const n = t.notify;
     const rows = NOTIFY_EVENTS.filter((e) => this._hass.states[`${NOTIFY_PREFIX}${e}`]).map((e) => `
       <div class="setting">
-        <span class="setting-name">${n.events[e]}</span>
+        <span class="setting-name">${this._eco(n.events[e])}</span>
         ${this._switchButton(`${NOTIFY_PREFIX}${e}`, n.events[e])}
       </div>`).join("");
     return `
@@ -2848,7 +2858,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="segmented">
         ${options.map((o) => `
-          <button data-select-entity="${entityId}" data-option="${o}" class="${st.state === o ? "on" : ""}">${labels[o]}</button>`).join("")}
+          <button data-select-entity="${entityId}" data-option="${o}" class="${st.state === o ? "on" : ""}">${this._eco(labels[o])}</button>`).join("")}
       </div>`;
   }
 
@@ -2896,7 +2906,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting-block">
           <span class="setting-name">${h.mode}</span>
           ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
-          <p class="muted small">${h.modeNote}</p>
+          <p class="muted small">${this._eco(h.modeNote)}</p>
         </div>
         ${this._hpControlType(t, d)}
         ${usesSchedule ? `<div class="setting-block">
@@ -2916,7 +2926,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting">
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
-        </div>` : `<p class="muted small">${h.noScheduleNote}</p>`}
+        </div>` : `<p class="muted small">${this._eco(h.noScheduleNote)}</p>`}
         ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
   }
@@ -2941,7 +2951,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting-block">
           <span class="setting-name">${h.controlType}</span>
           ${this._segmented(id, h.controlTypes)}
-          <p class="muted small">${h.controlTypeNote}</p>
+          <p class="muted small">${this._eco(h.controlTypeNote)}</p>
           ${note}
         </div>`;
   }
@@ -2967,30 +2977,30 @@ class PowerPilotPanel extends HTMLElement {
     const hasBattery = this._devices().some((x) => x.type === "battery");
     let entityNote = "";
     if (a.eco_entity) {
-      entityNote = `<p class="muted small">${h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity)))}</p>`;
+      entityNote = `<p class="muted small">${this._eco(h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity))))}</p>`;
     } else if (control) {
-      entityNote = `<p class="small warn-text">${h.ecoEntityMissing}</p>`;
+      entityNote = `<p class="small warn-text">${this._eco(h.ecoEntityMissing)}</p>`;
     }
     return `
         <div class="setting">
-          <span class="setting-name">${h.ecoTitle}</span>
+          <span class="setting-name">${this._eco(h.ecoTitle)}</span>
           ${this._switchButton(this._hpId(d, "switch", "eco_expensive"), h.ecoTitle)}
         </div>
         <div class="setting">
-          <span class="setting-name">${h.ecoMax}</span>
+          <span class="setting-name">${this._eco(h.ecoMax)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
-        <p class="muted small">${h.ecoNote}</p>
+        <p class="muted small">${this._eco(h.ecoNote)}</p>
         ${hasBattery ? `
         <div class="setting">
-          <span class="setting-name">${h.ecoDuring}</span>
+          <span class="setting-name">${this._eco(h.ecoDuring)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
         </div>
         <div class="setting">
-          <span class="setting-name">${h.ecoAfter}</span>
+          <span class="setting-name">${this._eco(h.ecoAfter)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_after_kwh"), 1)}
         </div>
-        <p class="muted small">${h.ecoLoadNote}${control ? "" : ` ${h.ecoLoadControlOnly}`}</p>` : ""}
+        <p class="muted small">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
         ${entityNote}`;
   }
 
@@ -3286,7 +3296,7 @@ class PowerPilotPanel extends HTMLElement {
       usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
       has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
-      cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${h.legendEco}</span>` : "",
+      cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(h.legendEco)}</span>` : "",
       this._unknownLegend(t, cols),
     ].join("");
     return this._planChart(t, cols, legend);
@@ -3531,8 +3541,8 @@ class PowerPilotPanel extends HTMLElement {
         ${this._powerLine(t, a)}
         ${chart}
         ${a.schedule_used === false ? `<div class="stats">
-          <div><span>${h.ecoHoursToday}</span><b>${(a.eco_hours || []).length} h</b></div>
-          <div><span>${h.ecoMax}</span><b>${this._num(Number(a.eco_max_hours) || 0, 0)} h</b></div>
+          <div><span>${this._eco(h.ecoHoursToday)}</span><b>${(a.eco_hours || []).length} h</b></div>
+          <div><span>${this._eco(h.ecoMax)}</span><b>${this._num(Number(a.eco_max_hours) || 0, 0)} h</b></div>
         </div>` : `<div class="stats">
           <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
             <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
@@ -3559,9 +3569,9 @@ class PowerPilotPanel extends HTMLElement {
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)}
-              <small>${run ? run.text : t.deviceTypes[d.type] || ""}</small>
+              <small>${run ? this._eco(run.text) : t.deviceTypes[d.type] || ""}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
+            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status))}</span>
             <b>${this._power(d.power_w)}</b>
           </button>`;
         }).join("")}
@@ -3721,9 +3731,9 @@ class PowerPilotPanel extends HTMLElement {
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
-              <small>${run ? run.text : ""}${solar}</small>
+              <small>${run ? this._eco(run.text) : ""}${solar}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._deviceStateText(t, d.type, d.status)}</span>
+            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status))}</span>
             <b>${this._power(d.power_w)}</b>
           </button>
           <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
@@ -3902,7 +3912,7 @@ class PowerPilotPanel extends HTMLElement {
       ? `${this._num(Number(energy.state), 1)} kWh` : "–";
     const state = status ? status.state : device.status;
     const tiles = [
-      [t.deviceTypes[device.type] || "", this._deviceStateText(t, device.type, state)],
+      [t.deviceTypes[device.type] || "", this._eco(this._deviceStateText(t, device.type, state))],
       [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
     ];
     if (device.type !== "battery" && device.type !== "car") tiles.push([t.energyToday, kwh]);
@@ -4452,6 +4462,7 @@ const STYLE = `
   .np-eco { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #2fbf71; }
   .dot.eco { background: #2fbf71; height: 3px; vertical-align: 2px; }
   .eco-text { color: #2fbf71; font-weight: 600; }
+  .segmented button.on .eco-text { color: inherit; }
   .eco-now b { color: #2fbf71; }
   .warn-text { color: var(--warning-color, #f0a020); }
   .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }

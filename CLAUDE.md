@@ -213,7 +213,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   like Eco on (`releasing`, then `release_failed` and a notice), a late Eco
   after the period is still given back (`LATE_SECONDS`) and after a restart
   the entity's real state decides (Eco outside the hours given back, a
-  missing Eco in them sent again). The hub waits
+  missing Eco in them sent again). Since v0.42.0 (the maintainer's
+  decision) Control corrects Eco whoever set it: Eco outside the Eco hours
+  is taken away also when PowerPilot did not set it, Eco already on in an
+  Eco hour is taken over (`corrects_foreign`; off for `PowerControl`); only
+  Eco turned off by hand during an Eco hour is left alone. The hub waits
   `CONTROL_STARTUP_GRACE_SECONDS` (30) after setup before heat pump
   Control acts. The hub runs it after the battery plan (`_update_eco`). Since v0.38.0
   `eco_load_cut` / `add_cuts`: Eco hours take `eco_during_kwh` (0.2) off
@@ -308,6 +312,23 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.42.0
+- **Heat pump Eco is corrected whoever set it** (the maintainer's
+  decision). In Control, Eco on outside the Eco hours is turned off also
+  when PowerPilot did not set it (by hand, an automation or the heat pump
+  itself), back to the normal option, with the same confirmation and
+  retries (then "still in Eco", once until it leaves Eco). Eco already on
+  when an Eco hour starts counts as PowerPilot's and is taken away when
+  the hour ends. Eco turned off by hand during an Eco hour is still left
+  alone until the period ends; Read and Shadow never send anything. The
+  on / off control is unchanged (`corrects_foreign`). The heat pump's tab
+  says "PowerPilot is taking it out of Eco" (Shadow: "would take it out
+  of Eco in Control").
+- At most Eco hours per day now goes up to 24 (was 12).
+- Every "Eco" on the PowerPilot page is green (`_eco`): the Eco lines and
+  hours, the legends, settings, notes, chips, device states and rows, the
+  badge and the notification names.
 
 ### v0.41.1
 - FIX: heat pump Eco could stay on after the Eco hours. PowerPilot let go
