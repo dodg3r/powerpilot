@@ -330,8 +330,13 @@ release (release notes in English).
   kept for when AI is picked again. Pure `no_plan_reason` in `planner.py`.
 - **Inverter's own AI** ("Växelriktarens AI"), a fourth strategy
   (`inverter`): the manufacturer's AI (for example Sigenergy's) runs the
-  battery; PowerPilot makes no battery plan (reason `inverter_ai`), keeps
-  reading the battery and plans EV charging and heat pumps as before.
+  battery. The battery is then always in Shadow (the maintainer's
+  decision; Read / Shadow is not offered, pure `battery_mode`): PowerPilot
+  plans it as Self-use First (never sells) to compare with what the
+  inverter's AI really does, and plans EV charging and heat pumps as
+  before. The battery's tab shows "PowerPilot against the inverter's AI"
+  in the place of the mode (today's hours that followed the plan; the
+  price chart's plan bars, outcome strip and red edges as before).
 - The strategy moved to the Settings tab as the card "PowerPilot AI" with
   the reserve for own use and the wear cost (system-wide, since the
   inverter usually runs both the solar panels and the battery), hidden in

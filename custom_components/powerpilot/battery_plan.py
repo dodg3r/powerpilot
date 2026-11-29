@@ -53,6 +53,7 @@ from .planner import (
     DEFAULT_MAIN_MODE,
     MAIN_MODES,
     STRATEGIES,
+    battery_mode,
     no_plan_reason,
     BatterySpec,
     PlanHour,
@@ -279,6 +280,11 @@ class BatteryPlanner:
         self._last_plan = None
         return True
 
+    @property
+    def effective_mode(self) -> str:
+        """Always Shadow with the inverter's own AI (v0.44.0)."""
+        return battery_mode(self.mode, self.spec.strategy)
+
     def set_main_mode(self, main_mode: str) -> bool:
         """PowerPilot AI / Manual (v0.44.0); True when it changed. The
         strategy is kept, so it is back when AI is picked again."""
@@ -501,10 +507,10 @@ class BatteryPlanner:
         )
         upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
         soc = house.battery_soc if house else None
-        if self.mode != DEVICE_MODE_SHADOW:
+        if self.effective_mode != DEVICE_MODE_SHADOW:
             snap.reason = REASON_READ_MODE
         elif no_plan_reason(self.main_mode, self.spec.strategy):
-            # Manual or the inverter's own AI (v0.44.0): no battery plan;
+            # Manual (v0.44.0): no battery plan;
             # the house use is still learnt.
             snap.reason = no_plan_reason(self.main_mode, self.spec.strategy)
         elif not upcoming:

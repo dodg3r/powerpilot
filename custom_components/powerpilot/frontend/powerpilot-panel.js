@@ -113,7 +113,7 @@ const TEXT = {
     strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
-      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot makes no battery plan; it reads the battery and plans everything else (EV charging, heat pumps) around what the battery really does.",
+      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. The battery is always in Shadow: PowerPilot makes its own plan (Self-use First) to compare with what the inverter's AI does, and plans everything else (EV charging, heat pumps) as before.",
       self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
       balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
       profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
@@ -132,6 +132,9 @@ const TEXT = {
     manualTitle: "Manual controls",
     manualNone: "No EV chargers to steer. Turn devices' automation on or off below.",
     manualBattery: "Manual: no battery plan.",
+    compareTitle: "PowerPilot against the inverter's AI",
+    compareNote: "Always Shadow with the inverter's own AI. In the price chart a past bar is PowerPilot's plan, the strip under it what the inverter's AI made the battery do, and a red edge marks an hour where they differ.",
+    compareToday: "Today the battery did what PowerPilot planned in {same} of {total} hours.",
     batterySold: "Battery sells {kwh} kWh",
     house: "House",
     solar: "Solar",
@@ -566,7 +569,7 @@ const TEXT = {
     strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
-      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot gör ingen batteriplan; det läser batteriet och planerar allt annat (elbilsladdning, värmepumpar) efter vad batteriet faktiskt gör.",
+      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. Batteriet är alltid i Skugga: PowerPilot gör en egen plan (Self-use First) att jämföra med vad växelriktarens AI gör, och planerar allt annat (elbilsladdning, värmepumpar) som förut.",
       self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
       balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
       profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
@@ -585,6 +588,9 @@ const TEXT = {
     manualTitle: "Manuell styrning",
     manualNone: "Inga elbilsladdare att styra. Slå på eller av enheternas automation nedan.",
     manualBattery: "Manuell: ingen batteriplan.",
+    compareTitle: "PowerPilot mot växelriktarens AI",
+    compareNote: "Alltid Skugga med växelriktarens AI. I priskurvan är en passerad stapel PowerPilots plan, remsan under den vad växelriktarens AI fick batteriet att göra, och en röd kant markerar en timme där de skiljer sig.",
+    compareToday: "I dag gjorde batteriet som PowerPilot planerade {same} av {total} timmar.",
     batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
     solar: "Sol",
@@ -2816,6 +2822,9 @@ class PowerPilotPanel extends HTMLElement {
   _modeCard(t) {
     const st = this._hass.states[MODE];
     if (!st) return "";
+    // The inverter's own AI (v0.44.0): always Shadow, compared with the plan.
+    const strat = this._hass.states[STRATEGY];
+    if (strat && strat.state === "inverter" && !this._manual()) return this._compareCard(t);
     const options = (st.attributes.options || []).filter((o) => t.modes[o]);
     return `
       <div class="card">
@@ -2853,6 +2862,24 @@ class PowerPilotPanel extends HTMLElement {
         <p class="muted small">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
         ${rows}
         <p class="muted small">${t.strategyRead}</p>
+      </div>`;
+  }
+
+  // PowerPilot's plan against what the inverter's AI did (v0.44.0): the
+  // past hours of today that followed the plan.
+  _compareCard(t) {
+    const plan = this._hass.states[PLAN];
+    const today = this._isoDay(new Date());
+    const hist = plan && Array.isArray(plan.attributes.history) ? plan.attributes.history : [];
+    const judged = hist.filter((h) => this._isoDay(new Date(h.start)) === today && (h.followed === true || h.followed === false));
+    const same = judged.filter((h) => h.followed === true).length;
+    const line = judged.length
+      ? `<p><b>${t.compareToday.replace("{same}", same).replace("{total}", judged.length)}</b></p>` : "";
+    return `
+      <div class="card">
+        <h2>${t.compareTitle}</h2>
+        ${line}
+        <p class="muted small">${t.compareNote}</p>
       </div>`;
   }
 

@@ -484,9 +484,9 @@ def test_sell_is_followed_by_discharging():
 from custom_components.powerpilot.planner import (  # noqa: E402
     MAIN_MODE_AI,
     MAIN_MODE_MANUAL,
-    REASON_INVERTER,
     REASON_MANUAL,
     STRATEGY_INVERTER,
+    battery_mode,
     no_plan_reason,
 )
 
@@ -494,9 +494,16 @@ from custom_components.powerpilot.planner import (  # noqa: E402
 def test_no_plan_reason():
     assert no_plan_reason(MAIN_MODE_AI, STRATEGY_SELF_USE) is None
     assert no_plan_reason(MAIN_MODE_AI, STRATEGY_PROFIT) is None
-    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) == REASON_INVERTER
+    # The inverter's own AI is still planned, to compare with.
+    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) is None
     assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_PROFIT) == REASON_MANUAL
     assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_INVERTER) == REASON_MANUAL
+
+
+def test_inverter_strategy_is_always_shadow():
+    assert battery_mode("read", STRATEGY_INVERTER) == "shadow"
+    assert battery_mode("read", STRATEGY_PROFIT) == "read"
+    assert battery_mode("shadow", STRATEGY_SELF_USE) == "shadow"
 
 
 def test_inverter_strategy_never_sells():

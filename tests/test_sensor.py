@@ -466,8 +466,8 @@ async def test_battery_strategy_select(hass):
 
 
 async def test_main_mode_pauses_the_battery_plan(hass):
-    """v0.44.0: PowerPilot AI by default; Manual and the inverter's own AI
-    give no battery plan; the strategy is kept over Manual."""
+    """v0.44.0: PowerPilot AI by default; Manual gives no battery plan and
+    keeps the strategy; the inverter's own AI is always in Shadow."""
     entry = await _setup_planner(hass)
     await _shadow(hass)
     main = hass.states.get("select.powerpilot_main_mode")
@@ -504,7 +504,18 @@ async def test_main_mode_pauses_the_battery_plan(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.powerpilot_battery_plan").attributes["reason"] == "inverter_ai"
+    # Always Shadow with the inverter's own AI, planned to compare with.
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_mode", "option": "read"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["reason"] != "read_mode"
+    assert plan.attributes["hours"]
+    assert all(h["battery_export_kwh"] == 0 for h in plan.attributes["hours"])
 
 
 async def test_house_picture_select(hass):

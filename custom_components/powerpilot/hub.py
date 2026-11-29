@@ -910,7 +910,8 @@ class PowerPilotHub:
 
     @property
     def battery_mode(self) -> str | None:
-        return self.planner.mode if self.planner else None
+        # Shadow in effect with the inverter's own AI (v0.44.0).
+        return self.planner.effective_mode if self.planner else None
 
     @callback
     def set_battery_mode(self, mode: str) -> None:
