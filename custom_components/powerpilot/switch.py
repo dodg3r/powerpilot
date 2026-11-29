@@ -21,17 +21,17 @@ from .hub import Device, PowerPilotHub
 from .notices import EVENTS as NOTIFY_EVENTS
 
 NOTIFY_NAMES = {
-    "charging": ("Notify charging started / stopped", "mdi:ev-plug-type2"),
-    "target_reached": ("Notify car ready", "mdi:car-battery"),
-    "target_risk": ("Notify target at risk", "mdi:car-clock"),
-    "plug_in": ("Notify plug in the car", "mdi:power-plug-outline"),
-    "hard_trip": ("Notify main fuse stop", "mdi:fuse-alert"),
-    "prices_missing": ("Notify prices missing", "mdi:currency-usd-off"),
-    "battery_plan": ("Notify battery plan changes", "mdi:home-battery-outline"),
-    "battery_mismatch": ("Notify battery not following the plan", "mdi:battery-alert-variant-outline"),
-    "battery_state": ("Notify battery charging / discharging", "mdi:battery-sync-outline"),
-    "heat_pump_eco": ("Notify heat pump Eco not set", "mdi:leaf-off"),
-    "heat_pump_power": ("Notify heat pump not turned off", "mdi:power-plug-off-outline"),
+    "charging": ("Phone notification: charging started / stopped", "mdi:ev-plug-type2"),
+    "target_reached": ("Phone notification: car ready", "mdi:car-battery"),
+    "target_risk": ("Phone notification: target at risk", "mdi:car-clock"),
+    "plug_in": ("Phone notification: plug in the car", "mdi:power-plug-outline"),
+    "hard_trip": ("Phone notification: main fuse stop", "mdi:fuse-alert"),
+    "prices_missing": ("Phone notification: prices missing", "mdi:currency-usd-off"),
+    "battery_plan": ("Phone notification: battery plan changes", "mdi:home-battery-outline"),
+    "battery_mismatch": ("Phone notification: battery not following the plan", "mdi:battery-alert-variant-outline"),
+    "battery_state": ("Phone notification: battery charging / discharging", "mdi:battery-sync-outline"),
+    "heat_pump_eco": ("Phone notification: heat pump Eco not set", "mdi:leaf-off"),
+    "heat_pump_power": ("Phone notification: heat pump not turned off", "mdi:power-plug-off-outline"),
 }
 
 
@@ -213,7 +213,9 @@ class DebugLogSwitch(SwitchEntity, RestoreEntity):
 
 class NotifySwitch(SwitchEntity, RestoreEntity):
     """One kind of notification to the mobile app on or off (v0.22.0, on by
-    default except ``EVENTS_OFF_BY_DEFAULT``)."""
+    default except ``EVENTS_OFF_BY_DEFAULT``). Since v0.43.0 it only turns
+    off the phones: the notice is still kept in Recent notifications and the
+    logbook."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False
@@ -222,7 +224,7 @@ class NotifySwitch(SwitchEntity, RestoreEntity):
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, event: str) -> None:
         self.hub = hub
         self.event = event
-        name, icon = NOTIFY_NAMES.get(event, (f"Notify {event}", "mdi:bell-outline"))
+        name, icon = NOTIFY_NAMES.get(event, (f"Phone notification: {event}", "mdi:bell-outline"))
         self._attr_name = name
         self._attr_icon = icon
         self._attr_unique_id = f"{entry.entry_id}_notify_{event}"

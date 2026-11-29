@@ -552,6 +552,13 @@
           "gabled": "Gabled house",
           "villa": "Villa"
         }
+      },
+      "battery_strategy": {
+        "state": {
+          "self_use": "Self-use First",
+          "balanced": "Balanced Energy",
+          "profit": "Profit Max"
+        }
       }
     },
     "sensor": {
@@ -560,7 +567,8 @@
           "charge": "Charge from the grid",
           "solar": "Charge from solar",
           "discharge": "Cover the house",
-          "idle": "Rest"
+          "idle": "Rest",
+          "sell": "Sell to the grid"
         }
       },
       "status": {

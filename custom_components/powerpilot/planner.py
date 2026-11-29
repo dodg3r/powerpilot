@@ -21,8 +21,20 @@ User limits (v0.5.0):
   grid when the dearer hour it covers saves at least that much after losses.
   Solar surplus is not affected. The saving reported is still real money.
 
+Strategy (v0.43.0, ``BatterySpec.strategy``):
+- ``self_use`` (Self-use First, the default and the behaviour before
+  v0.43.0): discharging only covers the house's own use; the battery never
+  sells to the grid.
+- ``balanced`` (Balanced Energy): the battery may also discharge to the
+  grid, at the hour's sell price less ``wear_cost`` per kWh it sells, but
+  only while it stays at or above ``reserve_soc`` after the hour; below it
+  the hour is planned as with Self-use First.
+- ``profit`` (Profit Max): the battery may sell down to its lowest level;
+  the plan only maximises money (still with ``wear_cost``).
+  Energy the battery sends beyond what the house needs is exported; it is
+  not netted against planned EV charging the battery does not cover.
+
 Assumptions (kept simple on purpose):
-- Discharging only covers the house's own use; energy is never sold.
 - Solar beyond what the house uses can charge the battery; what is left is
   exported and earns the hour's sell price (v0.40.0, ``PlanHour.sell_price``;
   0 = not valued, as before). Storing solar therefore costs the sell price
@@ -47,6 +59,7 @@ ACTION_IDLE = "idle"
 ACTION_CHARGE = "charge"        # from the grid
 ACTION_SOLAR = "solar"          # from solar surplus
 ACTION_DISCHARGE = "discharge"  # to the house
+ACTION_SELL = "sell"            # to the grid (v0.43.0, not Self-use First)
 
 REASON_CHEAP = "cheap_hour"
 REASON_SOLAR = "solar_surplus"
@@ -55,6 +68,15 @@ REASON_HOLD = "hold"
 REASON_EMPTY = "battery_low"
 REASON_FULL = "battery_full"
 REASON_CYCLES = "cycle_limit"
+REASON_SELL = "sell_hour"
+
+STRATEGY_SELF_USE = "self_use"
+STRATEGY_BALANCED = "balanced"
+STRATEGY_PROFIT = "profit"
+STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT)
+DEFAULT_STRATEGY = STRATEGY_SELF_USE
+DEFAULT_RESERVE_SOC = 50.0  # percent, Balanced Energy
+DEFAULT_WEAR_COST = 0.10    # per kWh the battery sells
 
 # Battery levels in the plan (without and with a cycle limit).
 STEPS = 40
@@ -76,6 +98,21 @@ class BatterySpec:
     max_charge_kw: float | None = None
     max_discharge_kw: float | None = None
     covers_ev: bool = False     # may the battery discharge into the car
+    strategy: str = DEFAULT_STRATEGY       # v0.43.0, see STRATEGIES
+    reserve_soc: float = DEFAULT_RESERVE_SOC  # percent, Balanced Energy only
+    wear_cost: float = DEFAULT_WEAR_COST   # per kWh sold from the battery
+
+    @property
+    def sells(self) -> bool:
+        """May the battery sell to the grid (v0.43.0)."""
+        return self.strategy in (STRATEGY_BALANCED, STRATEGY_PROFIT)
+
+    @property
+    def sell_floor_soc(self) -> float:
+        """The lowest level (percent) the battery may sell down to."""
+        if self.strategy == STRATEGY_BALANCED:
+            return max(self.min_soc, self.reserve_soc)
+        return self.min_soc
 
     @property
     def charge_kw(self) -> float:
@@ -109,7 +146,9 @@ class PlannedHour:
     soc_end: float        # percent
     grid_kwh: float       # bought from the grid this hour with the plan
     battery_kwh: float    # + charged into the battery, - taken out
-    export_kwh: float = 0.0  # solar sold this hour with the plan (v0.40.0)
+    export_kwh: float = 0.0  # sold this hour with the plan (v0.40.0)
+    # Of ``export_kwh``, what the battery sells (v0.43.0, not Self-use First).
+    battery_export_kwh: float = 0.0
 
 
 def _leftover_price(hours: list[PlanHour]) -> float:
@@ -127,9 +166,11 @@ def _hour_flows(
     eta_in: float,
     eta_out: float,
     covers_ev: bool = False,
-) -> tuple[float, float, float]:
-    """(grid kWh, grid kWh used for charging, exported kWh) for a change of
-    ``delta``."""
+    sell: bool = False,
+) -> tuple[float, float, float, float]:
+    """(grid kWh, grid kWh used for charging, exported kWh, of it from the
+    battery) for a change of ``delta``. Without ``sell`` the battery only
+    covers the house (what it sends beyond is not counted)."""
     need = max(0.0, hour.load_kwh - hour.solar_kwh)
     surplus = max(0.0, hour.solar_kwh - hour.load_kwh)
     # The car takes solar surplus first, then the grid.
@@ -143,9 +184,10 @@ def _hour_flows(
         drawn = delta / eta_in
         from_solar = min(surplus, drawn)
         from_grid = drawn - from_solar
-        return need + from_grid + ev_grid, from_grid, surplus - from_solar
+        return need + from_grid + ev_grid, from_grid, surplus - from_solar, 0.0
     delivered = -delta * eta_out
-    return max(0.0, need - delivered) + ev_grid, 0.0, surplus
+    sold = max(0.0, delivered - need) if sell else 0.0
+    return max(0.0, need - delivered) + ev_grid, 0.0, surplus + sold, sold
 
 
 def surplus_export(hour: PlanHour) -> float:
@@ -159,12 +201,17 @@ def _hour_cost(
     eta_in: float,
     eta_out: float,
     covers_ev: bool = False,
+    sell: bool = False,
+    wear_cost: float = 0.0,
 ) -> tuple[float, float, float]:
     """(cost, grid kWh, grid kWh used for charging) for a change of ``delta``.
     The cost is what is bought at the buy price less what is sold at the
-    sell price."""
-    grid, from_grid, export = _hour_flows(hour, delta, eta_in, eta_out, covers_ev)
-    return hour.price * grid - hour.sell_price * export, grid, from_grid
+    sell price, plus ``wear_cost`` per kWh the battery sells (v0.43.0)."""
+    grid, from_grid, export, sold = _hour_flows(
+        hour, delta, eta_in, eta_out, covers_ev, sell
+    )
+    cost = hour.price * grid - hour.sell_price * export + wear_cost * sold
+    return cost, grid, from_grid
 
 
 def _day_key(start: datetime):
@@ -225,15 +272,30 @@ def plan_battery(
 
     # Per hour, the planning cost of each change d (in steps): it does not
     # depend on the level, so it is worked out once.
+    # With a selling strategy (v0.43.0) a second row lets the battery sell;
+    # it is used for moves that end at or above the level it may sell to.
+    sells = spec.sells
+    wear = max(0.0, spec.wear_cost)
+    floor = math.ceil(spec.sell_floor_soc / 100 * steps - 1e-9)
     costs: list[dict[int, float]] = []
+    sell_costs: list[dict[int, float]] = []
     for hour in hours:
         row = {}
+        sell_row = {}
         for d in range(-reach, reach + 1):
             cost, _grid, from_grid = _hour_cost(
                 hour, d * step, eta_in, eta_out, spec.covers_ev
             )
             row[d] = cost + spread * from_grid
+            if sells and d < 0:
+                cost, _grid, _fg = _hour_cost(
+                    hour, d * step, eta_in, eta_out, spec.covers_ev, True, wear
+                )
+                sell_row[d] = min(row[d], cost)
+            else:
+                sell_row[d] = row[d]
         costs.append(row)
+        sell_costs.append(sell_row)
 
     leftover = _leftover_price(hours)
     # value[u][i - lo]: cheapest cost from an hour at level i with u steps
@@ -247,6 +309,7 @@ def plan_battery(
         last = h == n - 1
         same_day = limited and not last and not new_day[h + 1]
         row = costs[h]
+        sell_row = sell_costs[h]
         value: list[list[float]] = []
         picks: list[list[int]] = []
         for u in range(budget + 1):
@@ -266,7 +329,7 @@ def plan_battery(
                         future = nxt_value[u][j - lo]
                     else:
                         future = after[j - lo]
-                    total = row[j - i] + future
+                    total = (sell_row if j >= floor else row)[j - i] + future
                     # Ties: prefer resting, then the smaller change.
                     if total < best_cost - 1e-9 or (
                         total <= best_cost + 1e-9 and abs(j - i) < abs(best_j - i)
@@ -288,14 +351,23 @@ def plan_battery(
             used = 0
         nxt = choice[h][used][level - lo]
         delta = (nxt - level) * step
-        grid, from_grid, export = _hour_flows(
-            hour, delta, eta_in, eta_out, spec.covers_ev
+        selling = sells and delta < 0 and nxt >= floor
+        if selling:
+            # Sell only where it pays this hour (same rule as the DP rows).
+            plain = _hour_cost(hour, delta, eta_in, eta_out, spec.covers_ev)[0]
+            sold_cost = _hour_cost(
+                hour, delta, eta_in, eta_out, spec.covers_ev, True, wear
+            )[0]
+            selling = sold_cost < plain
+        grid, from_grid, export, sold = _hour_flows(
+            hour, delta, eta_in, eta_out, spec.covers_ev, selling
         )
         if limited:
             used += max(0, level - nxt)
         at_limit = limited and used >= budgets[h]
         action, reason = _label(
-            delta, delta / eta_in if delta > 0 else 0.0, from_grid, nxt, lo, hi, at_limit
+            delta, delta / eta_in if delta > 0 else 0.0, from_grid, nxt, lo, hi, at_limit,
+            sold, -delta * eta_out if delta < 0 else 0.0,
         )
         plan.append(
             PlannedHour(
@@ -307,6 +379,7 @@ def plan_battery(
                 grid_kwh=round(grid, 3),
                 battery_kwh=round(delta, 3),
                 export_kwh=round(export, 3),
+                battery_export_kwh=round(sold, 3),
             )
         )
         level = nxt
@@ -321,6 +394,8 @@ def _label(
     lo: int,
     hi: int,
     at_limit: bool = False,
+    sold: float = 0.0,
+    delivered: float = 0.0,
 ) -> tuple[str, str]:
     if delta > _IDLE_KWH:
         # A mixed hour is named after the source that gives the most.
@@ -328,6 +403,9 @@ def _label(
             return ACTION_CHARGE, REASON_CHEAP
         return ACTION_SOLAR, REASON_SOLAR
     if delta < -_IDLE_KWH:
+        # Named after where most of it goes (v0.43.0): the grid or the house.
+        if sold > _IDLE_KWH and sold >= delivered - sold:
+            return ACTION_SELL, REASON_SELL
         return ACTION_DISCHARGE, REASON_EXPENSIVE
     if level <= lo:
         return ACTION_IDLE, REASON_EMPTY
@@ -443,6 +521,9 @@ _FOLLOWS: dict[str, tuple[str, ...]] = {
     ACTION_CHARGE: (ACTION_CHARGE, ACTION_SOLAR),
     ACTION_SOLAR: (ACTION_SOLAR, ACTION_CHARGE, ACTION_IDLE),
     ACTION_DISCHARGE: (ACTION_DISCHARGE,),
+    # Selling is discharging; the hour's average power can not tell where
+    # the energy went (v0.43.0).
+    ACTION_SELL: (ACTION_DISCHARGE,),
     ACTION_IDLE: (ACTION_IDLE,),
 }
 

@@ -552,6 +552,13 @@
           "gabled": "Hus med sadeltak",
           "villa": "Villa"
         }
+      },
+      "battery_strategy": {
+        "state": {
+          "self_use": "Self-use First",
+          "balanced": "Balanced Energy",
+          "profit": "Profit Max"
+        }
       }
     },
     "sensor": {
@@ -560,7 +567,8 @@
           "charge": "Ladda från nätet",
           "solar": "Ladda från solen",
           "discharge": "Täck huset",
-          "idle": "Vila"
+          "idle": "Vila",
+          "sell": "Sälj till nätet"
         }
       },
       "status": {

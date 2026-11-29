@@ -49,6 +49,8 @@ car, heat).
 | Energy left in the home battery in kWh (level × battery size) | 0.36 |
 | Real buy and sell prices from their parts (VAT, markup, grid fee, energy tax, grid benefit by high / low load) | 0.40 |
 | Heat pump Eco on the day's most expensive hours (any battery); no run hours with Eco only | 0.41 |
+| Battery strategy: Self-use First / Balanced Energy / Profit Max (selling from the battery, in the plan only) | 0.43 |
+| Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
 
 ## Installation
 
@@ -271,8 +273,15 @@ How it plans, for every known price hour from now on:
   efficiency. Energy left at the end counts at the median price, so the
   battery is neither emptied nor filled up just because the price list
   ends.
-- Discharging only covers the house's own use; nothing is sold from the
-  battery. Solar the battery stores costs what it would have sold for (the
+- **Strategy** (0.43, `select.powerpilot_battery_strategy`): with
+  **Self-use First** (default) discharging only covers the house's own use;
+  nothing is sold from the battery. **Balanced Energy** also sells from
+  the battery when the sell price, less the wear cost per sold kWh
+  (`number.powerpilot_battery_wear_cost`, 0.10), beats keeping the energy,
+  but never below the reserve for own use
+  (`number.powerpilot_battery_reserve_level`, 50 %). **Profit Max** sells
+  down to the lowest level and only goes for the most money. The battery
+  is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the
   sell price, 0.40), so it stores solar only when a later hour is dearer
   after losses.
 - The house's use is estimated per hour of the day from the measured hours.

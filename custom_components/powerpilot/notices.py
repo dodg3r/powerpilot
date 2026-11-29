@@ -86,24 +86,27 @@ _PLAN_OK = {
     "charge": (STATE_CHARGING,),
     "solar": (STATE_CHARGING, STATE_IDLE),   # the sun may give less than forecast
     "discharge": (STATE_DISCHARGING,),
+    "sell": (STATE_DISCHARGING,),   # v0.43.0: selling to the grid
     "idle": (STATE_IDLE,),
 }
 
 ACTIONS = {
     "en": {"charge": "charge from the grid", "solar": "charge from solar",
-           "discharge": "cover the house", "idle": "rest"},
+           "discharge": "cover the house", "sell": "sell to the grid", "idle": "rest"},
     "sv": {"charge": "ladda från nätet", "solar": "ladda från solen",
-           "discharge": "täcka huset", "idle": "vila"},
+           "discharge": "täcka huset", "sell": "sälja till nätet", "idle": "vila"},
 }
 REASONS = {
     "en": {"cheap_hour": "cheap hour", "solar_surplus": "solar surplus",
            "expensive_hour": "expensive hour", "hold": "saving for pricier hours",
            "battery_low": "battery at its lowest level", "battery_full": "battery full",
-           "cycle_limit": "the day's cycles are used up"},
+           "cycle_limit": "the day's cycles are used up",
+           "sell_hour": "selling pays more than keeping it"},
     "sv": {"cheap_hour": "billig timme", "solar_surplus": "solöverskott",
            "expensive_hour": "dyr timme", "hold": "sparas till dyrare timmar",
            "battery_low": "batteriet på lägsta nivån", "battery_full": "batteriet fullt",
-           "cycle_limit": "dagens cykler är förbrukade"},
+           "cycle_limit": "dagens cykler är förbrukade",
+           "sell_hour": "det lönar sig mer att sälja än att spara"},
 }
 STATES = {
     "en": {STATE_CHARGING: "charging", STATE_DISCHARGING: "discharging", STATE_IDLE: "idle"},
@@ -250,13 +253,18 @@ class RecentNotices:
         self.kept = kept
         self.items: list[dict] = []
 
-    def add(self, when: datetime, notice: Notice, sent: bool) -> None:
+    def add(
+        self, when: datetime, notice: Notice, sent: bool, phone_off: bool = False
+    ) -> None:
+        """``phone_off`` (v0.43.0): not sent because its kind is turned off
+        for the phones; it is kept here all the same."""
         self.items.insert(0, {
             "time": when.isoformat(),
             "event": notice.event,
             "title": notice.title,
             "message": notice.message,
             "sent": bool(sent),
+            "phone_off": bool(phone_off),
         })
         del self.items[self.kept:]
 
@@ -283,6 +291,7 @@ class RecentNotices:
                 "title": str(row["title"]),
                 "message": str(row.get("message") or ""),
                 "sent": bool(row.get("sent")),
+                "phone_off": bool(row.get("phone_off")),
             })
         self.items = items[: self.kept]
 

@@ -19,6 +19,8 @@ from .const import (
     CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MIN_SPREAD,
+    CONF_BATTERY_RESERVE_SOC,
+    CONF_BATTERY_WEAR_COST,
     DOMAIN,
 )
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
@@ -49,6 +51,15 @@ SETTINGS = (
     SettingDef(
         "min_price_spread", CONF_BATTERY_MIN_SPREAD, "Min price spread",
         "mdi:cash-sync", 0, 10, 0.01,
+    ),
+    # Strategy settings (v0.43.0).
+    SettingDef(
+        "battery_reserve_level", CONF_BATTERY_RESERVE_SOC, "Reserve for own use",
+        "mdi:battery-lock", 0, 100, 5, "%",
+    ),
+    SettingDef(
+        "battery_wear_cost", CONF_BATTERY_WEAR_COST, "Battery wear cost",
+        "mdi:battery-minus-outline", 0, 5, 0.01,
     ),
 )
 
@@ -147,7 +158,7 @@ class PlannerSettingNumber(NumberEntity, RestoreEntity):
         self._attr_native_max_value = definition.maximum
         self._attr_native_step = definition.step
         unit = definition.unit
-        if definition.setting == CONF_BATTERY_MIN_SPREAD:
+        if definition.setting in (CONF_BATTERY_MIN_SPREAD, CONF_BATTERY_WEAR_COST):
             unit = hub.price_unit  # the price's own unit, e.g. SEK/kWh
         self._attr_native_unit_of_measurement = unit
         # On the home battery's own device (v0.13.0).
