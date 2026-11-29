@@ -76,6 +76,8 @@ const STRATEGY = "select.powerpilot_battery_strategy";
 // The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
 const MAIN_MODE = "select.powerpilot_main_mode";
 const TAB_KEY = "powerpilot-tab";
+// Which cards show their explanations (v0.45.0), per browser.
+const EXPLAIN_KEY = "powerpilot-explain";
 // The mode a device had before automation was turned off on the Overview.
 const AUTO_MODE_KEY = "powerpilot-auto-mode-";
 const COVERS_EV = "switch.powerpilot_battery_covers_ev";
@@ -330,6 +332,8 @@ const TEXT = {
     now: "Now",
     details: "Details",
     hideDetails: "Hide details",
+    explain: "Explanation",
+    explainHide: "Hide explanation",
     min: "Lowest",
     avg: "Average",
     max: "Highest",
@@ -525,7 +529,18 @@ const TEXT = {
     },
     readBadge: "Read mode",
     history: "Plan against outcome",
-    historyNote: "Per day: what the plan expected to save and what the battery actually saved (from the meters).",
+    historyNote: "Per day: what the plan expected the battery to save and what it actually saved, from the meters. A day below the line cost more than it saved, for example when the battery charged from the grid for the next day's expensive hours; the saving then shows the day after. Outcome against plan compares the totals.",
+    hist: {
+      saved: "Saved",
+      cost: "Cost",
+      days: "{n} days",
+      versus: "Outcome against plan",
+      share: "Of the plan",
+      better: "Better by",
+      worse: "Worse by",
+      same: "As planned",
+      below: "Below the line: cost more than it saved",
+    },
     historyEmpty: "Shows up after the first full hours.",
     planned: "Plan",
     actualSaving: "Outcome",
@@ -786,6 +801,8 @@ const TEXT = {
     now: "Nu",
     details: "Detaljer",
     hideDetails: "Dölj detaljer",
+    explain: "Förklaring",
+    explainHide: "Dölj förklaring",
     min: "Lägst",
     avg: "Snitt",
     max: "Högst",
@@ -981,7 +998,18 @@ const TEXT = {
     },
     readBadge: "Läsläge",
     history: "Plan mot utfall",
-    historyNote: "Per dygn: vad planen räknade med att spara och vad batteriet faktiskt sparade (enligt mätarna).",
+    historyNote: "Per dygn: vad planen räknade med att batteriet skulle spara och vad det faktiskt sparade, enligt mätarna. Ett dygn under linjen kostade mer än det sparade, till exempel när batteriet laddade från nätet inför nästa dygns dyra timmar; besparingen syns då dygnet efter. Utfall mot plan jämför totalerna.",
+    hist: {
+      saved: "Sparat",
+      cost: "Kostade",
+      days: "{n} dygn",
+      versus: "Utfall mot plan",
+      share: "Av planen",
+      better: "Bättre med",
+      worse: "Sämre med",
+      same: "Som planen",
+      below: "Under linjen: kostade mer än det sparade",
+    },
     historyEmpty: "Visas efter de första hela timmarna.",
     planned: "Plan",
     actualSaving: "Utfall",
@@ -1080,6 +1108,15 @@ class PowerPilotPanel extends HTMLElement {
       // No storage (private window): start on the overview.
     }
     this._device = this._device || "";
+    // Explanations sit behind an (i) per card (v0.45.0); the open ones are
+    // remembered per browser.
+    this._explain = new Set();
+    try {
+      const open = JSON.parse(window.localStorage.getItem(EXPLAIN_KEY) || "[]");
+      if (Array.isArray(open)) open.forEach((k) => typeof k === "string" && this._explain.add(k));
+    } catch (err) {
+      // No storage or a bad value: every explanation starts closed.
+    }
     // The day the price chart and Bought and sold show (v0.24.0): null is
     // today (live), else "YYYY-MM-DD"; past days are fetched once and kept.
     this._day = null;
@@ -1391,6 +1428,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="content">${body}</div>
       </div>`;
     this._mountMenu();
+    this._mountExplain(t);
     // Tap a column to read its price and decision (touch has no hover).
     // Hovering with a mouse reads it too (v0.31.0).
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
@@ -1465,6 +1503,44 @@ class PowerPilotPanel extends HTMLElement {
         this._render();
       });
     }
+  }
+
+  // Explanations, help texts and legends (class "xp") are hidden behind an
+  // (i) in their card's title (v0.45.0). Warnings, errors and states stay
+  // visible. The card's key is the tab and its title, so it stays open over
+  // renders and visits.
+  _mountExplain(t) {
+    this.shadowRoot.querySelectorAll(".card").forEach((card, idx) => {
+      if (!card.querySelector(".xp")) return;
+      const head = card.querySelector("h2");
+      const title = head ? head.textContent.replace(/\s+/g, " ").trim() : "";
+      const key = `${this._tab}|${card.dataset.xpKey || title || idx}`;
+      const open = this._explain.has(key);
+      card.classList.toggle("xp-open", open);
+      const btn = document.createElement("button");
+      btn.className = head ? "xp-btn" : "xp-btn xp-corner";
+      btn.type = "button";
+      btn.textContent = "i";
+      const label = () => (card.classList.contains("xp-open") ? t.explainHide : t.explain);
+      btn.setAttribute("aria-label", label());
+      btn.title = label();
+      btn.setAttribute("aria-expanded", String(open));
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const now = !card.classList.contains("xp-open");
+        card.classList.toggle("xp-open", now);
+        if (now) this._explain.add(key); else this._explain.delete(key);
+        btn.setAttribute("aria-expanded", String(now));
+        btn.setAttribute("aria-label", label());
+        btn.title = label();
+        try {
+          window.localStorage.setItem(EXPLAIN_KEY, JSON.stringify([...this._explain].slice(-200)));
+        } catch (err) {
+          // No storage: open for this visit only.
+        }
+      });
+      if (head) head.appendChild(btn); else card.prepend(btn);
+    });
   }
 
   _mountMenu() {
@@ -2265,7 +2341,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // "1,23 kr/kWh · Now 14:00 · Charge from grid · Battery after the hour 65 %".
   _readout(t, col, unit) {
-    if (!col) return `<span class="hint">${t.tapHint}</span>`;
+    if (!col) return `<span class="hint xp">${t.tapHint}</span>`;
     const d = new Date(col.start);
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
@@ -2325,7 +2401,7 @@ class PowerPilotPanel extends HTMLElement {
     if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     // A heat pump goes to Eco this hour (v0.35.0).
     if (!col.past && col.eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
-    parts.push(`<span class="hint">${t.tapHint}</span>`);
+    parts.push(`<span class="hint xp">${t.tapHint}</span>`);
     return parts.join("");
   }
 
@@ -2484,7 +2560,7 @@ class PowerPilotPanel extends HTMLElement {
         ${plan && this._hasPrice(a.load_kw) ? stat(t.load, `${this._num(Number(a.load_kw), 1)} kW`) : ""}
         ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
       </div>
-      ${plan ? `<p class="muted small">${t.shadowNote}</p>` : `<p class="muted small">${t.planHint}</p>`}` : "";
+      ${plan ? `<p class="muted small xp">${t.shadowNote}</p>` : `<p class="muted small">${t.planHint}</p>`}` : "";
 
     return `
       <div class="card">
@@ -2499,7 +2575,7 @@ class PowerPilotPanel extends HTMLElement {
           <div class="np-grid" aria-hidden="true">${axis}${socLine}</div>
           ${bars}
         </div>
-        <div class="np-legend">${legend}</div>
+        <div class="np-legend xp">${legend}</div>
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
       </div>`;
@@ -2660,7 +2736,7 @@ class PowerPilotPanel extends HTMLElement {
           <div class="np-grid" aria-hidden="true">${axis}</div>
           ${bars}
         </div>
-        <div class="np-legend">${legend}</div>
+        <div class="np-legend xp">${legend}</div>
         <div class="stats">
           ${stat(t.min, this._priceText(tot.price_min, ""))}
           ${stat(t.avg, this._priceText(tot.price_avg, ""))}
@@ -2668,7 +2744,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._hasPrice(tot.house_kwh) ? stat(t.day.house, kwh(tot.house_kwh)) : ""}
           ${Number(tot.solar_kwh) > 0 ? stat(t.day.solar, kwh(tot.solar_kwh)) : ""}
         </div>
-        <p class="muted small">${this._dayNote(t, data.source)}</p>
+        <p class="muted small xp">${this._dayNote(t, data.source)}</p>
       </div>`;
   }
 
@@ -2702,7 +2778,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
-        <p class="muted small">${this._dayNote(t, data.source)} ${g.note}</p>
+        <p class="muted small xp">${this._dayNote(t, data.source)} ${g.note}</p>
       </div>`;
   }
 
@@ -2718,7 +2794,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${t.coversEv}</span>
           ${this._switchButton(COVERS_EV, t.coversEv)}
         </div>
-        <p class="muted small">${t.coversEvNote}</p>
+        <p class="muted small xp">${t.coversEvNote}</p>
       </div>` : "";
     return `${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
   }
@@ -2736,7 +2812,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${n.title}</h2>
         ${rows || `<p class="muted">${n.none}</p>`}
-        ${rows ? `<p class="muted small">${n.note}</p>` : ""}
+        ${rows ? `<p class="muted small xp">${n.note}</p>` : ""}
       </div>
       ${this._recentNoticesCard(t)}`;
   }
@@ -2768,7 +2844,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${n.recentTitle}</h2>
         ${items ? `<div class="notice-list">${items}</div>` : `<p class="muted">${n.recentNone}</p>`}
-        <p class="muted small">${n.recentNote}</p>
+        <p class="muted small xp">${n.recentNote}</p>
       </div>`;
   }
 
@@ -2801,7 +2877,7 @@ class PowerPilotPanel extends HTMLElement {
           ${options.map((o) => `
             <button data-select-entity="${HOUSE_STYLE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.houseStyles[o]}</button>`).join("")}
         </div>
-        <p class="muted small">${t.houseStyleNote}</p>
+        <p class="muted small xp">${t.houseStyleNote}</p>
       </div>`;
   }
 
@@ -2815,7 +2891,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${t.debugLog}</span>
           ${this._switchButton(DEBUG_LOG, t.debugLog)}
         </div>
-        <p class="muted small">${t.debugNote}</p>
+        <p class="muted small xp">${t.debugNote}</p>
       </div>`;
   }
 
@@ -2833,7 +2909,7 @@ class PowerPilotPanel extends HTMLElement {
           ${options.map((o) => `
             <button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
         </div>
-        <p class="muted small">${t.modeNote}</p>
+        <p class="muted small xp">${t.modeNote}</p>
       </div>`;
   }
 
@@ -2854,14 +2930,14 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="card">
         <h2>${t.aiTitle}</h2>
-        <p class="muted small">${t.aiNote}</p>
+        <p class="muted small xp">${t.aiNote}</p>
         <div class="segmented">
           ${options.map((o) => `
             <button data-select-entity="${STRATEGY}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.strategies[o]}</button>`).join("")}
         </div>
-        <p class="muted small">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
+        <p class="muted small xp">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
         ${rows}
-        <p class="muted small">${t.strategyRead}</p>
+        <p class="muted small xp">${t.strategyRead}</p>
       </div>`;
   }
 
@@ -2879,7 +2955,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${t.compareTitle}</h2>
         ${line}
-        <p class="muted small">${t.compareNote}</p>
+        <p class="muted small xp">${t.compareNote}</p>
       </div>`;
   }
 
@@ -2916,7 +2992,7 @@ class PowerPilotPanel extends HTMLElement {
           ${options.map((o) => `
             <button data-select-entity="${MAIN_MODE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.mainModes[o]}</button>`).join("")}
         </div>
-        <p class="muted small">${t.mainNotes[st.state] || t.mainNotes.ai}</p>
+        <p class="muted small xp">${t.mainNotes[st.state] || t.mainNotes.ai}</p>
         ${line}
       </div>`;
   }
@@ -2941,7 +3017,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${t.manualTitle}</h2>
         ${rows.trim() ? rows : `<p class="muted">${t.manualNone}</p>`}
-        ${rows.trim() ? `<p class="muted small">${e.controlsNote}</p>` : ""}
+        ${rows.trim() ? `<p class="muted small xp">${e.controlsNote}</p>` : ""}
       </div>`;
   }
 
@@ -2956,37 +3032,90 @@ class PowerPilotPanel extends HTMLElement {
 
   _historyCard(t, plan) {
     const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14);
-    const money = (plan.attributes.unit || "").split("/")[0];
+    const h = t.hist;
     if (!days.length) {
       return `<div class="card"><h2>${t.history}</h2><p class="muted">${t.historyEmpty}</p></div>`;
     }
-    const values = days.flatMap((d) => [d.planned, d.actual]).filter((v) => this._hasPrice(v)).map(Number);
-    const top = Math.max(0.01, ...values.map((v) => Math.abs(v)));
-    const bar = (v, cls) => {
-      if (!this._hasPrice(v)) return `<i class="hb ${cls} none"></i>`;
-      const h = Math.max(2, (Math.abs(Number(v)) / top) * 100);
-      return `<i class="hb ${cls}${Number(v) < 0 ? " neg" : ""}" style="height:${h.toFixed(1)}%"
-        title="${this._num(Number(v), 2)} ${money}"></i>`;
+    // Money: "kr" in Swedish for SEK (v0.45.0, the maintainer's wish).
+    const raw = (plan.attributes.unit || "").split("/")[0];
+    const money = raw === "SEK" && t === TEXT.sv ? "kr" : raw;
+    const has = (v) => this._hasPrice(v);
+    const values = days.flatMap((d) => [d.planned, d.actual]).filter(has).map(Number);
+    const posTop = Math.max(0, ...values);
+    const negTop = Math.max(0, ...values.map((v) => -v));
+    // Positive savings grow up from the zero line, days that cost more
+    // than they saved grow down from it; the space follows the largest of
+    // each.
+    const span = Math.max(0.01, posTop + negTop);
+    const posShare = negTop > 0 ? Math.max(0.2, Math.min(0.8, posTop / span)) : 1;
+    const many = days.length > 7;
+    const digits = many ? 1 : 2;
+    const amount = (v) => `${v < 0 ? "−" : ""}${this._num(Math.abs(v), digits)}`;
+    const bar = (v, cls, side) => {
+      if (!has(v)) return `<i class="hb ${cls} none"></i>`;
+      const n = Number(v);
+      if ((side === "pos") !== (n >= 0)) return `<i class="hb ${cls} none"></i>`;
+      const top = side === "pos" ? posTop : negTop;
+      const pct = top > 0 ? Math.max(2, (Math.abs(n) / top) * 100) : 2;
+      const label = many && cls === "plan" ? "" : `<em>${amount(n)}</em>`;
+      return `<i class="hb ${cls}${n < 0 ? " neg" : ""}" style="height:${pct.toFixed(1)}%"
+        title="${cls === "plan" ? t.planned : t.actualSaving}: ${amount(n)} ${money}">${label}</i>`;
     };
-    const sum = (k) => days.reduce((acc, d) => acc + (this._hasPrice(d[k]) ? Number(d[k]) : 0), 0);
+    const lang = (this._hass && this._hass.language) || "en";
+    const dayName = (iso) => {
+      const d = this._dateOf(String(iso).slice(0, 10));
+      const wd = d.toLocaleDateString(lang, { weekday: "short" }).replace(/\.$/, "");
+      const name = `${wd.charAt(0).toUpperCase()}${wd.slice(1)}`;
+      return many ? `${name}<br>${d.getDate()}` : `${name} ${d.getDate()}`;
+    };
     const cols = days.map((d) => `
       <div class="hcol">
-        <div class="hbars">${bar(d.planned, "plan")}${bar(d.actual, "out")}</div>
-        <span>${String(d.date).slice(8, 10)}</span>
+        <div class="hbody"><div class="hpos" style="height:${(posShare * 100).toFixed(1)}%">${bar(d.planned, "plan", "pos")}${bar(d.actual, "out", "pos")}</div>
+        ${negTop > 0 ? `<div class="hneg" style="height:${((1 - posShare) * 100).toFixed(1)}%">${bar(d.planned, "plan", "neg")}${bar(d.actual, "out", "neg")}</div>` : ""}</div>
+        <span>${dayName(d.date)}</span>
       </div>`).join("");
+    const sum = (k) => days.reduce((acc, d) => acc + (has(d[k]) ? Number(d[k]) : 0), 0);
+    const anyOf = (k) => days.some((d) => has(d[k]));
+    const total = (k) => {
+      if (!anyOf(k)) return "<b>–</b>";
+      const v = sum(k);
+      if (Math.abs(v) < 0.005) return `<b>${this._num(0, 2)} ${money}</b>`;
+      return v > 0
+        ? `<b><small>${h.saved}</small>${this._num(v, 2)} ${money}</b>`
+        : `<b class="loss"><small>${h.cost}</small>${this._num(-v, 2)} ${money}</b>`;
+    };
+    // Outcome against plan: a share when the plan expected a saving, else
+    // how much better or worse the outcome was.
+    const planned = sum("planned");
+    const actual = sum("actual");
+    let versus = "<b>–</b>";
+    if (anyOf("planned") && anyOf("actual")) {
+      if (planned >= 0.05) {
+        const pct = Math.round((actual / planned) * 100);
+        versus = `<b${pct < 0 ? ' class="loss"' : ""}><small>${h.share}</small>${this._num(pct, 0)} %</b>`;
+      } else {
+        const diff = actual - planned;
+        versus = Math.abs(diff) < 0.005
+          ? `<b>${h.same}</b>`
+          : `<b${diff < 0 ? ' class="loss"' : ""}><small>${diff > 0 ? h.better : h.worse}</small>${this._num(Math.abs(diff), 2)} ${money}</b>`;
+      }
+    }
+    const period = h.days.replace("{n}", days.length);
     return `
       <div class="card">
         <h2>${t.history}</h2>
-        <div class="hchart">${cols}</div>
-        <div class="np-legend">
+        <div class="hchart${many ? " many" : ""}${negTop > 0 ? " split" : ""}">${cols}</div>
+        <div class="np-legend xp">
           <span><i class="dot hplan"></i>${t.planned}</span>
           <span><i class="dot hout"></i>${t.actualSaving}</span>
+          ${negTop > 0 ? `<span><i class="dot hneg-dot"></i>${h.below}</span>` : ""}
         </div>
-        <div class="stats">
-          <div><span>${t.planned} · ${t.total}</span><b>${this._num(sum("planned"), 2)} ${money}</b></div>
-          <div><span>${t.actualSaving} · ${t.total}</span><b>${this._num(sum("actual"), 2)} ${money}</b></div>
+        <div class="stats hstats">
+          <div><span>${t.planned} · ${period}</span>${total("planned")}</div>
+          <div><span>${t.actualSaving} · ${period}</span>${total("actual")}</div>
+          <div><span>${h.versus}</span>${versus}</div>
         </div>
-        <p class="muted small">${t.historyNote}</p>
+        <p class="muted small xp">${t.historyNote}</p>
       </div>`;
   }
 
@@ -3000,7 +3129,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${t.settings}</h2>
         ${rows}
-        <p class="muted small">${t.settingsNote}</p>
+        <p class="muted small xp">${t.settingsNote}</p>
       </div>`;
   }
 
@@ -3108,13 +3237,13 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting-block">
           <span class="setting-name">${h.mode}</span>
           ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
-          <p class="muted small">${this._eco(h.modeNote)}</p>
+          <p class="muted small xp">${this._eco(h.modeNote)}</p>
         </div>
         ${this._hpControlType(t, d)}
         ${usesSchedule ? `<div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
-          <p class="muted small">${manual ? h.manualNote : h.autoNote}</p>
+          <p class="muted small xp">${manual ? h.manualNote : h.autoNote}</p>
         </div>
         ${manual ? `<div class="week">${week}</div>` : `
           <div class="setting">
@@ -3128,7 +3257,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting">
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
-        </div>` : `<p class="muted small">${this._eco(h.noScheduleNote)}</p>`}
+        </div>` : `<p class="muted small xp">${this._eco(h.noScheduleNote)}</p>`}
         ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
   }
@@ -3153,7 +3282,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting-block">
           <span class="setting-name">${h.controlType}</span>
           ${this._segmented(id, h.controlTypes)}
-          <p class="muted small">${this._eco(h.controlTypeNote)}</p>
+          <p class="muted small xp">${this._eco(h.controlTypeNote)}</p>
           ${note}
         </div>`;
   }
@@ -3192,7 +3321,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${this._eco(h.ecoMax)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
-        <p class="muted small">${this._eco(h.ecoNote)}</p>
+        <p class="muted small xp">${this._eco(h.ecoNote)}</p>
         ${hasBattery ? `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoDuring)}</span>
@@ -3202,7 +3331,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${this._eco(h.ecoAfter)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_after_kwh"), 1)}
         </div>
-        <p class="muted small">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
+        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
         ${entityNote}`;
   }
 
@@ -3282,7 +3411,7 @@ class PowerPilotPanel extends HTMLElement {
           ${readyIds.length ? `<div class="wp-mobile-all">${allToggle}</div>` : ""}
           ${cards}
         </div>
-        <div class="wp-info">${e.weekNote}</div>
+        <div class="wp-info xp">${e.weekNote}</div>
       </div>`;
   }
 
@@ -3316,7 +3445,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${e.force}</span>
           ${this._switchButton(id("switch", "force"), e.force, "red")}
         </div>
-        <p class="muted small">${e.controlsNote}</p>
+        <p class="muted small xp">${e.controlsNote}</p>
       </div>
       ${this._weeklyPlanner(t, d)}
       <div class="card">
@@ -3324,14 +3453,14 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting-block">
           <span class="setting-name">${t.hp.mode}</span>
           ${this._segmented(id("select", "mode"), t.modes)}
-          <p class="muted small">${e.modeNotes[m] || e.modeNotes.read}</p>
+          <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
         </div>
         ${this._hass.states[id("select", "car")] ? `
         <div class="setting">
           <span class="setting-name">${e.car}</span>
           ${this._carSelect(t, id("select", "car"))}
         </div>
-        <p class="muted small">${e.carNote}</p>` : ""}
+        <p class="muted small xp">${e.carNote}</p>` : ""}
         <div class="setting-block">
           <span class="setting-name">${e.profile}</span>
           ${this._segmented(id("select", "profile"), e.profiles)}
@@ -3344,25 +3473,25 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${e.keepWeekly}</span>
           ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
         </div>
-        <p class="muted small">${e.keepWeeklyNote}</p>
+        <p class="muted small xp">${e.keepWeeklyNote}</p>
         <div class="setting">
           <span class="setting-name">${e.solarSkip}</span>
           ${this._stepper(t, id("number", "solar_skip_kwh"), 0)}
         </div>
-        <p class="muted small">${e.solarSkipNote}</p>
+        <p class="muted small xp">${e.solarSkipNote}</p>
         ${this._hass.states[id("number", "solar_start_offset")] ? `
         <div class="setting">
           <span class="setting-name">${e.solarStart}</span>
           ${this._stepper(t, id("number", "solar_start_offset"), 1)}
         </div>
-        <p class="muted small">${e.solarStartNote}</p>` : ""}
+        <p class="muted small xp">${e.solarStartNote}</p>` : ""}
         ${this._hass.states[id("number", "battery_first")] ? `
         <div class="setting">
           <span class="setting-name">${e.batteryFirst}</span>
           ${this._stepper(t, id("number", "battery_first"), 0)}
         </div>
-        <p class="muted small">${e.batteryFirstNote}</p>` : ""}
-        <p class="muted small">${e.settingsNote}</p>
+        <p class="muted small xp">${e.batteryFirstNote}</p>` : ""}
+        <p class="muted small xp">${e.settingsNote}</p>
       </div>`;
   }
 
@@ -3562,7 +3691,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="np-grid" aria-hidden="true">${axis}</div>
         ${bars}
       </div>
-      <div class="np-legend">${legend}</div>`;
+      <div class="np-legend xp">${legend}</div>`;
   }
 
   // The charger's place when the fuse runs short (v0.28.0): "1 of 2 · high".
@@ -3596,7 +3725,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${p.label}</span>
           ${this._segmented(id, p.options)}
         </div>
-        <p class="muted small">${p.note}</p>
+        <p class="muted small xp">${p.note}</p>
       </div>`;
   }
 
@@ -3649,7 +3778,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <h2>${f.title} <span class="shadow">${this._num(fuse, 0)} A</span></h2>
         ${a.valid ? rows : `<p class="muted">${f.noData}</p>`}
-        <div class="np-legend">
+        <div class="np-legend xp">
           <span><i class="dot fuse-house"></i>${f.house}</span>
           <span><i class="dot a-charge"></i>${f.chargers}</span>
         </div>
@@ -3681,7 +3810,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
         <h3 class="sub">${f.order}</h3>
         <div class="stats">${rows}</div>
-        <p class="muted small">${f.orderNote}</p>`;
+        <p class="muted small xp">${f.orderNote}</p>`;
   }
 
   // Only a device's own selects, only options they offer.
@@ -3954,7 +4083,7 @@ class PowerPilotPanel extends HTMLElement {
           ? a.summary.replace("{n}", auto.length).replace("{power}", this._power(drawn))
           : a.allOff}</p>
         ${rows}
-        <p class="muted small">${a.toggleNote}</p>
+        <p class="muted small xp">${a.toggleNote}</p>
         ${rest.length ? `<p class="muted small">${a.readOnly}: ${rest.map((d) => this._esc(d.name)).join(", ")}</p>` : ""}
       </div>`;
   }
@@ -3992,7 +4121,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
-        <p class="muted small">${s.note}</p>
+        <p class="muted small xp">${s.note}</p>
       </div>`;
   }
 
@@ -4030,7 +4159,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
-        <p class="muted small">${g.note}${today.source ? ` ${g[`source${today.source[0].toUpperCase()}${today.source.slice(1)}`] || ""}` : ""}</p>
+        <p class="muted small xp">${g.note}${today.source ? ` ${g[`source${today.source[0].toUpperCase()}${today.source.slice(1)}`] || ""}` : ""}</p>
       </div>`;
   }
 
@@ -4057,7 +4186,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
-        <p class="muted small">${b.note}</p>
+        <p class="muted small xp">${b.note}</p>
       </div>`;
   }
 
@@ -4393,15 +4522,51 @@ const STYLE = `
   .phase-bar i.ev { background: var(--pp-purple); }
   .phase-bar.hot i { background: #f85149; }
   .dot.fuse-house { background: var(--pp-soc); }
-  .hchart { display: flex; align-items: flex-end; gap: 4px; height: 120px; margin: 8px 0; }
-  .hcol { flex: 1; display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0; }
-  .hcol span { font-size: 10px; color: var(--secondary-text-color); margin-top: 2px; }
-  .hbars { flex: 1; width: 100%; display: flex; align-items: flex-end; justify-content: center; gap: 2px; }
-  .hb { display: block; width: 40%; max-width: 12px; border-radius: 3px 3px 0 0; }
+  .card:not(.xp-open) .xp { display: none !important; }
+  .xp-btn { appearance: none; position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: 18px; height: 18px; min-width: 0; min-height: 0; padding: 0; margin: 0; border-radius: 50%; cursor: pointer;
+    border: 1.5px solid currentColor; background: transparent; color: var(--evsc-fg-low);
+    font: italic 700 11px/1 Georgia, "Times New Roman", serif; text-transform: none; letter-spacing: 0;
+    transition: background 0.15s, color 0.15s, border-color 0.15s; }
+  .xp-btn::after { content: ""; position: absolute; inset: -12px; }
+  .xp-btn:hover { color: var(--evsc-fg-mid); }
+  .card.xp-open .xp-btn { background: var(--evsc-sys-blue); border-color: var(--evsc-sys-blue); color: #fff; }
+  .xp-btn.xp-corner { position: absolute; top: 14px; right: 14px; }
+  .hchart { display: flex; height: 170px; margin: 8px 0 4px; }
+  .hcol { flex: 1; display: flex; flex-direction: column; align-items: stretch; height: 100%; min-width: 0; padding: 0 3px; }
+  .hcol > span { font-size: 11px; color: var(--secondary-text-color); margin-top: 6px; text-align: center; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .hbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .hpos, .hneg { display: flex; justify-content: center; gap: 4px; box-sizing: border-box; min-height: 0; }
+  .hpos { align-items: flex-end; padding-top: 16px; flex: none; }
+  .hneg { align-items: flex-start; padding: 0 3px 16px; margin: 0 -3px; flex: none; border-top: 1px dashed var(--evsc-fg-low); }
+  .hchart.many .hneg { padding: 0 1px 16px; margin: 0 -1px; }
+  .hchart:not(.split) .hpos { flex: 1; height: auto !important; border-bottom: 1px solid color-mix(in srgb, var(--evsc-fg) 12%, transparent); }
+  .hb { position: relative; display: block; width: 42%; max-width: 40px; border-radius: 6px 6px 2px 2px; }
+  .hneg .hb { border-radius: 2px 2px 6px 6px; }
+  .hb em { position: absolute; left: 50%; transform: translateX(-50%); bottom: 100%; margin-bottom: 3px; font-style: normal;
+    font-size: 11px; font-weight: 600; white-space: nowrap; color: var(--evsc-fg-mid); font-variant-numeric: tabular-nums; }
+  .hneg .hb em { bottom: auto; top: 100%; margin: 3px 0 0; }
+  .hb.out em { color: var(--evsc-fg); }
+  .hchart.many .hb em { font-size: 9px; }
+  .hchart.many .hpos, .hchart.many .hneg { gap: 2px; }
+  .hchart.many .hcol { padding: 0 1px; }
+  .hchart.many .hcol > span { font-size: 9px; line-height: 1.2; overflow: visible; }
   .hb.plan, .dot.hplan { background: var(--pp-purple); }
   .hb.out, .dot.hout { background: var(--pp-green); }
-  .hb.neg { opacity: 0.45; }
+  .hb.neg { background-image: repeating-linear-gradient(135deg, rgba(0,0,0,0.28) 0 3px, transparent 3px 6px); opacity: 0.8; }
+  .dot.hneg-dot { background: repeating-linear-gradient(135deg, var(--evsc-fg-mid) 0 2px, transparent 2px 4px); }
   .hb.none { height: 0; }
+  .card .stats.hstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hstats b { display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .hstats b small { font-size: 0.72rem; font-weight: 600; color: var(--evsc-fg-mid); margin-bottom: 2px; }
+  .hstats b.loss, .hstats b.loss small { color: var(--evsc-sys-red); }
+  @media (max-width: 520px) {
+    .card .stats.hstats { gap: 6px; }
+    .card .stats.hstats > div { padding-left: 6px; padding-right: 6px; }
+    .card .stats.hstats span { letter-spacing: 0.04em; font-size: 0.6rem; }
+    .card .stats.hstats b { font-size: 0.95rem; white-space: nowrap; }
+  }
   .content { max-width: 1180px; margin: 0 auto; padding: clamp(14px, 2.6vw, 36px);
     display: grid; gap: clamp(14px, 1.6vw, 22px); }
   .content > * { min-width: 0; }

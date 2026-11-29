@@ -52,6 +52,7 @@ car, heat).
 | Battery strategy: Self-use First / Balanced Energy / Profit Max (selling from the battery, in the plan only) | 0.43 |
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
 | Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
+| Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
 
 ## Installation
 
