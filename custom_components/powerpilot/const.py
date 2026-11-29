@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.42.0"
+VERSION = "0.43.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -126,6 +126,10 @@ CONF_BATTERY_MAX_DISCHARGE = "battery_max_discharge_kw"  # v0.6.0
 CONF_BATTERY_MIN_SOC = "battery_min_soc"         # percent the plan keeps
 CONF_BATTERY_MAX_CYCLES = "battery_max_cycles"   # per calendar day, 0 = no limit
 CONF_BATTERY_MIN_SPREAD = "battery_min_spread"   # per kWh, 0 = none
+# Strategy settings (v0.43.0): the level Balanced Energy keeps for the house
+# and the wear cost per kWh the battery sells.
+CONF_BATTERY_RESERVE_SOC = "battery_reserve_soc"  # percent
+CONF_BATTERY_WEAR_COST = "battery_wear_cost"      # per kWh sold from the battery
 # Solar forecast: one sensor or a list (one per roof plane, v0.4.0), summed.
 CONF_SOLAR_FORECAST_TODAY = "solar_forecast_today"        # kWh for today
 CONF_SOLAR_FORECAST_TOMORROW = "solar_forecast_tomorrow"  # kWh for tomorrow
@@ -145,6 +149,8 @@ PLANNER_SETTING_KEYS = (
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MIN_SPREAD,
+    CONF_BATTERY_RESERVE_SOC,
+    CONF_BATTERY_WEAR_COST,
 )
 SOLAR_FORECAST_KEYS = (CONF_SOLAR_FORECAST_TODAY, CONF_SOLAR_FORECAST_TOMORROW)
 # The plan is computed again this often (and on a new hour or new prices).

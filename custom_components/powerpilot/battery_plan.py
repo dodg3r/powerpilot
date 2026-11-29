@@ -28,6 +28,8 @@ from .const import (
     CONF_BATTERY_MAX_CYCLES,
     CONF_BATTERY_MIN_SOC,
     CONF_BATTERY_MIN_SPREAD,
+    CONF_BATTERY_RESERVE_SOC,
+    CONF_BATTERY_WEAR_COST,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
     DEFAULT_BATTERY_MIN_SOC,
@@ -48,6 +50,7 @@ from .house import HouseSnapshot
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
+    STRATEGIES,
     BatterySpec,
     PlanHour,
     classify_actual,
@@ -236,6 +239,8 @@ class BatteryPlanner:
             CONF_BATTERY_MIN_SOC: self.spec.min_soc,
             CONF_BATTERY_MAX_CYCLES: self.spec.max_cycles,
             CONF_BATTERY_MIN_SPREAD: self.spec.min_spread,
+            CONF_BATTERY_RESERVE_SOC: self.spec.reserve_soc,
+            CONF_BATTERY_WEAR_COST: self.spec.wear_cost,
         }[key]
 
     def set_setting(self, key: str, value: float) -> bool:
@@ -247,11 +252,27 @@ class BatteryPlanner:
             CONF_BATTERY_MIN_SOC: "min_soc",
             CONF_BATTERY_MAX_CYCLES: "max_cycles",
             CONF_BATTERY_MIN_SPREAD: "min_spread",
+            CONF_BATTERY_RESERVE_SOC: "reserve_soc",
+            CONF_BATTERY_WEAR_COST: "wear_cost",
         }[key]
         if getattr(self.spec, field_name) == value:
             return False
         self.spec = replace(self.spec, **{field_name: value})
         self._last_plan = None  # plan again on the next update
+        return True
+
+    @property
+    def strategy(self) -> str:
+        return self.spec.strategy
+
+    def set_strategy(self, strategy: str) -> bool:
+        """Self-use First / Balanced Energy / Profit Max (v0.43.0); True when
+        it changed (plan again). Only the plan changes: the battery is never
+        controlled."""
+        if strategy not in STRATEGIES or strategy == self.spec.strategy:
+            return False
+        self.spec = replace(self.spec, strategy=strategy)
+        self._last_plan = None
         return True
 
     def set_mode(self, mode: str) -> bool:
@@ -513,6 +534,10 @@ class BatteryPlanner:
                 "start": h.start.isoformat(),
                 "price": h.price,
                 "sell": h.sell_price,
+                # Sold this hour with the plan, and of it from the battery
+                # (v0.43.0; only Balanced Energy / Profit Max sell from it).
+                "export_kwh": p.export_kwh,
+                "battery_export_kwh": p.battery_export_kwh,
                 "level": price_level(h.price, values),
                 "action": p.action,
                 "reason": p.reason,

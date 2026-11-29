@@ -400,3 +400,80 @@ def test_plan_saving_counts_lost_sales():
     without_sales = plan_saving([PlanHour(h.start, h.price, h.load_kwh, h.solar_kwh) for h in hours], plan, spec)
     # Storing the solar gave up selling about 1 kWh at 0.5.
     assert saving == pytest.approx(without_sales - 0.5, abs=0.05)
+
+
+# ---------- strategies (v0.43.0) ----------
+
+from custom_components.powerpilot.planner import (  # noqa: E402
+    ACTION_SELL,
+    REASON_SELL,
+    STRATEGY_BALANCED,
+    STRATEGY_PROFIT,
+    STRATEGY_SELF_USE,
+)
+
+
+def _sell_hours(prices, sells, load=1.0):
+    return [
+        PlanHour(T0 + timedelta(hours=i), p, load, 0.0, sell_price=s)
+        for i, (p, s) in enumerate(zip(prices, sells))
+    ]
+
+
+def test_self_use_never_sells():
+    hours = _sell_hours([1.0, 1.0, 1.0], [0.2, 5.0, 0.2])
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=10)
+    plan = plan_battery(hours, 100, spec)
+    assert all(p.battery_export_kwh == 0 for p in plan)
+    assert all(p.action != ACTION_SELL for p in plan)
+    assert plan == plan_battery(
+        hours, 100, BatterySpec(capacity_kwh=10, max_kw=5, min_soc=10, strategy=STRATEGY_SELF_USE)
+    )
+
+
+def test_profit_max_sells_on_the_dear_hour():
+    hours = _sell_hours([1.0, 1.0, 1.0], [0.2, 5.0, 0.2])
+    spec = BatterySpec(capacity_kwh=10, max_kw=5, min_soc=10, strategy=STRATEGY_PROFIT)
+    plan = plan_battery(hours, 100, spec)
+    assert plan[1].action == ACTION_SELL
+    assert plan[1].reason == REASON_SELL
+    assert plan[1].battery_export_kwh > 3
+    assert plan[1].export_kwh >= plan[1].battery_export_kwh
+    assert plan_saving(hours, plan, spec) > 10
+
+
+def test_balanced_keeps_the_reserve():
+    hours = _sell_hours([1.0, 1.0, 1.0], [0.2, 5.0, 0.2])
+    spec = BatterySpec(
+        capacity_kwh=10, max_kw=10, min_soc=10, strategy=STRATEGY_BALANCED, reserve_soc=50
+    )
+    plan = plan_battery(hours, 100, spec)
+    assert plan[1].action == ACTION_SELL
+    sold_to = min(p.soc_end for p, h in zip(plan, hours) if p.battery_export_kwh > 0)
+    assert sold_to >= 50 - 1e-6
+
+
+def test_balanced_below_reserve_only_covers_the_house():
+    # Buying dearer than selling: no reason to charge from the grid to sell.
+    hours = _sell_hours([6.0, 6.0], [5.0, 5.0])
+    spec = BatterySpec(
+        capacity_kwh=10, max_kw=5, min_soc=10, strategy=STRATEGY_BALANCED, reserve_soc=50
+    )
+    plan = plan_battery(hours, 40, spec)
+    assert all(p.battery_export_kwh == 0 for p in plan)
+
+
+def test_wear_cost_stops_small_sales():
+    # Selling at 1.05 earns less than keeping it for the 1.0 hour after
+    # losses once wear is counted.
+    hours = _sell_hours([1.0, 1.0], [1.05, 0.0])
+    spec = BatterySpec(
+        capacity_kwh=10, max_kw=5, min_soc=0, strategy=STRATEGY_PROFIT, wear_cost=0.5
+    )
+    plan = plan_battery(hours, 20, spec)
+    assert all(p.battery_export_kwh == 0 for p in plan)
+
+
+def test_sell_is_followed_by_discharging():
+    assert followed_plan(ACTION_SELL, ACTION_DISCHARGE) is True
+    assert followed_plan(ACTION_SELL, ACTION_IDLE) is False

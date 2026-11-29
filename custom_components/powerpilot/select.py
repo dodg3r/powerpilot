@@ -31,6 +31,7 @@ from .cars import car_options
 from .ev_charge import PROFILES
 from .heat_pump_power import CONTROL_TYPES
 from .charger_priority import PRIORITIES
+from .planner import STRATEGIES
 
 
 async def async_setup_entry(
@@ -40,6 +41,7 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [HouseStyleSelect(entry)]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
+        entities.append(BatteryStrategySelect(hub, entry))
     # Heat pumps: Read / Shadow / Control (v0.35.0: Control switches Eco).
     for device in heat_pumps(hub):
         entities += [
@@ -161,6 +163,43 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in DEVICE_MODES_OFFERED:
             self.hub.set_battery_mode(last.state)
+        self.async_write_ha_state()
+
+
+class BatteryStrategySelect(SelectEntity, RestoreEntity):
+    """The home battery's strategy (v0.43.0): Self-use First (default) /
+    Balanced Energy / Profit Max. Changes only the plan; the battery is never
+    controlled."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Battery strategy"
+    _attr_translation_key = "battery_strategy"
+    _attr_icon = "mdi:strategy"
+    _attr_options = list(STRATEGIES)
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_battery_strategy"
+        self.entity_id = f"select.{DOMAIN}_battery_strategy"
+        self._attr_device_info = hub.battery_device_info(entry.entry_id)
+
+    @property
+    def current_option(self) -> str | None:
+        return self.hub.battery_strategy
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in STRATEGIES:
+            return
+        self.hub.set_battery_strategy(option)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in STRATEGIES:
+            self.hub.set_battery_strategy(last.state)
         self.async_write_ha_state()
 
 

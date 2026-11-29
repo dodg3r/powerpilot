@@ -146,7 +146,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
   energy), solar spread, saving, outcome classification; since v0.39.0 an
-  hour is judged against its decision from when it began (`hour_start_plan`)
+  hour is judged against its decision from when it began (`hour_start_plan`);
+  since v0.43.0 the strategy (`self_use` / `balanced` / `profit`): the
+  selling strategies may export battery energy at the sell price less
+  `wear_cost`, Balanced Energy only above `reserve_soc`
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
   Assistant (level, total prices, house-use estimate, solar forecast,
   planned EV charging), plans every 5 min / new hour / new prices / new
@@ -312,6 +315,36 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.43.0
+- **Battery strategy** (the maintainer's request): new
+  `select.powerpilot_battery_strategy` on the home battery's tab with
+  **Self-use First** (default, the plan as before: the battery only covers
+  the house and never sells), **Balanced Energy** (the house first, but the
+  battery may also sell to the grid when the sell price less wear beats
+  keeping the energy, never below the new
+  `number.powerpilot_battery_reserve_level`, 50 %) and **Profit Max** (the
+  plan goes for the most money: charge on cheap hours, discharge to the
+  house and the grid on the most profitable hours, down to the lowest
+  level). New `number.powerpilot_battery_wear_cost` (0.10 per kWh the
+  battery sells). Pure in `planner.py` (`BatterySpec.strategy`,
+  `reserve_soc`, `wear_cost`): with a selling strategy the planner has a
+  second cost row where battery energy beyond the house's need is exported
+  at the sell price less wear, used for moves that end at or above the
+  level it may sell to. The battery still never offers Control: the
+  strategy only changes the plan, the chart and the notices.
+- New plan action `sell` ("Sell to the grid" / "Sälj till nätet", reason
+  `sell_hour`), its own colour in the price chart and legend (only when
+  the strategy sells or an hour sells), followed by discharging. Battery
+  plan hours have `export_kwh` and `battery_export_kwh` (the readout says
+  "Battery sells 2.0 kWh"); the plan sensor has `strategy`, `reserve_soc`,
+  `wear_cost`. The Overview's battery row names the strategy. EN / SV.
+- **Notification switches only turn off the phones** (the maintainer's
+  request): every notice is now kept in Recent notifications and the
+  logbook also when its kind is off; it is marked "Not sent to the phones:
+  turned off for this kind" (`phone_off`). The switches are named "Phone
+  notification: …" / "Mobilnotis: …" (entity ids unchanged) and the card
+  "Phone notifications" / "Mobilnotiser". EN / SV.
 
 ### v0.42.0
 - **Heat pump Eco is corrected whoever set it** (the maintainer's

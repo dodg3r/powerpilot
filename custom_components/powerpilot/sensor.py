@@ -254,7 +254,7 @@ class SellPriceSensor(PowerPilotEntity):
 class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
     """What the planner wants the battery to do now (shadow mode).
 
-    State: idle, charge (from the grid), solar or discharge; none in read
+    State: idle, charge (from the grid), solar, discharge or sell (v0.43.0); none in read
     mode (the battery mode select decides).
 
     The plan is only shown: nothing is sent to the battery.
@@ -301,6 +301,10 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "min_soc": planner.spec.min_soc if planner else None,
             "max_cycles": planner.spec.max_cycles if planner else None,
             "min_spread": planner.spec.min_spread if planner else None,
+            # The strategy and its settings (v0.43.0).
+            "strategy": planner.strategy if planner else None,
+            "reserve_soc": planner.spec.reserve_soc if planner else None,
+            "wear_cost": planner.spec.wear_cost if planner else None,
             "discharged_today_kwh": snap.discharged_today_kwh,
             "load_kw": snap.load_kw,
             "load_average_kw": snap.load_average_kw,

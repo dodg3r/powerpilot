@@ -430,6 +430,41 @@ async def test_control_mode_is_not_offered(hass):
     assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
 
 
+async def test_battery_strategy_select(hass):
+    """v0.43.0: Self-use First by default; the strategy and its settings
+    reach the planner and the plan sensor."""
+    entry = await _setup_planner(hass)
+    await _shadow(hass)
+    st = hass.states.get("select.powerpilot_battery_strategy")
+    assert st.state == "self_use"
+    assert st.attributes["options"] == ["self_use", "balanced", "profit"]
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_strategy", "option": "profit"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_battery_reserve_level", "value": 40},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_battery_wear_cost", "value": 0.2},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hub.planner.spec.strategy == "profit"
+    assert hub.planner.spec.reserve_soc == 40
+    assert hub.planner.spec.wear_cost == 0.2
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["strategy"] == "profit"
+    assert plan.attributes["reserve_soc"] == 40
+    for h in plan.attributes["hours"]:
+        assert "battery_export_kwh" in h
+
+
 async def test_house_picture_select(hass):
     """v0.21.0: the house picture, gabled by default, villa on choice."""
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
@@ -708,6 +743,10 @@ async def test_notifications_go_to_the_phones(hass):
     hub.refresh()
     await hass.async_block_till_done()
     assert len(calls) == 1
+    # v0.43.0: the switch only turns off the phones; the notice is kept.
+    assert [x["title"] for x in hub.recent_notices.items] == ["Main fuse", "Main fuse"]
+    assert hub.recent_notices.items[0]["sent"] is False
+    assert hub.recent_notices.items[0]["phone_off"] is True
 
 
 

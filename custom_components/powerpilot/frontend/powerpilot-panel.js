@@ -71,6 +71,8 @@ const DAYS_BACK = 364;
 const DAY_REFRESH_MS = 10 * 60 * 1000;
 const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
+// The battery strategy (v0.43.0): Self-use First / Balanced Energy / Profit Max.
+const STRATEGY = "select.powerpilot_battery_strategy";
 const TAB_KEY = "powerpilot-tab";
 // The mode a device had before automation was turned off on the Overview.
 const AUTO_MODE_KEY = "powerpilot-auto-mode-";
@@ -85,6 +87,9 @@ const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
   { id: "number.powerpilot_max_battery_cycles", key: "maxCycles", digits: 1 },
   { id: "number.powerpilot_min_price_spread", key: "minSpread", digits: 2 },
+  // Strategy settings (v0.43.0): shown only where the strategy uses them.
+  { id: "number.powerpilot_battery_reserve_level", key: "reserve", digits: 0, strategies: ["balanced"] },
+  { id: "number.powerpilot_battery_wear_cost", key: "wearCost", digits: 2, strategies: ["balanced", "profit"] },
 ];
 const IDLE_W = 30;
 // The grid node says buying / selling only from this much (v0.15.1).
@@ -100,7 +105,18 @@ const TEXT = {
       minLevel: "Min battery level",
       maxCycles: "Max cycles per day",
       minSpread: "Min price spread",
+      reserve: "Reserve for own use",
+      wearCost: "Wear cost per sold kWh",
     },
+    strategyTitle: "Strategy",
+    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max" },
+    strategyNotes: {
+      self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
+      balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
+      profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
+    },
+    strategyRead: "The strategy only changes the plan. PowerPilot never controls the battery.",
+    batterySold: "Battery sells {kwh} kWh",
     house: "House",
     solar: "Solar",
     grid: "Grid",
@@ -174,9 +190,9 @@ const TEXT = {
     },
     systemTitle: "Whole system",
     notify: {
-      title: "Notifications",
+      title: "Phone notifications",
       none: "No phones picked. Pick them under Configure → Notifications (the Home Assistant mobile app).",
-      note: "Sent to the phones picked under Configure → Notifications.",
+      note: "Sent to the phones picked under Configure → Notifications. A switch only turns off the phones: every notification is still shown under Recent notifications.",
       events: {
         charging: "Charging started / stopped",
         target_reached: "Car ready",
@@ -192,8 +208,9 @@ const TEXT = {
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
-      recentNote: "The latest 30 notifications of the kinds that are on, newest first. They are also in Home Assistant's logbook.",
+      recentNote: "The latest 30 notifications, newest first, also the kinds turned off for the phones. They are also in Home Assistant's logbook.",
       unsent: "Not sent: no phones picked.",
+      phoneOff: "Not sent to the phones: turned off for this kind.",
     },
     houseStyleTitle: "House picture",
     houseStyles: { gabled: "Gabled house", villa: "Villa" },
@@ -343,6 +360,7 @@ const TEXT = {
       charge: "Charge from the grid",
       solar: "Charge from solar",
       discharge: "Cover the house",
+      sell: "Sell to the grid",
       idle: "Rest",
     },
     reason: {
@@ -353,6 +371,7 @@ const TEXT = {
       battery_low: "battery at its lowest level",
       battery_full: "battery full",
       cycle_limit: "cycles for the day used",
+      sell_hour: "selling pays more than keeping it",
       no_soc: "the battery level is missing",
       no_prices: "no prices yet",
       read_mode: "read mode, no plan",
@@ -523,7 +542,18 @@ const TEXT = {
       minLevel: "Lägsta batterinivå",
       maxCycles: "Max cykler per dygn",
       minSpread: "Minsta prisskillnad",
+      reserve: "Reserv för egen användning",
+      wearCost: "Slitagekostnad per såld kWh",
     },
+    strategyTitle: "Strategi",
+    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max" },
+    strategyNotes: {
+      self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
+      balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
+      profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
+    },
+    strategyRead: "Strategin ändrar bara planen. PowerPilot styr aldrig batteriet.",
+    batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
     solar: "Sol",
     grid: "Nät",
@@ -597,9 +627,9 @@ const TEXT = {
     },
     systemTitle: "Hela systemet",
     notify: {
-      title: "Notiser",
+      title: "Mobilnotiser",
       none: "Inga telefoner valda. Välj dem under Konfigurera → Notiser (Home Assistants mobilapp).",
-      note: "Skickas till telefonerna som valts under Konfigurera → Notiser.",
+      note: "Skickas till telefonerna som valts under Konfigurera → Notiser. En brytare stänger bara av mobilen: alla notiser visas ändå under Senaste notiserna.",
       events: {
         charging: "Laddning startad / stoppad",
         target_reached: "Bilen är klar",
@@ -615,8 +645,9 @@ const TEXT = {
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",
-      recentNote: "De 30 senaste notiserna av de slag som är på, nyast först. De finns också i Home Assistants logbok.",
+      recentNote: "De 30 senaste notiserna, nyast först, även de slag som är avstängda för mobilen. De finns också i Home Assistants logbok.",
       unsent: "Inte skickad: inga telefoner valda.",
+      phoneOff: "Inte skickad till mobilen: avstängd för det här slaget.",
     },
     houseStyleTitle: "Husbild",
     houseStyles: { gabled: "Hus med sadeltak", villa: "Villa" },
@@ -766,6 +797,7 @@ const TEXT = {
       charge: "Laddar från nätet",
       solar: "Laddar med sol",
       discharge: "Täcker huset",
+      sell: "Säljer till nätet",
       idle: "Vilar",
     },
     reason: {
@@ -776,6 +808,7 @@ const TEXT = {
       battery_low: "batteriet på lägsta nivå",
       battery_full: "batteriet fullt",
       cycle_limit: "dagens cykler är förbrukade",
+      sell_hour: "det lönar sig mer att sälja än att spara",
       no_soc: "batterinivån saknas",
       no_prices: "inga priser än",
       read_mode: "läsläge, ingen plan",
@@ -2154,7 +2187,7 @@ class PowerPilotPanel extends HTMLElement {
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
         reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
-        eco: ecoAt(h.start), sell: sellAt(h.start),
+        eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -2163,6 +2196,15 @@ class PowerPilotPanel extends HTMLElement {
       cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start), eco: ecoAt(h.start), sell: h.sell })),
       planned: false,
     };
+  }
+
+  // The plan's actions in a legend; Sell to the grid only when the strategy
+  // sells or an hour shown sells (v0.43.0).
+  _actionKeys(cols) {
+    const st = this._hass && this._hass.states[STRATEGY];
+    const sells = (st && st.state !== "self_use" && st.state in { balanced: 1, profit: 1 })
+      || (cols || []).some((c) => c.action === "sell");
+    return sells ? ["charge", "solar", "discharge", "sell", "idle"] : ["charge", "solar", "discharge", "idle"];
   }
 
   _hourLabel(start) {
@@ -2235,6 +2277,8 @@ class PowerPilotPanel extends HTMLElement {
       if (Number(col.solar) > 0) parts.push(`<span class="muted">${t.solarHour} ${this._num(Number(col.solar), 1)} kWh</span>`);
     }
     // Planned EV charging, also without Details (v0.30.0).
+    // What the battery sells this hour with the plan (v0.43.0).
+    if (!col.past && Number(col.batSold) > 0) parts.push(`<span class="act a-sell">${t.batterySold.replace("{kwh}", this._num(Number(col.batSold), 1))}</span>`);
     if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
     // A heat pump goes to Eco this hour (v0.35.0).
     if (!col.past && col.eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
@@ -2357,7 +2401,7 @@ class PowerPilotPanel extends HTMLElement {
 
     const a = plan ? plan.attributes : {};
     const legend = planned
-      ? ["charge", "solar", "discharge", "idle"].map((k) =>
+      ? this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
         + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(t.ecoMark)}</span>` : "")
@@ -2555,7 +2599,7 @@ class PowerPilotPanel extends HTMLElement {
         </div>`;
     }).join("");
     const legend = planned
-      ? ["charge", "solar", "discharge", "idle"].map((k) =>
+      ? this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + this._stripLegend(t) + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>` + this._unknownLegend(t, cols);
@@ -2675,7 +2719,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="notice-time">${when(x.time)}</span>
         </div>
         <div class="notice-msg">${this._esc(x.message)}</div>
-        ${x.sent ? "" : `<div class="notice-unsent">${n.unsent}</div>`}
+        ${x.sent ? "" : `<div class="notice-unsent">${x.phone_off ? n.phoneOff : n.unsent}</div>`}
       </div>`).join("");
     return `
       <div class="card">
@@ -2747,6 +2791,23 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  // The battery strategy (v0.43.0, PowerPilot's own select).
+  _strategyCard(t) {
+    const st = this._hass.states[STRATEGY];
+    if (!st) return "";
+    const options = (st.attributes.options || []).filter((o) => t.strategies[o]);
+    return `
+      <div class="card">
+        <h2>${t.strategyTitle}</h2>
+        <div class="segmented">
+          ${options.map((o) => `
+            <button data-select-entity="${STRATEGY}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.strategies[o]}</button>`).join("")}
+        </div>
+        <p class="muted small">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
+        <p class="muted small">${t.strategyRead}</p>
+      </div>`;
+  }
+
   // Only PowerPilot's own mode entity, only the modes it offers.
   async _setMode(option) {
     const st = this._hass && this._hass.states[MODE];
@@ -2795,9 +2856,11 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- planner settings ---------- */
 
   _settingsCard(t) {
+    const strategy = this._hass.states[STRATEGY];
     const rows = SETTINGS.map((def) => {
       const st = this._hass.states[def.id];
       if (!st) return "";
+      if (def.strategies && !(strategy && def.strategies.includes(strategy.state))) return "";
       const value = this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
       const unit = st.attributes.unit_of_measurement || "";
       return `
@@ -3484,7 +3547,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
-    if (!this._hass || !(entityId === HOUSE_STYLE || this._isHpSetting(entityId, "select"))) return;
+    if (!this._hass || !(entityId === HOUSE_STYLE || entityId === STRATEGY || this._isHpSetting(entityId, "select"))) return;
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
@@ -3584,7 +3647,10 @@ class PowerPilotPanel extends HTMLElement {
     const h = t.hp;
     if (d.type === "battery") {
       const plan = this._hass.states[PLAN];
-      return plan && t.action[plan.state] ? { text: `${t.planNow}: ${t.action[plan.state]}` } : null;
+      // With the strategy (v0.43.0).
+      const strat = this._hass.states[STRATEGY];
+      const name = strat && t.strategies[strat.state] ? ` · ${t.strategies[strat.state]}` : "";
+      return plan && t.action[plan.state] ? { text: `${t.planNow}: ${t.action[plan.state]}${name}` } : null;
     }
     if (d.type === "solar") {
       const st = this._hass.states[this._statusId(d)];
@@ -3897,7 +3963,7 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._strategyCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
         : `${this._batteryValueCard(t)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
@@ -4085,7 +4151,7 @@ const STYLE = `
   /* The EV Smart Charger design, "Liquid Aurora" (v0.25.0): tokens from its
      DESIGN.md. Light and dark follow Home Assistant's theme (.shell.dark). */
   :host { --pp-purple: #a371f7; --pp-indigo: #6e40c9; --pp-solar: #f5a623; --pp-green: #3fb950;
-    --pp-soc: #58a6ff; --pp-miss: #f85149; display: block; min-height: 100vh; overflow-x: hidden; overflow-x: clip; }
+    --pp-soc: #58a6ff; --pp-miss: #f85149; --pp-sell: #2bb7c4; display: block; min-height: 100vh; overflow-x: hidden; overflow-x: clip; }
   *, *::before, *::after { box-sizing: border-box; }
   .shell {
     --evsc-font: -apple-system, "SF Pro Display", "SF Pro Text", BlinkMacSystemFont, "Inter", "Segoe UI", system-ui, sans-serif;
@@ -4319,6 +4385,7 @@ const STYLE = `
     box-shadow: 0 0 10px color-mix(in srgb, var(--pp-purple) 45%, transparent); }
   .np-bar.a-solar { background: linear-gradient(180deg, var(--pp-solar), color-mix(in srgb, var(--pp-solar) 60%, #c77d00)); }
   .np-bar.a-discharge { background: linear-gradient(180deg, var(--pp-green), color-mix(in srgb, var(--pp-green) 65%, #0b6b2a)); }
+  .np-bar.a-sell { background: linear-gradient(180deg, var(--pp-sell), color-mix(in srgb, var(--pp-sell) 60%, #0a5d66)); }
   /* An hour whose price is not published yet (v0.32.0): a faint hatched
      placeholder over the whole height, so it never looks like cheap power. */
   .np-bar.unknown, .np-bar.unknown[class*="a-"], .np-bar.unknown[class*="plan-"] {
@@ -4357,6 +4424,7 @@ const STYLE = `
   .np-outcome.a-charge { background: var(--pp-purple); }
   .np-outcome.a-solar { background: var(--pp-solar); }
   .np-outcome.a-discharge { background: var(--pp-green); }
+  .np-outcome.a-sell { background: var(--pp-sell); }
   .np-outcome.a-idle { background: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
   .np-outcome.miss { height: 6px; margin-top: 2px; box-shadow: 0 0 0 1.5px var(--pp-miss); }
   .np-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
@@ -4369,6 +4437,7 @@ const STYLE = `
   .dot.a-charge { background: var(--pp-purple); }
   .dot.a-solar { background: var(--pp-solar); }
   .dot.a-discharge { background: var(--pp-green); }
+  .dot.a-sell { background: var(--pp-sell); }
   .dot.soc { height: 2px; vertical-align: 2px; background: var(--pp-soc); }
   .dot.miss { height: 6px; width: 14px; vertical-align: 0; background: var(--pp-purple);
     box-shadow: 0 0 0 1.5px var(--pp-miss); }
@@ -4381,6 +4450,7 @@ const STYLE = `
   .act.a-charge { color: var(--pp-purple); }
   .act.a-solar { color: var(--pp-solar); }
   .act.a-discharge { color: var(--pp-green); }
+  .act.a-sell { color: var(--pp-sell); }
   .shadow { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--pp-purple) 50%, transparent); color: var(--pp-purple); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px;

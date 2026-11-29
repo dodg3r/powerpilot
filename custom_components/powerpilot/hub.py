@@ -916,6 +916,16 @@ class PowerPilotHub:
         if self.planner is not None and self.planner.set_mode(mode):
             self.refresh()
 
+    @property
+    def battery_strategy(self) -> str | None:
+        return self.planner.strategy if self.planner else None
+
+    @callback
+    def set_battery_strategy(self, strategy: str) -> None:
+        """The battery strategy changed (select entity, v0.43.0): plan again."""
+        if self.planner is not None and self.planner.set_strategy(strategy):
+            self.refresh()
+
     @callback
     def set_covers_ev(self, value: bool) -> None:
         """The battery may / may not cover EV charging: plan again at once."""
@@ -1468,13 +1478,17 @@ class PowerPilotHub:
         services = self.notify_services
         added = False
         for notice in notices:
-            if not self.notify_enabled.get(notice.event, False):
-                continue
-            # Kept for the page and the logbook also without phones (v0.27.0).
-            self.recent_notices.add(dt_util.as_local(now), notice, bool(services))
+            # The switch per kind only turns off the phones (v0.43.0): every
+            # notice is kept for the page and the logbook.
+            phone = self.notify_enabled.get(notice.event, False)
+            self.recent_notices.add(
+                dt_util.as_local(now), notice, phone and bool(services), phone_off=not phone
+            )
             added = True
             self._log_notice(notice)
             _LOGGER.info("Notice %s: %s", notice.event, notice.title)
+            if not phone:
+                continue
             for service in services:
                 self.hass.async_create_task(self._async_notify(service, notice.title, notice.message))
         if added:
