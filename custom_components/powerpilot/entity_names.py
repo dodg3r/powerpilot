@@ -33,6 +33,7 @@ NAMES_SV = {
     "Max battery cycles per day": "Max battericykler per dygn",
     "Min price spread": "Minsta prisskillnad",
     "Battery strategy": "Batteristrategi",
+    "Main mode": "Huvudläge",
     "Reserve for own use": "Reserv för egen användning",
     "Battery wear cost": "Batteriets slitagekostnad",
     # Notifications

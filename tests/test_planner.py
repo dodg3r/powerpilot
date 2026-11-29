@@ -477,3 +477,27 @@ def test_wear_cost_stops_small_sales():
 def test_sell_is_followed_by_discharging():
     assert followed_plan(ACTION_SELL, ACTION_DISCHARGE) is True
     assert followed_plan(ACTION_SELL, ACTION_IDLE) is False
+
+
+# ---------- main mode and the inverter's own AI (v0.44.0) ----------
+
+from custom_components.powerpilot.planner import (  # noqa: E402
+    MAIN_MODE_AI,
+    MAIN_MODE_MANUAL,
+    REASON_INVERTER,
+    REASON_MANUAL,
+    STRATEGY_INVERTER,
+    no_plan_reason,
+)
+
+
+def test_no_plan_reason():
+    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_SELF_USE) is None
+    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_PROFIT) is None
+    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) == REASON_INVERTER
+    assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_PROFIT) == REASON_MANUAL
+    assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_INVERTER) == REASON_MANUAL
+
+
+def test_inverter_strategy_never_sells():
+    assert not BatterySpec(capacity_kwh=10, max_kw=5, strategy=STRATEGY_INVERTER).sells

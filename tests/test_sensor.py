@@ -437,7 +437,7 @@ async def test_battery_strategy_select(hass):
     await _shadow(hass)
     st = hass.states.get("select.powerpilot_battery_strategy")
     assert st.state == "self_use"
-    assert st.attributes["options"] == ["self_use", "balanced", "profit"]
+    assert st.attributes["options"] == ["self_use", "balanced", "profit", "inverter"]
     await hass.services.async_call(
         "select", "select_option",
         {"entity_id": "select.powerpilot_battery_strategy", "option": "profit"},
@@ -463,6 +463,48 @@ async def test_battery_strategy_select(hass):
     assert plan.attributes["reserve_soc"] == 40
     for h in plan.attributes["hours"]:
         assert "battery_export_kwh" in h
+
+
+async def test_main_mode_pauses_the_battery_plan(hass):
+    """v0.44.0: PowerPilot AI by default; Manual and the inverter's own AI
+    give no battery plan; the strategy is kept over Manual."""
+    entry = await _setup_planner(hass)
+    await _shadow(hass)
+    main = hass.states.get("select.powerpilot_main_mode")
+    assert main.state == "ai"
+    assert main.attributes["options"] == ["ai", "manual"]
+    assert "inverter" in hass.states.get("select.powerpilot_battery_strategy").attributes["options"]
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_strategy", "option": "profit"},
+        blocking=True,
+    )
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_main_mode", "option": "manual"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["reason"] == "manual"
+    assert plan.attributes["main_mode"] == "manual"
+    assert plan.attributes["hours"] == []
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_main_mode", "option": "ai"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["strategy"] == "profit"
+    assert plan.attributes["hours"]
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_strategy", "option": "inverter"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_battery_plan").attributes["reason"] == "inverter_ai"
 
 
 async def test_house_picture_select(hass):

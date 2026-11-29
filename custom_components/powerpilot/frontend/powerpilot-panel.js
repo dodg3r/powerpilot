@@ -73,6 +73,8 @@ const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 // The battery strategy (v0.43.0): Self-use First / Balanced Energy / Profit Max.
 const STRATEGY = "select.powerpilot_battery_strategy";
+// The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
+const MAIN_MODE = "select.powerpilot_main_mode";
 const TAB_KEY = "powerpilot-tab";
 // The mode a device had before automation was turned off on the Overview.
 const AUTO_MODE_KEY = "powerpilot-auto-mode-";
@@ -109,13 +111,27 @@ const TEXT = {
       wearCost: "Wear cost per sold kWh",
     },
     strategyTitle: "Strategy",
-    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max" },
+    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
+      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot makes no battery plan; it reads the battery and plans everything else (EV charging, heat pumps) around what the battery really does.",
       self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
       balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
       profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
     },
     strategyRead: "The strategy only changes the plan. PowerPilot never controls the battery.",
+    aiTitle: "PowerPilot AI",
+    aiNote: "How PowerPilot AI plans the home battery. It applies to the whole system, since the inverter usually runs both the solar panels and the battery.",
+    strategyNow: "Strategy",
+    strategyChange: "Change under Settings",
+    mainTitle: "Main mode",
+    mainModes: { ai: "PowerPilot AI", manual: "Manual" },
+    mainNotes: {
+      ai: "PowerPilot AI plans the house: the home battery by the strategy, EV charging and heat pumps by price.",
+      manual: "Manual: you steer yourself. PowerPilot makes no battery plan and shows the controls below. Devices keep their own mode; the AI settings are kept for when you pick PowerPilot AI again.",
+    },
+    manualTitle: "Manual controls",
+    manualNone: "No EV chargers to steer. Turn devices' automation on or off below.",
+    manualBattery: "Manual: no battery plan.",
     batterySold: "Battery sells {kwh} kWh",
     house: "House",
     solar: "Solar",
@@ -372,6 +388,8 @@ const TEXT = {
       battery_full: "battery full",
       cycle_limit: "cycles for the day used",
       sell_hour: "selling pays more than keeping it",
+      manual: "manual, no plan",
+      inverter_ai: "run by the inverter's own AI",
       no_soc: "the battery level is missing",
       no_prices: "no prices yet",
       read_mode: "read mode, no plan",
@@ -546,13 +564,27 @@ const TEXT = {
       wearCost: "Slitagekostnad per såld kWh",
     },
     strategyTitle: "Strategi",
-    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max" },
+    strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
+      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot gör ingen batteriplan; det läser batteriet och planerar allt annat (elbilsladdning, värmepumpar) efter vad batteriet faktiskt gör.",
       self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
       balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
       profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
     },
     strategyRead: "Strategin ändrar bara planen. PowerPilot styr aldrig batteriet.",
+    aiTitle: "PowerPilot AI",
+    aiNote: "Hur PowerPilot AI planerar hemmabatteriet. Det gäller hela systemet, eftersom växelriktaren oftast sköter både solpanelerna och batteriet.",
+    strategyNow: "Strategi",
+    strategyChange: "Ändra under Inställningar",
+    mainTitle: "Huvudläge",
+    mainModes: { ai: "PowerPilot AI", manual: "Manuell" },
+    mainNotes: {
+      ai: "PowerPilot AI planerar huset: hemmabatteriet efter strategin, elbilsladdning och värmepumpar efter priset.",
+      manual: "Manuell: du styr själv. PowerPilot gör ingen batteriplan och visar reglagen nedan. Enheterna behåller sina egna lägen, och AI-inställningarna sparas till när du väljer PowerPilot AI igen.",
+    },
+    manualTitle: "Manuell styrning",
+    manualNone: "Inga elbilsladdare att styra. Slå på eller av enheternas automation nedan.",
+    manualBattery: "Manuell: ingen batteriplan.",
     batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
     solar: "Sol",
@@ -809,6 +841,8 @@ const TEXT = {
       battery_full: "batteriet fullt",
       cycle_limit: "dagens cykler är förbrukade",
       sell_hour: "det lönar sig mer att sälja än att spara",
+      manual: "manuellt, ingen plan",
+      inverter_ai: "styrs av växelriktarens AI",
       no_soc: "batterinivån saknas",
       no_prices: "inga priser än",
       read_mode: "läsläge, ingen plan",
@@ -1314,10 +1348,13 @@ class PowerPilotPanel extends HTMLElement {
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
+      // The main mode on top (v0.44.0); Manual adds the hands-on controls.
       body = `
+          ${this._mainModeCard(t)}
           ${this._houseCard(t, house, devices)}
           ${this._day ? this._gridDayCard(t) : this._gridValueCard(t)}
           ${this._fuseCard(t)}
+          ${this._manual() ? this._manualCard(t, devices) : ""}
           ${this._autoCard(t, devices)}
           ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
@@ -2677,7 +2714,7 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small">${t.coversEvNote}</p>
       </div>` : "";
-    return `${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
+    return `${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -2791,20 +2828,93 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  // The battery strategy (v0.43.0, PowerPilot's own select).
+  _manual() {
+    const st = this._hass && this._hass.states[MAIN_MODE];
+    return !!st && st.state === "manual";
+  }
+
+  // PowerPilot AI on the Settings tab (v0.44.0; the strategy was on the
+  // battery's tab in v0.43.0): the strategy and its settings. Hidden in
+  // Manual (kept for when AI is picked again).
   _strategyCard(t) {
     const st = this._hass.states[STRATEGY];
-    if (!st) return "";
+    if (!st || this._manual()) return "";
     const options = (st.attributes.options || []).filter((o) => t.strategies[o]);
+    const rows = SETTINGS.filter((def) => def.strategies && def.strategies.includes(st.state))
+      .map((def) => this._settingRow(t, def)).join("");
     return `
       <div class="card">
-        <h2>${t.strategyTitle}</h2>
+        <h2>${t.aiTitle}</h2>
+        <p class="muted small">${t.aiNote}</p>
         <div class="segmented">
           ${options.map((o) => `
             <button data-select-entity="${STRATEGY}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.strategies[o]}</button>`).join("")}
         </div>
         <p class="muted small">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
+        ${rows}
         <p class="muted small">${t.strategyRead}</p>
+      </div>`;
+  }
+
+  // The battery's tab names the strategy (v0.44.0) and links to Settings.
+  _strategyLine(t) {
+    const st = this._hass.states[STRATEGY];
+    if (!st) return "";
+    const text = this._manual()
+      ? t.manualBattery
+      : `${t.strategyNow}: <b>${t.strategies[st.state] || st.state}</b>`;
+    return `
+      <div class="card">
+        <div class="setting">
+          <span class="setting-name">${text}</span>
+          ${this._manual() ? "" : `<button class="link-btn" data-tab="settings">${t.strategyChange}</button>`}
+        </div>
+      </div>`;
+  }
+
+  // The main mode at the top of the Overview (v0.44.0, the user's
+  // exception to "no controls on the Overview").
+  _mainModeCard(t) {
+    const st = this._hass.states[MAIN_MODE];
+    if (!st) return "";
+    const options = (st.attributes.options || []).filter((o) => t.mainModes[o]);
+    const strat = this._hass.states[STRATEGY];
+    const line = st.state !== "manual" && strat && t.strategies[strat.state]
+      ? `<div class="setting"><span class="setting-name">${t.strategyNow}: <b>${t.strategies[strat.state]}</b></span>
+          <button class="link-btn" data-tab="settings">${t.strategyChange}</button></div>` : "";
+    return `
+      <div class="card">
+        <h2>${t.mainTitle}</h2>
+        <div class="segmented">
+          ${options.map((o) => `
+            <button data-select-entity="${MAIN_MODE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.mainModes[o]}</button>`).join("")}
+        </div>
+        <p class="muted small">${t.mainNotes[st.state] || t.mainNotes.ai}</p>
+        ${line}
+      </div>`;
+  }
+
+  // Manual (v0.44.0): each EV charger's Stop / Boost / Force on the
+  // Overview (the charger's own switches).
+  _manualCard(t, devices) {
+    const e = t.ev;
+    const chargers = devices.filter((d) => d.type === "ev_charger");
+    const rows = chargers.map((d) => {
+      const id = (dom, key) => this._hpId(d, dom, key);
+      if (!this._hass.states[id("switch", "stop")]) return "";
+      return `
+        <div class="manual-charger">
+          <b>${this._esc(d.name)}</b>
+          <div class="setting"><span class="setting-name">${e.stop}</span>${this._switchButton(id("switch", "stop"), e.stop, "red")}</div>
+          <div class="setting"><span class="setting-name">${e.boost}</span>${this._switchButton(id("switch", "boost"), e.boost, "amber")}</div>
+          <div class="setting"><span class="setting-name">${e.force}</span>${this._switchButton(id("switch", "force"), e.force, "red")}</div>
+        </div>`;
+    }).join("");
+    return `
+      <div class="card">
+        <h2>${t.manualTitle}</h2>
+        ${rows.trim() ? rows : `<p class="muted">${t.manualNone}</p>`}
+        ${rows.trim() ? `<p class="muted small">${e.controlsNote}</p>` : ""}
       </div>`;
   }
 
@@ -2856,29 +2966,31 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- planner settings ---------- */
 
   _settingsCard(t) {
-    const strategy = this._hass.states[STRATEGY];
-    const rows = SETTINGS.map((def) => {
-      const st = this._hass.states[def.id];
-      if (!st) return "";
-      if (def.strategies && !(strategy && def.strategies.includes(strategy.state))) return "";
-      const value = this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
-      const unit = st.attributes.unit_of_measurement || "";
-      return `
-        <div class="setting">
-          <span class="setting-name">${t.setting[def.key]}</span>
-          <div class="stepper">
-            <button data-entity="${def.id}" data-step="-1" aria-label="−">−</button>
-            <b>${value}${unit ? ` <small>${unit}</small>` : ""}</b>
-            <button data-entity="${def.id}" data-step="1" aria-label="+">+</button>
-          </div>
-        </div>`;
-    }).join("");
+    // The strategy settings live on the Settings tab since v0.44.0.
+    const rows = SETTINGS.filter((def) => !def.strategies).map((def) => this._settingRow(t, def)).join("");
     if (!rows.trim()) return "";
     return `
       <div class="card">
         <h2>${t.settings}</h2>
         ${rows}
         <p class="muted small">${t.settingsNote}</p>
+      </div>`;
+  }
+
+  // One planner setting with − / + (PowerPilot's own number entity).
+  _settingRow(t, def) {
+    const st = this._hass.states[def.id];
+    if (!st) return "";
+    const value = this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
+    const unit = st.attributes.unit_of_measurement || "";
+    return `
+      <div class="setting">
+        <span class="setting-name">${t.setting[def.key]}</span>
+        <div class="stepper">
+          <button data-entity="${def.id}" data-step="-1" aria-label="−">−</button>
+          <b>${value}${unit ? ` <small>${unit}</small>` : ""}</b>
+          <button data-entity="${def.id}" data-step="1" aria-label="+">+</button>
+        </div>
       </div>`;
   }
 
@@ -3547,7 +3659,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
-    if (!this._hass || !(entityId === HOUSE_STYLE || entityId === STRATEGY || this._isHpSetting(entityId, "select"))) return;
+    if (!this._hass || !(entityId === HOUSE_STYLE || entityId === STRATEGY || entityId === MAIN_MODE || this._isHpSetting(entityId, "select"))) return;
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
@@ -3649,8 +3761,10 @@ class PowerPilotPanel extends HTMLElement {
       const plan = this._hass.states[PLAN];
       // With the strategy (v0.43.0).
       const strat = this._hass.states[STRATEGY];
-      const name = strat && t.strategies[strat.state] ? ` · ${t.strategies[strat.state]}` : "";
-      return plan && t.action[plan.state] ? { text: `${t.planNow}: ${t.action[plan.state]}${name}` } : null;
+      if (this._manual()) return { text: t.manualBattery };
+      const name = strat && t.strategies[strat.state] ? t.strategies[strat.state] : "";
+      if (plan && t.action[plan.state]) return { text: `${t.planNow}: ${t.action[plan.state]}${name ? ` · ${name}` : ""}` };
+      return strat && strat.state === "inverter" ? { text: name } : null;
     }
     if (d.type === "solar") {
       const st = this._hass.states[this._statusId(d)];
@@ -3963,7 +4077,7 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._strategyCard(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
         : `${this._batteryValueCard(t)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
@@ -4451,6 +4565,9 @@ const STYLE = `
   .act.a-solar { color: var(--pp-solar); }
   .act.a-discharge { color: var(--pp-green); }
   .act.a-sell { color: var(--pp-sell); }
+  .link-btn { background: none; border: 0; padding: 4px 0; color: var(--evsc-sys-blue); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
+  .manual-charger { padding: 6px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
+  .manual-charger:last-of-type { border-bottom: 0; }
   .shadow { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--pp-purple) 50%, transparent); color: var(--pp-purple); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px;

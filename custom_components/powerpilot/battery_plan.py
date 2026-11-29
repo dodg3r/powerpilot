@@ -50,7 +50,10 @@ from .house import HouseSnapshot
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
+    DEFAULT_MAIN_MODE,
+    MAIN_MODES,
     STRATEGIES,
+    no_plan_reason,
     BatterySpec,
     PlanHour,
     classify_actual,
@@ -211,6 +214,7 @@ class BatteryPlanner:
         self._days: list[dict] = []
         # Read until the mode entity says otherwise (shadow plans).
         self.mode = DEFAULT_DEVICE_MODE
+        self.main_mode = DEFAULT_MAIN_MODE  # v0.44.0
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
@@ -272,6 +276,15 @@ class BatteryPlanner:
         if strategy not in STRATEGIES or strategy == self.spec.strategy:
             return False
         self.spec = replace(self.spec, strategy=strategy)
+        self._last_plan = None
+        return True
+
+    def set_main_mode(self, main_mode: str) -> bool:
+        """PowerPilot AI / Manual (v0.44.0); True when it changed. The
+        strategy is kept, so it is back when AI is picked again."""
+        if main_mode not in MAIN_MODES or main_mode == self.main_mode:
+            return False
+        self.main_mode = main_mode
         self._last_plan = None
         return True
 
@@ -490,6 +503,10 @@ class BatteryPlanner:
         soc = house.battery_soc if house else None
         if self.mode != DEVICE_MODE_SHADOW:
             snap.reason = REASON_READ_MODE
+        elif no_plan_reason(self.main_mode, self.spec.strategy):
+            # Manual or the inverter's own AI (v0.44.0): no battery plan;
+            # the house use is still learnt.
+            snap.reason = no_plan_reason(self.main_mode, self.spec.strategy)
         elif not upcoming:
             snap.reason = REASON_NO_PRICES
         elif soc is None:
