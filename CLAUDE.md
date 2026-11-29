@@ -38,7 +38,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery: mode, planner settings, plan against outcome) and its planned
   run. The Overview shows only whole-house results (flows, price chart,
   when each device is planned to run); its only controls are the
-  automation on / off switches per device (v0.20.0, the user's exception). The Settings
+  automation on / off switches per device (v0.20.0, the user's exception),
+  the main mode PowerPilot AI / Manual at the top and, in Manual, each EV
+  charger's Stop / Boost / Force (v0.44.0, the user's exception). The
+  battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
   tab holds only what spans devices (house picture, battery covers EV,
   notifications, debug log).
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
@@ -315,6 +318,31 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.44.0
+- **Main mode PowerPilot AI / Manual** (the maintainer's decision): new
+  `select.powerpilot_main_mode` (`ai` default / `manual`), picked at the
+  top of the Overview (the maintainer's exception to "no controls on the
+  Overview"). PowerPilot AI plans the house as before. Manual: the user
+  steers; the battery gets no plan (reason `manual`), the Overview shows
+  "Manual controls" (each EV charger's Stop / Boost / Force) above the
+  automation switches, devices keep their own mode and the strategy is
+  kept for when AI is picked again. Pure `no_plan_reason` in `planner.py`.
+- **Inverter's own AI** ("Växelriktarens AI"), a fourth strategy
+  (`inverter`): the manufacturer's AI (for example Sigenergy's) runs the
+  battery. The battery is then always in Shadow (the maintainer's
+  decision; Read / Shadow is not offered, pure `battery_mode`): PowerPilot
+  plans it as Self-use First (never sells) to compare with what the
+  inverter's AI really does, and plans EV charging and heat pumps as
+  before. The battery's tab shows "PowerPilot against the inverter's AI"
+  in the place of the mode (today's hours that followed the plan; the
+  price chart's plan bars, outcome strip and red edges as before).
+- The strategy moved to the Settings tab as the card "PowerPilot AI" with
+  the reserve for own use and the wear cost (system-wide, since the
+  inverter usually runs both the solar panels and the battery), hidden in
+  Manual. The battery's tab names the strategy with "Change under
+  Settings" (Manual: "no battery plan"). The plan sensor has `main_mode`.
+  EN / SV.
 
 ### v0.43.0
 - **Battery strategy** (the maintainer's request): new

@@ -31,14 +31,14 @@ from .cars import car_options
 from .ev_charge import PROFILES
 from .heat_pump_power import CONTROL_TYPES
 from .charger_priority import PRIORITIES
-from .planner import STRATEGIES
+from .planner import DEFAULT_MAIN_MODE, MAIN_MODES, STRATEGIES
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SelectEntity] = [HouseStyleSelect(entry)]
+    entities: list[SelectEntity] = [HouseStyleSelect(entry), MainModeSelect(hub, entry)]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
         entities.append(BatteryStrategySelect(hub, entry))
@@ -163,6 +163,49 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in DEVICE_MODES_OFFERED:
             self.hub.set_battery_mode(last.state)
+        self.async_write_ha_state()
+
+
+class MainModeSelect(SelectEntity, RestoreEntity):
+    """The main mode (v0.44.0): PowerPilot AI (default) or Manual. Chosen at
+    the top of the Overview. Manual pauses the battery plan; the strategy
+    is kept for when AI is picked again."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Main mode"
+    _attr_translation_key = "main_mode"
+    _attr_icon = "mdi:robot-outline"
+    _attr_options = list(MAIN_MODES)
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_main_mode"
+        self.entity_id = f"select.{DOMAIN}_main_mode"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def current_option(self) -> str | None:
+        return self.hub.main_mode
+
+    async def async_select_option(self, option: str) -> None:
+        if option not in MAIN_MODES:
+            return
+        self.hub.set_main_mode(option)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        option = last.state if last is not None and last.state in MAIN_MODES else DEFAULT_MAIN_MODE
+        self.hub.set_main_mode(option)
         self.async_write_ha_state()
 
 

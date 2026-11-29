@@ -574,6 +574,8 @@ class PowerPilotHub:
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
         self.recent_notices = RecentNotices()
+        # PowerPilot AI / Manual (v0.44.0), PowerPilot's own select.
+        self._main_mode = "ai"
         self.notify_enabled: dict[str, bool] = {
             e: e not in NOTIFY_OFF_BY_DEFAULT for e in NOTIFY_EVENTS
         }
@@ -908,12 +910,32 @@ class PowerPilotHub:
 
     @property
     def battery_mode(self) -> str | None:
-        return self.planner.mode if self.planner else None
+        # Shadow in effect with the inverter's own AI (v0.44.0).
+        return self.planner.effective_mode if self.planner else None
 
     @callback
     def set_battery_mode(self, mode: str) -> None:
         """The battery's mode changed (select entity): plan again at once."""
         if self.planner is not None and self.planner.set_mode(mode):
+            self.refresh()
+
+    @property
+    def main_mode(self) -> str:
+        """PowerPilot AI / Manual (v0.44.0)."""
+        return self._main_mode
+
+    @callback
+    def set_main_mode(self, main_mode: str) -> None:
+        """The main mode changed (select entity): plan again at once."""
+        from .planner import MAIN_MODES
+
+        if main_mode not in MAIN_MODES:
+            return
+        changed = main_mode != self._main_mode
+        self._main_mode = main_mode
+        if self.planner is not None and self.planner.set_main_mode(main_mode):
+            changed = True
+        if changed:
             self.refresh()
 
     @property

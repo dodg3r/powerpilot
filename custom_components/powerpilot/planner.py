@@ -73,7 +73,34 @@ REASON_SELL = "sell_hour"
 STRATEGY_SELF_USE = "self_use"
 STRATEGY_BALANCED = "balanced"
 STRATEGY_PROFIT = "profit"
-STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT)
+# The inverter's own AI (v0.44.0, e.g. Sigenergy's): the manufacturer runs
+# the battery. The battery is always in Shadow then: PowerPilot plans it as
+# Self-use First (it never sells) so its decisions can be compared with
+# what the inverter's AI really does, and plans the rest as before.
+STRATEGY_INVERTER = "inverter"
+STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT, STRATEGY_INVERTER)
+
+# The main mode (v0.44.0): PowerPilot AI plans; Manual leaves it to the user.
+MAIN_MODE_AI = "ai"
+MAIN_MODE_MANUAL = "manual"
+MAIN_MODES = (MAIN_MODE_AI, MAIN_MODE_MANUAL)
+DEFAULT_MAIN_MODE = MAIN_MODE_AI
+REASON_MANUAL = "manual"
+
+
+def no_plan_reason(main_mode: str, strategy: str) -> str | None:
+    """Why the battery gets no plan from the main mode (v0.44.0), or None
+    when PowerPilot plans it. Manual: the user steers. The inverter's own
+    AI still gets a plan, to compare with."""
+    if main_mode == MAIN_MODE_MANUAL:
+        return REASON_MANUAL
+    return None
+
+
+def battery_mode(mode: str, strategy: str) -> str:
+    """The battery's mode in effect (v0.44.0): always Shadow with the
+    inverter's own AI (Read / Shadow is not offered then), else its own."""
+    return "shadow" if strategy == STRATEGY_INVERTER else mode
 DEFAULT_STRATEGY = STRATEGY_SELF_USE
 DEFAULT_RESERVE_SOC = 50.0  # percent, Balanced Energy
 DEFAULT_WEAR_COST = 0.10    # per kWh the battery sells

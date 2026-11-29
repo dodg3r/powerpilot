@@ -51,6 +51,7 @@ car, heat).
 | Heat pump Eco on the day's most expensive hours (any battery); no run hours with Eco only | 0.41 |
 | Battery strategy: Self-use First / Balanced Energy / Profit Max (selling from the battery, in the plan only) | 0.43 |
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
+| Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 
 ## Installation
 
@@ -280,7 +281,12 @@ How it plans, for every known price hour from now on:
   (`number.powerpilot_battery_wear_cost`, 0.10), beats keeping the energy,
   but never below the reserve for own use
   (`number.powerpilot_battery_reserve_level`, 50 %). **Profit Max** sells
-  down to the lowest level and only goes for the most money. The battery
+  down to the lowest level and only goes for the most money. **Inverter's
+  own AI** (0.44) leaves the battery to its manufacturer's AI; the battery
+  is then always in Shadow so PowerPilot's own plan (Self-use First) can
+  be compared with what the inverter's AI does. The strategy is on the Settings tab under PowerPilot AI;
+  the main mode **Manual** (0.44, top of the Overview) pauses the battery
+  plan and keeps the strategy for later. The battery
   is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the
   sell price, 0.40), so it stores solar only when a later hour is dearer
   after losses.
