@@ -319,6 +319,25 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.45.0
+- **Explanations behind an (i)** (the maintainer's request): every card's
+  explanatory texts, setting help texts and chart legends (and the
+  price chart's "tap a bar" hint) are hidden until the round (i) next to
+  the card's title is tapped; tapping it again hides them. Warnings,
+  errors, missing-entity hints and live states stay visible. Which cards
+  are open is remembered per browser (`localStorage`
+  `powerpilot-explain`, per tab and card title). In the panel an
+  explanation is any element with the class `xp`; `_mountExplain` adds the
+  button to each card that has one.
+- **Plan against outcome** rebuilt: wide bars with the amount on each,
+  days as "Fri 27" / "Fre 27", a zero line with days that cost more than
+  they saved drawn below it (striped), and three tiles: the plan's and the
+  outcome's totals as "Saved 3.94 kr" / "Cost 2.07 kr" (red) instead of a
+  bare signed amount, and "Outcome against plan" (share of the plan when
+  the plan expected a saving, else better / worse by an amount). "kr" in
+  Swedish for SEK. More than 7 days: one decimal and only the outcome bars
+  labelled. EN / SV.
+
 ### v0.44.0
 - **Main mode PowerPilot AI / Manual** (the maintainer's decision): new
   `select.powerpilot_main_mode` (`ai` default / `manual`), picked at the
