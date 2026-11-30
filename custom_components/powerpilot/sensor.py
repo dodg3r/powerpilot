@@ -661,6 +661,8 @@ class ChargePlanSensor(DeviceEntity):
             "plan_active": plan.plan_active if plan else False,
             "solar_skip": plan.solar_skip if plan else False,
             "reserve_used": plan.reserve_used if plan else False,
+            "unpriced": plan.unpriced if plan else False,
+            "committed": sorted(h.isoformat() for h in self.device.committed) if plan else [],
             "connected": self.device.connected,
             "charger_status": self.device.status_text,
             "charger_power_w": self.device.charger_power_w,

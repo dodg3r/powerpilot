@@ -261,9 +261,12 @@ def test_guest_and_reasons():
     assert no_soc.reason == REASON_NO_SOC and len(no_soc.planned) == 5
     assert plan_ev(_shadow(), CHARGER, NOW, HOUR, _prices(), 90.0).reason == REASON_TARGET
     assert plan_ev(_shadow(), CHARGER, NOW, HOUR, {}, 20.0).reason == REASON_NO_PRICES
-    # Unknown prices are never planned.
+    # v0.47.0: right after a start unknown prices are not planned …
     unknown = {s: None for s in _prices()}
-    assert plan_ev(_shadow(), CHARGER, NOW, HOUR, unknown, 20.0).planned == []
+    assert plan_ev(_shadow(), CHARGER, NOW, HOUR, unknown, 20.0, startup_grace=True).planned == []
+    # … later the live plan uses them, latest first (EV Smart Charger v2.21.0).
+    fallback = plan_ev(_shadow(), CHARGER, NOW, HOUR, unknown, 20.0)
+    assert fallback.unpriced and fallback.planned[-1] == HOUR + timedelta(hours=10)
 
 
 def test_apply_ceiling():

@@ -110,14 +110,31 @@ from .ev_charge import (
     EvCharger,
     EvPlan,
     EvSettings,
+    ConnectGrace,
+    STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
     SunInfo,
     TargetLatch,
     apply_ceiling,
     passed_ready_days,
     plan_ev,
 )
-from .solar_charge import SolarCharge, SolarDecision, Spare, spare_power
-from .charger import ChargerMemory, ChargerState, car_connected, control_steps
+from .solar_charge import (
+    RECONNECT_BLOCK_S,
+    RESTART_BLOCK_S,
+    SolarCharge,
+    SolarDecision,
+    Spare,
+    spare_power,
+)
+from .charger import (
+    ChargerMemory,
+    ChargerState,
+    car_connected,
+    charger_current_counts,
+    control_steps,
+    is_active_charging,
+    is_evse_paused,
+)
 from .cars import CarAutoSelect, pick_charger, resolve_active
 from .fuse_math import FuseLimit, FuseLimiter, PhaseReading, compute_fuse_limit
 from .charger_priority import (
@@ -269,6 +286,13 @@ class Device:
         self.solar = SolarCharge()
         self.solar_decision: SolarDecision | None = None
         self.spare: Spare | None = None
+        # v0.47.0 (EV Smart Charger): a status blink is not an unplug, a
+        # started planned hour stays planned, solar waits for the charger.
+        self.connect_grace = ConnectGrace()
+        self.committed: set[datetime] = set()
+        self._committed_deadline: datetime | None = None
+        self._seen_active: bool | None = None
+        self._seen_connected: bool | None = None
         if self.type == DEVICE_TYPE_EV_CHARGER:
             self.settings = EvSettings()
             self.ev = EvCharger.from_values(
@@ -351,6 +375,35 @@ class Device:
     def phase_currents(self) -> list[float] | None:
         return getattr(self.snapshot, "phase_currents", None)
 
+    @property
+    def switch_on(self) -> bool | None:
+        """The charger switch's state (None: no switch or no state)."""
+        switch_id = self.config.get(CONF_CHARGER_SWITCH)
+        switch = self.hass.states.get(switch_id) if switch_id else None
+        return None if switch is None else switch.state == "on"
+
+    @property
+    def fuse_phase_currents(self) -> list[float] | None:
+        """The measured current as the main fuse counts it (v0.47.0): a
+        frozen OCPP current after a session counts as 0."""
+        return charger_current_counts(
+            self.phase_currents, self.charger_power_w, self.switch_on
+        )
+
+    def _note_status(self, connected: bool, mono: float) -> None:
+        """Solar charging waits for the charger (v0.47.0, EV Smart Charger
+        v2.40.0): a status change to or from charging settles 60 s, a stop
+        of the charging blocks a start 120 s, a plug-in 30 s. The first
+        reading only records."""
+        active = is_active_charging(self.status_text)
+        if self._seen_active is not None and active != self._seen_active:
+            self.solar.settle(mono)
+            if not active:
+                self.solar.block_start(mono, RESTART_BLOCK_S)
+        if self._seen_connected is False and connected:
+            self.solar.block_start(mono, RECONNECT_BLOCK_S)
+        self._seen_active, self._seen_connected = active, connected
+
     def charger_state(self) -> ChargerState:
         switch_id = self.config.get(CONF_CHARGER_SWITCH)
         switch = self.hass.states.get(switch_id) if switch_id else None
@@ -374,6 +427,7 @@ class Device:
         sell: dict,
         house: HouseSnapshot | None,
         mono_now: float | None = None,
+        startup_grace: bool = False,
     ) -> list[str]:
         """Plan the charger; returns the settings the plan turned off
         (passed car-ready days, a finished Boost) for their entities."""
@@ -386,6 +440,10 @@ class Device:
                     changed.append(f"ready_{day}")
         self.last_round = now
         mono = time.monotonic() if mono_now is None else mono_now
+        raw_connected = self.connected
+        self._note_status(raw_connected, mono)
+        was_active = self.charging or bool(self.ev_plan and self.ev_plan.allowed_a > 0)
+        connected = self.connect_grace.update(raw_connected, was_active, mono)
         # What the car may take of the solar (v0.18.0, EV Smart Charger):
         # what is sold, what the car takes and what the battery charges,
         # unless the battery comes first.
@@ -398,17 +456,28 @@ class Device:
         )
         self.solar_decision = self.solar.update(
             self.spare.watts, self.ev.levels, self.ev.phases, mono,
-            self.settings.solar_offset,
+            self.settings.solar_offset, hold=is_evse_paused(self.status_text),
         )
+        self.committed = {h for h in self.committed if h >= current_hour}
+        if not connected:
+            self.committed.clear()
         car = self.car
         charger = replace(self.ev, capacity_kwh=car.capacity_kwh if car else 0.0)
         self.ev_plan = plan_ev(
             self.settings, charger, now, current_hour, prices, self.car_soc,
             surplus=surplus, sell=sell, spare_w=self.spare.watts,
             limit=car.limit if car else None, guest=car.guest if car else True,
-            connected=self.connected, sun=self.sun, latch=self.latch,
+            connected=connected, sun=self.sun, latch=self.latch,
             solar_a=self.solar_decision.amps,
+            committed=self.committed, startup_grace=startup_grace,
         )
+        plan = self.ev_plan
+        if plan.deadline != self._committed_deadline:
+            self._committed_deadline = plan.deadline
+            self.committed.clear()
+        if plan.reason == REASON_PLANNED:
+            # A started planned hour stays planned (EV Smart Charger v2.20.0).
+            self.committed.add(current_hour)
         if self.ev_plan.reason in _SOLAR_RESET_REASONS:
             # Something else decides: solar starts over afterwards.
             self.solar.reset()
@@ -568,6 +637,7 @@ class PowerPilotHub:
         self._history_asked: float | None = None
         # Heat pump Control waits a moment after setup (v0.41.1).
         self._started_mono: float | None = None
+        self._ev_started_mono: float | None = None
         # Every finished hour per day, ~365 days, to browse back (v0.24.0).
         self.day_log = DayLog()
         self._hour_meter = HourMeter()
@@ -1676,7 +1746,7 @@ class PowerPilotHub:
             if not device.balanced:
                 # Automation off (v0.28.0): its current is house load.
                 continue
-            measured = device.phase_currents
+            measured = device.fuse_phase_currents
             if measured is not None:
                 # The charger's own current sensors (v0.17.0).
                 for n in range(min(len(measured), phases)):
@@ -1772,10 +1842,14 @@ class PowerPilotHub:
         if not chargers:
             return
         mono = time.monotonic()
+        if self._ev_started_mono is None:
+            self._ev_started_mono = mono
+        startup_grace = mono - self._ev_started_mono < EV_STARTUP_GRACE_S
         for device in chargers:
             device.sun = self._sun_info(now, device)
             changed = device.update_ev(
-                now, current_hour, prices, self.surplus, self._sell_prices, house, mono
+                now, current_hour, prices, self.surplus, self._sell_prices, house, mono,
+                startup_grace=startup_grace,
             )
             for key in changed:
                 _LOGGER.info("EV %s: %s turned off", device.slug, key)

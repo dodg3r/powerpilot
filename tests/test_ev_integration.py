@@ -319,6 +319,10 @@ async def test_solar_waits_for_a_stable_surplus(hass, clock):
     )
     await hass.async_block_till_done()
     assert hass.states.get(PLAN).attributes["stop_threshold_a"] == 3.5
+    # v0.47.0: after its own start solar waits 60 s for the charger.
+    await _later(hass, clock, 1, grid="2000")
+    assert hass.states.get(PLAN).attributes["solar_pending"] == "settle"
+    await _later(hass, clock, 60)
     # Buying: the charger stops after 30 s.
     await _later(hass, clock, 1, grid="2000")
     assert hass.states.get(PLAN).attributes["solar_pending"] == "stop"

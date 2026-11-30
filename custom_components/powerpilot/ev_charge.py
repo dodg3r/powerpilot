@@ -17,6 +17,14 @@ Brought in from EV Smart Charger:
   before it at the latest. A car without a level (the guest) gets the 5
   cheapest hours. Target reached latches per deadline (a 1 % drop does not
   restart); raising the target re-opens it.
+- v0.47.0 (EV Smart Charger v2.20.0 / v2.21.0 / v2.25.1 / v2.26.0):
+  an hour where planned charging started stays planned for the rest of the
+  hour (``committed``), and a running hour keeps the plan live. When the
+  plan goes live without every price (the sunset fallback) hours without a
+  price may be planned too, latest first, so missing prices never leave
+  the car empty; right after a start without any price the plan waits
+  (``startup_grace``). A running session survives a "not connected" blink
+  of the charger status for 60 s (``ConnectGrace``).
 - In the order of EV Smart Charger: Stop charging > no car plugged in >
   Force charging (the highest current) > Boost (its current until its
   target) > a planned hour (the night current) > solar surplus (charging
@@ -47,6 +55,8 @@ DEFAULT_MIN_A = 6
 DEFAULT_MAX_A = 16
 DEFAULT_EFFICIENCY = 0.9
 SOLAR_SKIP_MIN_HOURS = 2           # sun hours needed before the deadline
+DISCONNECT_GRACE_S = 60.0          # a running session survives a blink this long
+STARTUP_GRACE_S = 600.0            # no price-less plan this long after a start
 OVERVIEW_HOURS = 12                # hours shown without a car-ready day
 
 PROFILE_MANUAL = "manual"
@@ -320,6 +330,24 @@ class TargetLatch:
 
 
 @dataclass
+class ConnectGrace:
+    """A running session survives a short "not connected" (v0.47.0, EV
+    Smart Charger v2.26.0: Growatt THOR blinks "not connected")."""
+
+    since: float | None = None
+
+    def update(self, connected: bool, active: bool, now: float) -> bool:
+        """``connected`` as read, ``active``: the charger was charging.
+        Returns whether the plan treats the car as plugged in."""
+        if connected:
+            self.since = None
+            return True
+        if self.since is None:
+            self.since = now
+        return active and now - self.since < DISCONNECT_GRACE_S
+
+
+@dataclass
 class EvPlan:
     state: str | None                # None in Read mode
     reason: str
@@ -327,6 +355,7 @@ class EvPlan:
     allowed_a: int = 0               # after the main fuse (set by the hub)
     planned: list[datetime] = field(default_factory=list)
     cheapest: list[datetime] = field(default_factory=list)
+    unpriced: bool = False           # hours without a price are planned (v0.47.0)
     needed_kwh: float | None = None
     deadline: datetime | None = None
     ready_day: str | None = None
@@ -392,6 +421,8 @@ def plan_ev(
     sun: SunInfo | None = None,
     latch: TargetLatch | None = None,
     solar_a: int | None = None,
+    committed: set[datetime] | None = None,
+    startup_grace: bool = False,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
@@ -402,7 +433,9 @@ def plan_ev(
     in (charger status); without it the plan is still made, but nothing
     charges. ``solar_a``: the current solar charging wants now
     (``solar_charge.SolarCharge``, v0.18.0); without it the spare power is
-    turned into a current directly.
+    turned into a current directly. ``committed``: hours where planned
+    charging started (kept planned, v0.47.0). ``startup_grace``: Home
+    Assistant started a moment ago (a plan without any price waits).
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -451,26 +484,41 @@ def plan_ev(
         wants = not completed
         if wants and not guest and charger.capacity_kwh > 0:
             needed = energy_needed_kwh(soc, target, charger.capacity_kwh, charger.efficiency)
+        kept = sorted(h for h in (committed or ()) if h in hours) if wants else []
         plan = build_plan(
             window_start=current_hour, deadline=deadline, prices=effective,
             cheapest_count=GUEST_HOURS,
             needed_kwh=needed if wants else 0.0,
             power_kw=power, earliest=now, allowed=set(hours) - skip, reserve=skip,
+            committed=kept or None,
         )
         covered = all(h in known for h in hours)
         sunset = sun.sunset_before_deadline
         result.plan_active = bool(
             covered
+            or kept
             or (sunset is not None and now >= sunset)
             or (sunset is None and deadline - now <= timedelta(hours=OVERVIEW_HOURS))
         )
+        if not known and not kept and startup_grace:
+            # v0.47.0 (EV Smart Charger v2.25.1): the price integration is
+            # often not ready right after a start; no plan without prices.
+            result.plan_active = False
         if not wants:
             planned = []
         elif needed is None:
             # No level (or no battery size): the cheapest hours left.
             planned = [h for h in plan.cheapest if h + timedelta(hours=1) > now]
+        elif needed <= 0:
+            planned = []
+        elif covered:
+            planned = [s for s in plan.planned if s in effective or s in kept]
         else:
-            planned = [s for s in plan.planned if s in effective] if needed > 0 else []
+            # The plan went live without every price (v0.47.0, EV Smart
+            # Charger v2.21.0): hours without a price may be planned too,
+            # latest first, so missing prices never leave the car empty.
+            planned = list(plan.planned)
+            result.unpriced = any(s not in effective for s in planned)
         if not result.plan_active:
             planned = []
         result.reserve_used = plan.reserve_used and bool(planned)
