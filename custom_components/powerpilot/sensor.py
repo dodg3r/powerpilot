@@ -57,6 +57,8 @@ async def async_setup_entry(
         # A battery has no energy meter (its level is on the status sensor).
         if device.type != "battery":
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
+        else:
+            entities.append(BatteryCyclesSensor(hub, entry, device))
         if device.type == "heat_pump" and device.settings is not None:
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
         if device.is_ev:
@@ -454,6 +456,29 @@ class DevicePowerSensor(DeviceEntity):
         self._attr_native_value = snap.power_w if snap else None
         self._attr_extra_state_attributes = {
             "source": snap.power_source if snap else None
+        }
+
+
+class BatteryCyclesSensor(DeviceEntity):
+    """Home battery cycles today (v0.51.0): the energy taken out of the
+    battery today over its size; the last 30 days and their average are
+    attributes (pure ``battery_cycles.py``)."""
+
+    _attr_name = "Cycles today"
+    _attr_icon = "mdi:battery-sync"
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        super().__init__(hub, entry, device, "cycles_today")
+
+    def _update_from_hub(self) -> None:
+        data = self.hub.battery_cycles or {}
+        self._attr_native_value = data.get("today")
+        self._attr_extra_state_attributes = {
+            "discharged_today_kwh": data.get("discharged_today_kwh"),
+            "capacity_kwh": data.get("capacity_kwh"),
+            "average_cycles": data.get("average"),
+            "days": data.get("days") or [],
         }
 
 

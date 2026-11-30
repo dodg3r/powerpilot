@@ -25,6 +25,7 @@ from homeassistant.helpers.event import (
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_BATTERY_CAPACITY,
     CONF_GRID_EXPORT_ENERGY,
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_POWER,
@@ -93,6 +94,7 @@ from .devices import (
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
 from .energy_flow import day_flows
+from .battery_cycles import DAYS_SHOWN, average_cycles, cycle_days
 from .history import HISTORY_VERSION, HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
@@ -1048,7 +1050,10 @@ class PowerPilotHub:
     def battery_capacity_kwh(self) -> float | None:
         """The home battery size set in PowerPilot (v0.36.0), None without one."""
         if self.planner is None:
-            return None
+            # No plan (no price sensor): the size is still the device's
+            # (v0.51.0, battery cycles).
+            size = _number(self.config.get(CONF_BATTERY_CAPACITY))
+            return size if size and size > 0 else None
         return self.planner.spec.capacity_kwh or None
 
     @property
@@ -1572,6 +1577,35 @@ class PowerPilotHub:
         if meter.start is not None and dt_util.as_local(meter.start).date() == today:
             records.append(meter.finish())
         return day_flows(records)
+
+    @property
+    def battery_cycles(self) -> dict | None:
+        """Home battery cycles per day (v0.51.0): energy taken out of the
+        battery over its size, today (with the hour in progress) and the
+        last 30 days from the day log. None without a home battery."""
+        if not any(d.type == "battery" for d in self.devices):
+            return None
+        capacity = self.battery_capacity_kwh
+        today = dt_util.now().date()
+        today_hours = list(self.day_log.hours(today).values())
+        meter = self._hour_meter
+        if meter.start is not None and dt_util.as_local(meter.start).date() == today:
+            today_hours.append(meter.finish())
+        days = {}
+        for back in range(1, DAYS_SHOWN):
+            day = today - timedelta(days=back)
+            hours = self.day_log.hours(day)
+            if hours:
+                days[day] = list(hours.values())
+        entries = cycle_days(days, today, today_hours, capacity)
+        now = entries[-1] if entries and entries[-1]["date"] == today.isoformat() else None
+        return {
+            "capacity_kwh": capacity,
+            "today": now["cycles"] if now else None,
+            "discharged_today_kwh": now["discharged_kwh"] if now else None,
+            "average": average_cycles(entries, today),
+            "days": entries,
+        }
 
     async def _async_restore_day_log(self) -> None:
         try:

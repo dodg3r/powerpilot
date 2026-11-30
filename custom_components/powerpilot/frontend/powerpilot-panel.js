@@ -180,6 +180,19 @@ const TEXT = {
       homeToday: "Used at home today",
       note: "Battery power used at home saves the buy price (spot with VAT, markup, grid fee and tax). What is sold is shown for the whole house on the Overview.",
     },
+    cycles: {
+      title: "Battery cycles",
+      today: "Today",
+      average: "Average · {n} days",
+      limit: "Plan limit per day",
+      noLimit: "No limit",
+      out: "{kwh} kWh out",
+      empty: "No cycles measured yet. They are counted from today on.",
+      noSize: "Set the battery size under Configure → Devices to count cycles.",
+      legend: "Cycles per day",
+      legendLimit: "The plan's limit",
+      note: "One cycle is one battery size of energy taken out of the battery: a 10 kWh battery that delivers 5 kWh in a day has done 0.5 cycles. Counted from the battery's power every 5 minutes, so charging and discharging in the same hour both count. The battery plan's own limit is \"Max cycles per day\" under Planner settings below.",
+    },
     flow: {
       title: "Energy statistics",
       estimated: "Estimated split",
@@ -683,6 +696,19 @@ const TEXT = {
       homeNow: "Används hemma nu",
       homeToday: "Använt hemma i dag",
       note: "Batterienergi som används hemma sparar köppriset (spotpris med moms, påslag, nätavgift och skatt). Det som säljs visas för hela huset på fliken Översikt.",
+    },
+    cycles: {
+      title: "Battericykler",
+      today: "I dag",
+      average: "Snitt · {n} dagar",
+      limit: "Planens gräns per dygn",
+      noLimit: "Ingen gräns",
+      out: "{kwh} kWh ur",
+      empty: "Inga cykler uppmätta än. De räknas från i dag.",
+      noSize: "Ställ in batteriets storlek under Konfigurera → Enheter för att räkna cykler.",
+      legend: "Cykler per dag",
+      legendLimit: "Planens gräns",
+      note: "En cykel är en batteristorlek energi som tagits ur batteriet: ett batteri på 10 kWh som levererar 5 kWh under en dag har gjort 0,5 cykler. Räknas från batteriets effekt var 5:e minut, så laddning och urladdning inom samma timme räknas båda. Batteriplanens egen gräns är \"Max cykler per dygn\" under Inställningar för planen nedan.",
     },
     flow: {
       title: "Energistatistik",
@@ -1256,6 +1282,7 @@ class PowerPilotPanel extends HTMLElement {
     const house = hass.states[HOUSE];
     const deviceIds = this._devices(hass).flatMap((d) => [
       this._statusId(d), this._energyId(d),
+      ...(d.type === "battery" ? [this._cyclesId(d)] : []),
       ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
       ...(d.type === "ev_charger" ? [this._chargePlanId(d), ...EV_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
     ]);
@@ -1422,6 +1449,11 @@ class PowerPilotPanel extends HTMLElement {
 
   _energyId(d) {
     return `sensor.powerpilot_${d.slug}_energy_today`;
+  }
+
+  // Home battery cycles today (v0.51.0).
+  _cyclesId(d) {
+    return `sensor.powerpilot_${d.slug}_cycles_today`;
   }
 
   _scheduleId(d) {
@@ -4569,6 +4601,65 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  // Battery tab (v0.51.0): cycles per day, the last 14 days as bars with
+  // the battery plan's daily limit as a dashed line when it has one.
+  _cyclesCard(t, device) {
+    const st = this._hass.states[this._cyclesId(device)];
+    if (!st) return "";
+    const c = t.cycles;
+    const a = st.attributes;
+    if (!this._hasPrice(a.capacity_kwh)) {
+      return `<div class="card"><h2>${c.title}</h2><p class="muted">${c.noSize}</p></div>`;
+    }
+    const days = (Array.isArray(a.days) ? a.days : []).filter((d) => this._hasPrice(d.cycles)).slice(-14);
+    if (!days.length) {
+      return `<div class="card"><h2>${c.title}</h2><p class="muted">${c.empty}</p></div>`;
+    }
+    const limitSt = this._hass.states["number.powerpilot_max_battery_cycles"];
+    const limit = limitSt && Number(limitSt.state) > 0 ? Number(limitSt.state) : null;
+    const top = Math.max(0.1, limit || 0, ...days.map((d) => Number(d.cycles))) * 1.08;
+    const many = days.length > 7;
+    const lang = (this._hass && this._hass.language) || "en";
+    const dayName = (iso) => {
+      const d = this._dateOf(String(iso).slice(0, 10));
+      const wd = d.toLocaleDateString(lang, { weekday: "short" }).replace(/\.$/, "");
+      const name = `${wd.charAt(0).toUpperCase()}${wd.slice(1)}`;
+      return many ? `${name}<br>${d.getDate()}` : `${name} ${d.getDate()}`;
+    };
+    const line = limit ? `<i class="cyc-limit" style="bottom:${((limit / top) * 100).toFixed(1)}%"></i>` : "";
+    const cols = days.map((d) => {
+      const n = Number(d.cycles);
+      const pct = Math.max(2, (n / top) * 100);
+      return `
+      <div class="hcol">
+        <div class="hbody"><div class="hpos"><div class="cyc-area"><i class="hb cyc" style="height:${pct.toFixed(1)}%"
+          title="${this._num(n, 2)} · ${c.out.replace("{kwh}", this._num(Number(d.discharged_kwh), 1))}"><em>${this._num(n, 1)}</em></i>${line}</div></div></div>
+        <span>${dayName(d.date)}</span>
+      </div>`;
+    }).join("");
+    // The limit line sits in the bars' area (below the 16 px label room).
+    const finished = (Array.isArray(a.days) ? a.days : []).filter((d) => this._hasPrice(d.cycles)).length - (this._hasPrice(st.state) ? 1 : 0);
+    const today = this._hasPrice(st.state)
+      ? `<b><small>${c.out.replace("{kwh}", this._num(Number(a.discharged_today_kwh), 1))}</small>${this._num(Number(st.state), 2)}</b>`
+      : "<b>–</b>";
+    const avg = this._hasPrice(a.average_cycles) ? `<b>${this._num(Number(a.average_cycles), 2)}</b>` : "<b>–</b>";
+    return `
+      <div class="card">
+        <h2>${c.title}</h2>
+        <div class="hchart${many ? " many" : ""}">${cols}</div>
+        <div class="np-legend xp">
+          <span><i class="dot cyc"></i>${c.legend}</span>
+          ${limit ? `<span><i class="dot cyc-line"></i>${c.legendLimit}</span>` : ""}
+        </div>
+        <div class="stats hstats">
+          <div><span>${c.today}</span>${today}</div>
+          <div><span>${c.average.replace("{n}", Math.max(0, finished))}</span>${avg}</div>
+          <div><span>${c.limit}</span><b>${limit ? this._num(limit, 1) : c.noLimit}</b></div>
+        </div>
+        <p class="muted small xp">${c.note}</p>
+      </div>`;
+  }
+
   // ``color`` (v0.50.0): the device's colour for the hours it marks.
   _miniStrip(cells, kind, color) {
     return `<span class="mini${kind ? ` ${kind}` : ""}">${cells.map(([, run]) =>
@@ -4613,8 +4704,8 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._modeCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
-        : `${this._batteryValueCard(t)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
+        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._modeCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
   }
@@ -4937,6 +5028,11 @@ const STYLE = `
   .hb.neg { background-image: repeating-linear-gradient(135deg, rgba(0,0,0,0.28) 0 3px, transparent 3px 6px); opacity: 0.8; }
   .dot.hneg-dot { background: repeating-linear-gradient(135deg, var(--evsc-fg-mid) 0 2px, transparent 2px 4px); }
   .hb.none { height: 0; }
+  .hb.cyc, .dot.cyc { background: var(--evsc-aurora-violet); }
+  .cyc-area { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: flex-end; }
+  .cyc-limit { position: absolute; left: -3px; right: -3px; height: 0; border-top: 2px dashed var(--evsc-sys-red, #ff453a);
+    opacity: 0.6; pointer-events: none; }
+  .dot.cyc-line { background: none; border-top: 2px dashed var(--evsc-sys-red, #ff453a); border-radius: 0; height: 0; width: 12px; }
   .card .stats.hstats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hstats b { display: flex; flex-direction: column; align-items: center; text-align: center; }
   .hstats b small { font-size: 0.72rem; font-weight: 600; color: var(--evsc-fg-mid); margin-bottom: 2px; }
