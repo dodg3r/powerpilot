@@ -19,6 +19,14 @@ Assistant:
   or a stop waits 30 s (surplus drop delay). After a stop a new start waits
   120 s.
 
+- Waiting for the charger (v0.47.0, EV Smart Charger v2.40.0): OCPP
+  readings arrive up to a minute late, so for 60 s after the charger's
+  status turns to or from charging, and after each change solar charging
+  makes itself, no change is made (``settle``; the surplus timers keep
+  running). A stop of the charging (whoever stopped it) blocks a new start
+  for 120 s and a plug-in for 30 s (``block_start``). While the charger
+  itself holds the session (SuspendedEVSE) nothing changes (``hold``).
+
 The caller passes a monotonic time in seconds, so every rule is testable.
 """
 from __future__ import annotations
@@ -34,6 +42,8 @@ INCREASE_DELAY_S = 60.0  # a start / raise needs the surplus this long
 DROP_DELAY_S = 30.0      # a lower current / stop waits this long
 DEADBAND_START_S = 120.0  # dead band surplus this long starts at the lowest
 RESTART_BLOCK_S = 120.0  # no new start this long after a stop
+SETTLE_S = 60.0          # no change this long after a status change / own change
+RECONNECT_BLOCK_S = 30.0  # no start this long after a plug-in
 
 PENDING_START = "start"
 PENDING_INCREASE = "increase"
@@ -41,6 +51,8 @@ PENDING_DECREASE = "decrease"
 PENDING_STOP = "stop"
 PENDING_DEADBAND = "deadband_start"
 PENDING_BLOCKED = "start_block"
+PENDING_SETTLE = "settle"
+PENDING_HELD = "charger_paused"
 
 
 @dataclass(frozen=True)
@@ -122,6 +134,15 @@ class SolarCharge:
         self._down_since: float | None = None
         self._deadband_since: float | None = None
         self._blocked_until = 0.0
+        self._settle_until = 0.0
+
+    def settle(self, now: float, seconds: float = SETTLE_S) -> None:
+        """Make no change for ``seconds`` (the charger's readings lag)."""
+        self._settle_until = max(self._settle_until, now + seconds)
+
+    def block_start(self, now: float, seconds: float) -> None:
+        """No new start for ``seconds``."""
+        self._blocked_until = max(self._blocked_until, now + seconds)
 
     def reset(self) -> None:
         """Solar is not what charges (stop, Boost, a planned hour …)."""
@@ -140,6 +161,7 @@ class SolarCharge:
         phases: int,
         now: float,
         offset_a: float | None = 0.0,
+        hold: bool = False,
     ) -> SolarDecision:
         start, stop = self.thresholds(offset_a)
         levels = sorted(levels)
@@ -150,6 +172,22 @@ class SolarCharge:
         surplus_a = spare_w / (max(1, phases) * VOLTAGE)
         floor = levels[0]
         current = self.amps
+        if hold:
+            # The charger holds the session (SuspendedEVSE): keep as is.
+            self._up_since = self._down_since = self._deadband_since = None
+            return SolarDecision(self.amps, round(surplus_a, 2), start, stop,
+                                 self.amps, PENDING_HELD, 0)
+
+        def settling(target: int) -> SolarDecision | None:
+            """Wait for the charger before a change (timers keep running)."""
+            if now < self._settle_until:
+                return SolarDecision(self.amps, round(surplus_a, 2), start, stop, target,
+                                     PENDING_SETTLE, max(0, int(self._settle_until - now + 0.999)))
+            return None
+
+        def changed() -> None:
+            if self.amps != current:
+                self.settle(now)
 
         def decision(pending: str | None = None, since: float | None = None,
                      delay: float = 0.0, target: int = 0) -> SolarDecision:
@@ -198,10 +236,14 @@ class SolarCharge:
                 if now - self._up_since < INCREASE_DELAY_S:
                     kind = PENDING_START if current == 0 else PENDING_INCREASE
                     return decision(kind, self._up_since, INCREASE_DELAY_S, target)
+            wait = settling(target)
+            if wait is not None:
+                return wait
             self._up_since = None
             self._deadband_since = None
             # Start at what the surplus allows; raise one level at a time.
             self.amps = target if current == 0 else min(target, _level_above(current, levels))
+            changed()
             return decision(target=target)
 
         # Lower or stop after the drop delay.
@@ -211,10 +253,14 @@ class SolarCharge:
         if now - self._down_since < DROP_DELAY_S:
             kind = PENDING_STOP if target == 0 else PENDING_DECREASE
             return decision(kind, self._down_since, DROP_DELAY_S, target)
+        wait = settling(target)
+        if wait is not None:
+            return wait
         self._down_since = None
         if target == 0:
             self.amps = 0
-            self._blocked_until = now + RESTART_BLOCK_S
+            self.block_start(now, RESTART_BLOCK_S)
         else:
             self.amps = max(target, _level_below(current, levels))
+        changed()
         return decision(target=target)

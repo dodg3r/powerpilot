@@ -15,6 +15,15 @@ Brought in from EV Smart Charger (``power_model`` status classifiers and
   press when none is open and nothing draws (the charger rejects those),
   unless the opposite button was pressed within 60 s.
 - A higher current at most every 30 s; a lower current or a stop at once.
+- No command is repeated while the charger has not caught up yet (v0.47.0,
+  EV Smart Charger v2.53.2 / v2.26.0): a stop or a current already sent
+  less than 30 s ago and a start sent less than 60 s ago are not sent
+  again. An OCPP switch that keeps reading "on" after a stop was otherwise
+  stopped again on every meter update.
+- A frozen charger current (v0.47.0, EV Smart Charger v2.53.2): OCPP
+  leaves the charger's current at its last value after a session. With
+  the switch reading off and the measured power at or below 200 W the
+  charger's current counts as 0 (``charger_current_counts``).
 
 ``control_steps`` returns the steps the hub carries out: ``("call", domain,
 service, data)`` or ``("sleep", seconds)``.
@@ -30,6 +39,9 @@ RAISE_INTERVAL_S = 30.0     # a higher current at most this often
 STOP_DELAY_S = 5.0          # Tuya: after the stop, before the new current
 SET_DELAY_S = 1.0           # Tuya: after the new current, before the start
 DRAWING_W = 200.0           # above this the car draws
+RESEND_STOP_S = 30.0        # a stop is not sent again within this time
+RESEND_START_S = 60.0       # a start is not sent again within this time
+RESEND_CURRENT_S = 30.0     # the same current is not sent again within this time
 
 _DISCONNECTED = frozenset({
     "charger_free", "available", "disconnected", "unplugged", "not_connected",
@@ -68,6 +80,19 @@ def is_session_open(status) -> bool:
     """A session is open (drawing, or paused by the car or the charger)."""
     key = _key(status)
     return key in _SESSION_OPEN or key.replace("_", "") in _SESSION_OPEN
+
+
+_ACTIVE = frozenset({"charger_charging", "charging"})
+
+
+def is_active_charging(status) -> bool:
+    """The status says the car is charging (not paused, v0.47.0)."""
+    return _key(status) in _ACTIVE
+
+
+def is_evse_paused(status) -> bool:
+    """The charger itself holds the session (OCPP SuspendedEVSE)."""
+    return _key(status).replace("_", "") == "suspendedevse"
 
 
 def is_session_closed(status) -> bool:
@@ -128,6 +153,10 @@ class ChargerMemory:
     commanded_at: float | None = None
     raised_at: float | None = None
     sent_a: int | None = None
+    # v0.47.0: when the last switch start / stop and current were sent.
+    on_sent_at: float | None = None
+    off_sent_at: float | None = None
+    current_sent_at: float | None = None
 
     def recent(self, on: bool, now: float) -> bool:
         return (
@@ -168,11 +197,14 @@ def _on_steps(state: ChargerState, memory: ChargerMemory, now: float, force: boo
         memory.commanded_on, memory.commanded_at = True, now
         return [("call", _domain(state.start_button), "press", {"entity_id": state.start_button})]
     if state.switch:
+        if not force and memory.on_sent_at is not None and now - memory.on_sent_at < RESEND_START_S:
+            return []            # sent recently: wait for the charger
+        memory.on_sent_at, memory.off_sent_at = now, None
         return [("call", _domain(state.switch), "turn_on", {"entity_id": state.switch})]
     return []
 
 
-def _off_steps(state: ChargerState, memory: ChargerMemory, now: float) -> list:
+def _off_steps(state: ChargerState, memory: ChargerMemory, now: float, force: bool = False) -> list:
     if state.uses_buttons:
         if (
             not memory.recent(True, now)
@@ -183,6 +215,9 @@ def _off_steps(state: ChargerState, memory: ChargerMemory, now: float) -> list:
         memory.commanded_on, memory.commanded_at = False, now
         return [("call", _domain(state.stop_button), "press", {"entity_id": state.stop_button})]
     if state.switch:
+        if not force and memory.off_sent_at is not None and now - memory.off_sent_at < RESEND_STOP_S:
+            return []            # sent recently: wait for the charger
+        memory.off_sent_at, memory.on_sent_at = now, None
         return [("call", _domain(state.switch), "turn_off", {"entity_id": state.switch})]
     return []
 
@@ -202,15 +237,21 @@ def control_steps(
     current = state.current_a if state.current_a is not None else memory.sent_a
     differs = state.current is not None and (current is None or round(current) != target_a)
     lower = current is not None and target_a < current
+    resent = (
+        memory.sent_a == target_a and memory.current_sent_at is not None
+        and now - memory.current_sent_at < RESEND_CURRENT_S
+    )
+    if differs and resent:
+        differs = False          # just sent: wait for the charger to show it
     if differs:
         if lower and on and model == CHARGER_MODEL_TUYA:
             # Tuya: a lower current while charging is stop -> set -> start.
-            steps += _off_steps(state, memory, now)
+            steps += _off_steps(state, memory, now, force=True)
             steps.append(("sleep", STOP_DELAY_S))
             steps.append(set_current_call(state.current, target_a))
             steps.append(("sleep", SET_DELAY_S))
             steps += _on_steps(state, memory, now, force=True)
-            memory.sent_a = target_a
+            memory.sent_a, memory.current_sent_at = target_a, now
             return steps
         raise_ok = (
             lower or not on or memory.raised_at is None
@@ -218,12 +259,26 @@ def control_steps(
         )
         if raise_ok:
             steps.append(set_current_call(state.current, target_a))
-            memory.sent_a = target_a
+            memory.sent_a, memory.current_sent_at = target_a, now
             if not lower:
                 memory.raised_at = now
     if not on:
         steps += _on_steps(state, memory, now)
     return steps
+
+
+def charger_current_counts(
+    measured: list[float] | None, power_w: float | None, switch_on: bool | None
+) -> list[float] | None:
+    """The charger's measured current per phase as the main fuse counts it
+    (v0.47.0): zero when the switch reads off and the measured power is at
+    or below ``DRAWING_W`` (a frozen OCPP current after a session). Without
+    a switch or a power reading the measured current counts as it is."""
+    if measured is None:
+        return None
+    if switch_on is False and power_w is not None and power_w <= DRAWING_W:
+        return [0.0 for _ in measured]
+    return measured
 
 
 # Charged today (v0.18.0, EV Smart Charger v2.44.0): the charger's power

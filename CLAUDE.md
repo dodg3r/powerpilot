@@ -328,6 +328,48 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.47.0
+- **EV charging details from EV Smart Charger** (the maintainer asked for
+  an audit of EV Smart Charger's charging logic; points 1-6 of the
+  findings, the rest is in the backlog):
+  - **No repeated commands** (EV Smart Charger v2.53.2 / v2.26.0): the hub
+    plans on every meter update, and Control used to send off / on / the
+    current again every time the charger did not show it yet (an OCPP
+    switch that keeps reading "on" after a stop). Now a stop or the same
+    current is not sent again within 30 s and a start within 60 s
+    (`charger.RESEND_*`, `ChargerMemory.on_sent_at` / `off_sent_at` /
+    `current_sent_at`). A stop right after a start, a different current
+    and the Tuya stop -> set -> start sequence go at once.
+  - **Frozen charger current** (v2.53.2): OCPP keeps the charger's current
+    at its last value after a session. With the switch reading off and the
+    measured power at or below 200 W the main fuse counts the charger's
+    current as 0 (`charger.charger_current_counts`,
+    `Device.fuse_phase_currents`); before, the house load looked lower and
+    the fuse room larger than it was.
+  - **A status blink is not an unplug** (v2.26.0): a charging session
+    survives "not connected" (or an unavailable status) for 60 s
+    (`ev_charge.ConnectGrace`); the plan, not the page's `connected`,
+    uses it.
+  - **A started planned hour stays planned** (v2.20.0): the hour where
+    planned charging started is passed to `build_plan` as `committed`
+    (`Device.committed`, cleared on a new deadline or an unplug; plan
+    attribute `committed`) and keeps the plan live.
+  - **A plan without prices** (v2.21.0 / v2.25.1): when the plan goes live
+    without every price (the sunset fallback) hours without a price may be
+    planned, latest first, so missing prices never leave the car empty
+    (plan attribute `unpriced`). Within 10 minutes of a start and without
+    any price the plan waits (`startup_grace`, `ev_charge.STARTUP_GRACE_S`).
+  - **Solar charging waits for the charger** (v2.40.0): for 60 s after the
+    charger's status turns to or from charging, and after each change solar
+    charging makes itself, no change is made (`SolarCharge.settle`,
+    pending `settle`; the surplus timers keep running). Charging that stops
+    (whoever stopped it) blocks a solar start for 120 s, a plug-in for 30 s
+    (`SolarCharge.block_start`). SuspendedEVSE holds solar charging as it
+    is (pending `charger_paused`). Page texts EN / SV.
+- Tests: NEW `tests/test_v0470_evsc_parity.py`; the unknown-price case in
+  `test_ev_charge.py` and the solar stop in `test_ev_integration.py`
+  follow the new rules.
+
 ### v0.46.0
 - **Energy statistics** (the maintainer's request, the look of the
   Sigenergy app's energy flow chart): a new Overview card under Bought and
