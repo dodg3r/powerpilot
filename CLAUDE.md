@@ -328,6 +328,44 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.48.0
+- **The rest of EV Smart Charger's charging logic** (points 7-9 of the
+  audit and the manual profile; the maintainer said build it all):
+  - **Fast response to a sudden load** (EV Smart Charger v2.8.0): while
+    charging on solar, buying more than `number.powerpilot_<slug>_import_threshold`
+    (50 W) for `number.powerpilot_<slug>_spike_delay` (10 s, 0 = off)
+    lowers the current in ONE step to what the import leaves
+    (current - (import + 100 W) / volts), or stops below the lowest level
+    (then the 120 s restart block). Not when the solar production fell
+    (a cloud: less than the production when it began less max(300 W,
+    15 %), left to the drop delay), not while waiting for the charger, at
+    most once per 30 s. The import the dead band allows at the lowest
+    level is not counted (`SolarCharge._spike`, pending `spike`).
+  - **Solar drop delay** is a setting:
+    `number.powerpilot_<slug>_solar_drop_delay` (30 s, 5-600).
+  - **Solar max current** `number.powerpilot_<slug>_solar_max_amps`
+    (16 A): solar charging never goes above it (`max_a`).
+  - **Boost schedule** (`switch.powerpilot_<slug>_boost_schedule`,
+    `select.…_boost_start` / `_boost_end`, 22:00-06:00, past midnight when
+    the end is before the start): Boost runs in the window
+    (`ev_charge.in_boost_window`, `plan_ev(scheduled_boost=)`, ranked as
+    Boost for the fuse) until its target or an unplug ends that window.
+  - **At unplug** (after the 60 s blink grace): Boost turns off, and
+    Force too with `switch.powerpilot_<slug>_force_auto_off` (off).
+  - **Stop and Force exclude each other**: turning one on turns the
+    other off (`EvSettings.set`).
+  - **Profile Manual leaves hand-started charging alone** (as EV Smart
+    Charger): in Control, a charger PowerPilot did not start is not
+    turned off when nothing is wanted; only the main fuse still lowers or
+    stops it. Charging PowerPilot started it still stops
+    (`Device.owned` / `hands_off`). Stop charging still stops it.
+- Charge plan attributes: `boost_schedule`, `boost_start`, `boost_end`,
+  `scheduled_boost`, `force_auto_off`, `hands_off`, `solar_max_amps`,
+  `solar_drop_delay`, `spike_delay`, `import_threshold`. The charger's tab
+  has the Boost schedule and Force off at unplug under Controls and the
+  four new settings. Entity names and page texts EN / SV.
+- Tests: NEW `tests/test_v0480_evsc_rest.py`.
+
 ### v0.47.0
 - **EV charging details from EV Smart Charger** (the maintainer asked for
   an audit of EV Smart Charger's charging logic; points 1-6 of the

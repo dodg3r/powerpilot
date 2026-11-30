@@ -71,6 +71,11 @@ async def async_setup_entry(
             DeviceSelect(hub, entry, device, "profile", "profile", "Charging profile",
                          "mdi:solar-power-variant", list(PROFILES)),
             CarSelect(hub, entry, device),
+            # v0.48.0: the Boost schedule's window.
+            DeviceSelect(hub, entry, device, "boost_start", "boost_start",
+                         "Boost schedule start", "mdi:clock-start", list(TIME_OPTIONS)),
+            DeviceSelect(hub, entry, device, "boost_end", "boost_end",
+                         "Boost schedule end", "mdi:clock-end", list(TIME_OPTIONS)),
         ]
         for day, name in DAY_NAMES.items():
             entities.append(

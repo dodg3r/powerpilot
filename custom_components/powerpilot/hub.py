@@ -111,7 +111,9 @@ from .ev_charge import (
     EvPlan,
     EvSettings,
     ConnectGrace,
+    PROFILE_MANUAL,
     STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
+    in_boost_window,
     SunInfo,
     TargetLatch,
     apply_ceiling,
@@ -293,6 +295,14 @@ class Device:
         self._committed_deadline: datetime | None = None
         self._seen_active: bool | None = None
         self._seen_connected: bool | None = None
+        # v0.48.0: the Boost schedule's window used up, the plug edge,
+        # PowerPilot drove the charger (profile manual), the fuse ceiling.
+        self._boost_window_done: datetime | None = None
+        self._was_plugged: bool | None = None
+        self.scheduled_boost = False
+        self.owned = False
+        self.hands_off = False
+        self.fuse_ceiling_a: int | None = None
         if self.type == DEVICE_TYPE_EV_CHARGER:
             self.settings = EvSettings()
             self.ev = EvCharger.from_values(
@@ -444,6 +454,12 @@ class Device:
         self._note_status(raw_connected, mono)
         was_active = self.charging or bool(self.ev_plan and self.ev_plan.allowed_a > 0)
         connected = self.connect_grace.update(raw_connected, was_active, mono)
+        changed += self._unplug_edge(connected, now)
+        window = (
+            in_boost_window(now, self.settings.boost_start, self.settings.boost_end)
+            if self.settings.boost_schedule else None
+        )
+        self.scheduled_boost = window is not None and window != self._boost_window_done
         # What the car may take of the solar (v0.18.0, EV Smart Charger):
         # what is sold, what the car takes and what the battery charges,
         # unless the battery comes first.
@@ -457,6 +473,12 @@ class Device:
         self.solar_decision = self.solar.update(
             self.spare.watts, self.ev.levels, self.ev.phases, mono,
             self.settings.solar_offset, hold=is_evse_paused(self.status_text),
+            max_a=self.settings.solar_max_amps,
+            drop_delay_s=self.settings.solar_drop_delay,
+            grid_w=house.grid_w if house else None,
+            solar_w=house.solar_w if house else None,
+            spike_delay_s=self.settings.spike_delay,
+            import_threshold_w=self.settings.import_threshold,
         )
         self.committed = {h for h in self.committed if h >= current_hour}
         if not connected:
@@ -470,6 +492,7 @@ class Device:
             connected=connected, sun=self.sun, latch=self.latch,
             solar_a=self.solar_decision.amps,
             committed=self.committed, startup_grace=startup_grace,
+            scheduled_boost=self.scheduled_boost,
         )
         plan = self.ev_plan
         if plan.deadline != self._committed_deadline:
@@ -481,8 +504,31 @@ class Device:
         if self.ev_plan.reason in _SOLAR_RESET_REASONS:
             # Something else decides: solar starts over afterwards.
             self.solar.reset()
-        if self.ev_plan.reason == REASON_BOOST_DONE and self.settings.set("boost", False):
-            changed.append("boost")
+        if self.ev_plan.reason == REASON_BOOST_DONE:
+            if self.settings.set("boost", False):
+                changed.append("boost")
+            if self.scheduled_boost:
+                # The scheduled Boost reached its target: done for this window.
+                self._boost_window_done = window
+                self.scheduled_boost = False
+        return changed
+
+    def _unplug_edge(self, connected: bool, now: datetime) -> list[str]:
+        """The car was unplugged (v0.48.0, EV Smart Charger): Boost turns
+        off and the Boost schedule's window is used up; Force turns off
+        with "Force off at unplug". The first reading only records."""
+        changed: list[str] = []
+        if self._was_plugged and not connected:
+            if self.settings.set("boost", False):
+                changed.append("boost")
+            window = in_boost_window(
+                now, self.settings.boost_start, self.settings.boost_end,
+            ) if self.settings.boost_schedule else None
+            if window is not None:
+                self._boost_window_done = window
+            if self.settings.force_auto_off and self.settings.set("force", False):
+                changed.append("force")
+        self._was_plugged = connected
         return changed
 
     def _new_limiter(self) -> FuseLimiter:
@@ -505,7 +551,7 @@ class Device:
             slug=self.slug,
             priority=car.priority if car is not None else DEFAULT_PRIORITY,
             included=self.balanced,
-            boost=bool(self.settings.boost or self.settings.force),
+            boost=bool(self.settings.boost or self.settings.force or self.scheduled_boost),
             deadline=plan.deadline if plan is not None else None,
             needed_kwh=float(plan.needed_kwh or 0.0) if plan is not None else 0.0,
         )
@@ -520,6 +566,7 @@ class Device:
         """Automation off (v0.28.0): no share of the room, no ceiling; the
         limiter starts over when it comes back."""
         self.fuse_excluded = True
+        self.fuse_ceiling_a = None
         self.fuse_offered_a = None
         self.fuse_gave_way = False
         self.fuse_would_a = None
@@ -550,6 +597,7 @@ class Device:
         else:
             self.fuse_state = None
         apply_ceiling(self.ev_plan, ceiling if adjust else None, self.ev)
+        self.fuse_ceiling_a = ceiling if adjust else None
         if not adjust:
             return min(self.ev_plan.allowed_a, ceiling) if ceiling is not None else self.ev_plan.allowed_a
         return self.ev_plan.allowed_a
@@ -562,10 +610,34 @@ class Device:
         """The steps Control takes now (``charger.control_steps``). Nothing
         is sent outside Control."""
         if not self.controls or self.ev_plan is None:
+            self.hands_off = False
             return []
+        plan = self.ev_plan
+        state = self.charger_state()
+        if plan.want_a > 0:
+            self.owned = True
+        elif self.owned and not self.charging and state.switch_on is not True:
+            self.owned = False          # what PowerPilot started has stopped
+        # Profile manual (v0.48.0, like EV Smart Charger): a charge started
+        # by hand is left alone; only the main fuse still lowers or stops
+        # it. What PowerPilot started itself it still stops.
+        self.hands_off = (
+            self.settings.profile == PROFILE_MANUAL
+            and plan.want_a == 0
+            and not self.owned
+            and plan.reason != REASON_STOPPED
+        )
+        if self.hands_off:
+            ceiling = self.fuse_ceiling_a
+            on = self.charging or state.switch_on is True
+            setpoint = self.setpoint_a
+            if ceiling is None or not on:
+                return []
+            if ceiling > 0 and (setpoint is None or setpoint <= ceiling):
+                return []
+            return control_steps(ceiling, state, self.memory, self.ev.model, mono_now)
         return control_steps(
-            self.ev_plan.allowed_a, self.charger_state(), self.memory,
-            self.ev.model, mono_now,
+            plan.allowed_a, state, self.memory, self.ev.model, mono_now,
         )
 
     def device_info(self, entry_id: str) -> DeviceInfo:
