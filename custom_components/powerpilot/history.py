@@ -135,6 +135,9 @@ class HistoryParts:
     # A heat pump turned off by Control (v0.39.0), so it is turned on again
     # after a restart: slug -> PowerControl.
     power: dict = field(default_factory=dict)
+    # Solar and battery energy meters' last readings (v0.52.0): part ->
+    # energy_meters.MeterSet.
+    energy_meters: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -147,6 +150,7 @@ def dump(parts: HistoryParts) -> dict:
         "meters": parts.meters.dump() if parts.meters is not None else {},
         "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.claimed},
         "power": {k: v.as_dict() for k, v in parts.power.items() if v.claimed},
+        "energy_meters": {k: d for k, d in ((k, v.dump()) for k, v in parts.energy_meters.items()) if d},
     }
 
 
@@ -165,6 +169,8 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         parts.notices.load(data.get("notices"))
     if parts.meters is not None:
         parts.meters.load(data.get("meters"), today)
+    for key, meters in parts.energy_meters.items():
+        meters.load((data.get("energy_meters") or {}).get(key), today)
     for slug, control in parts.eco.items():
         control.restore((data.get("eco") or {}).get(slug))
     for slug, control in parts.power.items():

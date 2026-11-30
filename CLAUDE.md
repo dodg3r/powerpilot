@@ -254,6 +254,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `flow_battery_load` + `flow_battery_grid`, else the hour's net
   `battery_kwh`), `cycle_days` (last 30 days), `average_cycles`. The hub's
   `battery_cycles`, `sensor.powerpilot_<slug>_cycles_today`
+- `energy_meters.py` — pure (v0.52.0): energy meters win over power
+  sensors (`MeterSet` per part, `power_parts`, `choose`: the meter's kWh
+  where it gave something, else the power's, with the battery's net and
+  the house use worked out from the parts). The hub reads the solar
+  devices' and the battery's charged / discharged meters every refresh
+  (`hub._energy_delta`, `energy_meter_entities`) and feeds the hour meter,
+  the 5-minute split, the battery plan and `HourlyLoad`
 - `device_colors.py` — pure (v0.50.0): each heat pump's and EV charger's
   colour on the page (`PALETTE`, `free_color`, `assign_colors`)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
@@ -334,6 +341,62 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.52.0
+- **Heat pump: the pump and Eco apart** (the maintainer's request): the
+  combined status ("Eco · Off") made a pump standing still read as Eco
+  turned off. The pump now has its own words, Running / Stopped ("Går" /
+  "Står still"), and Eco is said on its own, Eco on / Eco off ("Eco på" /
+  "Eco av", only with an Eco entity). The Overview's heat pump node has two
+  lines ("Stopped", then "Eco on" with Eco in green), the heat pump's tab
+  two tiles (Pump, Eco) instead of one, and the Automation and Devices rows
+  say "Pump stopped · Eco on". The status sensor keeps its states (off /
+  on / eco / eco_off, so automations keep working) under its own
+  translation key `heat_pump_status` ("Pump står still · Eco på"); the
+  schedule sensor's states are "Should run" / "Should not run" ("Ska gå" /
+  "Ska inte gå"). `sensor.powerpilot_house` `devices` has `eco` for heat
+  pumps. The house view's fan also follows the status (it looked for a
+  "running" state that never came).
+- **Energy meters win over power sensors everywhere** (the maintainer's
+  rule): a power sensor can update slowly (a solar power sensor counted
+  0.0025 kWh of a day the production meter put at 0.21 kWh), an energy
+  meter is exact. Wherever an energy meter is set, its increases now count
+  the energy; the power sensor only shows the live value and counts when
+  no meter is set (pure `energy_meters.py`: `MeterSet`, `power_parts`,
+  `choose`):
+  - Solar: the solar devices' energy meters (every solar device must have
+    one, else the power counts for all).
+  - Home battery: new optional device fields **Battery charged energy
+    meter** / **Battery discharged energy meter**
+    (`battery_charge_energy` / `battery_discharge_energy`), each used on
+    its own.
+  - The grid's meters (v0.33.0) now also feed the energy statistics'
+    5-minute split, not only Bought and sold.
+  - Where: the day log (solar, battery, house use from the parts), the
+    energy statistics (`FlowMeter.add_kwh`: a part a meter gave something
+    for in a 5-minute bucket counts the meter), cycles, "used at home /
+    sold today" for solar and the battery (now from the flows, each hour at
+    its own prices, `energy_flow.flow_worth`; the power counters remain
+    without the grid), the battery plan's outcome and the house use it
+    learns (`_HourAverage.add_kwh` / `metered`), the house use learnt
+    without a battery plan (`HourlyLoad`), the EV charger's Charged today
+    (its energy meter's increases, last reading kept over a restart,
+    attribute `source`) and past days from Home Assistant's statistics
+    (the meters' hourly sums). The last readings are kept over a restart
+    in the history store (`energy_meters`), same day only.
+- **Energy statistics: every box, always** (the maintainer's request, like
+  the inverter apps): Solar, Battery and Grid on the left and Battery,
+  Load and Grid on the right are always drawn, with 0.00 kWh when nothing
+  went through them; Solar only with solar and Battery only with a home
+  battery. The flows now fill each box from top to bottom at both ends
+  (each end takes its share of its own box's height; a box raised to its
+  smallest height left a gap below the bands).
+- FIX: **the hour of a restart lost its first part in the energy
+  statistics.** When the part measured before a restart had no 5-minute
+  split, the merged hour kept only the new part's flows. That part is now
+  split on its hourly amounts and added (`day_history._with_flows`).
+- The word "Eco" in a tile's label is green too.
+- Tests: NEW `tests/test_v0520_meters_eco.py`.
 
 ### v0.51.0
 - **Battery cycles per day** (the maintainer's request): how many full

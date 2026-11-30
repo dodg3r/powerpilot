@@ -304,3 +304,13 @@ class ChargedToday:
             self.kwh += max(0.0, power_w or 0.0) * gap / 3_600_000
         self._last = now
         return round(self.kwh, 3)
+
+    def add_kwh(self, kwh: float | None, now: float, day: str) -> float:
+        """An energy meter's increase (v0.52.0): with a meter the charger's
+        energy is counted from it, not from the power."""
+        if day != self.day:
+            self.day, self.kwh = day, 0.0
+        if kwh is not None:
+            self.kwh += max(0.0, kwh)
+        self._last = now
+        return round(self.kwh, 3)

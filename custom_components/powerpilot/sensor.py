@@ -26,6 +26,7 @@ from .const import (
     CONF_BATTERY_POWER,
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
+    CONF_DEVICE_ENERGY,
     CONF_SOLAR_POWER,
     DOMAIN,
     MANUFACTURER,
@@ -35,6 +36,7 @@ from .house import describe
 from .heat_pump_power import controls_onoff
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
+from .grid_energy import MeterDelta
 from .hub import Device, PowerPilotHub
 
 
@@ -119,6 +121,7 @@ class HouseSensor(PowerPilotEntity):
         house = self.hub.house_snapshot
         split = self.hub.energy_split
         hp = self.hub.heat_pump_snapshot
+        worth = self.hub.worth_today
         self._attr_native_value = house.house_w if house else None
         attributes = {
             "grid_w": house.grid_w if house else None,
@@ -155,10 +158,16 @@ class HouseSensor(PowerPilotEntity):
             ),
             # Where today's energy went (v0.46.0): the energy statistics chart.
             "flows_today": self.hub.flows_today,
-            "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
+            # Used at home and sold today (v0.52.0): from the flows, which
+            # count the energy meters where set; the power counters without.
+            "solar_today": (
+                (worth or {}).get("solar") or self.hub.solar_day.as_dict()
+                if self.hub.has_solar else None
+            ),
             "battery_today": (
-                self.hub.battery_day.as_dict()
-                if house is not None and house.battery_w is not None else None
+                (worth or {}).get("battery") or self.hub.battery_day.as_dict()
+                if house is not None and (house.battery_w is not None or self.hub.battery_metered)
+                else None
             ),
             "solar_surplus_today": self.hub.surplus_today or None,
             "surplus_hours": [
@@ -182,6 +191,11 @@ class HouseSensor(PowerPilotEntity):
                     "color": getattr(d, "color", None),
                     "status": d.snapshot.status if d.snapshot else None,
                     "power_w": d.snapshot.power_w if d.snapshot else None,
+                    # A heat pump's Eco apart from its run state (v0.52.0).
+                    **(
+                        {"eco": getattr(d.snapshot, "eco", None) if d.snapshot else None}
+                        if d.type == "heat_pump" else {}
+                    ),
                 }
                 for d in self.hub.devices
             ],
@@ -358,6 +372,10 @@ class DeviceStatusSensor(DeviceEntity):
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
         super().__init__(hub, entry, device, "status")
+        # A heat pump's states name the pump and Eco apart (v0.52.0), so a
+        # pump standing still never reads as Eco turned off.
+        if device.type == "heat_pump":
+            self._attr_translation_key = "heat_pump_status"
         self._attr_icon = {
             "heat_pump": "mdi:heat-pump",
             "ev_charger": "mdi:ev-station",
@@ -538,6 +556,7 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
         super().__init__(hub, entry, device, "charged_today")
         self._counter = ChargedToday()
+        self._meter = MeterDelta()
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -547,6 +566,9 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
                 self._counter = ChargedToday(today, float(last.state))
             except (TypeError, ValueError):
                 pass
+            # The energy meter's last reading (v0.52.0): what was charged
+            # while Home Assistant was down still counts (same day).
+            self._meter.load(last.attributes.get("meter"), dt_util.now().date())
         await super().async_added_to_hass()
         self.async_on_remove(
             async_track_time_interval(
@@ -561,12 +583,22 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
 
     def _update_from_hub(self) -> None:
         now = dt_util.now()
-        power = self.device.charger_power_w if self.device.charging else 0.0
-        self._attr_native_value = self._counter.add(
-            power, time.monotonic(), now.date().isoformat()
-        )
+        day = now.date().isoformat()
+        snap = self.device.snapshot
+        meter = getattr(snap, "energy_kwh", None) if snap is not None else None
+        if self.device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
+            # The charger's energy meter wins over its power (v0.52.0).
+            delta = self._meter.step(meter, now.date())
+            self._attr_native_value = self._counter.add_kwh(delta, time.monotonic(), day)
+        else:
+            power = self.device.charger_power_w if self.device.charging else 0.0
+            self._attr_native_value = self._counter.add(power, time.monotonic(), day)
         self._attr_last_reset = _start_of_day(now)
-        self._attr_extra_state_attributes = {"date": self._counter.day}
+        self._attr_extra_state_attributes = {
+            "date": self._counter.day,
+            "meter": self._meter.dump(),
+            "source": "meter" if self._meter.last is not None else "power",
+        }
 
 
 class HeatPumpScheduleSensor(DeviceEntity):

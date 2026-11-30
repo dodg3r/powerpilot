@@ -19,7 +19,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
-from .energy_flow import HOUR_FLOW_KEYS, FlowMeter, day_flows
+from .energy_meters import PARTS as METER_PARTS, choose
+from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, FlowMeter, day_flows, hour_flows
 from .planner import classify_actual
 from .price import PriceSettings, price_level
 
@@ -72,13 +73,17 @@ class HourMeter:
     spot: float | None = None
     ws: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
     seen: dict = field(default_factory=lambda: {k: 0.0 for k in FLOWS})
+    # The battery's power split into charging and discharging (W·s, v0.52.0),
+    # so a meter for one direction can replace just that direction.
+    battery_dir: dict = field(default_factory=lambda: {"charge": 0.0, "discharge": 0.0})
     import_cost: float = 0.0
     export_value: float = 0.0
     soc: float | None = None
     seconds: float = 0.0
-    # From the grid's energy meters (v0.33.0): kWh and money this hour,
-    # None while the meter gave nothing. They win over the power's figures.
-    meter_kwh: dict = field(default_factory=lambda: {"import": None, "export": None})
+    # From the energy meters (grid v0.33.0; solar and the battery's charged /
+    # discharged meters v0.52.0): kWh this hour per part, None while the
+    # meter gave nothing. They win over the power's figures.
+    meter_kwh: dict = field(default_factory=lambda: {k: None for k in METER_PARTS})
     meter_money: dict = field(default_factory=lambda: {"import": 0.0, "export": 0.0})
     # Where the energy went, split per 5 minutes (v0.46.0).
     flows: FlowMeter = field(default_factory=FlowMeter)
@@ -89,8 +94,16 @@ class HourMeter:
     def has_meter(self) -> bool:
         return any(v is not None for v in self.meter_kwh.values())
 
-    def add_kwh(self, import_kwh: float | None, export_kwh: float | None) -> None:
-        """An energy meter's increase in this hour (call after ``add``)."""
+    def add_kwh(
+        self,
+        import_kwh: float | None,
+        export_kwh: float | None,
+        others: dict | None = None,
+        at: datetime | None = None,
+    ) -> None:
+        """Energy meters' increases in this hour (call after ``add``):
+        the grid's and (v0.52.0) ``others`` (``solar`` / ``charge`` /
+        ``discharge``). With ``at`` they also go to the 5-minute split."""
         for key, kwh, price in (
             ("import", import_kwh, self.price), ("export", export_kwh, self.spot)
         ):
@@ -100,6 +113,12 @@ class HourMeter:
             self.meter_kwh[key] = (self.meter_kwh[key] or 0.0) + kwh
             if price is not None:
                 self.meter_money[key] += kwh * price
+        for key, kwh in (others or {}).items():
+            if key in ("solar", "charge", "discharge") and _number(kwh) is not None:
+                self.meter_kwh[key] = (self.meter_kwh[key] or 0.0) + max(0.0, kwh)
+        if at is not None:
+            parts = {"import": import_kwh, "export": export_kwh, **(others or {})}
+            self.flows.add_kwh(at, {k: v for k, v in parts.items() if v is not None})
 
     def add(
         self,
@@ -142,10 +161,11 @@ class HourMeter:
         self.start, self.price, self.spot = hour, price, spot
         self.ws = {k: 0.0 for k in FLOWS}
         self.seen = {k: 0.0 for k in FLOWS}
+        self.battery_dir = {"charge": 0.0, "discharge": 0.0}
         self.import_cost = self.export_value = 0.0
         self.soc = None
         self.seconds = 0.0
-        self.meter_kwh = {"import": None, "export": None}
+        self.meter_kwh = {k: None for k in METER_PARTS}
         self.meter_money = {"import": 0.0, "export": 0.0}
         self.flows = FlowMeter()
 
@@ -164,6 +184,8 @@ class HourMeter:
                 w = max(0.0, w)
             self.ws[key] += w * seconds
             self.seen[key] += seconds
+            if key == "battery":
+                self.battery_dir["charge" if w > 0 else "discharge"] += abs(w) * seconds
         imp = max(0.0, _number(self._values.get("import")) or 0.0) * seconds / 3_600_000
         exp = max(0.0, _number(self._values.get("export")) or 0.0) * seconds / 3_600_000
         if self.price is not None:
@@ -193,6 +215,26 @@ class HourMeter:
             # Only meters: the hour's mean net power from them.
             net = self.meter_kwh["import"] - (self.meter_kwh["export"] or 0.0)
             grid_w = net * 3_600_000 / self.seconds
+        # Solar and the battery from their meters (v0.52.0); the house use
+        # then follows from the parts, so it adds up with them.
+        if any(self.meter_kwh[k] is not None for k in METER_PARTS):
+            seen_battery = self.seen["battery"] > 0
+            power = {
+                "solar": kwh["solar"],
+                "charge": self.battery_dir["charge"] / 3_600_000 if seen_battery else None,
+                "discharge": self.battery_dir["discharge"] / 3_600_000 if seen_battery else None,
+                "import": kwh["import"],
+                "export": kwh["export"],
+            }
+            chosen = choose(power, self.meter_kwh)
+            if self.meter_kwh["solar"] is not None:
+                kwh["solar"] = chosen["solar"]
+            if self.meter_kwh["charge"] is not None or self.meter_kwh["discharge"] is not None:
+                kwh["battery"] = chosen["battery"]
+                if self.seconds > 0 and chosen["battery"] is not None:
+                    battery_w = chosen["battery"] * 3_600_000 / self.seconds
+            if chosen["house"] is not None:
+                kwh["house"] = chosen["house"]
         flows = self.flows.total()
         flow_part = {
             key: (_round(flows[key[5:]]) if flows is not None else None)
@@ -253,11 +295,31 @@ SUMMED_KEYS = (
 )
 
 
+def _with_flows(record: dict) -> dict:
+    """The hour with flow_* keys split on its hourly amounts (v0.52.0)."""
+    flows, _kind = hour_flows(record)
+    if flows is None:
+        return record
+    out = dict(record)
+    for key, path in zip(HOUR_FLOW_KEYS, FLOW_KEYS):
+        out[key] = round(flows[path], 3)
+    return out
+
+
 def merge_hours(old: dict | None, new: dict) -> dict:
     """The same hour measured in two parts (a restart in the middle): the
     amounts are added up, the rest is taken from the later part where known."""
     if not isinstance(old, dict):
         return new
+    old_flows = [_number(old.get(k)) for k in HOUR_FLOW_KEYS]
+    new_flows = [_number(new.get(k)) for k in HOUR_FLOW_KEYS]
+    if all(v is None for v in old_flows) and any(v is not None for v in new_flows):
+        # The part before a restart has no 5-minute split of its own (v0.52.0):
+        # split it on its amounts, else only the new part's flows would be
+        # kept and the hour's first part would go missing from the flows.
+        old = _with_flows(old)
+    elif all(v is None for v in new_flows) and any(v is not None for v in old_flows):
+        new = _with_flows(new)
     out = dict(old)
     for key, value in new.items():
         if key in SUMMED_KEYS:
@@ -349,9 +411,16 @@ class StatIds:
     # The grid's energy meters (v0.33.0), read as hourly sums.
     import_energy: str | None = None
     export_energy: str | None = None
+    # Solar's and the battery's energy meters (v0.52.0): solar only when
+    # every solar device has one.
+    solar_energy: list[str] = field(default_factory=list)
+    charge_energy: str | None = None
+    discharge_energy: str | None = None
 
     def energy(self) -> list[str]:
-        return sorted({i for i in (self.import_energy, self.export_energy) if i})
+        ids = (self.import_energy, self.export_energy, self.charge_energy,
+               self.discharge_energy, *self.solar_energy)
+        return sorted({i for i in ids if i})
 
     def all(self) -> list[str]:
         ids = [self.price, self.house, self.grid, self.grid_export, self.battery, *self.solar]
@@ -434,7 +503,14 @@ def stats_hours(
         utc = start.astimezone(timezone.utc)
         meter_imp = (energy.get("import") or {}).get(utc)
         meter_exp = (energy.get("export") or {}).get(utc)
-        if all(v is None for v in (price, net, solar, battery, house, meter_imp, meter_exp)):
+        # Solar's and the battery's meters win over the power's means (v0.52.0).
+        meter_solar = (energy.get("solar") or {}).get(utc)
+        meter_charge = (energy.get("charge") or {}).get(utc)
+        meter_discharge = (energy.get("discharge") or {}).get(utc)
+        if all(v is None for v in (
+            price, net, solar, battery, house, meter_imp, meter_exp,
+            meter_solar, meter_charge, meter_discharge,
+        )):
             continue
         spot = settings.spot_from_buy(price, start)
         sell = settings.sell(spot, start) if spot is not None else None
@@ -446,6 +522,27 @@ def stats_hours(
             exp = meter_exp
         if net is None and meter_imp is not None:
             net = (meter_imp - (meter_exp or 0.0)) * 1000
+        metered = any(v is not None for v in (
+            meter_imp, meter_exp, meter_solar, meter_charge, meter_discharge,
+        ))
+        if metered:
+            power = {
+                "solar": solar / 1000 if solar is not None else None,
+                "charge": max(0.0, battery) / 1000 if battery is not None else None,
+                "discharge": max(0.0, -battery) / 1000 if battery is not None else None,
+                "import": imp,
+                "export": exp,
+            }
+            chosen = choose(power, {
+                "solar": meter_solar, "charge": meter_charge, "discharge": meter_discharge,
+                "import": meter_imp, "export": meter_exp,
+            })
+            if meter_solar is not None:
+                solar = chosen["solar"] * 1000
+            if (meter_charge is not None or meter_discharge is not None) and chosen["battery"] is not None:
+                battery = chosen["battery"] * 1000
+            if chosen["house"] is not None:
+                house = chosen["house"] * 1000
         out[start] = {
             "price": _round(price, 4),
             "spot": _round(spot, 4),

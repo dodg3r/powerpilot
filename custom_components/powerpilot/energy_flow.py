@@ -104,11 +104,19 @@ class FlowMeter:
     bucket: datetime | None = None
     ws: dict = field(default_factory=lambda: {k: 0.0 for k in PARTS})
     seen: bool = False
+    # Energy meters' increases in the open bucket (v0.52.0, kWh per part):
+    # a part a meter gave something for counts the meter, not the power.
+    meter: dict = field(default_factory=dict)
 
     def count(self, at: datetime, seconds: float, values: dict) -> None:
-        parts = parts_from_power(values)
-        if parts is None or seconds <= 0:
+        if seconds <= 0:
             return
+        parts = parts_from_power(values)
+        has_grid = parts is not None
+        if parts is None:
+            # No grid power: the other parts still count, for a grid that
+            # only has energy meters (v0.52.0).
+            parts = parts_from_power({**values, "import": 0.0, "export": 0.0})
         at = at.astimezone(timezone.utc)
         end = at + timedelta(seconds=seconds)
         while at < end:
@@ -120,16 +128,38 @@ class FlowMeter:
             part = (stop - at).total_seconds()
             for key in PARTS:
                 self.ws[key] += parts[key] * part
-            self.seen = True
+            if has_grid:
+                self.seen = True
             at = stop
+
+    def add_kwh(self, at: datetime, meter_kwh: dict) -> None:
+        """Energy meters' increases (kWh per part) at ``at``: they go to
+        the bucket ``at`` falls in and win over the power there (v0.52.0)."""
+        parts = {k: v for k, v in (meter_kwh or {}).items() if k in PARTS and _num(v) is not None}
+        if not parts:
+            return
+        bucket = _bucket_of(at.astimezone(timezone.utc))
+        if self.bucket is not None and bucket != self.bucket:
+            if bucket < self.bucket:
+                bucket = self.bucket  # late: the open bucket takes it
+            else:
+                self._close()
+        self.bucket = bucket
+        for key, kwh in parts.items():
+            self.meter[key] = self.meter.get(key, 0.0) + max(0.0, float(kwh))
+        if "import" in parts or "export" in parts:
+            self.seen = True
 
     def _close(self) -> None:
         for key, ws in self._split_open().items():
             self.kwh[key] += ws
         self.ws = {k: 0.0 for k in PARTS}
+        self.meter = {}
 
     def _split_open(self) -> dict[str, float]:
-        w = self.ws
+        w = {k: self.ws[k] for k in PARTS}
+        for key, kwh in self.meter.items():
+            w[key] = kwh * 3_600_000
         flows = split(w["solar"], w["charge"], w["discharge"], w["import"], w["export"])
         return {k: v / 3_600_000 for k, v in flows.items()}
 
@@ -180,3 +210,44 @@ def day_flows(records) -> dict | None:
         "flows": {k: round(v, 3) for k, v in total.items()},
         "data": kinds.pop() if len(kinds) == 1 else "mixed",
     }
+
+
+def flow_worth(records) -> dict | None:
+    """Solar and battery used at home and sold, with their worth, from the
+    hours' flows (v0.52.0): each hour at its own buy price (used at home)
+    and sell price (sold). So the "used at home today" figures follow the
+    energy meters where they are set, like the energy statistics.
+
+    ``{"solar": {...}, "battery": {...}}`` in ``SolarDay.as_dict``'s shape;
+    None when no hour has the grid's amounts."""
+    worth = {
+        side: {"self_use_kwh": 0.0, "export_kwh": 0.0, "self_use_value": 0.0, "export_value": 0.0}
+        for side in ("solar", "battery")
+    }
+    found = False
+    for record in records or []:
+        if not isinstance(record, dict):
+            continue
+        flows, _kind = hour_flows(record)
+        if flows is None:
+            continue
+        found = True
+        price = _num(record.get("price"))
+        sell = _num(record.get("sell"))
+        if sell is None:
+            sell = _num(record.get("spot"))
+        parts = {
+            "solar": (flows["solar_load"] + flows["solar_battery"], flows["solar_grid"]),
+            "battery": (flows["battery_load"], flows["battery_grid"]),
+        }
+        for side, (used, sold) in parts.items():
+            w = worth[side]
+            w["self_use_kwh"] += used
+            w["export_kwh"] += sold
+            if price is not None:
+                w["self_use_value"] += used * price
+            if sell is not None:
+                w["export_value"] += sold * sell
+    if not found:
+        return None
+    return {side: {k: round(v, 2) for k, v in w.items()} for side, w in worth.items()}

@@ -347,12 +347,19 @@ const TEXT = {
     },
     chargerStatus: "Charger status",
     deviceState: {
-      heat_pump: { off: "Off", on: "Running", eco: "Eco · Running", eco_off: "Eco · Off", unknown: "Unknown" },
+      heat_pump: { off: "Pump stopped", on: "Pump running", eco: "Pump running · Eco on", eco_off: "Pump stopped · Eco on", unknown: "Unknown" },
       ev_charger: { charging: "Charging", idle: "Not charging", unknown: "Unknown" },
       car: { connected: "Home, plugged in", home: "Home", away: "Away", unknown: "Unknown" },
       solar: { producing: "Producing", idle: "Idle", unknown: "Unknown" },
       battery: { charging: "Charging", discharging: "Discharging", idle: "Resting", unknown: "Unknown" },
       other: { on: "On", off: "Off", unknown: "Unknown" },
+    },
+    // The heat pump's run state and Eco apart (v0.52.0): a pump that stops
+    // is not Eco turning off.
+    hpState: {
+      pump: "Pump", running: "Running", stopped: "Stopped",
+      eco: "Eco", on: "On", off: "Off", ecoOn: "Eco on", ecoOff: "Eco off",
+      pumpRunning: "Pump running", pumpStopped: "Pump stopped",
     },
     import: "Buying",
     export: "Selling",
@@ -864,12 +871,17 @@ const TEXT = {
     },
     chargerStatus: "Laddarens status",
     deviceState: {
-      heat_pump: { off: "Av", on: "Går", eco: "Eco · Går", eco_off: "Eco · Av", unknown: "Okänt" },
+      heat_pump: { off: "Pump står still", on: "Pump går", eco: "Pump går · Eco på", eco_off: "Pump står still · Eco på", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", idle: "Laddar inte", unknown: "Okänt" },
       car: { connected: "Hemma, inkopplad", home: "Hemma", away: "Borta", unknown: "Okänt" },
       solar: { producing: "Producerar", idle: "Vilar", unknown: "Okänt" },
       battery: { charging: "Laddar", discharging: "Laddar ur", idle: "Vilar", unknown: "Okänt" },
       other: { on: "På", off: "Av", unknown: "Okänt" },
+    },
+    hpState: {
+      pump: "Pump", running: "Går", stopped: "Står still",
+      eco: "Eco", on: "På", off: "Av", ecoOn: "Eco på", ecoOff: "Eco av",
+      pumpRunning: "Pump går", pumpStopped: "Pump står still",
     },
     import: "Köper",
     export: "Säljer",
@@ -1533,9 +1545,32 @@ class PowerPilotPanel extends HTMLElement {
       .replace(/\bEco\b/g, '<span class="eco-text">Eco</span>');
   }
 
-  _deviceStateText(t, type, state) {
+  _deviceStateText(t, type, state, eco) {
+    if (type === "heat_pump") return this._hpLine(t, state, eco);
     const states = t.deviceState[type] || t.deviceState.other;
     return states[state] || state || t.deviceState.other.unknown;
+  }
+
+  // A heat pump's run state and its Eco apart (v0.52.0). ``status`` is the
+  // status sensor's state (off / on / eco / eco_off / unknown), ``eco`` its
+  // Eco reading (null without an Eco entity). pump: true running, false
+  // stopped, null unknown; eco: true on, false off, null not known.
+  _hpParts(status, eco) {
+    const pump = status === "on" || status === "eco" ? true
+      : status === "off" || status === "eco_off" ? false : null;
+    const ecoOn = status === "eco" || status === "eco_off" ? true
+      : eco === true ? true : eco === false ? false : null;
+    return { pump, eco: ecoOn };
+  }
+
+  // One line for lists: "Pump running · Eco on" (Eco only when known).
+  _hpLine(t, status, eco) {
+    const p = this._hpParts(status, eco);
+    const h = t.hpState;
+    if (p.pump === null) return t.deviceState.heat_pump.unknown;
+    const pump = p.pump ? h.pumpRunning : h.pumpStopped;
+    if (p.eco === null) return pump;
+    return `${pump} · ${p.eco ? h.ecoOn : h.ecoOff}`;
   }
 
   // Home Assistant's dark theme (the design's light / dark tokens follow it).
@@ -1819,12 +1854,13 @@ class PowerPilotPanel extends HTMLElement {
       flows.push(html);
     };
     // A label: name, value (in the flow's colour while it flows) and a line.
-    const label = ([x, y], name, value, sub, color, active) => {
+    const label = ([x, y], name, value, sub, color, active, sub2 = "") => {
       labels.push(`
         <g class="sc-label" transform="translate(${x} ${y})">
           <text class="sc-name" y="0">${name}</text>
           <text class="sc-value" y="15" ${active ? `fill="${color}"` : ""}>${value}</text>
           ${sub ? `<text class="sc-sub" y="28">${sub}</text>` : ""}
+          ${sub2 ? `<text class="sc-sub" y="40">${sub2}</text>` : ""}
         </g>`);
     };
 
@@ -1858,10 +1894,17 @@ class PowerPilotPanel extends HTMLElement {
     // The heat pump's outdoor unit.
     if (pump) {
       const w = Number(pump.power_w);
-      s.running = w > IDLE_W || pump.status === "running";
+      // The pump's run state and Eco on lines of their own (v0.52.0), so a
+      // pump standing still never reads as Eco turned off.
+      const hp = this._hpParts(pump.status, pump.eco);
+      s.running = w > IDLE_W || hp.pump === true;
       flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0);
+      const h = t.hpState;
+      const runText = hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped;
+      const ecoText = hp.eco === null ? ""
+        : `<tspan class="sc-eco">Eco</tspan> ${this._esc((hp.eco ? h.ecoOn : h.ecoOff).replace(/^Eco\s*/, ""))}`;
       label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
-        this._deviceStateText(t, pump.type, pump.status), DEVICE_COLORS.heat_pump, s.running);
+        runText, DEVICE_COLORS.heat_pump, s.running, ecoText);
     }
 
     // The EV charger and a car.
@@ -3012,9 +3055,14 @@ class PowerPilotPanel extends HTMLElement {
     const sum = (arr) => arr.reduce((a, b) => a + b, 0);
     const srcVal = (n) => sum(links.filter((l) => l[0] === n).map((l) => l[2]));
     const dstVal = (n) => sum(links.filter((l) => l[1] === n).map((l) => l[2]));
-    const left = order.map((n) => ({ id: `s:${n}`, key: n, side: "s", value: srcVal(n) })).filter((n) => n.value >= EPS);
-    const right = tOrder.map((n) => ({ id: `t:${n}`, key: n, side: "t", value: dstVal(n) })).filter((n) => n.value >= EPS);
-    if (!left.length || !right.length) return `<div class="card flow-card">${head}<p class="muted">${f.noData}</p></div>`;
+    // Every box the house has is always shown, with 0.00 kWh when nothing
+    // went through it (v0.52.0, like the inverter apps): Solar only with
+    // solar, Battery only with a home battery; Grid and Load always.
+    const ha = house.attributes;
+    const has = (n) => (n === "solar" ? !!ha.has_solar : n === "battery" ? !!ha.has_battery : true);
+    const left = order.filter(has).map((n) => ({ id: `s:${n}`, key: n, side: "s", value: srcVal(n) }));
+    const right = tOrder.filter(has).map((n) => ({ id: `t:${n}`, key: n, side: "t", value: dstVal(n) }));
+    if (!links.length) return `<div class="card flow-card">${head}<p class="muted">${f.noData}</p></div>`;
     const H = 340;
     const GAP = 10;
     const MIN = 54;
@@ -3039,14 +3087,16 @@ class PowerPilotPanel extends HTMLElement {
         n.y = y;
         y += n.h + GAP;
       });
-      return k > 0 ? k : MIN / Math.max(...nodes.map((n) => n.value));
     };
-    const kk = Math.min(place(left), place(right));
+    place(left);
+    place(right);
     const totalL = sum(left.map((n) => n.value));
     const totalR = sum(right.map((n) => n.value));
     const byId = Object.fromEntries([...left, ...right].map((n) => [n.id, n]));
     // Bands stack from each box's top: a source's in the order of the
-    // targets, a target's in the order of the sources.
+    // targets, a target's in the order of the sources. Each end takes its
+    // share of its own box's height, so the bands fill every box from top
+    // to bottom (v0.52.0: a box raised to its smallest height left a gap).
     const outY = {};
     const inY = {};
     left.forEach((n) => { outY[n.key] = n.y; });
@@ -3054,16 +3104,19 @@ class PowerPilotPanel extends HTMLElement {
     const bands = [];
     order.forEach((src) => tOrder.forEach((dst) => {
       const l = links.find((x) => x[0] === src && x[1] === dst);
-      if (!l || !byId[`s:${src}`] || !byId[`t:${dst}`]) return;
-      const w = Math.max(1, l[2] * kk);
-      bands.push({ src, dst, kwh: l[2], w, y0: outY[src], y1: 0 });
-      outY[src] += w;
+      const a = byId[`s:${src}`];
+      const z = byId[`t:${dst}`];
+      if (!l || !a || !z) return;
+      const w0 = a.value > 0 ? a.h * (l[2] / a.value) : 0;
+      const w1 = z.value > 0 ? z.h * (l[2] / z.value) : 0;
+      bands.push({ src, dst, kwh: l[2], w0, w1, y0: outY[src], y1: 0 });
+      outY[src] += w0;
     }));
     tOrder.forEach((dst) => order.forEach((src) => {
       const b = bands.find((x) => x.src === src && x.dst === dst);
       if (!b) return;
       b.y1 = inY[dst];
-      inY[dst] += b.w;
+      inY[dst] += b.w1;
     }));
     const sel = this._flowSel && byId[this._flowSel] ? byId[this._flowSel] : null;
     const touches = (b) => sel && (sel.side === "s" ? b.src === sel.key : b.dst === sel.key);
@@ -3073,7 +3126,7 @@ class PowerPilotPanel extends HTMLElement {
     const W = 1000;
     const paths = bands.map((b, i) => {
       const mid = W / 2;
-      const d = `M0,${b.y0} C${mid},${b.y0} ${mid},${b.y1} ${W},${b.y1} L${W},${b.y1 + b.w} C${mid},${b.y1 + b.w} ${mid},${b.y0 + b.w} 0,${b.y0 + b.w} Z`;
+      const d = `M0,${b.y0} C${mid},${b.y0} ${mid},${b.y1} ${W},${b.y1} L${W},${b.y1 + b.w1} C${mid},${b.y1 + b.w1} ${mid},${b.y0 + b.w0} 0,${b.y0 + b.w0} Z`;
       const cls = sel ? (touches(b) ? " on" : " off") : "";
       return `<linearGradient id="pp-fg${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">
           <stop offset="0" style="stop-color:${colour[b.src]}"/><stop offset="1" style="stop-color:${colour[b.dst]}"/></linearGradient>
@@ -3083,7 +3136,7 @@ class PowerPilotPanel extends HTMLElement {
     // Thin bands sit close: the labels are pushed apart to stay readable.
     let lastY = -Infinity;
     const shares = sel ? bands.filter(touches)
-      .map((b) => ({ b, y: (sel.side === "s" ? b.y0 : b.y1) + Math.min(b.w / 2, 9) }))
+      .map((b) => ({ b, y: (sel.side === "s" ? b.y0 : b.y1) + Math.min((sel.side === "s" ? b.w0 : b.w1) / 2, 9) }))
       .sort((a, b) => a.y - b.y)
       .map(({ b, y }) => {
         const top = Math.max(y, lastY + 14);
@@ -4312,7 +4365,7 @@ class PowerPilotPanel extends HTMLElement {
             <span class="device-name">${this._esc(d.name)}
               <small>${run ? this._eco(run.text) : t.deviceTypes[d.type] || ""}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status))}</span>
+            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, d.eco))}</span>
             <b>${this._power(d.power_w)}</b>
           </button>`;
         }).join("")}
@@ -4480,7 +4533,7 @@ class PowerPilotPanel extends HTMLElement {
             <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
               <small>${run ? this._eco(run.text) : ""}${solar}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status))}</span>
+            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, d.eco))}</span>
             <b>${this._power(d.power_w)}</b>
           </button>
           <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
@@ -4722,6 +4775,13 @@ class PowerPilotPanel extends HTMLElement {
       [t.deviceTypes[device.type] || "", this._eco(this._deviceStateText(t, device.type, state))],
       [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
     ];
+    if (device.type === "heat_pump") {
+      // The pump and Eco in tiles of their own (v0.52.0).
+      const hp = this._hpParts(state, a.eco !== undefined ? a.eco : device.eco);
+      const h = t.hpState;
+      tiles[0] = [h.pump, hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped];
+      if (hp.eco !== null) tiles.splice(1, 0, [this._eco(h.eco), hp.eco ? h.on : h.off]);
+    }
     if (device.type !== "battery" && device.type !== "car") tiles.push([t.energyToday, kwh]);
     const kwhOf = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "–" : `${this._num(Number(v), 1)} kWh`);
     if (device.type === "battery") {
@@ -5117,6 +5177,7 @@ const STYLE = `
   .sc-name { font-size: 10px; fill: var(--secondary-text-color); }
   .sc-value { font-size: 13px; font-weight: 600; fill: var(--primary-text-color); }
   .sc-sub { font-size: 9.5px; fill: var(--secondary-text-color); }
+  .sc-eco { fill: #2fbf71; font-weight: 600; }
   .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
   .sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px;
     border: 1px solid var(--divider-color, rgba(127,127,127,0.3)); background: none; color: inherit;
@@ -5328,7 +5389,7 @@ const STYLE = `
   .np-ev { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #58a6ff; }
   .np-eco { display: block; height: 3px; margin-top: 2px; border-radius: 2px; background: #2fbf71; }
   .dot.eco { background: #2fbf71; height: 3px; vertical-align: 2px; }
-  .eco-text { color: #2fbf71; font-weight: 600; }
+  .eco-text, .tile span.eco-text { color: #2fbf71; font-weight: 600; }
   .segmented button.on .eco-text { color: inherit; }
   .eco-now b { color: #2fbf71; }
   .warn-text { color: var(--warning-color, #f0a020); }

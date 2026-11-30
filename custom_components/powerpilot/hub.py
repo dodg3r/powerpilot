@@ -73,6 +73,9 @@ from .const import (
     FUSE_BATTERY_BALANCE_GRACE_SECONDS,
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
+    CONF_BATTERY_CHARGE_ENERGY,
+    CONF_BATTERY_DISCHARGE_ENERGY,
+    CONF_DEVICE_ENERGY,
     CONF_BATTERY_SELF_BALANCING,
     CONF_PHASE_CURRENTS,
     DEFAULT_FUSE_MARGIN,
@@ -156,6 +159,8 @@ from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG
 from .heat_pump import _number, energy_to_kwh
 from .grid_energy import GridMeters
+from .energy_meters import MeterSet, power_parts
+from .energy_flow import flow_worth
 from .weather import forecast_temps, temps_ahead
 from .solar_surplus import (
     BatteryDay,
@@ -711,6 +716,10 @@ class PowerPilotHub:
         # set; this refresh's increases (kWh, None where not counted).
         self.grid_meters = GridMeters()
         self._grid_delta: tuple[float | None, float | None] = (None, None)
+        # Solar's and the battery's energy meters (v0.52.0): where set they
+        # count the energy everywhere, the power only shows the live value.
+        self.energy_meters = {k: MeterSet() for k in ("solar", "charge", "discharge")}
+        self._energy_delta: dict[str, float | None] = {}
         # What is learnt and counted, kept over a restart (v0.22.0).
         self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
         self._history_asked: float | None = None
@@ -1159,6 +1168,57 @@ class PowerPilotHub:
             _number(state.state), state.attributes.get("unit_of_measurement")
         )
 
+    def _entity_kwh(self, entity: str | None) -> float | None:
+        state = self.hass.states.get(entity) if entity else None
+        if state is None:
+            return None
+        return energy_to_kwh(
+            _number(state.state), state.attributes.get("unit_of_measurement")
+        )
+
+    def energy_meter_entities(self) -> dict[str, list[str]]:
+        """The energy meters per part (v0.52.0): solar only when every solar
+        device has one (else the power counts for all of them); the
+        battery's charged and discharged meters each on their own."""
+        out: dict[str, list[str]] = {"solar": [], "charge": [], "discharge": []}
+        solars = [d for d in self.devices if d.type == DEVICE_TYPE_SOLAR]
+        if solars and all(d.config.get(CONF_DEVICE_ENERGY) for d in solars):
+            out["solar"] = [d.config[CONF_DEVICE_ENERGY] for d in solars]
+        battery = next((d for d in self.devices if d.type == DEVICE_TYPE_BATTERY), None)
+        if battery is not None:
+            for part, key in (
+                ("charge", CONF_BATTERY_CHARGE_ENERGY), ("discharge", CONF_BATTERY_DISCHARGE_ENERGY)
+            ):
+                if battery.config.get(key):
+                    out[part] = [battery.config[key]]
+        return out
+
+    @property
+    def has_solar_meter(self) -> bool:
+        return bool(self.energy_meter_entities()["solar"])
+
+    @property
+    def battery_metered(self) -> bool:
+        meters = self.energy_meter_entities()
+        return bool(meters["charge"] or meters["discharge"])
+
+    def _read_energy_meters(self, now: datetime) -> dict[str, float | None]:
+        """Solar's and the battery's meters' increases since the last
+        refresh (kWh, None where not counted)."""
+        today = dt_util.as_local(now).date()
+        out = {}
+        for part, entities in self.energy_meter_entities().items():
+            out[part] = self.energy_meters[part].step(
+                {e: self._entity_kwh(e) for e in entities}, today
+            )
+        return out
+
+    def _meter_parts(self) -> dict[str, float]:
+        """This refresh's energy meter increases per part (kWh, v0.52.0)."""
+        d_imp, d_exp = self._grid_delta
+        parts = {"import": d_imp, "export": d_exp, **(self._energy_delta or {})}
+        return {k: v for k, v in parts.items() if v is not None}
+
     def _read_grid_meters(self, now: datetime) -> tuple[float | None, float | None]:
         """The energy meters' increases since the last refresh (kWh)."""
         if not (self.has_import_meter or self.has_export_meter):
@@ -1183,7 +1243,16 @@ class PowerPilotHub:
         # The sell price (spot + grid benefit, v0.40.0) is what sold power earns.
         self.export_price = self._sell_prices.get(current_hour)
         if self.planner is None and house is not None:
-            self._hourly_load.add(now, current_hour, house.house_w, outdoor)
+            self._hourly_load.add(
+                now, current_hour, house.house_w, outdoor,
+                parts_w=power_parts({
+                    "solar": house.solar_w,
+                    "battery": house.battery_w,
+                    "import": None if house.grid_w is None else max(0.0, house.grid_w),
+                    "export": None if house.grid_w is None else max(0.0, -house.grid_w),
+                }),
+                meter_kwh=self._meter_parts(),
+            )
         # Bought and sold: from the energy meters where set (v0.33.0), else
         # from the grid power.
         meter_imp, meter_exp = self.has_import_meter, self.has_export_meter
@@ -1260,6 +1329,11 @@ class PowerPilotHub:
             self._grid_delta = (None, None)
             _LOGGER.exception("Reading the grid energy meters failed")
         try:
+            self._energy_delta = self._read_energy_meters(now)
+        except Exception:  # noqa: BLE001 - the meters must never stop the hub
+            self._energy_delta = {}
+            _LOGGER.exception("Reading the solar / battery energy meters failed")
+        try:
             self._update_solar(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - solar must never stop the hub
             _LOGGER.exception("Solar surplus failed")
@@ -1292,6 +1366,7 @@ class PowerPilotHub:
                     self.outdoor_temp(), self._temp_forecast,
                     eco_cut=self.eco_load_cuts(current_hour),
                     sell=self._sell_prices,
+                    meter_kwh=self._meter_parts(),
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
@@ -1512,6 +1587,7 @@ class PowerPilotHub:
             latches={d.slug: d.latch for d in self.ev_chargers},
             notices=self.recent_notices,
             meters=self.grid_meters,
+            energy_meters=self.energy_meters,
         )
 
     def _history_data(self) -> dict:
@@ -1549,10 +1625,13 @@ class PowerPilotHub:
             self._sell_prices.get(current_hour),
             house.battery_soc if house else None,
         )
-        # The energy meters' increases go to the hour now (v0.33.0).
+        # The energy meters' increases go to the hour now (v0.33.0) and,
+        # since v0.52.0, to its 5-minute split too, with solar's and the
+        # battery's meters: a meter wins over the power wherever it is set.
         d_imp, d_exp = self._grid_delta
-        if d_imp is not None or d_exp is not None:
-            self._hour_meter.add_kwh(d_imp, d_exp)
+        others = {k: v for k, v in (self._energy_delta or {}).items() if v is not None}
+        if d_imp is not None or d_exp is not None or others:
+            self._hour_meter.add_kwh(d_imp, d_exp, others, at=now)
         if done is None or start is None:
             return
         plan_hour = None
@@ -1567,16 +1646,27 @@ class PowerPilotHub:
         self.day_log.prune(dt_util.as_local(now).date())
         self._day_store.async_delay_save(self.day_log.dump, 5)
 
-    @property
-    def flows_today(self) -> dict | None:
-        """Where today's energy went (v0.46.0): the day log's hours of today
-        and the hour in progress, split per 5 minutes."""
+    def _today_records(self) -> list[dict]:
+        """Today's day log hours and the hour in progress."""
         today = dt_util.now().date()
         records = list(self.day_log.hours(today).values())
         meter = self._hour_meter
         if meter.start is not None and dt_util.as_local(meter.start).date() == today:
             records.append(meter.finish())
-        return day_flows(records)
+        return records
+
+    @property
+    def worth_today(self) -> dict | None:
+        """Solar and battery used at home and sold today from the flows
+        (v0.52.0), so they follow the energy meters where set; None
+        without the grid's amounts (then the power counters stand)."""
+        return flow_worth(self._today_records())
+
+    @property
+    def flows_today(self) -> dict | None:
+        """Where today's energy went (v0.46.0): the day log's hours of today
+        and the hour in progress, split per 5 minutes."""
+        return day_flows(self._today_records())
 
     @property
     def battery_cycles(self) -> dict | None:

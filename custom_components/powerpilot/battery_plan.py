@@ -46,6 +46,7 @@ from .const import (
 )
 from .heat_pump import _number, energy_to_kwh
 from .heat_pump_eco import cover_share
+from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
 from .load_profile import LoadProfile
 from .weather import temps_ahead
@@ -129,6 +130,10 @@ class _HourAverage:
     sell: float | None = None
     # The battery level at the hour's first reading (v0.49.0).
     soc_start: float | None = None
+    # Energy meters (v0.52.0): kWh per part this hour (energy_meters.PARTS),
+    # and the power per part (W·s) they replace.
+    meter: dict = field(default_factory=dict)
+    part_ws: dict = field(default_factory=dict)
 
     def add(
         self,
@@ -146,6 +151,16 @@ class _HourAverage:
         if ev_w is not None:
             self.ev += ev_w * seconds
             self.ev_s += seconds
+        for part, w in power_parts(
+            {
+                "solar": house.solar_w,
+                "battery": house.battery_w,
+                "import": None if house.grid_w is None else max(0.0, house.grid_w),
+                "export": None if house.grid_w is None else max(0.0, -house.grid_w),
+            }
+        ).items():
+            if w is not None:
+                self.part_ws[part] = self.part_ws.get(part, 0.0) + w * seconds
         if house.battery_w is not None:
             self.battery += house.battery_w * seconds
             self.battery_s += seconds
@@ -168,6 +183,27 @@ class _HourAverage:
     def grid_w(self) -> float | None:
         return self._avg(self.grid, self.grid_s)
 
+    def add_kwh(self, meter_kwh: dict | None) -> None:
+        """Energy meters' increases (kWh per part, v0.52.0)."""
+        for part, kwh in (meter_kwh or {}).items():
+            if part in METER_PARTS and isinstance(kwh, (int, float)) and not isinstance(kwh, bool):
+                self.meter[part] = self.meter.get(part, 0.0) + max(0.0, float(kwh))
+
+    def metered(self) -> dict | None:
+        """The hour's energy with the meters winning (``energy_meters.choose``),
+        None without any meter or time."""
+        if not self.meter or self.seconds <= 0:
+            return None
+        power = {k: v / 3_600_000 for k, v in self.part_ws.items()}
+        return choose(power, self.meter)
+
+    def metered_w(self, key: str) -> float | None:
+        """A metered amount as the hour's mean power (W)."""
+        energy = self.metered()
+        if energy is None or energy.get(key) is None:
+            return None
+        return energy[key] * 3_600_000 / self.seconds
+
     @property
     def house_w(self) -> float | None:
         return self._avg(self.house, self.house_s)
@@ -179,7 +215,9 @@ class _HourAverage:
     @property
     def base_w(self) -> float | None:
         """The house without the planned EV chargers (what the profile learns)."""
-        house = self.house_w
+        house = self.metered_w("house")
+        if house is None:
+            house = self.house_w
         ev = self._avg(self.ev, self.ev_s)
         if house is None or ev is None:
             return house
@@ -351,6 +389,7 @@ class BatteryPlanner:
         temp_forecast: dict[datetime, float] | None = None,
         eco_cut: dict[datetime, float] | None = None,
         sell: dict[datetime, float] | None = None,
+        meter_kwh: dict | None = None,
     ) -> None:
         """Record the reading; plan again on a new hour, new prices, a new
         charge plan, new heat pump Eco hours or a timer. ``sell`` (v0.40.0):
@@ -361,6 +400,8 @@ class BatteryPlanner:
         self._outdoor_c = outdoor_c
         self._temp_forecast = dict(temp_forecast or {})
         new_hour = self._sample(now, house, current_hour, prices, ev_w)
+        if self._hour is not None and meter_kwh:
+            self._hour.add_kwh(meter_kwh)
         price_key = hash(
             (
                 tuple(sorted(prices.items())),
@@ -426,7 +467,18 @@ class BatteryPlanner:
             self.load.add(
                 _clock_hour(hour.start), max(0.0, hour.base_w / 1000), hour.temp_c
             )
-        actual = classify_actual(hour.battery_w, hour.grid_w)
+        # The energy meters win over the power where set (v0.52.0).
+        energy = hour.metered()
+        battery_w, grid_w = hour.battery_w, hour.grid_w
+        if energy is not None:
+            if energy["battery"] is not None and (
+                "charge" in energy["metered"] or "discharge" in energy["metered"]
+            ):
+                battery_w = energy["battery"] * 3_600_000 / hour.seconds
+            if "import" in energy["metered"] or "export" in energy["metered"]:
+                net = (energy["import"] or 0.0) - (energy["export"] or 0.0)
+                grid_w = net * 3_600_000 / hour.seconds
+        actual = classify_actual(battery_w, grid_w)
         # Prices read now may no longer hold the hour (at midnight only the
         # new day comes): the price seen while it ran counts (v0.49.0).
         price = prices.get(hour.start)
@@ -435,8 +487,8 @@ class BatteryPlanner:
         sell = self._sell.get(hour.start)
         if sell is None:
             sell = hour.sell
-        grid_kwh = None if hour.grid_w is None else hour.grid_w / 1000
-        battery_kwh = None if hour.battery_w is None else hour.battery_w / 1000
+        grid_kwh = None if grid_w is None else grid_w / 1000
+        battery_kwh = None if battery_w is None else battery_w / 1000
         saved = actual_saving(price, grid_kwh, battery_kwh, sell)
         # Judge the hour against the plan as it stood when the hour began
         # (v0.39.0), not the last plan made in it: a plan made again after
@@ -481,7 +533,7 @@ class BatteryPlanner:
                 # The last decision made in the hour, for troubleshooting.
                 "planned_last": self._planned_now,
                 "actual": actual,
-                "battery_w": None if hour.battery_w is None else round(hour.battery_w),
+                "battery_w": None if battery_w is None else round(battery_w),
                 "soc": house.battery_soc if house else None,
                 "planned_soc": start_plan["soc"]
                 if start_plan and start_plan.get("soc") is not None
@@ -511,7 +563,9 @@ class BatteryPlanner:
             ):
                 total += -battery_w / 1000
         hour = self._hour
-        if hour is not None and hour.start == current_hour and hour.battery_s > 0:
+        if hour is not None and hour.start == current_hour and "discharge" in hour.meter:
+            total += hour.meter["discharge"]  # the discharged meter (v0.52.0)
+        elif hour is not None and hour.start == current_hour and hour.battery_s > 0:
             if hour.battery < 0:
                 total += -hour.battery / 3_600_000  # W·s to kWh
         return total
