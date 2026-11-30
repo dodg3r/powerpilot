@@ -10,6 +10,17 @@ For every finished hour two amounts are kept:
   planner sees it.
 
 The hours are summed per calendar day and the last days are kept.
+
+Energy left in the battery (v0.49.0): an hour that charges from the grid for
+tomorrow costs today and saves tomorrow, so a day that ends fuller than it
+began looked dear (and one that ends emptier cheap). Each day therefore also
+sums how much energy the battery gained or lost in its hours, measured
+(``stored_kwh``) and planned (``stored_kwh_plan``, from the plan each hour
+began with), and values it at what the day's charging cost per kWh
+(``carry_price``: the grid part at the buy price, the solar part at the sell
+price it gave up; the day's average price when it did not charge). That
+value is ``stored_value`` / ``stored_value_plan``; ``planned`` and ``actual``
+stay the bare hour sums and the page adds the two.
 """
 from __future__ import annotations
 
@@ -59,8 +70,20 @@ def add_hour(
     planned: float | None,
     actual: float | None,
     keep: int = DAYS_KEPT,
+    *,
+    stored_kwh: float | None = None,
+    stored_kwh_plan: float | None = None,
+    charge_kwh: float = 0.0,
+    charge_cost: float = 0.0,
+    price: float | None = None,
 ) -> list[dict]:
-    """Add one finished hour to its day (``day`` is an ISO date)."""
+    """Add one finished hour to its day (``day`` is an ISO date).
+
+    ``stored_kwh``: the energy the battery gained (+) or lost (-) in the
+    hour, ``stored_kwh_plan`` what the plan for the hour counted on;
+    ``charge_kwh`` / ``charge_cost`` what charging the battery cost in the
+    hour, ``price`` the hour's buy price (v0.49.0).
+    """
     days = [dict(d) for d in days if isinstance(d, dict) and isinstance(d.get("date"), str)]
     entry = next((d for d in days if d["date"] == day), None)
     if entry is None:
@@ -71,8 +94,78 @@ def add_hour(
     if actual is not None:
         entry["actual"] = round((entry.get("actual") or 0.0) + actual, 3)
     entry["hours"] = int(entry.get("hours") or 0) + 1
+    _add_carry(entry, stored_kwh, stored_kwh_plan, charge_kwh, charge_cost, price)
     days.sort(key=lambda d: d["date"])
     return days[-keep:]
+
+
+_CARRY_KEYS = (
+    "stored_kwh", "stored_kwh_plan", "charge_kwh", "charge_cost", "price_sum", "price_hours",
+)
+# Below this much charging in a day its cost per kWh says little: the
+# day's average price is used.
+_MIN_CHARGE_KWH = 0.5
+
+
+def _add_carry(
+    entry: dict,
+    stored_kwh: float | None,
+    stored_kwh_plan: float | None,
+    charge_kwh: float,
+    charge_cost: float,
+    price: float | None,
+) -> None:
+    """Sum the hour's battery energy into its day and value it (v0.49.0)."""
+    if stored_kwh is None:
+        return
+    if stored_kwh_plan is None:
+        # No plan for the hour: the plan side follows what happened, so the
+        # hour changes neither side's difference.
+        stored_kwh_plan = stored_kwh
+    add = {
+        "stored_kwh": stored_kwh,
+        "stored_kwh_plan": stored_kwh_plan,
+        "charge_kwh": max(0.0, charge_kwh or 0.0),
+        "charge_cost": max(0.0, charge_cost or 0.0) if (charge_kwh or 0.0) > 0 else 0.0,
+        "price_sum": price if price is not None else 0.0,
+        "price_hours": 1 if price is not None else 0,
+    }
+    for key, value in add.items():
+        entry[key] = round((_number_or_none(entry.get(key)) or 0.0) + value, 4)
+    price_now = carry_price(entry)
+    entry["carry_price"] = None if price_now is None else round(price_now, 4)
+    for key, side in (("stored_value", "stored_kwh"), ("stored_value_plan", "stored_kwh_plan")):
+        entry[key] = None if price_now is None else round(entry[side] * price_now, 3)
+
+
+def carry_price(entry: dict) -> float | None:
+    """What a kWh in the battery counts as worth for a day (v0.49.0)."""
+    charged = _number_or_none(entry.get("charge_kwh")) or 0.0
+    if charged >= _MIN_CHARGE_KWH:
+        return (_number_or_none(entry.get("charge_cost")) or 0.0) / charged
+    hours = _number_or_none(entry.get("price_hours")) or 0.0
+    if hours > 0:
+        return (_number_or_none(entry.get("price_sum")) or 0.0) / hours
+    return None
+
+
+def charge_split(
+    battery_kwh: float | None,
+    grid_kwh: float | None,
+    price: float | None,
+    sell: float | None,
+) -> tuple[float, float]:
+    """What charging the battery took in an hour and what it cost (v0.49.0).
+
+    ``battery_kwh`` + = charging, ``grid_kwh`` + = import. The grid's import
+    (at most the charging) is bought at ``price``; the rest came from solar
+    and costs the sale it gave up (``sell``).
+    """
+    if battery_kwh is None or battery_kwh <= 0 or price is None:
+        return 0.0, 0.0
+    from_grid = min(battery_kwh, max(0.0, grid_kwh or 0.0))
+    from_solar = battery_kwh - from_grid
+    return battery_kwh, from_grid * price + from_solar * (sell or 0.0)
 
 
 def clean_days(value, keep: int = DAYS_KEPT) -> list[dict]:
@@ -89,6 +182,11 @@ def clean_days(value, keep: int = DAYS_KEPT) -> list[dict]:
                 "planned": _number_or_none(d.get("planned")),
                 "actual": _number_or_none(d.get("actual")),
                 "hours": int(d["hours"]) if _number_or_none(d.get("hours")) is not None else 0,
+                **{
+                    key: _number_or_none(d.get(key))
+                    for key in (*_CARRY_KEYS, "carry_price", "stored_value", "stored_value_plan")
+                    if _number_or_none(d.get(key)) is not None
+                },
             }
         )
     days.sort(key=lambda d: d["date"])

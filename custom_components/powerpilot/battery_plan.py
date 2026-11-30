@@ -67,7 +67,7 @@ from .planner import (
     shown_levels,
 )
 from .price import price_level
-from .savings import actual_saving, add_hour, clean_days, planned_saving
+from .savings import actual_saving, add_hour, charge_split, clean_days, planned_saving
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -122,6 +122,13 @@ class _HourAverage:
     ev_s: float = 0.0
     temp: float = 0.0
     temp_s: float = 0.0
+    # The hour's buy and sell price as seen while it ran (v0.49.0): the
+    # price read at midnight only holds the new day, so the hour 23-24 used
+    # to close without its price.
+    price: float | None = None
+    sell: float | None = None
+    # The battery level at the hour's first reading (v0.49.0).
+    soc_start: float | None = None
 
     def add(
         self,
@@ -131,6 +138,8 @@ class _HourAverage:
         temp_c: float | None = None,
     ) -> None:
         self.seconds += seconds
+        if self.soc_start is None and house.battery_soc is not None:
+            self.soc_start = float(house.battery_soc)
         if temp_c is not None:
             self.temp += temp_c * seconds
             self.temp_s += seconds
@@ -390,6 +399,12 @@ class BatteryPlanner:
             self._hour = _HourAverage(current_hour)
             self._last_sample = None
             new_hour = True
+        price = prices.get(current_hour)
+        if price is not None:
+            self._hour.price = price
+        sell = self._sell.get(current_hour)
+        if sell is not None:
+            self._hour.sell = sell
         if house is not None:
             seconds = 0.0
             if self._last_sample is not None:
@@ -412,29 +427,55 @@ class BatteryPlanner:
                 _clock_hour(hour.start), max(0.0, hour.base_w / 1000), hour.temp_c
             )
         actual = classify_actual(hour.battery_w, hour.grid_w)
+        # Prices read now may no longer hold the hour (at midnight only the
+        # new day comes): the price seen while it ran counts (v0.49.0).
         price = prices.get(hour.start)
-        saved = actual_saving(
-            price,
-            None if hour.grid_w is None else hour.grid_w / 1000,
-            None if hour.battery_w is None else hour.battery_w / 1000,
-            self._sell.get(hour.start),
-        )
-        self._days = add_hour(
-            self._days,
-            dt_util.as_local(hour.start).date().isoformat(),
-            self._planned_saving,
-            saved,
-        )
+        if price is None:
+            price = hour.price
+        sell = self._sell.get(hour.start)
+        if sell is None:
+            sell = hour.sell
+        grid_kwh = None if hour.grid_w is None else hour.grid_w / 1000
+        battery_kwh = None if hour.battery_w is None else hour.battery_w / 1000
+        saved = actual_saving(price, grid_kwh, battery_kwh, sell)
         # Judge the hour against the plan as it stood when the hour began
         # (v0.39.0), not the last plan made in it: a plan made again after
         # the battery did something off plan must not turn the hour red.
         start_plan = self._hour_plan
         if not (isinstance(start_plan, dict) and start_plan.get("start") == hour.start.isoformat()):
             start_plan = None
+        # The planned saving comes from the same plan (v0.49.0). The last
+        # plan made in the hour dropped the cost of charging the battery did
+        # off plan (the plan then said rest), while the outcome counted it.
+        planned = self._planned_saving
+        planned_kwh = None
+        if start_plan is not None:
+            if isinstance(start_plan.get("saving"), (int, float)):
+                planned = start_plan["saving"]
+            if isinstance(start_plan.get("battery_kwh"), (int, float)):
+                planned_kwh = start_plan["battery_kwh"]
+        # The energy the battery gained or lost in the hour, from its level
+        # (v0.49.0), and what its charging cost.
+        stored_kwh = None
+        soc_end = house.battery_soc if house else None
+        if hour.soc_start is not None and soc_end is not None and self.spec.capacity_kwh > 0:
+            stored_kwh = (float(soc_end) - hour.soc_start) / 100 * self.spec.capacity_kwh
+        charge_kwh, charge_cost = charge_split(battery_kwh, grid_kwh, price, sell)
+        self._days = add_hour(
+            self._days,
+            dt_util.as_local(hour.start).date().isoformat(),
+            planned,
+            saved,
+            stored_kwh=stored_kwh,
+            stored_kwh_plan=planned_kwh if planned is not None else None,
+            charge_kwh=charge_kwh,
+            charge_cost=charge_cost,
+            price=price,
+        )
         self._history.append(
             {
                 "start": hour.start.isoformat(),
-                "price": prices.get(hour.start),
+                "price": price,
                 "planned": start_plan["action"] if start_plan else self._planned_now,
                 "planned_reason": start_plan["reason"] if start_plan else self._planned_reason,
                 # The last decision made in the hour, for troubleshooting.
@@ -445,9 +486,7 @@ class BatteryPlanner:
                 "planned_soc": start_plan["soc"]
                 if start_plan and start_plan.get("soc") is not None
                 else self._planned_soc,
-                "saving_planned": None
-                if self._planned_saving is None
-                else round(self._planned_saving, 3),
+                "saving_planned": None if planned is None else round(planned, 3),
                 "saving_actual": None if saved is None else round(saved, 3),
             }
         )
@@ -589,16 +628,16 @@ class BatteryPlanner:
             snap.reason = plan[0].reason
             self._planned_now = plan[0].action
             self._planned_reason = plan[0].reason
-            self._hour_plan = hour_start_plan(
-                self._hour_plan, current_hour, plan[0].action, plan[0].reason,
-                plan[0].soc_end,
-            )
-            snap.hour_plan = self._hour_plan
             self._planned_soc = plan[0].soc_end
             self._planned_saving = planned_saving(
                 hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh,
                 hours[0].sell_price, surplus_export(hours[0]), plan[0].export_kwh,
             )
+            self._hour_plan = hour_start_plan(
+                self._hour_plan, current_hour, plan[0].action, plan[0].reason,
+                plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
+            )
+            snap.hour_plan = self._hour_plan
         snap.saving = plan_saving(hours, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         ev_total = sum(h.ev_kwh for h in hours)

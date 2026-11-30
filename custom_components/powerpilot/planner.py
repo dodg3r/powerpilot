@@ -610,9 +610,16 @@ def hour_start_plan(
     action: str | None,
     reason: str | None = None,
     soc: float | None = None,
+    saving: float | None = None,
+    battery_kwh: float | None = None,
 ) -> dict | None:
     """The plan's decision for an hour as it stood when the hour began
     (v0.39.0).
+
+    Since v0.49.0 it also keeps what that plan counted on saving in the hour
+    (``saving``) and the energy it would put into (+) or take out of (-) the
+    battery (``battery_kwh``), so plan against outcome compares the outcome
+    with the same plan as the red edge.
 
     The plan is made again during the hour (every 5 minutes, on new prices,
     after the battery did something off plan), so its decision for the hour
@@ -627,7 +634,10 @@ def hour_start_plan(
         return kept
     if not action:
         return None
-    return {"start": key, "action": action, "reason": reason, "soc": soc}
+    return {
+        "start": key, "action": action, "reason": reason, "soc": soc,
+        "saving": saving, "battery_kwh": battery_kwh,
+    }
 
 
 def clean_hour_plan(value) -> dict | None:
@@ -642,10 +652,18 @@ def clean_hour_plan(value) -> dict | None:
     except ValueError:
         return None
     reason = value.get("reason")
-    soc = value.get("soc")
+
+    def number(key: str) -> float | None:
+        item = value.get(key)
+        if isinstance(item, bool) or not isinstance(item, (int, float)):
+            return None
+        return float(item)
+
     return {
         "start": start,
         "action": action,
         "reason": reason if isinstance(reason, str) else None,
-        "soc": float(soc) if isinstance(soc, (int, float)) else None,
+        "soc": number("soc"),
+        "saving": number("saving"),
+        "battery_kwh": number("battery_kwh"),
     }
