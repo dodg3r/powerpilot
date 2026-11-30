@@ -93,6 +93,8 @@ def test_stored_devices_are_cleaned():
         "charger_model": "generic",
         # The charger's facts (0 = the charger's default).
         "charger_phases": 0.0, "charger_min_a": 0.0, "charger_max_a": 0.0,
+        # v0.50.0: its colour on the page, the first free one.
+        "color": "orange",
     }
 
 
