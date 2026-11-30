@@ -1661,6 +1661,12 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
     this._mountMenu();
     this._mountExplain(t);
+    this._wire(devices);
+  }
+
+  // The listeners of what was just drawn (v0.53.0: shared with the
+  // dashboard cards, which draw single cards with the same methods).
+  _wire(devices) {
     // Tap a column to read its price and decision (touch has no hover).
     // Hovering with a mouse reads it too (v0.31.0).
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
@@ -3020,7 +3026,8 @@ class PowerPilotPanel extends HTMLElement {
   // (energy_flow.py). Today from the house sensor, a past day from the day
   // view. Only boxes with energy are drawn, so a house without solar or a
   // battery gets only what it has.
-  _flowCard(t) {
+  // ``nav`` (v0.53.0, the dashboard card): the day arrows also on today.
+  _flowCard(t, nav = false) {
     const house = this._hass.states[HOUSE];
     if (!house || !house.attributes.has_grid) return "";
     const f = t.flow;
@@ -3039,7 +3046,7 @@ class PowerPilotPanel extends HTMLElement {
     const head = `
       <div class="flow-head"><h2>${f.title}</h2>
         ${dataText ? `<span class="flow-sub">${f.estimated} · ${dataText}</span>` : ""}</div>
-      ${this._day ? this._dayNav(t) : ""}`;
+      ${this._day || nav ? this._dayNav(t) : ""}`;
     if (msg) return `<div class="card flow-card">${head}<p class="muted">${msg}</p></div>`;
     const fl = info.flows;
     const v = (k) => Math.max(0, Number(fl[k]) || 0);
@@ -4100,6 +4107,11 @@ class PowerPilotPanel extends HTMLElement {
   // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
   _planChart(t, cols, legend, ready = null) {
+    // A dashboard card set to today only (v0.53.0): the hours left today.
+    if (this._range === "today") {
+      const today = this._isoDay(new Date());
+      cols = cols.filter((c) => this._isoDay(new Date(c.start)) === today);
+    }
     if (!cols.length) return "";
     const priceState = this._hass.states[PRICE];
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
@@ -5676,3 +5688,7 @@ const PANEL_TAG = (() => {
 if (!customElements.get(PANEL_TAG)) {
   customElements.define(PANEL_TAG, class extends PowerPilotPanel {});
 }
+
+// The dashboard cards (powerpilot-cards.js, v0.53.0) draw single cards with
+// the page's own methods and styles.
+export { PowerPilotPanel, STYLE, TEXT };

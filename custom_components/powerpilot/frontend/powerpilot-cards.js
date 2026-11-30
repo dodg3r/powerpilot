@@ -1,0 +1,340 @@
+/*
+ * PowerPilot dashboard cards (v0.53.0).
+ *
+ * Loaded on every page of Home Assistant's frontend by the integration
+ * (frontend.add_extra_js_url), so the cards show up under "Add card" as
+ * "PowerPilot …" without a dashboard resource added by hand.
+ *
+ * The cards are the PowerPilot page's own cards, drawn by the page's own
+ * methods and styles (the panel module is imported with its own query, so
+ * the page and the cards share one copy): they look exactly like the page.
+ *
+ * - powerpilot-heat-pump-card: a heat pump's schedule with its price chart
+ * - powerpilot-charge-plan-card: an EV charger's charge plan with its chart
+ * - powerpilot-energy-card: the energy statistics (where the energy went)
+ *
+ * Display only: the cards never call a service. Settings and controls stay
+ * on the PowerPilot page (the page's layout rule). Each card has a visual
+ * editor (which device, today or today and tomorrow, title).
+ */
+const PANEL_URL = (() => {
+  const base = new URL("./powerpilot-panel.js", import.meta.url);
+  const own = new URL(import.meta.url).searchParams;
+  // The same query the sidebar page is loaded with (?v=…&h=…), in order.
+  ["v", "h"].forEach((key) => { if (own.get(key)) base.searchParams.set(key, own.get(key)); });
+  return base.href;
+})();
+
+const { PowerPilotPanel, STYLE } = await import(PANEL_URL);
+
+const HOUSE = "sensor.powerpilot_house";
+
+const CARD_TEXT = {
+  en: {
+    heatPump: { name: "PowerPilot heat pump schedule", description: "A heat pump's schedule and Eco hours over the electricity price, as on the PowerPilot page." },
+    chargePlan: { name: "PowerPilot charge plan", description: "An EV charger's charge plan over the electricity price, as on the PowerPilot page." },
+    energy: { name: "PowerPilot energy statistics", description: "Where the day's energy came from and went (solar, battery, grid), as on the PowerPilot page." },
+    noPowerPilot: "PowerPilot is not set up, or its house sensor is missing.",
+    noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot." },
+    pickDevice: "The device of this card is gone. Pick one in the card's settings.",
+    device: "Device",
+    range: "Hours shown",
+    rangeAll: "Today and tomorrow",
+    rangeToday: "Today only",
+    title: "Title (optional)",
+    titleHelp: "Empty: the device's name and the card's title.",
+    dayNav: "Day arrows (browse back day by day)",
+    displayOnly: "Display only. Settings and controls are on the PowerPilot page.",
+  },
+  sv: {
+    heatPump: { name: "PowerPilot värmepumpens schema", description: "Värmepumpens schema och Eco-timmar över elpriset, som på PowerPilot-sidan." },
+    chargePlan: { name: "PowerPilot laddplan", description: "Elbilsladdarens laddplan över elpriset, som på PowerPilot-sidan." },
+    energy: { name: "PowerPilot energistatistik", description: "Var dagens energi kom ifrån och tog vägen (sol, batteri, nät), som på PowerPilot-sidan." },
+    noPowerPilot: "PowerPilot är inte installerat, eller så saknas dess hussensor.",
+    noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot." },
+    pickDevice: "Kortets enhet finns inte längre. Välj en i kortets inställningar.",
+    device: "Enhet",
+    range: "Timmar som visas",
+    rangeAll: "I dag och i morgon",
+    rangeToday: "Bara i dag",
+    title: "Rubrik (valfri)",
+    titleHelp: "Tom: enhetens namn och kortets rubrik.",
+    dayNav: "Dagpilar (bläddra bakåt dag för dag)",
+    displayOnly: "Bara visning. Inställningar och reglage finns på PowerPilot-sidan.",
+  },
+};
+
+function cardText(hass) {
+  const lang = (hass && hass.language)
+    || (document.querySelector("home-assistant") && document.querySelector("home-assistant").hass
+      && document.querySelector("home-assistant").hass.language)
+    || navigator.language || "en";
+  return String(lang).startsWith("sv") ? CARD_TEXT.sv : CARD_TEXT.en;
+}
+
+function devicesOf(hass, type) {
+  const house = hass && hass.states[HOUSE];
+  const list = house && Array.isArray(house.attributes.devices) ? house.attributes.devices : [];
+  return list.filter((d) => d && typeof d.slug === "string" && (!type || d.type === type));
+}
+
+// The card sits on a dashboard: no full-height page, one rounded block with
+// the page's background behind the page's glass card.
+const CARD_STYLE = `
+  :host { display: block; min-height: 0; overflow: visible; }
+  .shell.embed { min-height: 0; border-radius: var(--ha-card-border-radius, 28px); overflow: hidden; overflow: clip;
+    isolation: isolate; }
+  .shell.embed > .card { border: none; box-shadow: none; border-radius: inherit; }
+  .shell.embed > .card > .muted:only-child { margin: 0; }
+  .card-dev { color: var(--evsc-fg-mid); font-weight: 600; }
+`;
+
+class PowerPilotCardBase extends PowerPilotPanel {
+  constructor() {
+    super();
+    // Explanations behind the (i) are remembered per card title, apart from
+    // the page's tabs.
+    this._tab = "card";
+    this._config = {};
+    this._range = "all";
+  }
+
+  // The device type the card shows, or null.
+  static get deviceType() { return null; }
+
+  setConfig(config) {
+    if (!config || typeof config !== "object") throw new Error("Invalid configuration");
+    this._config = { ...config };
+    this._range = config.range === "today" ? "today" : "all";
+    this._key = "";
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 7; }
+
+  // Sections dashboards: full width by default, at least half.
+  getGridOptions() { return { columns: 12, min_columns: 6 }; }
+
+  static getConfigElement() {
+    return document.createElement(`${this.cardType}-editor`);
+  }
+
+  static getStubConfig(hass) {
+    const type = this.deviceType;
+    if (!type) return {};
+    const first = devicesOf(hass, type)[0];
+    return { device: first ? first.slug : "", range: "all" };
+  }
+
+  _cardDevice(devices) {
+    const type = this.constructor.deviceType;
+    const ofType = devices.filter((d) => d.type === type);
+    if (this._config.device) return ofType.find((d) => d.slug === this._config.device) || null;
+    return ofType[0] || null;
+  }
+
+  // The card's own content; "" when there is nothing to show.
+  _cardBody() { return ""; }
+
+  _message(text) {
+    return `<div class="card"><p class="muted">${this._esc(text)}</p></div>`;
+  }
+
+  _render() {
+    if (!this._hass) return;
+    const t = this._t();
+    const c = cardText(this._hass);
+    const devices = this._devices();
+    let body = "";
+    let device = null;
+    if (!this._hass.states[HOUSE]) {
+      body = this._message(c.noPowerPilot);
+    } else {
+      const type = this.constructor.deviceType;
+      if (type) {
+        device = this._cardDevice(devices);
+        if (!device) {
+          body = this._message(this._config.device && devices.some((d) => d.type === type)
+            ? c.pickDevice : c.noDevice[type]);
+        }
+      }
+      if (!body) {
+        try {
+          body = this._cardBody(t, device) || "";
+        } catch (err) {
+          // eslint-disable-next-line no-console
+          console.error("PowerPilot card", err);
+          body = "";
+        }
+        if (!body) body = this._message(c.noPowerPilot);
+      }
+    }
+    this.shadowRoot.innerHTML = `
+      <style>${STYLE}${CARD_STYLE}</style>
+      <div class="shell embed${this._dark() ? " dark" : ""}">${body}</div>`;
+    this._title(device);
+    this._mountExplain(t);
+    this._wire(devices);
+  }
+
+  // The card's title: the one set in its settings, else the device's name
+  // before the page's title (several heat pumps on one dashboard).
+  _title(device) {
+    const head = this.shadowRoot.querySelector(".shell > .card h2");
+    if (!head) return;
+    const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
+    if (title) {
+      const extra = head.querySelector(".shadow");
+      head.textContent = `${title} `;
+      if (extra) head.appendChild(extra);
+    } else if (device && device.name) {
+      const span = document.createElement("span");
+      span.className = "card-dev";
+      span.textContent = `${device.name} · `;
+      head.prepend(span);
+    }
+  }
+}
+
+class PowerPilotHeatPumpCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-heat-pump-card"; }
+  static get deviceType() { return "heat_pump"; }
+  _cardBody(t, device) { return this._scheduleCard(t, device); }
+}
+
+class PowerPilotChargePlanCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-charge-plan-card"; }
+  static get deviceType() { return "ev_charger"; }
+  _cardBody(t, device) { return this._evPlanCard(t, device); }
+}
+
+class PowerPilotEnergyCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-energy-card"; }
+  static getStubConfig() { return { day_nav: true }; }
+  getCardSize() { return 6; }
+  _cardBody(t) { return this._flowCard(t, this._config.day_nav !== false); }
+}
+
+/* ---------- the visual editor ---------- */
+
+const EDITOR_STYLE = `
+  :host { display: block; }
+  .form { display: grid; gap: 14px; padding: 4px 0; font-family: var(--paper-font-body1_-_font-family, inherit); }
+  label { display: grid; gap: 6px; font-size: 14px; color: var(--primary-text-color); }
+  label.check { display: flex; align-items: center; gap: 10px; }
+  select, input[type="text"] { font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 8px;
+    border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2)); color: var(--primary-text-color);
+    background: var(--card-background-color, #fff); }
+  input[type="checkbox"] { width: 18px; height: 18px; }
+  small { color: var(--secondary-text-color); font-size: 12px; }
+`;
+
+class PowerPilotCardEditor extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+  }
+
+  // The card class this editor belongs to (set by the subclasses).
+  get card() { return null; }
+
+  setConfig(config) {
+    this._config = { ...(config || {}) };
+    this._render();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    // Only the device list needs hass; draw again when it first arrives or
+    // the devices change, never while the user is typing.
+    const key = devicesOf(hass, this.card.deviceType).map((d) => `${d.slug}:${d.name}`).join("|");
+    if (first || key !== this._devKey) {
+      this._devKey = key;
+      if (!this.shadowRoot.activeElement) this._render();
+    }
+  }
+
+  _changed(patch) {
+    const config = { ...this._config, ...patch };
+    Object.keys(config).forEach((k) => { if (config[k] === "" || config[k] === undefined) delete config[k]; });
+    this._config = config;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+  }
+
+  _esc(text) {
+    return String(text).replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  }
+
+  _render() {
+    const c = cardText(this._hass);
+    const type = this.card.deviceType;
+    const cfg = this._config;
+    const devices = devicesOf(this._hass, type);
+    const fields = [];
+    if (type) {
+      const current = cfg.device || (devices[0] && devices[0].slug) || "";
+      const options = devices.map((d) => `<option value="${this._esc(d.slug)}"${d.slug === current ? " selected" : ""}>${this._esc(d.name || d.slug)}</option>`);
+      if (cfg.device && !devices.some((d) => d.slug === cfg.device)) {
+        options.unshift(`<option value="${this._esc(cfg.device)}" selected>${this._esc(cfg.device)}</option>`);
+      }
+      fields.push(`<label>${c.device}<select data-key="device">${options.join("")}</select></label>`);
+      fields.push(`<label>${c.range}<select data-key="range">
+        <option value="all"${cfg.range !== "today" ? " selected" : ""}>${c.rangeAll}</option>
+        <option value="today"${cfg.range === "today" ? " selected" : ""}>${c.rangeToday}</option>
+      </select></label>`);
+    } else {
+      fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
+    }
+    fields.push(`<label>${c.title}<input type="text" data-key="title" value="${this._esc(cfg.title || "")}"><small>${c.titleHelp}</small></label>`);
+    this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style>
+      <div class="form">${fields.join("")}<small>${c.displayOnly}</small></div>`;
+    this.shadowRoot.querySelectorAll("select[data-key]").forEach((node) => {
+      node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.value }));
+    });
+    this.shadowRoot.querySelectorAll("input[type=checkbox][data-key]").forEach((node) => {
+      node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.checked }));
+    });
+    this.shadowRoot.querySelectorAll("input[type=text][data-key]").forEach((node) => {
+      node.addEventListener("input", () => this._changed({ [node.dataset.key]: node.value }));
+    });
+  }
+}
+
+/* ---------- registration ---------- */
+
+const CARDS = [
+  [PowerPilotHeatPumpCard, "heatPump"],
+  [PowerPilotChargePlanCard, "chargePlan"],
+  [PowerPilotEnergyCard, "energy"],
+];
+const TAGS = {
+  "powerpilot-heat-pump-card": "powerpilot-heat-pump-card-editor",
+  "powerpilot-charge-plan-card": "powerpilot-charge-plan-card-editor",
+  "powerpilot-energy-card": "powerpilot-energy-card-editor",
+};
+
+const texts = cardText(null);
+window.customCards = window.customCards || [];
+CARDS.forEach(([Card, key]) => {
+  const tag = Card.cardType;
+  // A newer cards file after an update defines nothing twice; the old one
+  // stays until the page is reloaded.
+  if (!customElements.get(tag)) customElements.define(tag, class extends Card {});
+  const editorTag = TAGS[tag];
+  if (!customElements.get(editorTag)) {
+    customElements.define(editorTag, class extends PowerPilotCardEditor {
+      get card() { return Card; }
+    });
+  }
+  if (!window.customCards.some((c) => c.type === tag)) {
+    window.customCards.push({
+      type: tag,
+      name: texts[key].name,
+      description: texts[key].description,
+      preview: true,
+      documentationURL: "https://github.com/dodg3r/powerpilot#dashboard-cards",
+    });
+  }
+});

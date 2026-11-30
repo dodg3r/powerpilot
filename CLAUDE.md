@@ -325,6 +325,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (like the EV Smart Charger dashboard). Texts EN / SV. Since v0.25.0 the page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
+- `frontend/powerpilot-cards.js` — dashboard cards (v0.53.0):
+  `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
+  (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`), each a
+  subclass of the panel class (the panel module exports `PowerPilotPanel`,
+  `STYLE`, `TEXT` and is imported with the panel's own `?v=&h=` query) that
+  draws one card and wires it with `_wire`; `_range === "today"` cuts
+  `_planChart` to today. Visual editors (`…-card-editor`), `window.customCards`.
+  Display only. `__init__._async_register_cards` loads the module on every
+  frontend page with `frontend.add_extra_js_url` (`cards_url`), once per start
+- `lts_backfill.py` — pure (v0.53.0): hours missing or short in the day log
+  (Home Assistant down) corrected from the energy meters' hourly sums in
+  the long-term statistics (`hours_to_check`: last 24 h, finished 10 min
+  ago, not `lts` yet; `apply_lts`: metered parts get the exact totals, money
+  / battery / house follow; `fit_flows`: the 5-minute split scaled to the
+  totals by iterative proportional fitting, else split on the amounts). The
+  hub runs it at minute 12 of each hour (`async_backfill`,
+  `lts_meter_entities`) and corrects the battery plan's outcome
+  (`BatteryPlanner.correct_hour`, `savings.correct_actual`)
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
   512 px, `icon.svg` source; v0.19.0), read by Home Assistant versions that
   take brand images from a custom integration's folder
@@ -341,6 +359,42 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.53.0
+- **Dashboard cards** (the maintainer's request): PowerPilot's own cards
+  for any dashboard, under Add card as "PowerPilot …":
+  - **PowerPilot heat pump schedule** (`custom:powerpilot-heat-pump-card`):
+    the heat pump tab's schedule card with its price chart and Eco hours.
+  - **PowerPilot charge plan** (`custom:powerpilot-charge-plan-card`): the
+    charger tab's charge plan with its chart and tiles.
+  - **PowerPilot energy statistics** (`custom:powerpilot-energy-card`): the
+    Overview's Sankey, with day arrows also on today.
+  The cards are drawn by the page's own methods and styles (the panel
+  module now exports `PowerPilotPanel`, `STYLE`, `TEXT`; the event wiring
+  moved to `_wire`), so they look the same. The title gets the device's
+  name in front ("Heat pump · Schedule"). A visual editor picks the device,
+  the hours shown (today and tomorrow / today only, `range`), a title and
+  the day arrows (`day_nav`). Display only: settings and controls stay on
+  the page. Loaded automatically on every frontend page
+  (`frontend.add_extra_js_url`, `powerpilot-cards.js?v=&h=&c=`), no
+  dashboard resource by hand. EN / SV.
+- **Hours lost while Home Assistant was down are corrected** from the
+  energy meters' long-term statistics (the change backlog): about ten
+  minutes after each hour (minute 12) PowerPilot reads the hourly sums of
+  the configured energy meters (grid import / export, solar, the battery's
+  charged / discharged) and corrects every hour of the last 24 that is
+  missing from the day log or measured shorter than 59 minutes (the hours
+  Home Assistant was down, and the hour it came back in, which got all the
+  energy the meters counted meanwhile). Each metered part gets the exact
+  total, the money, the battery's net and the house use follow, and the
+  5-minute split keeps its shape scaled to the totals (iterative
+  proportional fitting; an hour without a split is split on its amounts).
+  The battery plan's outcome and measured saving for the hour, and its day
+  in plan against outcome, follow too. Each hour is corrected once (`lts`
+  in the day log); older days are left as they are. Energy statistics,
+  cycles, used at home / sold and Bought and sold read the corrected hours.
+  Pure `lts_backfill.py`; nothing without energy meters.
+- Tests: NEW `tests/test_v0530_cards_lts.py`.
 
 ### v0.52.0
 - **Heat pump: the pump and Eco apart** (the maintainer's request): the

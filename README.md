@@ -58,6 +58,9 @@ car, heat).
 | The rest of EV Smart Charger's charging: fast response to a sudden load, adjustable grid import threshold and solar drop delay, solar max current, Boost schedule, Boost / Force off at unplug, Stop and Force exclusive, hand-started charging left alone in profile Manual | 0.48 |
 | The 23:00 price kept at midnight, notices in the logbook, plan against outcome judged on the plan each hour began with and counting the energy left in the battery | 0.49 |
 | Price chart: what was followed above the bars, what is controlled below; each heat pump and EV charger with its own colour (changeable in Configure) | 0.50 |
+| Battery cycles per day | 0.51 |
+| Heat pump pump and Eco apart; energy meters win over power sensors everywhere | 0.52 |
+| Dashboard cards (heat pump schedule, charge plan, energy statistics), added automatically; hours lost while Home Assistant was down corrected from the energy meters' statistics | 0.53 |
 
 ## Installation
 
@@ -122,6 +125,35 @@ PowerPilot adds its own page to the sidebar:
   debug log).
 
 Only what you map is shown.
+
+## Dashboard cards
+
+Since 0.53 PowerPilot brings its own cards for any Home Assistant
+dashboard. They are loaded automatically when the integration starts: no
+dashboard resource to add by hand. Edit a dashboard, choose **Add card**
+and search for **PowerPilot**:
+
+| Card | Type | Shows |
+| --- | --- | --- |
+| PowerPilot heat pump schedule | `custom:powerpilot-heat-pump-card` | A heat pump's schedule and Eco hours over the price |
+| PowerPilot charge plan | `custom:powerpilot-charge-plan-card` | An EV charger's charge plan over the price, with the car's level, target and ready time |
+| PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
+
+The cards are the PowerPilot page's own cards, so they look the same (light
+and dark follow Home Assistant's theme). Each has a visual editor: the
+device (for the heat pump and charge plan cards), the hours shown (today and
+tomorrow, or today only), an optional title and, for the energy statistics,
+the day arrows. In YAML:
+
+```yaml
+type: custom:powerpilot-heat-pump-card
+device: heat_pump      # the device's slug; empty = the first heat pump
+range: today           # all (default) or today
+title: Heat pump       # optional
+```
+
+The cards only show: settings and controls stay on the PowerPilot page.
+After an update, reload the browser page once to get the new cards.
 
 ## Grid meter
 

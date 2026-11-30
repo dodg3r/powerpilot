@@ -68,7 +68,14 @@ from .planner import (
     shown_levels,
 )
 from .price import price_level
-from .savings import actual_saving, add_hour, charge_split, clean_days, planned_saving
+from .savings import (
+    actual_saving,
+    add_hour,
+    charge_split,
+    clean_days,
+    correct_actual,
+    planned_saving,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -546,6 +553,39 @@ class BatteryPlanner:
         self._history = [
             h for h in self._history if _parse(h.get("start")) and _parse(h["start"]) >= cutoff
         ]
+
+    def correct_hour(
+        self, start: datetime, grid_kwh: float | None, battery_kwh: float | None
+    ) -> dict | None:
+        """A finished hour corrected from the long-term statistics (v0.53.0):
+        its outcome and measured saving follow the exact grid and battery
+        energy, and its day in plan against outcome moves with it. Returns
+        the corrected history entry, None when the hour is not kept."""
+        entry = next(
+            (h for h in self._history if _parse(h.get("start")) == start), None
+        )
+        if entry is None or grid_kwh is None:
+            return None
+        battery = battery_kwh
+        if battery is None and isinstance(entry.get("battery_w"), (int, float)):
+            battery = entry["battery_w"] / 1000
+        if battery is None:
+            return None
+        sell = self._sell.get(start)
+        saved = actual_saving(entry.get("price"), grid_kwh, battery, sell)
+        old = entry.get("saving_actual")
+        entry["actual"] = classify_actual(battery * 1000, grid_kwh * 1000)
+        entry["battery_w"] = round(battery * 1000)
+        if saved is not None:
+            entry["saving_actual"] = round(saved, 3)
+            self._days = correct_actual(
+                self._days, dt_util.as_local(start).date().isoformat(),
+                old if isinstance(old, (int, float)) else None, saved,
+            )
+        if self.snapshot is not None:
+            self.snapshot.history = list(self._history)
+            self.snapshot.days = list(self._days)
+        return dict(entry)
 
     def _discharged_today(self, current_hour: datetime) -> float:
         """kWh the battery has delivered today (finished hours + this one)."""

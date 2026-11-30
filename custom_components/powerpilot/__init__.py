@@ -16,6 +16,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import (
+    CARDS_FILENAME,
     DOMAIN,
     FRONTEND_URL_BASE,
     PANEL_COMPONENT,
@@ -45,6 +46,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _remove_stale_devices(hass, entry, hub)
     _remove_old_ev_entities(hass, entry, hub)
     await _async_register_panel(hass, entry.data.get(CONF_NAME) or PANEL_TITLE)
+    await _async_register_cards(hass)
     _LOGGER.info("PowerPilot %s set up (read only)", VERSION)
     return True
 
@@ -140,8 +142,37 @@ async def _async_register_panel(hass: HomeAssistant, title: str) -> None:
 
 def _panel_hash() -> str:
     """Changes whenever the panel file changes, so browsers load the new one."""
-    data = (FRONTEND_DIR / PANEL_FILENAME).read_bytes()
+    return _file_hash(PANEL_FILENAME)
+
+
+def _file_hash(name: str) -> str:
+    data = (FRONTEND_DIR / name).read_bytes()
     return hashlib.sha256(data).hexdigest()[:8]
+
+
+def cards_url(panel_hash: str, cards_hash: str) -> str:
+    """The dashboard cards' module (v0.53.0). It imports the panel with the
+    panel's own ``?v=&h=`` query, so the page and the cards share one copy;
+    ``c`` changes with the cards file."""
+    return f"{FRONTEND_URL_BASE}/{CARDS_FILENAME}?v={VERSION}&h={panel_hash}&c={cards_hash}"
+
+
+async def _async_register_cards(hass: HomeAssistant) -> None:
+    """Load the dashboard cards on every page of the frontend (v0.53.0), so
+    they show up under Add card without a dashboard resource to add by
+    hand. Once per Home Assistant start; skipped without the frontend."""
+    domain_data = hass.data.setdefault(DOMAIN, {})
+    if domain_data.get("_cards_url") or "frontend" not in hass.config.components:
+        return
+    if not await _async_register_static(hass):
+        return
+    from homeassistant.components import frontend
+
+    panel_hash = await hass.async_add_executor_job(_panel_hash)
+    card_hash = await hass.async_add_executor_job(_file_hash, CARDS_FILENAME)
+    url = cards_url(panel_hash, card_hash)
+    frontend.add_extra_js_url(hass, url)
+    domain_data["_cards_url"] = url
 
 
 def _remove_panel(hass: HomeAssistant) -> None:

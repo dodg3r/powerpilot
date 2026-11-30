@@ -99,6 +99,22 @@ def add_hour(
     return days[-keep:]
 
 
+def correct_actual(
+    days: list[dict], day: str, old: float | None, new: float | None
+) -> list[dict]:
+    """An hour's measured saving corrected afterwards (v0.53.0: from the
+    long-term statistics): the day's ``actual`` moves by ``new - old``.
+    Nothing changes when the day is not kept or ``new`` is unknown."""
+    if new is None:
+        return days
+    days = [dict(d) for d in days if isinstance(d, dict) and isinstance(d.get("date"), str)]
+    entry = next((d for d in days if d["date"] == day), None)
+    if entry is None:
+        return days
+    entry["actual"] = round((_number_or_none(entry.get("actual")) or 0.0) + new - (old or 0.0), 3)
+    return days
+
+
 _CARRY_KEYS = (
     "stored_kwh", "stored_kwh_plan", "charge_kwh", "charge_cost", "price_sum", "price_hours",
 )

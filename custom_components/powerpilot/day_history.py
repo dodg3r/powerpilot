@@ -40,6 +40,8 @@ HOUR_KEYS = (
     "actual", "saving_planned", "saving_actual", "seconds",
     # Where the energy went, split per 5 minutes (v0.46.0, energy_flow.py).
     *HOUR_FLOW_KEYS,
+    # 1 once corrected from the long-term statistics (v0.53.0, lts_backfill.py).
+    "lts",
 )
 TOTAL_KEYS = (
     "import_kwh", "import_cost", "export_kwh", "export_value",
@@ -601,6 +603,7 @@ def build_day(
             continue
         sources.add(source)
         record.pop("seconds", None)
+        record.pop("lts", None)
         hours.append({"start": start.isoformat(), **record, "source": source})
     prices = [h["price"] for h in hours if _number(h.get("price")) is not None]
     for h in hours:
