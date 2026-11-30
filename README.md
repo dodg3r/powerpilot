@@ -57,6 +57,7 @@ car, heat).
 | EV charging details from EV Smart Charger: no repeated commands, frozen OCPP current ignored, 60 s grace for a status blink, a started planned hour kept, a plan without prices at sunset, solar waits for the charger | 0.47 |
 | The rest of EV Smart Charger's charging: fast response to a sudden load, adjustable grid import threshold and solar drop delay, solar max current, Boost schedule, Boost / Force off at unplug, Stop and Force exclusive, hand-started charging left alone in profile Manual | 0.48 |
 | The 23:00 price kept at midnight, notices in the logbook, plan against outcome judged on the plan each hour began with and counting the energy left in the battery | 0.49 |
+| Price chart: what was followed above the bars, what is controlled below; each heat pump and EV charger with its own colour (changeable in Configure) | 0.50 |
 
 ## Installation
 

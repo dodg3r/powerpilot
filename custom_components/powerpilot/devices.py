@@ -19,6 +19,8 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .device_colors import COLOR_TYPES, CONF_DEVICE_COLOR, assign_colors, valid_color
+
 from .const import (
     BATTERY_NUMBER_KEYS,
     CONF_BATTERY_INVERT,
@@ -119,6 +121,10 @@ def clean_device(device) -> dict | None:
             cleaned[key] = max(0.0, float(device.get(key) or 0))
         except (TypeError, ValueError):
             cleaned[key] = 0.0
+    if device_type in COLOR_TYPES:
+        # The device's colour (v0.50.0); a missing one is given out by
+        # ``devices_from_config``.
+        cleaned[CONF_DEVICE_COLOR] = valid_color(device.get(CONF_DEVICE_COLOR))
     return cleaned
 
 
@@ -149,7 +155,8 @@ def devices_from_config(config: dict) -> list[dict]:
         devices.append(clean_device(legacy))
     if not config.get(CONF_HOUSE_DEVICES_MOVED):
         devices += legacy_house_devices(config, devices)
-    return devices
+    # Every heat pump and EV charger has a colour (v0.50.0).
+    return assign_colors(devices, CONF_DEVICE_TYPE)
 
 
 def legacy_cars(stored: list, devices: list[dict]) -> list[dict]:

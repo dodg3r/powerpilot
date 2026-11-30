@@ -80,7 +80,8 @@
           "heat_pump_power": "Power",
           "heat_pump_energy": "Energy meter",
           "heat_pump_eco_control": "Eco control (for Control)",
-          "heat_pump_power_control": "On / off control (for Control)"
+          "heat_pump_power_control": "On / off control (for Control)",
+          "color": "Colour"
         },
         "data_description": {
           "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
@@ -90,7 +91,8 @@
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
           "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
-          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
+          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },
       "device_ev_charger": {
@@ -113,7 +115,8 @@
           "charger_current_l3": "Charger current L3 (optional)",
           "charger_phases": "Phases",
           "charger_min_a": "Lowest current (A)",
-          "charger_max_a": "Highest current (A)"
+          "charger_max_a": "Highest current (A)",
+          "color": "Colour"
         },
         "data_description": {
           "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
@@ -132,7 +135,8 @@
           "charger_current_l3": "Optional.",
           "charger_phases": "1 or 3.",
           "charger_min_a": "Usually 6.",
-          "charger_max_a": "What the charger and its fuse allow, e.g. 16."
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },
       "device_other": {
@@ -312,7 +316,8 @@
           "heat_pump_power": "Power",
           "heat_pump_energy": "Energy meter",
           "heat_pump_eco_control": "Eco control (for Control)",
-          "heat_pump_power_control": "On / off control (for Control)"
+          "heat_pump_power_control": "On / off control (for Control)",
+          "color": "Colour"
         },
         "data_description": {
           "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
@@ -322,7 +327,8 @@
           "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
           "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
-          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
+          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },
       "device_ev_charger": {
@@ -345,7 +351,8 @@
           "charger_current_l3": "Charger current L3 (optional)",
           "charger_phases": "Phases",
           "charger_min_a": "Lowest current (A)",
-          "charger_max_a": "Highest current (A)"
+          "charger_max_a": "Highest current (A)",
+          "color": "Colour"
         },
         "data_description": {
           "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
@@ -364,7 +371,8 @@
           "charger_current_l3": "Optional.",
           "charger_phases": "1 or 3.",
           "charger_min_a": "Usually 6.",
-          "charger_max_a": "What the charger and its fuse allow, e.g. 16."
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },
       "device_other": {
