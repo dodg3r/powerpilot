@@ -239,16 +239,33 @@ class HourlyLoad:
     _temp_s: float = 0.0
     _temp_seconds: float = 0.0
     _last: datetime | None = None
+    # The house use from the energy meters this hour (v0.52.0, kWh): each
+    # part from its meter where one gave something, else from its power.
+    _meter_kwh: float = 0.0
+    _metered: bool = False
 
     def add(
-        self, now: datetime, hour: datetime, house_w: float | None, temp_c: float | None
+        self,
+        now: datetime,
+        hour: datetime,
+        house_w: float | None,
+        temp_c: float | None,
+        parts_w: dict | None = None,
+        meter_kwh: dict | None = None,
     ) -> None:
+        """``parts_w``: W per part (``energy_meters.power_parts``);
+        ``meter_kwh``: the energy meters' increases since the last call."""
         if self._hour != hour:
             if self._hour is not None and self._seconds >= 600:
                 temp = self._temp_s / self._temp_seconds if self._temp_seconds else None
-                self.profile.add(self._hour.hour, self._ws / self._seconds / 1000, temp)
+                if self._metered:
+                    kw = max(0.0, self._meter_kwh) / (self._seconds / 3600)
+                else:
+                    kw = self._ws / self._seconds / 1000
+                self.profile.add(self._hour.hour, kw, temp)
             self._hour = hour
             self._ws = self._seconds = self._temp_s = self._temp_seconds = 0.0
+            self._meter_kwh, self._metered = 0.0, False
             self._last = None
         seconds = 1.0
         if self._last is not None:
@@ -258,6 +275,18 @@ class HourlyLoad:
             return
         self._ws += max(0.0, house_w) * seconds
         self._seconds += seconds
+        meters = {k: v for k, v in (meter_kwh or {}).items() if v is not None}
+        if meters or self._metered:
+            self._metered = True
+            energy = {
+                k: meters[k] if k in meters
+                else max(0.0, (parts_w or {}).get(k) or 0.0) * seconds / 3_600_000
+                for k in ("solar", "charge", "discharge", "import", "export")
+            }
+            self._meter_kwh += (
+                energy["solar"] + energy["import"] + energy["discharge"]
+                - energy["export"] - energy["charge"]
+            )
         if temp_c is not None:
             self._temp_s += temp_c * seconds
             self._temp_seconds += seconds

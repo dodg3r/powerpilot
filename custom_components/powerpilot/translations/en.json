@@ -173,6 +173,8 @@
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
+          "battery_charge_energy": "Battery charged energy meter",
+          "battery_discharge_energy": "Battery discharged energy meter",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
@@ -186,6 +188,8 @@
         "data_description": {
           "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 just below (summed).",
           "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
+          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
@@ -409,6 +413,8 @@
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
+          "battery_charge_energy": "Battery charged energy meter",
+          "battery_discharge_energy": "Battery discharged energy meter",
           "battery_invert": "Battery sensor shows plus when discharging",
           "battery_capacity_kwh": "Battery size (kWh)",
           "battery_max_charge_kw": "Largest charge power (kW)",
@@ -422,6 +428,8 @@
         "data_description": {
           "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 just below (summed).",
           "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
+          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
           "battery_invert": "Tick if your battery sensor is positive when it discharges.",
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
@@ -590,8 +598,8 @@
         "state": {
           "on": "On",
           "off": "Off",
-          "eco": "Eco · Running",
-          "eco_off": "Eco · Off",
+          "eco": "Pump running · Eco on",
+          "eco_off": "Pump stopped · Eco on",
           "unknown": "Unknown",
           "charging": "Charging",
           "discharging": "Discharging",
@@ -602,10 +610,19 @@
           "away": "Away"
         }
       },
+      "heat_pump_status": {
+        "state": {
+          "on": "Pump running",
+          "off": "Pump stopped",
+          "eco": "Pump running · Eco on",
+          "eco_off": "Pump stopped · Eco on",
+          "unknown": "Unknown"
+        }
+      },
       "schedule": {
         "state": {
-          "run": "Running",
-          "off": "Off"
+          "run": "Should run",
+          "off": "Should not run"
         }
       },
       "charge_plan": {

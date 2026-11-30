@@ -173,6 +173,8 @@
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
+          "battery_charge_energy": "Batteriets energimätare för laddning",
+          "battery_discharge_energy": "Batteriets energimätare för urladdning",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
@@ -186,6 +188,8 @@
         "data_description": {
           "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas för sig; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
+          "battery_charge_energy": "Valfri. Ökande mätare i kWh för energin som laddats in i batteriet. När den finns räknas batteriets energi från den (exaktare än effekten); effekten visar fortfarande värdet just nu.",
+          "battery_discharge_energy": "Valfri. Ökande mätare i kWh för energin som tagits ur batteriet. Används som laddningsmätaren.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
@@ -409,6 +413,8 @@
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
+          "battery_charge_energy": "Batteriets energimätare för laddning",
+          "battery_discharge_energy": "Batteriets energimätare för urladdning",
           "battery_invert": "Batterisensorn visar plus vid urladdning",
           "battery_capacity_kwh": "Batteriets storlek (kWh)",
           "battery_max_charge_kw": "Största laddeffekt (kW)",
@@ -422,6 +428,8 @@
         "data_description": {
           "battery_power": "* Den här eller nivån behövs. W eller kW, plus = laddar. En sensor med attributen L1, L2 och L3 ger varje fas för sig; en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras).",
           "battery_soc": "* Den här eller effekten behövs; batteriplanen behöver nivån. Procent.",
+          "battery_charge_energy": "Valfri. Ökande mätare i kWh för energin som laddats in i batteriet. När den finns räknas batteriets energi från den (exaktare än effekten); effekten visar fortfarande värdet just nu.",
+          "battery_discharge_energy": "Valfri. Ökande mätare i kWh för energin som tagits ur batteriet. Används som laddningsmätaren.",
           "battery_invert": "Kryssa i om batterisensorn är positiv vid urladdning.",
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
@@ -590,8 +598,8 @@
         "state": {
           "on": "På",
           "off": "Av",
-          "eco": "Eco · Går",
-          "eco_off": "Eco · Av",
+          "eco": "Pump går · Eco på",
+          "eco_off": "Pump står still · Eco på",
           "unknown": "Okänt",
           "charging": "Laddar",
           "discharging": "Laddar ur",
@@ -602,10 +610,19 @@
           "away": "Borta"
         }
       },
+      "heat_pump_status": {
+        "state": {
+          "on": "Pump går",
+          "off": "Pump står still",
+          "eco": "Pump går · Eco på",
+          "eco_off": "Pump står still · Eco på",
+          "unknown": "Okänt"
+        }
+      },
       "schedule": {
         "state": {
-          "run": "Går",
-          "off": "Av"
+          "run": "Ska gå",
+          "off": "Ska inte gå"
         }
       },
       "charge_plan": {

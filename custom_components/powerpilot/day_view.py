@@ -57,6 +57,7 @@ def _stat_ids(hass: HomeAssistant, hub) -> StatIds:
         return registry.async_get_entity_id("sensor", DOMAIN, f"{hub.entry_id}_{key}")
 
     config = hub.config
+    meters = hub.energy_meter_entities()
     return StatIds(
         price=own("price"),
         house=own("house"),
@@ -68,6 +69,9 @@ def _stat_ids(hass: HomeAssistant, hub) -> StatIds:
         battery_invert=bool(config.get(CONF_BATTERY_INVERT)),
         import_energy=config.get(CONF_GRID_IMPORT_ENERGY) or None,
         export_energy=config.get(CONF_GRID_EXPORT_ENERGY) or None,
+        solar_energy=list(meters["solar"]),
+        charge_energy=(meters["charge"] or [None])[0],
+        discharge_energy=(meters["discharge"] or [None])[0],
     )
 
 
@@ -124,9 +128,19 @@ async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
         sums = await async_energy_sums(
             hass, ids.energy(), starts[0] - timedelta(hours=1), starts[-1] + timedelta(hours=1)
         )
-        for key, entity in (("import", ids.import_energy), ("export", ids.export_energy)):
+        for key, entity in (
+            ("import", ids.import_energy), ("export", ids.export_energy),
+            ("charge", ids.charge_energy), ("discharge", ids.discharge_energy),
+        ):
             if entity and sums.get(entity):
                 energy[key] = energy_changes(sums[entity])
+        # Solar: every solar device's meter, summed per hour (v0.52.0).
+        if ids.solar_energy and all(sums.get(e) for e in ids.solar_energy):
+            total: dict = {}
+            for entity in ids.solar_energy:
+                for when, kwh in energy_changes(sums[entity]).items():
+                    total[when] = total.get(when, 0.0) + kwh
+            energy["solar"] = total
     stat_hours = stats_hours(starts, rows, ids, hub.price_settings, energy)
     result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
     result["hours"] = with_followed(result.get("hours"))
