@@ -249,6 +249,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   changes left alone, given back only when PowerPilot turned it off, kept
   in the history store under `power`). The hub runs it after Eco
   (`_control_power`); a failure sends the `heat_pump_power` notice
+- `battery_cycles.py` — pure (v0.51.0): home battery cycles per day
+  (energy taken out over the battery size; the day log's 5-minute split
+  `flow_battery_load` + `flow_battery_grid`, else the hour's net
+  `battery_kwh`), `cycle_days` (last 30 days), `average_cycles`. The hub's
+  `battery_cycles`, `sensor.powerpilot_<slug>_cycles_today`
 - `device_colors.py` — pure (v0.50.0): each heat pump's and EV charger's
   colour on the page (`PALETTE`, `free_color`, `assign_colors`)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
@@ -329,6 +334,29 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.51.0
+- **Battery cycles per day** (the maintainer's request): how many full
+  cycles the home battery does each day, counted as the energy taken out
+  of the battery over its size (a 10 kWh battery delivering 5 kWh = 0.5
+  cycles). Taken from the day log's 5-minute split (battery to house +
+  battery to grid, v0.46.0), so charging and discharging in the same hour
+  both count; hours without it use the hour's net battery energy. Pure
+  `battery_cycles.py`.
+- New `sensor.powerpilot_<slug>_cycles_today` (Cycles today / Cykler i
+  dag, `total_increasing`, so Home Assistant keeps its history) on the
+  home battery device, with `discharged_today_kwh`, `capacity_kwh`,
+  `average_cycles` (finished days) and `days` (the last 30 days: `date`,
+  `discharged_kwh`, `cycles`).
+- The battery's tab has a card "Battery cycles" under What the battery is
+  worth: the last 14 days as bars, the battery plan's "Max cycles per day"
+  as a dashed line when set, and tiles Today (with kWh out), the average
+  and the plan's limit; the explanation behind the (i). Only with a home
+  battery; it asks for the battery size when none is set. EN / SV.
+- The battery size now counts also without a battery plan (no price
+  sensor): `hub.battery_capacity_kwh` falls back to the device's size, so
+  the stored and usable kWh show there too.
+- Tests: NEW `tests/test_v0510_battery_cycles.py`.
 
 ### v0.50.0
 - **Followed above the bars, controlled below** (the maintainer's request):

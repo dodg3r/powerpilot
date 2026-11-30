@@ -36,6 +36,7 @@ NAMES_SV = {
     "Main mode": "Huvudläge",
     "Reserve for own use": "Reserv för egen användning",
     "Battery wear cost": "Batteriets slitagekostnad",
+    "Cycles today": "Cykler i dag",
     # Notifications
     "Phone notification: charging started / stopped": "Mobilnotis: laddning startad / stoppad",
     "Phone notification: car ready": "Mobilnotis: bilen klar",
