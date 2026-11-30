@@ -53,6 +53,7 @@ car, heat).
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
 | Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
+| Energy statistics: Sankey of where the day's energy came from and went (solar / battery / grid), split per 5 minutes, tap a box to follow it | 0.46 |
 
 ## Installation
 

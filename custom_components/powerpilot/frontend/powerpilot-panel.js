@@ -177,6 +177,21 @@ const TEXT = {
       homeToday: "Used at home today",
       note: "Battery power used at home saves the buy price (spot with VAT, markup, grid fee and tax). What is sold is shown for the whole house on the Overview.",
     },
+    flow: {
+      title: "Energy statistics",
+      estimated: "Estimated split",
+      data5min: "5-minute data",
+      dataHour: "hourly data",
+      dataMixed: "5-minute and hourly data",
+      solar: "Solar",
+      battery: "Battery",
+      grid: "Grid",
+      load: "Load",
+      from: { solar: "Solar produced", battery: "Battery discharged", grid: "Bought from the grid" },
+      to: { battery: "Battery charged", load: "Used by the house", grid: "Sold to the grid" },
+      noData: "No energy data for this day yet.",
+      note: "Where the day's energy came from (left) and where it went (right). The meters only say how much the solar panels made, the battery charged and discharged and the house bought and sold, so PowerPilot splits every 5 minutes: the house takes solar first, then the battery, then the grid; the battery charges from solar's leftover, then from the grid; what is sold is solar's leftover first, then the battery's. Hours from before this version or from Home Assistant's statistics are split per hour. Tap a box to see where its energy went; tap it again to go back.",
+    },
     gridValue: {
       title: "Bought and sold",
       boughtNow: "Buying now",
@@ -645,6 +660,21 @@ const TEXT = {
       homeNow: "Används hemma nu",
       homeToday: "Använt hemma i dag",
       note: "Batterienergi som används hemma sparar köppriset (spotpris med moms, påslag, nätavgift och skatt). Det som säljs visas för hela huset på fliken Översikt.",
+    },
+    flow: {
+      title: "Energistatistik",
+      estimated: "Uppskattad fördelning",
+      data5min: "5-minutersdata",
+      dataHour: "timdata",
+      dataMixed: "5-minuters- och timdata",
+      solar: "Sol",
+      battery: "Batteri",
+      grid: "Nät",
+      load: "Huset",
+      from: { solar: "Solen producerade", battery: "Batteriet laddade ur", grid: "Köpt från nätet" },
+      to: { battery: "Batteriet laddade", load: "Använt i huset", grid: "Sålt till nätet" },
+      noData: "Ingen energidata för den här dagen än.",
+      note: "Varifrån dagens energi kom (vänster) och vart den tog vägen (höger). Mätarna säger bara hur mycket solpanelerna gav, hur mycket hemmabatteriet laddade och laddade ur och hur mycket huset köpte och sålde, så PowerPilot fördelar var 5:e minut: huset tar solen först, sedan batteriet, sedan nätet; batteriet laddas av det solen har över, sedan från nätet; det som säljs är först solens överskott, sedan batteriets. Timmar från före den här versionen eller från Home Assistants statistik fördelas per timme. Tryck på en ruta för att se vart dess energi tog vägen; tryck igen för att gå tillbaka.",
     },
     gridValue: {
       title: "Köpt och sålt",
@@ -1396,6 +1426,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._mainModeCard(t)}
           ${this._houseCard(t, house, devices)}
           ${this._day ? this._gridDayCard(t) : this._gridValueCard(t)}
+          ${this._flowCard(t)}
           ${this._fuseCard(t)}
           ${this._manual() ? this._manualCard(t, devices) : ""}
           ${this._autoCard(t, devices)}
@@ -1449,6 +1480,17 @@ class PowerPilotPanel extends HTMLElement {
         this._tab = node.dataset.tab;
         if (this._tab.startsWith("device:")) this._device = this._tab.slice(7);
         this._remember();
+        this._key = "";
+        this._render();
+      });
+    });
+    // Energy statistics (v0.46.0): tap a box to follow its energy, tap it
+    // again (or beside the boxes) to see everything.
+    this.shadowRoot.querySelectorAll("[data-flow-area]").forEach((area) => {
+      area.addEventListener("click", (ev) => {
+        const node = ev.target.closest("[data-flow-node]");
+        const id = node ? node.dataset.flowNode : null;
+        this._flowSel = id && id !== this._flowSel ? id : null;
         this._key = "";
         this._render();
       });
@@ -2745,6 +2787,157 @@ class PowerPilotPanel extends HTMLElement {
           ${Number(tot.solar_kwh) > 0 ? stat(t.day.solar, kwh(tot.solar_kwh)) : ""}
         </div>
         <p class="muted small xp">${this._dayNote(t, data.source)}</p>
+      </div>`;
+  }
+
+  // Energy statistics (v0.46.0): a Sankey of where the day's energy came
+  // from (solar, battery, grid) and where it went (battery, house, grid),
+  // like the inverter apps. The split is estimated per 5 minutes
+  // (energy_flow.py). Today from the house sensor, a past day from the day
+  // view. Only boxes with energy are drawn, so a house without solar or a
+  // battery gets only what it has.
+  _flowCard(t) {
+    const house = this._hass.states[HOUSE];
+    if (!house || !house.attributes.has_grid) return "";
+    const f = t.flow;
+    let info = null;
+    let msg = "";
+    if (this._day) {
+      const state = this._dayState(t);
+      if (state.msg) msg = state.msg;
+      else info = state.data.flows;
+    } else {
+      info = house.attributes.flows_today;
+    }
+    if (!msg && (!info || !info.flows)) msg = f.noData;
+    const dataText = info && info.data
+      ? { "5min": f.data5min, hour: f.dataHour, mixed: f.dataMixed }[info.data] || "" : "";
+    const head = `
+      <div class="flow-head"><h2>${f.title}</h2>
+        ${dataText ? `<span class="flow-sub">${f.estimated} · ${dataText}</span>` : ""}</div>
+      ${this._day ? this._dayNav(t) : ""}`;
+    if (msg) return `<div class="card flow-card">${head}<p class="muted">${msg}</p></div>`;
+    const fl = info.flows;
+    const v = (k) => Math.max(0, Number(fl[k]) || 0);
+    const EPS = 0.005;
+    const links = [
+      ["solar", "battery", v("solar_battery")], ["solar", "load", v("solar_load")],
+      ["solar", "grid", v("solar_grid")], ["battery", "load", v("battery_load")],
+      ["battery", "grid", v("battery_grid")], ["grid", "battery", v("grid_battery")],
+      ["grid", "load", v("grid_load")],
+    ].filter((l) => l[2] >= EPS);
+    const order = ["solar", "battery", "grid"];
+    const tOrder = ["battery", "load", "grid"];
+    const sum = (arr) => arr.reduce((a, b) => a + b, 0);
+    const srcVal = (n) => sum(links.filter((l) => l[0] === n).map((l) => l[2]));
+    const dstVal = (n) => sum(links.filter((l) => l[1] === n).map((l) => l[2]));
+    const left = order.map((n) => ({ id: `s:${n}`, key: n, side: "s", value: srcVal(n) })).filter((n) => n.value >= EPS);
+    const right = tOrder.map((n) => ({ id: `t:${n}`, key: n, side: "t", value: dstVal(n) })).filter((n) => n.value >= EPS);
+    if (!left.length || !right.length) return `<div class="card flow-card">${head}<p class="muted">${f.noData}</p></div>`;
+    const H = 340;
+    const GAP = 10;
+    const MIN = 54;
+    // Heights in proportion to the energy, but never below what the label
+    // needs; returns the px per kWh the proportional boxes got.
+    const place = (nodes) => {
+      const avail = H - GAP * (nodes.length - 1);
+      const small = new Set();
+      let k = 0;
+      for (let round = 0; round <= nodes.length; round += 1) {
+        const rest = sum(nodes.filter((n) => !small.has(n.id)).map((n) => n.value));
+        k = rest > 0 ? (avail - MIN * small.size) / rest : 0;
+        let changed = false;
+        nodes.forEach((n) => {
+          if (!small.has(n.id) && n.value * k < MIN) { small.add(n.id); changed = true; }
+        });
+        if (!changed) break;
+      }
+      let y = 0;
+      nodes.forEach((n) => {
+        n.h = small.has(n.id) ? MIN : n.value * k;
+        n.y = y;
+        y += n.h + GAP;
+      });
+      return k > 0 ? k : MIN / Math.max(...nodes.map((n) => n.value));
+    };
+    const kk = Math.min(place(left), place(right));
+    const totalL = sum(left.map((n) => n.value));
+    const totalR = sum(right.map((n) => n.value));
+    const byId = Object.fromEntries([...left, ...right].map((n) => [n.id, n]));
+    // Bands stack from each box's top: a source's in the order of the
+    // targets, a target's in the order of the sources.
+    const outY = {};
+    const inY = {};
+    left.forEach((n) => { outY[n.key] = n.y; });
+    right.forEach((n) => { inY[n.key] = n.y; });
+    const bands = [];
+    order.forEach((src) => tOrder.forEach((dst) => {
+      const l = links.find((x) => x[0] === src && x[1] === dst);
+      if (!l || !byId[`s:${src}`] || !byId[`t:${dst}`]) return;
+      const w = Math.max(1, l[2] * kk);
+      bands.push({ src, dst, kwh: l[2], w, y0: outY[src], y1: 0 });
+      outY[src] += w;
+    }));
+    tOrder.forEach((dst) => order.forEach((src) => {
+      const b = bands.find((x) => x.src === src && x.dst === dst);
+      if (!b) return;
+      b.y1 = inY[dst];
+      inY[dst] += b.w;
+    }));
+    const sel = this._flowSel && byId[this._flowSel] ? byId[this._flowSel] : null;
+    const touches = (b) => sel && (sel.side === "s" ? b.src === sel.key : b.dst === sel.key);
+    const name = (key) => f[key];
+    const kwhText = (x) => this._num(x, 2);
+    const colour = { solar: "var(--pp-flow-solar)", battery: "var(--pp-flow-battery)", grid: "var(--pp-flow-grid)", load: "var(--pp-flow-load)" };
+    const W = 1000;
+    const paths = bands.map((b, i) => {
+      const mid = W / 2;
+      const d = `M0,${b.y0} C${mid},${b.y0} ${mid},${b.y1} ${W},${b.y1} L${W},${b.y1 + b.w} C${mid},${b.y1 + b.w} ${mid},${b.y0 + b.w} 0,${b.y0 + b.w} Z`;
+      const cls = sel ? (touches(b) ? " on" : " off") : "";
+      return `<linearGradient id="pp-fg${i}" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="${W}" y2="0">
+          <stop offset="0" style="stop-color:${colour[b.src]}"/><stop offset="1" style="stop-color:${colour[b.dst]}"/></linearGradient>
+        <path class="flow-link${cls}" d="${d}" fill="url(#pp-fg${i})"/>`;
+    }).join("");
+    // With a box picked: each of its bands says its share of the box.
+    // Thin bands sit close: the labels are pushed apart to stay readable.
+    let lastY = -Infinity;
+    const shares = sel ? bands.filter(touches)
+      .map((b) => ({ b, y: (sel.side === "s" ? b.y0 : b.y1) + Math.min(b.w / 2, 9) }))
+      .sort((a, b) => a.y - b.y)
+      .map(({ b, y }) => {
+        const top = Math.max(y, lastY + 14);
+        lastY = top;
+        const pct = sel.value > 0 ? (b.kwh / sel.value) * 100 : 0;
+        return `<span class="flow-share ${sel.side === "s" ? "from" : "to"}" style="top:${top.toFixed(1)}px">${this._num(pct, 2)}%</span>`;
+      }).join("") : "";
+    const nodeHtml = (n) => {
+      let value = n.value;
+      let dim = false;
+      if (sel && n.id !== sel.id) {
+        const b = bands.find((x) => (sel.side === "s" ? x.src === sel.key && `t:${x.dst}` === n.id : x.dst === sel.key && `s:${x.src}` === n.id));
+        if (b) value = b.kwh; else dim = true;
+      }
+      const total = n.side === "s" ? totalL : totalR;
+      const pct = !sel && n.h >= 96 && total > 0
+        ? `<span class="flow-pct">${this._num((n.value / total) * 100, 2)}%</span>` : "";
+      const cls = `flow-node ${n.side === "s" ? "src" : "dst"} n-${n.key}${sel && n.id === sel.id ? " picked" : ""}${dim ? " dim" : ""}`;
+      return `<div class="${cls}" data-flow-node="${n.id}" role="button" tabindex="0"
+          style="top:${n.y.toFixed(1)}px;height:${n.h.toFixed(1)}px">
+          <span class="flow-name">${this._esc(name(n.key))}</span>
+          <b>${kwhText(value)}</b><small>kWh</small>${pct}</div>`;
+    };
+    const summary = sel ? `
+      <div class="flow-total"><b>${kwhText(sel.value)}</b> <span>kWh</span>
+        <small>${this._esc((sel.side === "s" ? f.from : f.to)[sel.key])}</small></div>` : "";
+    return `
+      <div class="card flow-card">
+        ${head}
+        <div class="flow-area${sel ? " has-sel" : ""}" data-flow-area style="height:${H}px">
+          <svg class="flow-links" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>
+          ${left.map(nodeHtml).join("")}${right.map(nodeHtml).join("")}${shares}
+        </div>
+        ${summary}
+        <p class="muted small xp">${f.note}</p>
       </div>`;
   }
 
@@ -5073,6 +5266,42 @@ const STYLE = `
     .aurora, .badge.live i, .banner-charging, .hero-banner-dot { animation: none; }
     .banner-charging::after { content: none; }
   }
+  /* Energy statistics (v0.46.0): the inverter apps' Sankey. */
+  .flow-card { --pp-flow-solar: #e9d16b; --pp-flow-battery: #6fd6d0; --pp-flow-grid: #8f8dfb; --pp-flow-load: #9d6cf2; }
+  .flow-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .flow-head h2 { margin-bottom: 14px; font-size: 1rem; font-weight: 700; color: var(--evsc-fg);
+    text-transform: none; letter-spacing: -0.01em; }
+  .flow-sub { font-size: 0.8rem; color: var(--evsc-fg-mid); margin-left: auto; font-feature-settings: normal; }
+  .flow-area, .flow-total { max-width: 720px; margin-left: auto; margin-right: auto; }
+  .flow-area { position: relative; margin-top: 4px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .flow-links { position: absolute; top: 0; bottom: 0; left: 78px; right: 78px; width: calc(100% - 156px); height: 100%; overflow: visible; }
+  .flow-link { opacity: 0.5; transition: opacity 0.25s ease; }
+  .flow-link.on { opacity: 0.9; }
+  .flow-link.off { opacity: 0.1; }
+  .flow-node { position: absolute; width: 78px; box-sizing: border-box; padding: 6px 8px; border-radius: 6px;
+    display: flex; flex-direction: column; align-items: flex-start; color: #1b1b29; overflow: hidden;
+    border: 2px solid transparent; transition: opacity 0.25s ease, border-color 0.25s ease; outline: none; }
+  .flow-node.src { left: 0; }
+  .flow-node.dst { right: 0; }
+  .flow-node.n-solar { background: var(--pp-flow-solar); }
+  .flow-node.n-battery { background: var(--pp-flow-battery); }
+  .flow-node.n-grid { background: var(--pp-flow-grid); }
+  .flow-node.n-load { background: var(--pp-flow-load); }
+  .flow-node.picked { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
+  .flow-node.dim { opacity: 0.35; }
+  .flow-name { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.2; }
+  .flow-node b { font-size: 1.05rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
+  .flow-node small { font-size: 0.68rem; line-height: 1.1; }
+  .flow-pct { position: absolute; left: 8px; bottom: 6px; font-size: 0.68rem; }
+  .flow-share { position: absolute; transform: translateY(-50%); font-size: 0.68rem; font-weight: 700; color: #fff;
+    text-shadow: 0 0 3px rgba(0, 0, 0, 0.9), 0 1px 2px rgba(0, 0, 0, 0.8); pointer-events: none; white-space: nowrap; }
+  .flow-share.from { left: 84px; }
+  .flow-share.to { right: 84px; }
+  .flow-total { margin-top: 18px; padding: 16px; border-radius: 14px; text-align: center;
+    border: 1px solid var(--evsc-stroke-strong); background: color-mix(in srgb, var(--evsc-fg) 4%, transparent); }
+  .flow-total b { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
+  .flow-total span { color: var(--evsc-fg-mid); }
+  .flow-total small { display: block; margin-top: 2px; color: var(--evsc-fg-mid); font-size: 0.8rem; }
 `;
 
 // The element name carries the file's hash (`?h=` in the module url, the
