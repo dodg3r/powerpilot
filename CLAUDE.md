@@ -145,6 +145,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the latest 30 notices of the kinds that are on (in the history store),
   the hub also writes them to the logbook and `day_view.py` serves them as
   `powerpilot/notices` for the Settings tab
+- `energy_flow.py` — pure (v0.46.0): where the energy went for the
+  Overview's energy statistics (Sankey). `split` (the house takes solar,
+  then the battery, then the grid; the battery charges from solar's
+  leftover, then the grid; sold is solar's leftover, then the battery's),
+  `FlowMeter` (sums each part per 5-minute bucket and splits each bucket;
+  owned by `HourMeter`, kept in the day log as `flow_<source>_<target>`),
+  `hour_flows` / `day_flows` (an hour without its own split is split on
+  its hourly amounts). Today: `sensor.powerpilot_house` `flows_today`; a
+  past day: the day view's `flows`
 - `battery_energy.py` — pure (v0.36.0): kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
@@ -318,6 +327,30 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.46.0
+- **Energy statistics** (the maintainer's request, the look of the
+  Sigenergy app's energy flow chart): a new Overview card under Bought and
+  sold with a Sankey chart of the day: where the energy came from on the
+  left (Solar, Battery, Grid) and where it went on the right (Battery,
+  Load, Grid), each box with its kWh and, when tall enough, its share, and
+  curved see-through flows coloured from source to target. The header
+  says "Estimated split · 5-minute data" (hourly data / both when a day
+  has hours split per hour). Tapping a box highlights it (white border),
+  dims everything else, shows each of its flows' share of it, shows on the
+  other boxes how much came from / went to it and adds a total below;
+  tapping it again goes back. A past day (the day arrows) shows that day.
+  Only boxes with energy are drawn, so a house without solar or a battery
+  gets only what it has; nothing without a grid meter. EN / SV.
+- The split (pure `energy_flow.py`): every 5 minutes the solar, battery
+  charge / discharge, bought and sold energy is split: the house takes
+  solar first, then the battery, then the grid; the battery charges from
+  what solar has left, then from the grid; sold energy is solar's leftover
+  first, then the battery's. `HourMeter` keeps the 5-minute split, each day
+  log hour has `flow_<source>_<target>`; hours from before v0.46.0 and
+  hours from Home Assistant's statistics are split on their hourly
+  amounts. `sensor.powerpilot_house` has `flows_today`, the day view
+  `flows` (`flows` in kWh per path, `data` `5min` / `hour` / `mixed`).
 
 ### v0.45.0
 - **Explanations behind an (i)** (the maintainer's request): every card's

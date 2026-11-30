@@ -151,6 +151,8 @@ class HouseSensor(PowerPilotEntity):
                 or self.hub.has_import_meter or self.hub.has_export_meter
                 else None
             ),
+            # Where today's energy went (v0.46.0): the energy statistics chart.
+            "flows_today": self.hub.flows_today,
             "solar_today": self.hub.solar_day.as_dict() if self.hub.has_solar else None,
             "battery_today": (
                 self.hub.battery_day.as_dict()

@@ -92,6 +92,7 @@ from .devices import (
 )
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
+from .energy_flow import day_flows
 from .history import HISTORY_VERSION, HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
@@ -1413,6 +1414,17 @@ class PowerPilotHub:
         self.day_log.add(dt_util.as_local(start), add_plan(done, plan_hour))
         self.day_log.prune(dt_util.as_local(now).date())
         self._day_store.async_delay_save(self.day_log.dump, 5)
+
+    @property
+    def flows_today(self) -> dict | None:
+        """Where today's energy went (v0.46.0): the day log's hours of today
+        and the hour in progress, split per 5 minutes."""
+        today = dt_util.now().date()
+        records = list(self.day_log.hours(today).values())
+        meter = self._hour_meter
+        if meter.start is not None and dt_util.as_local(meter.start).date() == today:
+            records.append(meter.finish())
+        return day_flows(records)
 
     async def _async_restore_day_log(self) -> None:
         try:

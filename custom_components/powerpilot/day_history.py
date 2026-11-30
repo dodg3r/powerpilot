@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
+from .energy_flow import HOUR_FLOW_KEYS, FlowMeter, day_flows
 from .planner import classify_actual
 from .price import PriceSettings, price_level
 
@@ -36,6 +37,8 @@ HOUR_KEYS = (
     "price", "spot", "sell", "import_kwh", "export_kwh", "import_cost", "export_value",
     "solar_kwh", "house_kwh", "battery_kwh", "soc", "planned", "planned_reason",
     "actual", "saving_planned", "saving_actual", "seconds",
+    # Where the energy went, split per 5 minutes (v0.46.0, energy_flow.py).
+    *HOUR_FLOW_KEYS,
 )
 TOTAL_KEYS = (
     "import_kwh", "import_cost", "export_kwh", "export_value",
@@ -77,6 +80,8 @@ class HourMeter:
     # None while the meter gave nothing. They win over the power's figures.
     meter_kwh: dict = field(default_factory=lambda: {"import": None, "export": None})
     meter_money: dict = field(default_factory=lambda: {"import": 0.0, "export": 0.0})
+    # Where the energy went, split per 5 minutes (v0.46.0).
+    flows: FlowMeter = field(default_factory=FlowMeter)
     _last: datetime | None = None
     _values: dict = field(default_factory=dict)
 
@@ -113,12 +118,16 @@ class HourMeter:
         elif hour != self.start:
             end = self.start + timedelta(hours=1)
             if self._last is not None and self._last < end <= now:
-                self._count(min(MAX_GAP_SECONDS, (end - self._last).total_seconds()))
+                self._count(
+                    min(MAX_GAP_SECONDS, (end - self._last).total_seconds()), self._last
+                )
             done = self.finish()
             self._reset(hour, price, spot)
             self._last = hour if self._last is not None and now >= hour else None
         if self._last is not None:
-            self._count(min(MAX_GAP_SECONDS, max(0.0, (now - self._last).total_seconds())))
+            self._count(
+                min(MAX_GAP_SECONDS, max(0.0, (now - self._last).total_seconds())), self._last
+            )
         self._last = now
         self._values = dict(values)
         if self.price is None:
@@ -138,12 +147,15 @@ class HourMeter:
         self.seconds = 0.0
         self.meter_kwh = {"import": None, "export": None}
         self.meter_money = {"import": 0.0, "export": 0.0}
+        self.flows = FlowMeter()
 
-    def _count(self, seconds: float) -> None:
-        """The readings held for ``seconds``."""
+    def _count(self, seconds: float, at: datetime | None = None) -> None:
+        """The readings held for ``seconds`` (from ``at``)."""
         if seconds <= 0 or not self._values:
             return
         self.seconds += seconds
+        if at is not None:
+            self.flows.count(at, seconds, self._values)
         for key in FLOWS:
             w = _number(self._values.get(key))
             if w is None:
@@ -181,6 +193,11 @@ class HourMeter:
             # Only meters: the hour's mean net power from them.
             net = self.meter_kwh["import"] - (self.meter_kwh["export"] or 0.0)
             grid_w = net * 3_600_000 / self.seconds
+        flows = self.flows.total()
+        flow_part = {
+            key: (_round(flows[key[5:]]) if flows is not None else None)
+            for key in HOUR_FLOW_KEYS
+        }
         return {
             "price": self.price,
             "spot": self.spot,
@@ -199,6 +216,7 @@ class HourMeter:
             "saving_planned": None,
             "saving_actual": None,
             "seconds": round(self.seconds),
+            **flow_part,
         }
 
 
@@ -231,7 +249,7 @@ def clean_hour(value) -> dict | None:
 
 SUMMED_KEYS = (
     "import_kwh", "export_kwh", "import_cost", "export_value",
-    "solar_kwh", "house_kwh", "battery_kwh", "seconds",
+    "solar_kwh", "house_kwh", "battery_kwh", "seconds", *HOUR_FLOW_KEYS,
 )
 
 
@@ -504,4 +522,8 @@ def build_day(
         source = "mixed"
     else:
         source = next(iter(sources), None)
-    return {"date": day.isoformat(), "hours": hours, "totals": totals, "source": source}
+    return {
+        "date": day.isoformat(), "hours": hours, "totals": totals, "source": source,
+        # Where the energy went (v0.46.0): the energy statistics chart.
+        "flows": day_flows(hours),
+    }
