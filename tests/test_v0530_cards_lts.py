@@ -229,4 +229,4 @@ def test_cards_url_and_version():
     url = cards_url("abcd1234", "0f0f0f0f")
     assert url == f"/powerpilot_static/powerpilot-cards.js?v={VERSION}&h=abcd1234&c=0f0f0f0f"
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == VERSION == "0.53.0"
+    assert manifest["version"] == VERSION

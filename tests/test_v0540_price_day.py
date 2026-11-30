@@ -32,3 +32,15 @@ def test_earlier_hours_keep_at_most_a_day():
 
 def test_no_earlier_hours_without_prices():
     assert build_snapshot({}, START, None, "not_mapped").earlier == []
+
+
+def test_version():
+    import json
+    from pathlib import Path
+
+    from custom_components.powerpilot.const import VERSION
+
+    manifest = json.loads(
+        (Path(__file__).parent.parent / "custom_components/powerpilot/manifest.json").read_text()
+    )
+    assert manifest["version"] == VERSION == "0.54.0"
