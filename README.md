@@ -61,6 +61,7 @@ car, heat).
 | Battery cycles per day | 0.51 |
 | Heat pump pump and Eco apart; energy meters win over power sensors everywhere | 0.52 |
 | Dashboard cards (heat pump schedule, charge plan, energy statistics), added automatically; hours lost while Home Assistant was down corrected from the energy meters' statistics | 0.53 |
+| Price chart as whole calendar days: Today 00-24 with the past hours dimmed, Tomorrow on its own page once its prices are out | 0.54 |
 
 ## Installation
 
