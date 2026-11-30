@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import asyncio
 import logging
 import time
@@ -96,6 +96,7 @@ from .devices import (
 )
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
+from .lts_backfill import DELAY_MINUTES as LTS_DELAY_MINUTES, apply_lts, hours_to_check, lts_parts
 from .energy_flow import day_flows
 from .battery_cycles import DAYS_SHOWN, average_cycles, cycle_days
 from .history import HISTORY_VERSION, HistoryParts
@@ -894,6 +895,15 @@ class PowerPilotHub:
                 self.hass, self._async_interval, minute=0, second=5
             )
         )
+        # Hours lost or short while Home Assistant was down are corrected
+        # from the energy meters' long-term statistics (v0.53.0), a little
+        # after each hour's statistics are compiled.
+        if self.lts_meter_entities():
+            self._unsubs.append(
+                async_track_time_change(
+                    self.hass, self._async_backfill, minute=LTS_DELAY_MINUTES + 2, second=0
+                )
+            )
 
     async def async_unload(self) -> None:
         self._stop_price_retry()
@@ -1696,6 +1706,95 @@ class PowerPilotHub:
             "average": average_cycles(entries, today),
             "days": entries,
         }
+
+    # ---------- Hours from the long-term statistics (v0.53.0) ----------
+
+    def lts_meter_entities(self) -> dict[str, list[str]]:
+        """The configured energy meters per part (``energy_meters.PARTS``)
+        whose hourly sums can correct the day log."""
+        meters = self.energy_meter_entities()
+        out = {
+            "import": [self.config[CONF_GRID_IMPORT_ENERGY]] if self.config.get(CONF_GRID_IMPORT_ENERGY) else [],
+            "export": [self.config[CONF_GRID_EXPORT_ENERGY]] if self.config.get(CONF_GRID_EXPORT_ENERGY) else [],
+            "solar": list(meters["solar"]),
+            "charge": list(meters["charge"]),
+            "discharge": list(meters["discharge"]),
+        }
+        return {k: v for k, v in out.items() if v}
+
+    async def _async_backfill(self, now=None) -> None:
+        try:
+            await self.async_backfill()
+        except Exception:  # noqa: BLE001 - a correction must never stop the hub
+            _LOGGER.exception("Correcting hours from the statistics failed")
+
+    async def async_backfill(self) -> int:
+        """Correct the recent hours that are missing or short in the day log
+        with the energy meters' hourly sums; returns how many changed."""
+        meters = self.lts_meter_entities()
+        if not meters:
+            return 0
+        now = dt_util.utcnow()
+        today = dt_util.as_local(now).date()
+        log_hours: dict[datetime, dict] = {}
+        for day in (today - timedelta(days=1), today):
+            log_hours.update(
+                {s.astimezone(timezone.utc): r for s, r in self.day_log.hours(day).items()}
+            )
+        current = self._hour_meter.start
+        starts = hours_to_check(
+            now, log_hours, current.astimezone(timezone.utc) if current else None
+        )
+        if not starts:
+            return 0
+        from .day_view import async_energy_sums
+        from .grid_energy import energy_changes
+
+        ids = sorted({e for entities in meters.values() for e in entities})
+        sums = await async_energy_sums(
+            self.hass, ids, starts[0] - timedelta(hours=1), starts[-1] + timedelta(hours=1)
+        )
+        energy: dict[str, dict] = {}
+        for part, entities in meters.items():
+            if not all(sums.get(e) for e in entities):
+                continue
+            total: dict = {}
+            for entity in entities:
+                for when, kwh in energy_changes(sums[entity]).items():
+                    total[when] = total.get(when, 0.0) + kwh
+            energy[part] = total
+        if not energy:
+            return 0
+        prices = buy_prices(self._raw_prices, self.price_settings, dt_util.as_local)
+        changed = 0
+        for start in starts:
+            record = log_hours.get(start)
+            fixed = apply_lts(
+                record, lts_parts(start, energy), prices.get(start), self._sell_prices.get(start)
+            )
+            if fixed is None:
+                continue
+            if self.planner is not None and fixed.get("import_kwh") is not None:
+                grid = (fixed.get("import_kwh") or 0.0) - (fixed.get("export_kwh") or 0.0)
+                entry = self.planner.correct_hour(
+                    dt_util.as_local(start), grid, fixed.get("battery_kwh")
+                )
+                if entry is not None:
+                    for key in ("actual", "saving_actual"):
+                        if entry.get(key) is not None:
+                            fixed[key] = entry[key]
+            local = dt_util.as_local(start)
+            self.day_log.days.setdefault(local.date().isoformat(), {})[local.isoformat()] = fixed
+            changed += 1
+            _LOGGER.debug(
+                "Hour %s corrected from the statistics (%s): %s",
+                local.strftime("%Y-%m-%d %H:00"), "short" if record else "missing",
+                {p: fixed.get(f"{p}_kwh") for p in ("import", "export", "solar", "house", "battery")},
+            )
+        if changed:
+            self._day_store.async_delay_save(self.day_log.dump, 5)
+            self.refresh()
+        return changed
 
     async def _async_restore_day_log(self) -> None:
         try:

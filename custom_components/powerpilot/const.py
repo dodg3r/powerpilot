@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.52.0"
+VERSION = "0.53.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -15,6 +15,8 @@ PANEL_ICON = "mdi:home-lightning-bolt"
 PANEL_COMPONENT = "powerpilot-panel"
 FRONTEND_URL_BASE = "/powerpilot_static"
 PANEL_FILENAME = "powerpilot-panel.js"
+# Dashboard cards (v0.53.0), loaded on every page of the frontend.
+CARDS_FILENAME = "powerpilot-cards.js"
 
 # House meters (v0.2.0, all optional, read only). Since v0.13.0 only the
 # grid meter is set up here; solar and the home battery are devices. The
