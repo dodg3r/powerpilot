@@ -177,6 +177,7 @@ class HouseSensor(PowerPilotEntity):
                     "slug": d.slug,
                     "name": d.name,
                     "type": d.type,
+                    "color": getattr(d, "color", None),
                     "status": d.snapshot.status if d.snapshot else None,
                     "power_w": d.snapshot.power_w if d.snapshot else None,
                 }

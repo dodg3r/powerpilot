@@ -138,7 +138,7 @@ const TEXT = {
     manualNone: "No EV chargers to steer. Turn devices' automation on or off below.",
     manualBattery: "Manual: no battery plan.",
     compareTitle: "PowerPilot against the inverter's AI",
-    compareNote: "Always Shadow with the inverter's own AI. In the price chart a past bar is PowerPilot's plan, the strip under it what the inverter's AI made the battery do, and a red edge marks an hour where they differ.",
+    compareNote: "Always Shadow with the inverter's own AI. In the price chart a past bar is PowerPilot's plan, the strip above it what the inverter's AI made the battery do, and a red edge marks an hour where they differ.",
     compareToday: "Today the battery did what PowerPilot planned in {same} of {total} hours.",
     batterySold: "Battery sells {kwh} kWh",
     house: "House",
@@ -372,7 +372,10 @@ const TEXT = {
     shadowNote: "Shadow mode: the plan is only shown; the battery is not controlled.",
     planShort: "Plan",
     outcome: "Outcome",
-    stripLegend: "Bar: the plan when the hour began · strip below: what the battery did",
+    stripLegend: "Bar: the plan when the hour began · strip above: what the battery did",
+    laneEco: "{name}: Eco",
+    laneEv: "{name}: charging",
+    laneEvHour: "{name}: charging {kwh} kWh",
     missLegend: "Red edge: did not follow the plan",
     followed: "Followed the plan",
     lastedLonger: "The battery lasted longer than the plan expected",
@@ -639,7 +642,7 @@ const TEXT = {
     manualNone: "Inga elbilsladdare att styra. Slå på eller av enheternas automation nedan.",
     manualBattery: "Manuell: ingen batteriplan.",
     compareTitle: "PowerPilot mot växelriktarens AI",
-    compareNote: "Alltid Skugga med växelriktarens AI. I priskurvan är en passerad stapel PowerPilots plan, remsan under den vad växelriktarens AI fick batteriet att göra, och en röd kant markerar en timme där de skiljer sig.",
+    compareNote: "Alltid Skugga med växelriktarens AI. I priskurvan är en passerad stapel PowerPilots plan, remsan ovanför den vad växelriktarens AI fick batteriet att göra, och en röd kant markerar en timme där de skiljer sig.",
     compareToday: "I dag gjorde batteriet som PowerPilot planerade {same} av {total} timmar.",
     batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
@@ -873,7 +876,10 @@ const TEXT = {
     shadowNote: "Skuggläge: planen visas bara; batteriet styrs inte.",
     planShort: "Plan",
     outcome: "Utfall",
-    stripLegend: "Stapel: planen när timmen började · remsan under: det batteriet gjorde",
+    stripLegend: "Stapel: planen när timmen började · remsan ovanför: det batteriet gjorde",
+    laneEco: "{name}: Eco",
+    laneEv: "{name}: laddar",
+    laneEvHour: "{name}: laddar {kwh} kWh",
     missLegend: "Röd kant: följde inte planen",
     followed: "Följde planen",
     lastedLonger: "Batteriet räckte längre än planen trodde",
@@ -1116,6 +1122,16 @@ const COLORS = {
 };
 
 const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", car: "#a371f7", solar: "#f5a623", battery: "#3fb950", other: "#8b949e" };
+// Each heat pump's and EV charger's own colour (v0.50.0), the same table as
+// ``device_colors.PALETTE``: a dot by its name and its row under the price
+// chart's bars. Leaves out the colours the bars use (purple, yellow, green,
+// turquoise, red) and the blue battery level line.
+const DEVICE_PALETTE = { orange: "#ff8c42", pink: "#f472b6", blue: "#5b8def", sand: "#c8a46e", lime: "#a3d13f", grey: "#b0b8c4" };
+const COLOR_TYPES = ["heat_pump", "ev_charger"];
+// The outcome row above the bars and each device row below them, in px
+// (kept in step with .np-top and .np-lanes i).
+const NP_TOP_PX = 10;
+const NP_LANE_PX = 5;
 const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", car: "mdi:car", solar: "mdi:solar-power-variant",
   battery: "mdi:home-battery", other: "mdi:power-plug" };
 // Solar and the battery are drawn as their own nodes in the house view; a
@@ -1317,6 +1333,87 @@ class PowerPilotPanel extends HTMLElement {
     const house = (hass || this._hass).states[HOUSE];
     const list = house && Array.isArray(house.attributes.devices) ? house.attributes.devices : [];
     return list.filter((d) => d && typeof d.slug === "string");
+  }
+
+  // A heat pump's or EV charger's colour (v0.50.0); null for other types.
+  // A device without one (an older PowerPilot) gets one by its place.
+  _deviceColor(d) {
+    if (!d || !COLOR_TYPES.includes(d.type)) return null;
+    if (DEVICE_PALETTE[d.color]) return DEVICE_PALETTE[d.color];
+    const names = Object.keys(DEVICE_PALETTE);
+    const idx = this._devices().filter((x) => COLOR_TYPES.includes(x.type)).findIndex((x) => x.slug === d.slug);
+    return DEVICE_PALETTE[names[Math.max(0, idx) % names.length]];
+  }
+
+  // The coloured dot by a device's name (v0.50.0).
+  _colorDot(d) {
+    const color = this._deviceColor(d);
+    return color ? `<i class="cdot" style="background:${color}" aria-hidden="true"></i>`
+      : `<i class="cdot none" aria-hidden="true"></i>`;
+  }
+
+  // One row per device under the price chart's bars (v0.50.0): a heat
+  // pump's Eco hours and an EV charger's planned charging, in the device's
+  // colour and in the device list's order. Devices in Read have none.
+  _deviceLanes() {
+    const lanes = [];
+    for (const d of this._devices()) {
+      if (d.type === "heat_pump") {
+        const st = this._hass.states[this._scheduleId(d)];
+        const a = st ? st.attributes : null;
+        if (!a || a.mode === "read" || !Array.isArray(a.eco_hours)) continue;
+        const hours = new Map(a.eco_hours.map((x) => [new Date(x).getTime(), 1]));
+        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "eco", hours });
+      } else if (d.type === "ev_charger") {
+        const st = this._hass.states[this._chargePlanId(d)];
+        const by = st && st.attributes.mode !== "read" ? st.attributes.planned_kwh_by_hour : null;
+        if (!by || typeof by !== "object") continue;
+        const hours = new Map();
+        for (const [start, kwh] of Object.entries(by)) {
+          if (Number(kwh) > 0) hours.set(new Date(start).getTime(), Number(kwh));
+        }
+        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "ev", hours });
+      }
+    }
+    return lanes;
+  }
+
+  // The lanes with a mark among the chart's columns, each column given its
+  // devices for the readout (``c.devs``). EV charging the battery plan
+  // counts that no charger's lane shows (a linked EV Smart Charger plan)
+  // gets a lane of its own in the old blue.
+  _chartLanes(t, cols) {
+    const at = (c) => new Date(c.start).getTime();
+    const lanes = this._deviceLanes().filter((l) => cols.some((c) => l.hours.get(at(c)) > 0));
+    const evLanes = lanes.filter((l) => l.kind === "ev");
+    const loose = cols.some((c) => Number(c.ev) > 0 && !evLanes.some((l) => l.hours.get(at(c)) > 0));
+    if (loose) {
+      const hours = new Map(cols.filter((c) => Number(c.ev) > 0 && !evLanes.some((l) => l.hours.get(at(c)) > 0))
+        .map((c) => [at(c), Number(c.ev)]));
+      lanes.push({ slug: "", name: t.evCharging, color: "#58a6ff", kind: "ev", hours, plain: true });
+    }
+    cols.forEach((c) => {
+      c.devs = lanes.filter((l) => l.hours.get(at(c)) > 0)
+        .map((l) => ({ name: l.name, color: l.color, kind: l.kind, kwh: l.hours.get(at(c)), plain: l.plain }));
+    });
+    return lanes;
+  }
+
+  // A column's lane marks: one row per lane, empty where it has none.
+  _laneMarks(lanes, c) {
+    if (!lanes.length) return "";
+    const ms = new Date(c.start).getTime();
+    return `<span class="np-lanes">${lanes.map((l) => (l.hours.get(ms) > 0
+      ? `<i style="background:${l.color}"></i>` : "<i class=\"none\"></i>")).join("")}</span>`;
+  }
+
+  _laneLegend(t, lanes) {
+    return lanes.map((l) => {
+      const text = l.plain ? this._esc(l.name)
+        : l.kind === "eco" ? this._eco(t.laneEco.replace("{name}", this._esc(l.name)))
+          : t.laneEv.replace("{name}", this._esc(l.name));
+      return `<span><i class="dot lane" style="background:${l.color}"></i>${text}</span>`;
+    }).join("");
   }
 
   _statusId(d) {
@@ -2477,9 +2574,20 @@ class PowerPilotPanel extends HTMLElement {
     // Planned EV charging, also without Details (v0.30.0).
     // What the battery sells this hour with the plan (v0.43.0).
     if (!col.past && Number(col.batSold) > 0) parts.push(`<span class="act a-sell">${t.batterySold.replace("{kwh}", this._num(Number(col.batSold), 1))}</span>`);
-    if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
-    // A heat pump goes to Eco this hour (v0.35.0).
-    if (!col.past && col.eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
+    if (Array.isArray(col.devs)) {
+      // Each device's mark this hour, with its colour (v0.50.0).
+      col.devs.forEach((m) => {
+        const name = this._esc(m.name);
+        const text = m.plain ? `${t.evHour} ${this._num(Number(m.kwh), 1)} kWh`
+          : m.kind === "eco" ? this._eco(t.laneEco.replace("{name}", name))
+            : t.laneEvHour.replace("{name}", name).replace("{kwh}", this._num(Number(m.kwh), 1));
+        parts.push(`<span class="dev-mark"><i style="background:${m.color}"></i>${text}</span>`);
+      });
+    } else {
+      if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
+      // A heat pump goes to Eco this hour (v0.35.0).
+      if (!col.past && col.eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
+    }
     parts.push(`<span class="hint xp">${t.tapHint}</span>`);
     return parts.join("");
   }
@@ -2499,8 +2607,14 @@ class PowerPilotPanel extends HTMLElement {
     return t.waitPrices.replace("{sensor}", sensor);
   }
 
-  // The thin strip under a past bar: what the battery really did, with a red
-  // edge when that did not follow the plan (v0.30.0).
+  // The price lines follow the bars' own area (v0.50.0): below the outcome
+  // row and above the device rows.
+  _gridInset(top, lanes) {
+    return `top:${8 + (top ? NP_TOP_PX : 0)}px;bottom:${18 + lanes * NP_LANE_PX}px`;
+  }
+
+  // The thin strip above a past bar (under it v0.30.0-v0.49.0): what the
+  // battery really did, with a red edge when that did not follow the plan.
   _outcomeStrip(t, c) {
     const cls = ["np-outcome", c.actual ? `a-${c.actual}` : "", c.followed === false ? "miss" : ""]
       .filter(Boolean).join(" ");
@@ -2543,6 +2657,10 @@ class PowerPilotPanel extends HTMLElement {
     this._cols = { cols, unit };
 
     const step = cols.length > 24 ? 4 : 3;
+    // Followed above the bars, controlled below (v0.50.0): the outcome
+    // strip (Details) has a row on top, each device a row underneath.
+    const lanes = this._chartLanes(t, cols);
+    const top = this._details && planned;
     const bars = cols.map((c, idx) => {
       const has = this._hasPrice(c.price);
       const h = has ? Math.round(pct(Number(c.price))) : 100;
@@ -2561,15 +2679,12 @@ class PowerPilotPanel extends HTMLElement {
         isNow ? "now" : "",
       ].filter(Boolean).join(" ");
       const label = idx % step === 0 ? this._hourLabel(c.start) : "";
-      const outcome = this._details && planned
-        ? this._outcomeStrip(t, c) : "";
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
-          <div class="${cls}" style="height:${h}%"></div>
-          ${Number(c.ev) > 0 ? `<i class="np-ev"></i>` : ""}
-          ${c.eco ? `<i class="np-eco"></i>` : ""}
-          ${outcome}
+          ${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
+          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>
+          ${this._laneMarks(lanes, c)}
           <span class="np-tick">${label}</span>
         </div>`;
     }).join("");
@@ -2601,14 +2716,12 @@ class PowerPilotPanel extends HTMLElement {
     const legend = planned
       ? this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
-        + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
-        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(t.ecoMark)}</span>` : "")
+        + this._laneLegend(t, lanes)
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
         + (this._details ? this._stripLegend(t) : "")
         + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`
-        + (cols.some((c) => Number(c.ev) > 0) ? `<span><i class="dot ev"></i>${t.evCharging}</span>` : "")
-        + (cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(t.ecoMark)}</span>` : "")
+        + this._laneLegend(t, lanes)
         + this._unknownLegend(t, cols);
 
     let summary = "";
@@ -2651,7 +2764,7 @@ class PowerPilotPanel extends HTMLElement {
         ${summary}
         <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
         <div class="np-chart${this._details ? " detailed" : ""}">
-          <div class="np-grid" aria-hidden="true">${axis}${socLine}</div>
+          <div class="np-grid" aria-hidden="true" style="${this._gridInset(top, lanes.length)}">${axis}${socLine}</div>
           ${bars}
         </div>
         <div class="np-legend xp">${legend}</div>
@@ -2787,12 +2900,11 @@ class PowerPilotPanel extends HTMLElement {
         has ? "" : "unknown",
       ].filter(Boolean).join(" ");
       const label = idx % 3 === 0 ? this._hourLabel(c.start) : "";
-      const outcome = planned ? this._outcomeStrip(t, c) : "";
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
-          <div class="${cls}" style="height:${h}%"></div>
-          ${outcome}
+          ${planned ? `<span class="np-top">${this._outcomeStrip(t, c)}</span>` : ""}
+          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>
           <span class="np-tick">${label}</span>
         </div>`;
     }).join("");
@@ -2812,7 +2924,7 @@ class PowerPilotPanel extends HTMLElement {
         ${this._dayNav(t)}
         <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
         <div class="np-chart detailed">
-          <div class="np-grid" aria-hidden="true">${axis}</div>
+          <div class="np-grid" aria-hidden="true" style="${this._gridInset(planned, 0)}">${axis}</div>
           ${bars}
         </div>
         <div class="np-legend xp">${legend}</div>
@@ -3871,7 +3983,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // A heat pump's schedule as a price chart (v0.31.0): run hours filled
   // purple (yellow on solar), hours held back by the outdoor limit outlined.
-  _hpChart(t, a) {
+  _hpChart(t, a, color = null) {
     const h = t.hp;
     // Control: "Will run"; Shadow: "Would run" (v0.39.0).
     const runLabel = a.mode === "control" ? h.legendWillRun : h.legendRun;
@@ -3882,7 +3994,7 @@ class PowerPilotPanel extends HTMLElement {
       const blocked = usesSchedule && !run && Number(hour.scheduled) > 0;
       const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
       return {
-        start: hour.start, price: hour.price, kind, eco: hour.eco === true,
+        start: hour.start, price: hour.price, kind, eco: hour.eco === true, ecoColor: color,
         planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? runLabel : kind === "blocked" ? h.legendBlocked : "",
       };
     });
@@ -3891,7 +4003,7 @@ class PowerPilotPanel extends HTMLElement {
       usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
       has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
-      cols.some((c) => c.eco) ? `<span><i class="dot eco"></i>${this._eco(h.legendEco)}</span>` : "",
+      cols.some((c) => c.eco) ? `<span><i class="dot eco"${color ? ` style="background:${color}"` : ""}></i>${this._eco(h.legendEco)}</span>` : "",
       this._unknownLegend(t, cols),
     ].join("");
     return this._planChart(t, cols, legend);
@@ -3942,7 +4054,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
           <div class="${cls}" style="height:${height}%"></div>
-          ${c.eco ? `<i class="np-eco"></i>` : ""}
+          ${c.eco ? `<i class="np-eco"${c.ecoColor ? ` style="background:${c.ecoColor}"` : ""}></i>` : ""}
           ${idx === readyIdx ? `<div class="np-ready${readyIdx > cols.length * 0.7 ? " flip" : ""}"
             style="left:calc(${(readyFrac * 100).toFixed(1)}% - ${readyFrac === 0 ? 2.5 : readyFrac === 1 ? -0.5 : 1}px)"
             aria-hidden="true"><span>${ready.label}</span></div>` : ""}
@@ -4122,7 +4234,7 @@ class PowerPilotPanel extends HTMLElement {
     if (a.mode === "read" || !Array.isArray(a.hours) || !a.hours.length) {
       return `<div class="card"><h2>${h.title}</h2><p class="muted">${h.readNote}</p></div>`;
     }
-    const chart = this._hpChart(t, a);
+    const chart = this._hpChart(t, a, this._deviceColor(d));
     const reason = h.reasons[a.reason] || "";
     return `
       <div class="card">
@@ -4162,6 +4274,7 @@ class PowerPilotPanel extends HTMLElement {
           const run = this._plannedRun(t, d);
           return `
           <button class="device-row" data-open-device="${this._esc(d.slug)}">
+            ${this._colorDot(d)}
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)}
@@ -4202,7 +4315,7 @@ class PowerPilotPanel extends HTMLElement {
       if (a.schedule_used === false) {
         // Eco only (v0.41.0): it runs every hour; show the Eco hours.
         if (!ecoText) return null;
-        return { text: ecoText, strip: this._miniStrip(a.hours.map((x) => [x.start, x.eco ? 1 : 0]), "eco") };
+        return { text: ecoText, strip: this._miniStrip(a.hours.map((x) => [x.start, x.eco ? 1 : 0]), "eco", this._deviceColor(d)) };
       }
       const next = a.hours.find((x) => Number(x.run) > 0);
       const total = `${this._num(Number(a.planned_hours) || 0, 1)} h · ${h.plannedUntil
@@ -4229,7 +4342,7 @@ class PowerPilotPanel extends HTMLElement {
       for (let k = Math.floor(start.getTime() / 3600e3); k <= last && cells.length < 48; k++) {
         cells.push([new Date(k * 3600e3).toISOString(), set.has(k) ? 1 : 0]);
       }
-      return { text, strip: this._miniStrip(cells, "ev") };
+      return { text, strip: this._miniStrip(cells, "ev", this._deviceColor(d)) };
     }
     if (d.type === "car") {
       // A car (v0.17.0): its level and the charger it is on.
@@ -4329,6 +4442,7 @@ class PowerPilotPanel extends HTMLElement {
       return `
         <div class="auto-row${on ? "" : " off"}">
           <button class="device-row" data-open-device="${this._esc(d.slug)}">
+            ${this._colorDot(d)}
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
@@ -4455,9 +4569,10 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  _miniStrip(cells, kind) {
+  // ``color`` (v0.50.0): the device's colour for the hours it marks.
+  _miniStrip(cells, kind, color) {
     return `<span class="mini${kind ? ` ${kind}` : ""}">${cells.map(([, run]) =>
-      `<i style="opacity:${run > 0 ? Math.max(0.35, run) : 1}" class="${run > 0 ? "on" : ""}"></i>`).join("")}</span>`;
+      `<i style="opacity:${run > 0 ? Math.max(0.35, run) : 1}${run > 0 && color ? `;background:${color}` : ""}" class="${run > 0 ? "on" : ""}"></i>`).join("")}</span>`;
   }
 
   // "Fri 24:00" for the end of the plan (midnight reads as 24:00 of the day before).
@@ -4992,6 +5107,18 @@ const STYLE = `
   .np-col.sel .np-bar { outline: 2px solid var(--pp-purple); outline-offset: 1px; }
   .np-col.sel .np-bar.now { outline-color: var(--primary-text-color); }
   .np-outcome { display: block; height: 4px; margin-top: 3px; border-radius: 2px; }
+  /* v0.50.0: followed above the bars, controlled below. */
+  .np-barbox { flex: 1 1 auto; min-height: 0; display: flex; align-items: flex-end; }
+  .np-top { flex: none; height: 10px; display: flex; flex-direction: column; justify-content: flex-start; }
+  .np-top .np-outcome, .np-top .np-outcome.miss { margin-top: 0; }
+  .np-lanes { flex: none; display: flex; flex-direction: column; }
+  .np-lanes i { display: block; height: 3px; margin-top: 2px; border-radius: 2px; }
+  .np-lanes i.none { background: none; }
+  .dot.lane { height: 3px; width: 14px; vertical-align: 2px; }
+  .dev-mark i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  .cdot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-background-color, #000) 60%, transparent); }
+  .cdot.none { background: none; box-shadow: none; }
   .np-outcome.a-charge { background: var(--pp-purple); }
   .np-outcome.a-solar { background: var(--pp-solar); }
   .np-outcome.a-discharge { background: var(--pp-green); }

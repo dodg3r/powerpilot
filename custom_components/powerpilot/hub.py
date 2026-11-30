@@ -241,6 +241,8 @@ class Device:
         self.slug: str = config[CONF_DEVICE_SLUG]
         self.name: str = config[CONF_DEVICE_NAME]
         self.type: str = config[CONF_DEVICE_TYPE]
+        # The device's colour on the page (v0.50.0), heat pumps and chargers.
+        self.color: str | None = config.get("color")
         self.reader: HeatPumpReader = (
             HeatPumpReader(hass, config)
             if self.type == DEVICE_TYPE_HEAT_PUMP

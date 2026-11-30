@@ -80,7 +80,8 @@
           "heat_pump_power": "Effekt",
           "heat_pump_energy": "Energimätare",
           "heat_pump_eco_control": "Eco-styrning (för Styra)",
-          "heat_pump_power_control": "På/av-styrning (för Styra)"
+          "heat_pump_power_control": "På/av-styrning (för Styra)",
+          "color": "Färg"
         },
         "data_description": {
           "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
@@ -90,7 +91,8 @@
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
           "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
-          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
+          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco.",
+          "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },
       "device_ev_charger": {
@@ -113,7 +115,8 @@
           "charger_current_l3": "Laddarens ström L3 (valfri)",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
-          "charger_max_a": "Högsta ström (A)"
+          "charger_max_a": "Högsta ström (A)",
+          "color": "Färg"
         },
         "data_description": {
           "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas för sig. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
@@ -132,7 +135,8 @@
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
           "charger_min_a": "Oftast 6.",
-          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16."
+          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16.",
+          "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },
       "device_other": {
@@ -312,7 +316,8 @@
           "heat_pump_power": "Effekt",
           "heat_pump_energy": "Energimätare",
           "heat_pump_eco_control": "Eco-styrning (för Styra)",
-          "heat_pump_power_control": "På/av-styrning (för Styra)"
+          "heat_pump_power_control": "På/av-styrning (för Styra)",
+          "color": "Färg"
         },
         "data_description": {
           "heat_pump_running": "En brytare, binärsensor eller sensor som visar om värmepumpen går. Textlägen som heating/idle och tal (över 0 = går, t.ex. kompressorfrekvens) fungerar också.",
@@ -322,7 +327,8 @@
           "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
           "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
-          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco."
+          "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco.",
+          "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },
       "device_ev_charger": {
@@ -345,7 +351,8 @@
           "charger_current_l3": "Laddarens ström L3 (valfri)",
           "charger_phases": "Faser",
           "charger_min_a": "Lägsta ström (A)",
-          "charger_max_a": "Högsta ström (A)"
+          "charger_max_a": "Högsta ström (A)",
+          "color": "Färg"
         },
         "data_description": {
           "device_power": "* Den här eller energimätaren behövs. W eller kW. En sensor med attributen L1, L2 och L3 (som OCPP:s Power Active Import) ger varje fas för sig. En laddare med en sensor per fas: L1 här, L2 och L3 direkt nedanför (summeras). Utan den räknas effekten fram från energimätaren.",
@@ -364,7 +371,8 @@
           "charger_current_l3": "Valfri.",
           "charger_phases": "1 eller 3.",
           "charger_min_a": "Oftast 6.",
-          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16."
+          "charger_max_a": "Det laddaren och dess säkring klarar, t.ex. 16.",
+          "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },
       "device_other": {

@@ -129,6 +129,13 @@ from .const import (
 )
 from .grid_energy import energy_dashboard_grid
 from .price import WEEKDAY_KEYS, price_settings
+from .device_colors import (
+    COLOR_NAMES,
+    COLOR_TYPES,
+    CONF_DEVICE_COLOR,
+    free_color,
+    valid_color,
+)
 from .devices import (
     clean_device,
     device_errors,
@@ -201,6 +208,12 @@ _LABELS = {
         "no_cars": "No cars yet. Without a car the charger charges the guest.",
         "generic": "Generic (1 A steps, lowers the current while charging)",
         "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stop, set, start to lower)",
+        "color_orange": "Orange",
+        "color_pink": "Pink",
+        "color_blue": "Blue",
+        "color_sand": "Sand",
+        "color_lime": "Lime",
+        "color_grey": "Grey",
         "fuse_adjust": "Show and limit the chargers",
         "fuse_display": "Only show (the chargers are not limited)",
         "fuse_none": "Off",
@@ -226,6 +239,12 @@ _LABELS = {
         "no_cars": "Inga bilar än. Utan bil laddar laddaren gästen.",
         "generic": "Generisk (steg om 1 A, sänker strömmen under laddning)",
         "tuya": "Tuya (6, 8, 10, 13, 16, 20, 24, 32 A; stopp, ändra, start för att sänka)",
+        "color_orange": "Orange",
+        "color_pink": "Rosa",
+        "color_blue": "Blå",
+        "color_sand": "Sand",
+        "color_lime": "Lime",
+        "color_grey": "Grå",
         "fuse_adjust": "Visa och begränsa laddarna",
         "fuse_display": "Bara visa (laddarna begränsas inte)",
         "fuse_none": "Av",
@@ -592,10 +611,14 @@ def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
 
 
 def device_entities_schema(
-    device_type: str, current: dict | None = None, labels: dict | None = None
+    device_type: str,
+    current: dict | None = None,
+    labels: dict | None = None,
+    color: str | None = None,
 ) -> vol.Schema:
     """The entities (and for a battery its fixed facts) of a device type,
-    prefilled with the current mapping."""
+    prefilled with the current mapping. Heat pumps and EV chargers start
+    with their colour (v0.50.0; ``color`` = the free one for a new device)."""
     current = current or {}
     fields: dict[Any, Any] = {}
     legacy_phases = bool(current.get(CONF_BATTERY_PHASE_POWERS[0]))
@@ -634,6 +657,18 @@ def device_entities_schema(
                 )
             )
         )
+    # Last: the device's colour on the page (v0.50.0).
+    if device_type in COLOR_TYPES:
+        value = valid_color(current.get(CONF_DEVICE_COLOR)) or valid_color(color) or COLOR_NAMES[0]
+        fields[vol.Required(CONF_DEVICE_COLOR, default=value)] = selector.SelectSelector(
+            selector.SelectSelectorConfig(
+                options=[
+                    {"value": c, "label": (labels or {}).get(f"color_{c}", c)}
+                    for c in COLOR_NAMES
+                ],
+                mode=selector.SelectSelectorMode.DROPDOWN,
+            )
+        )
     return vol.Schema(fields)
 
 
@@ -653,6 +688,8 @@ def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict,
         default = _BATTERY_NUMBERS[key][0]
         value = user_input.get(key)
         data[key] = float(default if value is None else value)
+    if device_type in COLOR_TYPES:
+        data[CONF_DEVICE_COLOR] = valid_color(user_input.get(CONF_DEVICE_COLOR))
     return data, device_errors(device_type, data)
 
 
@@ -778,6 +815,8 @@ class _DeviceSteps:
                 device = clean_device(
                     {**pending, CONF_DEVICE_SLUG: slug, **entities}
                 )
+                if device_type in COLOR_TYPES and not device.get(CONF_DEVICE_COLOR):
+                    device[CONF_DEVICE_COLOR] = free_color(devices, skip=self._editing)
                 if self._editing is None:
                     devices.append(device)
                 else:
@@ -787,7 +826,12 @@ class _DeviceSteps:
             current = user_input
         return self.async_show_form(
             step_id=f"device_{device_type}",
-            data_schema=device_entities_schema(device_type, current, _labels(self.hass)),
+            data_schema=device_entities_schema(
+                device_type,
+                current,
+                _labels(self.hass),
+                free_color(devices, skip=self._editing),
+            ),
             errors=errors,
             description_placeholders={"name": pending.get(CONF_DEVICE_NAME, "")},
         )

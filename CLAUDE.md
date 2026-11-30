@@ -249,6 +249,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   changes left alone, given back only when PowerPilot turned it off, kept
   in the history store under `power`). The hub runs it after Eco
   (`_control_power`); a failure sends the `heat_pump_power` notice
+- `device_colors.py` — pure (v0.50.0): each heat pump's and EV charger's
+  colour on the page (`PALETTE`, `free_color`, `assign_colors`)
 - `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
@@ -327,6 +329,31 @@ PR, merge when CI is green. The maintainer creates the tag and the GitHub
 release (release notes in English).
 
 ## Changelog
+
+### v0.50.0
+- **Followed above the bars, controlled below** (the maintainer's request):
+  in the Overview's price chart the thin outcome strip (what the battery
+  did, red edge when it did not follow the plan) moved from under each past
+  bar to a row above the bars, still only with Details. A past day's chart
+  has it above too. Under the bars is now only what PowerPilot controls or
+  plans: each device's Eco hours and planned charging.
+- **Each heat pump and EV charger has its own colour** (pure
+  `device_colors.py`): six colours that leave out the ones the chart
+  already uses (orange, pink, blue, sand, lime, grey). A new device gets
+  the first colour no other device has; setups from before v0.50.0 get
+  theirs in list order (`assign_colors` in `devices_from_config`). It can
+  be changed under Configure -> Devices (the device's last field
+  `color`, EN / SV). `sensor.powerpilot_house` `devices` has `color`.
+- Page: a coloured dot left of the device's name in Automation and
+  Devices; under the price chart's bars one row per device in its colour
+  and in the device list's order (`_deviceLanes`), so marks in the same
+  hour never overlap; the legend names each row ("Heat pump: Eco",
+  "Garage: charging") and tapping an hour lists each device with its dot.
+  The device rows' small strips and the heat pump tab's Eco marks use the
+  device's colour. The word "Eco" stays green. EV charging the battery
+  plan counts from a linked charge plan sensor without a lane keeps a
+  blue row. The price lines follow the bars' own area. EN / SV.
+- Tests: NEW `tests/test_v0500_device_colors.py`.
 
 ### v0.49.0
 - FIX: **the hour 23-24 lost its price every night.** At midnight the price
