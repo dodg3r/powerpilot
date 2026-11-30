@@ -223,6 +223,7 @@ const TEXT = {
     day: {
       today: "Today",
       yesterday: "Yesterday",
+      tomorrow: "Tomorrow",
       prev: "Previous day",
       next: "Next day",
       backToday: "Back to today",
@@ -747,6 +748,7 @@ const TEXT = {
     day: {
       today: "I dag",
       yesterday: "I går",
+      tomorrow: "I morgon",
       prev: "Föregående dag",
       next: "Nästa dag",
       backToday: "Tillbaka till i dag",
@@ -1241,6 +1243,10 @@ class PowerPilotPanel extends HTMLElement {
     // The day the price chart and Bought and sold show (v0.24.0): null is
     // today (live), else "YYYY-MM-DD"; past days are fetched once and kept.
     this._day = null;
+    // The live price chart on tomorrow's page (v0.54.0), only while
+    // tomorrow's prices are out; the other cards stay on today.
+    this._priceTomorrow = false;
+    this._tomorrowOk = false;
     this._days = {};
     this._key = "";
     this.attachShadow({ mode: "open" });
@@ -1743,6 +1749,9 @@ class PowerPilotPanel extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("[data-day-today]").forEach((node) => {
       node.addEventListener("click", () => this._shiftDay(0));
+    });
+    this.shadowRoot.querySelectorAll("[data-tomorrow]").forEach((node) => {
+      node.addEventListener("click", () => this._showTomorrow(node.dataset.tomorrow === "1"));
     });
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
@@ -2552,10 +2561,10 @@ class PowerPilotPanel extends HTMLElement {
     const now = nowHour.getTime();
     const planHours = plan && Array.isArray(plan.attributes.hours) ? plan.attributes.hours : [];
     if (planHours.length) {
-      const keep = this._details ? 12 : 3;
+      // Every past hour the plan kept (24 h); the chart keeps today's
+      // (v0.54.0, was the last 3, or 12 with Details).
       const history = (Array.isArray(plan.attributes.history) ? plan.attributes.history : [])
         .filter((h) => new Date(h.start).getTime() < now)
-        .slice(-keep)
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
           actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed, lasted: h.lasted_longer,
@@ -2714,12 +2723,60 @@ class PowerPilotPanel extends HTMLElement {
       + `<span><i class="dot miss"></i>${t.missLegend}</span>`;
   }
 
+  // The live chart as whole calendar days (v0.54.0): today from 00 to 24,
+  // its past hours dimmed with what really happened, and tomorrow on its
+  // own page once its prices are out. The plan still runs over every known
+  // hour; only the view is cut. A past hour the plan did not keep takes its
+  // price from the price sensor's ``earlier``; an hour without a price is
+  // the hatched "not known yet" bar.
+  _dayFrame(price, all, tomorrow) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    if (tomorrow) start.setDate(start.getDate() + 1);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    const byMs = new Map(all.map((c) => [new Date(c.start).getTime(), c]));
+    const earlier = new Map((price && Array.isArray(price.attributes.earlier) ? price.attributes.earlier : [])
+      .map((h) => [new Date(h.start).getTime(), h]));
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const cols = [];
+    // Hour by hour in real time, so a DST day gets its 23 or 25 hours.
+    for (let ms = start.getTime(); ms < end.getTime(); ms += 3600000) {
+      const known = byMs.get(ms);
+      if (known) { cols.push(known); continue; }
+      const e = earlier.get(ms);
+      const iso = new Date(ms).toISOString();
+      cols.push(e
+        ? { start: e.start, price: e.price, sell: e.sell, past: true }
+        : { start: iso, price: null, past: ms < nowHour.getTime() });
+    }
+    return cols;
+  }
+
+  // Whether the live columns reach into tomorrow with a price (v0.54.0).
+  _hasTomorrow(all) {
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() + 1);
+    const end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return all.some((c) => {
+      const ms = new Date(c.start).getTime();
+      return ms >= start.getTime() && ms < end.getTime() && this._hasPrice(c.price);
+    });
+  }
+
   _priceCard(t, price, plan) {
-    const { cols, planned } = this._columns(price, plan);
+    const live = this._columns(price, plan);
+    const planned = live.planned;
+    this._tomorrowOk = this._hasTomorrow(live.cols);
+    if (!this._tomorrowOk) this._priceTomorrow = false;
+    const cols = live.cols.length ? this._dayFrame(price, live.cols, this._priceTomorrow) : [];
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
     const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     if (!known.length) {
-      return `<div class="card"><h2>${t.price}</h2>${this._dayNav(t)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
+      return `<div class="card"><h2>${t.price}</h2>${this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     }
     const min = Math.min(...known);
     const max = Math.max(...known);
@@ -2822,13 +2879,12 @@ class PowerPilotPanel extends HTMLElement {
 
     const current = price && !["unknown", "unavailable"].includes(price.state)
       ? this._num(Number(price.state), 2) : "–";
-    const pa = price ? price.attributes : {};
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const details = this._details ? `
       <div class="stats">
-        ${stat(t.min, this._priceText(pa.min, ""))}
-        ${stat(t.avg, this._priceText(pa.average, ""))}
-        ${stat(t.max, this._priceText(pa.max, ""))}
+        ${stat(t.min, this._priceText(min, ""))}
+        ${stat(t.avg, this._priceText(known.reduce((x, y) => x + y, 0) / known.length, ""))}
+        ${stat(t.max, this._priceText(max, ""))}
         ${plan && this._hasPrice(a.saving) ? stat(t.saving, this._priceText(a.saving, unit.split("/")[0])) : ""}
         ${plan && this._hasPrice(a.load_kw) ? stat(t.load, `${this._num(Number(a.load_kw), 1)} kW`) : ""}
         ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
@@ -2841,7 +2897,7 @@ class PowerPilotPanel extends HTMLElement {
           <h2>${t.price}</h2>
           <div class="price-now"><b>${current}</b> ${unit}</div>
         </div>
-        ${this._dayNav(t)}
+        ${this._dayNav(t, true)}
         ${summary}
         <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
         <div class="np-chart${this._details ? " detailed" : ""}">
@@ -2878,10 +2934,19 @@ class PowerPilotPanel extends HTMLElement {
       next = this._isoDay(base) >= this._isoDay(new Date()) ? null : this._isoDay(base);
     }
     this._day = next;
+    this._priceTomorrow = false;
     this._sel = null;
     this._key = "";
     this._render();
     if (next) this._loadDay(next);
+  }
+
+  // The live price chart between today and tomorrow (v0.54.0).
+  _showTomorrow(on) {
+    this._priceTomorrow = Boolean(on && this._tomorrowOk);
+    this._sel = null;
+    this._key = "";
+    this._render();
   }
 
   async _loadDay(day) {
@@ -2916,10 +2981,29 @@ class PowerPilotPanel extends HTMLElement {
     return d.toLocaleDateString(lang, opts);
   }
 
-  _dayNav(t) {
+  // ``price`` (v0.54.0): the live price chart's nav, which also steps
+  // from today to tomorrow when tomorrow's prices are out. The other cards
+  // stay on today.
+  _dayNav(t, price = false) {
     const oldest = new Date();
     oldest.setDate(oldest.getDate() - DAYS_BACK);
     const atOldest = this._day && this._day <= this._isoDay(oldest);
+    if (price && !this._day && this._priceTomorrow) {
+      return `
+      <div class="day-nav">
+        <button class="day-step" data-tomorrow="0" aria-label="${t.day.prev}" title="${t.day.prev}">‹</button>
+        <button class="day-label" data-tomorrow="0" title="${t.day.backToday}">${t.day.tomorrow}</button>
+        <button class="day-step" aria-label="${t.day.next}" title="${t.day.next}" disabled>›</button>
+      </div>`;
+    }
+    if (price && !this._day && this._tomorrowOk) {
+      return `
+      <div class="day-nav">
+        <button class="day-step" data-day-step="-1" aria-label="${t.day.prev}" title="${t.day.prev}">‹</button>
+        <span class="day-label">${t.day.today}</span>
+        <button class="day-step" data-tomorrow="1" aria-label="${t.day.next}" title="${t.day.next}">›</button>
+      </div>`;
+    }
     return `
       <div class="day-nav">
         <button class="day-step" data-day-step="-1" aria-label="${t.day.prev}" title="${t.day.prev}"${atOldest ? " disabled" : ""}>‹</button>

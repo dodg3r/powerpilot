@@ -360,6 +360,26 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.54.0
+- **The price chart shows whole calendar days** (the maintainer's
+  request): "Today" was a rolling window (the last 3 past hours, 12 with
+  Details, then every known hour into tomorrow), so it lacked the
+  morning and ran into tomorrow. Today is now 00-24: the past hours are
+  dimmed and show what really happened (the plan's kept hours with their
+  outcome strip; hours the plan did not keep take their price from the
+  price sensor; hours without a price are the hatched "not known yet"
+  bars), the hours ahead show the plan. Once tomorrow's prices are out
+  the forward arrow opens **Tomorrow** (I morgon) on its own page, 00-24;
+  the back arrow from today still steps to past days. A DST day has its
+  23 or 25 hours. Only the view is cut: the battery plan, Eco hours and
+  charge plans still run over every known hour. Min / average / max under
+  Details are the shown day's. The other cards' day arrows are unchanged
+  (they stay on today). EN / SV.
+- `sensor.powerpilot_price` has a new attribute `earlier` (the known
+  hours of the 24 before the current one: `start`, `price`, `sell`; not
+  recorded), pure `price.earlier_hours`.
+- Tests: NEW `tests/test_v0540_price_day.py`.
+
 ### v0.53.0
 - **Dashboard cards** (the maintainer's request): PowerPilot's own cards
   for any dashboard, under Add card as "PowerPilot …":

@@ -47,6 +47,9 @@ class PriceSnapshot:
     unit: str | None = None
     source: str = "not_mapped"
     hours: list[dict] = field(default_factory=list)  # {start, price, level}
+    # The hours of the last day before the current one (v0.54.0), so the
+    # price chart can show today from midnight: {start, price[, sell]}.
+    earlier: list[dict] = field(default_factory=list)
     minimum: float | None = None
     maximum: float | None = None
     average: float | None = None
@@ -87,7 +90,28 @@ def build_snapshot(
         }
         for start, price in upcoming
     ]
+    snapshot.earlier = earlier_hours(prices, current_hour, sell)
     return snapshot
+
+
+def earlier_hours(
+    prices: dict[datetime, float],
+    current_hour: datetime,
+    sell: dict[datetime, float] | None = None,
+) -> list[dict]:
+    """The known hours of the 24 before the current one (v0.54.0), oldest
+    first. The page keeps those of the local calendar day."""
+    sell = sell or {}
+    since = current_hour - timedelta(hours=24)
+    return [
+        {
+            "start": start.isoformat(),
+            "price": price,
+            **({"sell": sell[start]} if start in sell else {}),
+        }
+        for start, price in sorted(prices.items())
+        if since <= start < current_hour
+    ]
 
 
 def keep_known_prices(
