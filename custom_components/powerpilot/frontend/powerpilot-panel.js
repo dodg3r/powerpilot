@@ -54,6 +54,9 @@ const EV_SETTINGS = [
   ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
   ["number", "solar_start_offset"], ["number", "battery_first"], ["sensor", "charged_today"],
   ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"], ["switch", "force"],
+  ["number", "solar_max_amps"], ["number", "solar_drop_delay"], ["number", "spike_delay"],
+  ["number", "import_threshold"], ["switch", "boost_schedule"], ["select", "boost_start"],
+  ["select", "boost_end"], ["switch", "force_auto_off"],
   ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
 ];
 // A car's own settings (v0.28.0): its priority at the main fuse.
@@ -452,7 +455,22 @@ const TEXT = {
       force: "Force charging",
       boostAmps: "Boost current",
       boostTarget: "Boost target",
-      controlsNote: "Stop charging overrides everything. Force charging charges at the highest current. Boost charges at its own current until it reaches its target, then turns itself off.",
+      controlsNote: "Stop charging overrides everything. Force charging charges at the highest current. Boost charges at its own current until it reaches its target, then turns itself off. Boost also turns off when the car is unplugged. Stop and Force are never on at the same time.",
+      boostSchedule: "Boost schedule",
+      boostScheduleNote: "Every day between these times Boost charges at its current until its target. Unplugging or reaching the target ends that day's window.",
+      boostStart: "From",
+      boostEnd: "Until",
+      forceAutoOff: "Force off at unplug",
+      forceAutoOffNote: "Force charging turns itself off when the car is unplugged.",
+      solarMax: "Solar max current",
+      solarMaxNote: "Solar charging never goes above this current.",
+      solarDrop: "Solar drop delay",
+      solarDropNote: "How long the surplus must stay too low before solar charging lowers or stops.",
+      spikeDelay: "Fast response to sudden load",
+      spikeDelayNote: "When the house suddenly buys power (oven, washing machine) while the sun holds, the current drops in one step after this many seconds. 0 = off.",
+      importThreshold: "Grid import threshold",
+      importThresholdNote: "Buying more than this counts as a sudden load.",
+      handsOff: "Manual: a charge started by hand is left alone; only the main fuse can lower or stop it.",
       week: "Weekly planner",
       weekSub: "EV target and ready time per day · Car ready toggle",
       weekEv: "EV target",
@@ -512,6 +530,7 @@ const TEXT = {
         stop: "stops in {s}", deadband_start: "starts at the lowest current in {s}",
         start_block: "start blocked for {s}",
         settle: "waits for the charger {s}", charger_paused: "paused by the charger",
+        spike: "sudden load, lowers in {s}",
       },
       legendCharge: "Planned charging",
       readSolar: "Planned charging on solar",
@@ -937,7 +956,22 @@ const TEXT = {
       force: "Tvinga laddning",
       boostAmps: "Boostström",
       boostTarget: "Boostmål",
-      controlsNote: "Stoppa laddning går före allt annat. Tvinga laddning laddar med högsta strömmen. Boost laddar med sin egen ström tills målet är nått och stänger sedan av sig själv.",
+      controlsNote: "Stoppa laddning går före allt annat. Tvinga laddning laddar med högsta strömmen. Boost laddar med sin egen ström tills målet är nått och stänger sedan av sig själv. Boost stängs också av när bilen kopplas ur. Stoppa och Tvinga kan aldrig vara på samtidigt.",
+      boostSchedule: "Boostschema",
+      boostScheduleNote: "Varje dag mellan de här tiderna laddar Boost med sin ström tills målet är nått. Urkoppling eller nått mål avslutar dagens fönster.",
+      boostStart: "Från",
+      boostEnd: "Till",
+      forceAutoOff: "Tvinga av vid urkoppling",
+      forceAutoOffNote: "Tvinga laddning stängs av automatiskt när bilen kopplas ur.",
+      solarMax: "Maxström för sol",
+      solarMaxNote: "Solladdningen går aldrig över den här strömmen.",
+      solarDrop: "Fördröjning vid minskad sol",
+      solarDropNote: "Hur länge överskottet måste vara för lågt innan solladdningen sänker eller stoppar.",
+      spikeDelay: "Snabb reaktion på plötslig last",
+      spikeDelayNote: "När huset plötsligt köper el (ugn, tvättmaskin) medan solen håller i sig sänks strömmen i ett steg efter så här många sekunder. 0 = av.",
+      importThreshold: "Gräns för nätköp",
+      importThresholdNote: "Köp över den här gränsen räknas som en plötslig last.",
+      handsOff: "Manuell: en laddning som startats för hand lämnas ifred, bara huvudsäkringen kan sänka eller stoppa den.",
       week: "Veckoplanerare",
       weekSub: "Mål och klartid för bilen per dag · Bil klar",
       weekEv: "Bilens mål",
@@ -996,6 +1030,7 @@ const TEXT = {
         stop: "stoppar om {s}", deadband_start: "startar på lägsta ström om {s}",
         start_block: "start spärrad i {s}",
         settle: "väntar in laddaren {s}", charger_paused: "pausad av laddaren",
+        spike: "plötslig last, sänker om {s}",
       },
       trip: "stopp",
       legendCharge: "Planerad laddning",
@@ -3641,6 +3676,27 @@ class PowerPilotPanel extends HTMLElement {
           ${this._switchButton(id("switch", "force"), e.force, "red")}
         </div>
         <p class="muted small xp">${e.controlsNote}</p>
+        ${this._hass.states[id("switch", "boost_schedule")] ? `
+        <div class="setting">
+          <span class="setting-name">${e.boostSchedule}</span>
+          ${this._switchButton(id("switch", "boost_schedule"), e.boostSchedule, "amber")}
+        </div>
+        ${this._hass.states[id("switch", "boost_schedule")].state === "on" ? `
+        <div class="setting">
+          <span class="setting-name">${e.boostStart}</span>
+          ${this._timeSelect(id("select", "boost_start"), e.boostStart)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${e.boostEnd}</span>
+          ${this._timeSelect(id("select", "boost_end"), e.boostEnd)}
+        </div>` : ""}
+        <p class="muted small xp">${e.boostScheduleNote}</p>` : ""}
+        ${this._hass.states[id("switch", "force_auto_off")] ? `
+        <div class="setting">
+          <span class="setting-name">${e.forceAutoOff}</span>
+          ${this._switchButton(id("switch", "force_auto_off"), e.forceAutoOff)}
+        </div>
+        <p class="muted small xp">${e.forceAutoOffNote}</p>` : ""}
       </div>
       ${this._weeklyPlanner(t, d)}
       <div class="card">
@@ -3680,6 +3736,14 @@ class PowerPilotPanel extends HTMLElement {
           ${this._stepper(t, id("number", "solar_start_offset"), 1)}
         </div>
         <p class="muted small xp">${e.solarStartNote}</p>` : ""}
+        ${[["solar_max_amps", e.solarMax, e.solarMaxNote], ["solar_drop_delay", e.solarDrop, e.solarDropNote],
+           ["spike_delay", e.spikeDelay, e.spikeDelayNote], ["import_threshold", e.importThreshold, e.importThresholdNote]]
+          .filter(([k]) => this._hass.states[id("number", k)]).map(([k, name, note]) => `
+        <div class="setting">
+          <span class="setting-name">${name}</span>
+          ${this._stepper(t, id("number", k), 0)}
+        </div>
+        <p class="muted small xp">${note}</p>`).join("")}
         ${this._hass.states[id("number", "battery_first")] ? `
         <div class="setting">
           <span class="setting-name">${e.batteryFirst}</span>
@@ -3937,6 +4001,7 @@ class PowerPilotPanel extends HTMLElement {
     if (a.solar_pending && e.pending[a.solar_pending]) {
       parts.push(e.pending[a.solar_pending].replace("{s}", `${this._num(Number(a.solar_pending_s) || 0, 0)} s`));
     }
+    if (a.hands_off) parts.push(e.handsOff);
     if (a.battery_first_active) {
       parts.push(e.batteryHolds.replace("{soc}", `${this._num(Number(a.battery_first) || 0, 0)} %`));
     }

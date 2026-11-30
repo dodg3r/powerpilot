@@ -27,6 +27,18 @@ Assistant:
   for 120 s and a plug-in for 30 s (``block_start``). While the charger
   itself holds the session (SuspendedEVSE) nothing changes (``hold``).
 
+- v0.48.0 (EV Smart Charger v2.8.0 / v2.29.0 / v2.36.0): the drop delay
+  is a setting (``drop_delay_s``, 30 s), solar charging has a ceiling
+  (``max_a``, 16 A) and a sudden house load (oven, washing machine) gets a
+  fast response: buying more than ``import_threshold_w`` for
+  ``spike_delay_s`` (10 s, 0 = off) while the solar production holds
+  (not a cloud: at least the production when it began less
+  max(300 W, 15 %)) lowers the current in ONE step to what the import
+  leaves (current - (import + 100 W) / volts), or stops below the lowest
+  level. At most once per 30 s, never while waiting for the charger. The
+  import the dead band allows at the lowest level (lowest level less the
+  keep threshold, more with a negative start offset) is not counted.
+
 The caller passes a monotonic time in seconds, so every rule is testable.
 """
 from __future__ import annotations
@@ -44,6 +56,12 @@ DEADBAND_START_S = 120.0  # dead band surplus this long starts at the lowest
 RESTART_BLOCK_S = 120.0  # no new start this long after a stop
 SETTLE_S = 60.0          # no change this long after a status change / own change
 RECONNECT_BLOCK_S = 30.0  # no start this long after a plug-in
+SPIKE_DELAY_S = 10.0     # a sudden load is answered after this long
+SPIKE_MARGIN_W = 100.0   # the fast step down removes this much more
+SPIKE_MIN_INTERVAL_S = 30.0
+SPIKE_SOLAR_TOLERANCE_W = 300.0
+SPIKE_SOLAR_TOLERANCE_RATIO = 0.15
+IMPORT_THRESHOLD_W = 50.0
 
 PENDING_START = "start"
 PENDING_INCREASE = "increase"
@@ -53,6 +71,7 @@ PENDING_DEADBAND = "deadband_start"
 PENDING_BLOCKED = "start_block"
 PENDING_SETTLE = "settle"
 PENDING_HELD = "charger_paused"
+PENDING_SPIKE = "spike"
 
 
 @dataclass(frozen=True)
@@ -135,6 +154,9 @@ class SolarCharge:
         self._deadband_since: float | None = None
         self._blocked_until = 0.0
         self._settle_until = 0.0
+        self._spike_since: float | None = None
+        self._spike_solar: float | None = None
+        self._spike_done_at: float | None = None
 
     def settle(self, now: float, seconds: float = SETTLE_S) -> None:
         """Make no change for ``seconds`` (the charger's readings lag)."""
@@ -162,9 +184,19 @@ class SolarCharge:
         now: float,
         offset_a: float | None = 0.0,
         hold: bool = False,
+        *,
+        max_a: float | None = None,
+        drop_delay_s: float = DROP_DELAY_S,
+        grid_w: float | None = None,
+        solar_w: float | None = None,
+        spike_delay_s: float = SPIKE_DELAY_S,
+        import_threshold_w: float = IMPORT_THRESHOLD_W,
     ) -> SolarDecision:
         start, stop = self.thresholds(offset_a)
         levels = sorted(levels)
+        if max_a is not None and levels:
+            # Solar charging's ceiling (v0.48.0); the lowest level stays.
+            levels = [lv for lv in levels if lv <= max_a + 1e-6] or levels[:1]
         if spare_w is None or not levels:
             # No grid reading: no solar charging.
             self.reset()
@@ -175,8 +207,18 @@ class SolarCharge:
         if hold:
             # The charger holds the session (SuspendedEVSE): keep as is.
             self._up_since = self._down_since = self._deadband_since = None
+            self._spike_since = None
             return SolarDecision(self.amps, round(surplus_a, 2), start, stop,
                                  self.amps, PENDING_HELD, 0)
+        if current > 0 and current not in levels:
+            # The ceiling went down: follow it at once.
+            self.amps = current = _level_at_or_below(current, levels) or levels[0]
+        spike = self._spike(
+            now, current, levels, phases, floor, stop, surplus_a, start,
+            grid_w, solar_w, spike_delay_s, import_threshold_w,
+        )
+        if spike is not None:
+            return spike
 
         def settling(target: int) -> SolarDecision | None:
             """Wait for the charger before a change (timers keep running)."""
@@ -250,9 +292,9 @@ class SolarCharge:
         self._up_since = None
         if self._down_since is None:
             self._down_since = now
-        if now - self._down_since < DROP_DELAY_S:
+        if now - self._down_since < drop_delay_s:
             kind = PENDING_STOP if target == 0 else PENDING_DECREASE
-            return decision(kind, self._down_since, DROP_DELAY_S, target)
+            return decision(kind, self._down_since, drop_delay_s, target)
         wait = settling(target)
         if wait is not None:
             return wait
@@ -264,3 +306,52 @@ class SolarCharge:
             self.amps = max(target, _level_below(current, levels))
         changed()
         return decision(target=target)
+
+    def _spike(
+        self, now: float, current: int, levels: list[int], phases: int,
+        floor: int, stop_a: float, surplus_a: float, start_a: float,
+        grid_w: float | None, solar_w: float | None,
+        delay_s: float, threshold_w: float,
+    ) -> SolarDecision | None:
+        """The fast response to a sudden house load (v0.48.0, EV Smart
+        Charger v2.8.0). Returns a decision when it acts or waits."""
+        volts = max(1, phases) * VOLTAGE
+        # The dead band at the lowest level lets some import through (more
+        # with a negative offset, EV Smart Charger v2.29.0): not a spike.
+        allowance = max(0.0, floor - stop_a) * volts
+        importing = (
+            current > 0 and delay_s > 0 and grid_w is not None
+            and grid_w > threshold_w + allowance
+        )
+        if not importing:
+            self._spike_since = self._spike_solar = None
+            return None
+        if self._spike_since is None:
+            self._spike_since, self._spike_solar = now, solar_w
+        left = delay_s - (now - self._spike_since)
+        if left > 0:
+            return SolarDecision(current, round(surplus_a, 2), start_a, stop_a, current,
+                                 PENDING_SPIKE, max(0, int(left + 0.999)))
+        if now < self._settle_until or (
+            self._spike_done_at is not None and now - self._spike_done_at < SPIKE_MIN_INTERVAL_S
+        ):
+            return None
+        base = self._spike_solar
+        if base is not None and solar_w is not None:
+            if solar_w < base - max(SPIKE_SOLAR_TOLERANCE_W, SPIKE_SOLAR_TOLERANCE_RATIO * base):
+                # The sun went: a cloud, left to the normal drop delay.
+                self._spike_since = self._spike_solar = None
+                return None
+        fit = current - (grid_w - allowance + SPIKE_MARGIN_W) / volts
+        new = _level_at_or_below(fit, levels)
+        self._spike_since = self._spike_solar = None
+        self._spike_done_at = now
+        self._up_since = self._down_since = self._deadband_since = None
+        if new < floor:
+            self.amps = 0
+            self.block_start(now, RESTART_BLOCK_S)
+        else:
+            self.amps = new
+        if self.amps != current:
+            self.settle(now)
+        return SolarDecision(self.amps, round(surplus_a, 2), start_a, stop_a, self.amps)

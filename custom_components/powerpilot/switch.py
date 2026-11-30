@@ -75,6 +75,14 @@ async def async_setup_entry(
             switch = DeviceSwitch(hub, entry, device, key, key, name, icon)
             switch._attr_entity_category = None    # controls, not settings
             entities.append(switch)
+        entities.append(
+            DeviceSwitch(hub, entry, device, "boost_schedule", "boost_schedule",
+                         "Boost schedule", "mdi:calendar-clock")
+        )
+        entities.append(
+            DeviceSwitch(hub, entry, device, "force_auto_off", "force_auto_off",
+                         "Force off at unplug", "mdi:power-plug-off")
+        )
         for day, name in DAY_NAMES.items():
             entities.append(
                 DeviceSwitch(hub, entry, device, f"{day}_ready", f"ready_{day}",

@@ -648,6 +648,17 @@ class ChargePlanSensor(DeviceEntity):
             "boost": settings.boost,
             "boost_amps": settings.boost_amps,
             "boost_target": settings.boost_target,
+            # v0.48.0
+            "boost_schedule": settings.boost_schedule,
+            "boost_start": settings.boost_start,
+            "boost_end": settings.boost_end,
+            "scheduled_boost": self.device.scheduled_boost,
+            "force_auto_off": settings.force_auto_off,
+            "hands_off": self.device.hands_off,
+            "solar_max_amps": settings.solar_max_amps,
+            "solar_drop_delay": settings.solar_drop_delay,
+            "spike_delay": settings.spike_delay,
+            "import_threshold": settings.import_threshold,
             "week": {
                 day: {
                     "ready": settings.ready[day],

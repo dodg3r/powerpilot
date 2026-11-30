@@ -112,6 +112,16 @@ EV_SETTINGS = (
     # Solar surplus like EV Smart Charger (v0.18.0): the start offset.
     SettingDef("solar_start_offset", "solar_offset", "Solar start threshold",
                "mdi:tune-vertical", -4, 4, 0.5, "A"),
+    # v0.48.0 (EV Smart Charger): solar charging's ceiling, drop delay and
+    # the fast response to a sudden house load.
+    SettingDef("solar_max_amps", "solar_max_amps", "Solar max current",
+               "mdi:current-ac", 6, 32, 1, "A"),
+    SettingDef("solar_drop_delay", "solar_drop_delay", "Solar drop delay",
+               "mdi:timer-sand", 5, 600, 5, "s"),
+    SettingDef("spike_delay", "spike_delay", "Fast response to sudden load",
+               "mdi:flash-alert", 0, 120, 5, "s"),
+    SettingDef("import_threshold", "import_threshold", "Grid import threshold",
+               "mdi:transmission-tower-import", 0, 2000, 50, "W"),
 )
 # "Home battery first up to" (v0.18.0), only with a home battery.
 EV_BATTERY_SETTINGS = (

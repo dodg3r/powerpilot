@@ -25,6 +25,13 @@ Brought in from EV Smart Charger:
   the car empty; right after a start without any price the plan waits
   (``startup_grace``). A running session survives a "not connected" blink
   of the charger status for 60 s (``ConnectGrace``).
+- v0.48.0 (EV Smart Charger v2.8.0 / v2.10.2 / v2.11.0 / v2.36.0): a
+  daily Boost schedule (``boost_schedule`` with ``boost_start`` /
+  ``boost_end``; the hub turns it into ``scheduled_boost``), Stop and
+  Force never on at once (turning one on turns the other off), the solar
+  charging tuning (``solar_max_amps``, ``solar_drop_delay``,
+  ``spike_delay``, ``import_threshold``) and ``force_auto_off`` (Force
+  off when the car is unplugged; Boost always turns off then).
 - In the order of EV Smart Charger: Stop charging > no car plugged in >
   Force charging (the highest current) > Boost (its current until its
   target) > a planned hour (the night current) > solar surplus (charging
@@ -54,6 +61,12 @@ DEFAULT_PHASES = 3
 DEFAULT_MIN_A = 6
 DEFAULT_MAX_A = 16
 DEFAULT_EFFICIENCY = 0.9
+DEFAULT_SOLAR_MAX_A = 16           # EV Smart Charger v2.36.0
+DEFAULT_SOLAR_DROP_DELAY_S = 30
+DEFAULT_SPIKE_DELAY_S = 10         # 0 = no fast response to a sudden load
+DEFAULT_IMPORT_THRESHOLD_W = 50
+DEFAULT_BOOST_START = "22:00"
+DEFAULT_BOOST_END = "06:00"
 SOLAR_SKIP_MIN_HOURS = 2           # sun hours needed before the deadline
 DISCONNECT_GRACE_S = 60.0          # a running session survives a blink this long
 STARTUP_GRACE_S = 600.0            # no price-less plan this long after a start
@@ -128,6 +141,16 @@ class EvSettings:
     # and "home battery first up to" (%, 0 = off).
     solar_offset: float = 0.0
     battery_first: float = 0.0
+    # v0.48.0 (EV Smart Charger): solar charging tuning, the Boost
+    # schedule and Force off at unplug.
+    solar_max_amps: float = DEFAULT_SOLAR_MAX_A
+    solar_drop_delay: float = DEFAULT_SOLAR_DROP_DELAY_S
+    spike_delay: float = DEFAULT_SPIKE_DELAY_S
+    import_threshold: float = DEFAULT_IMPORT_THRESHOLD_W
+    boost_schedule: bool = False
+    boost_start: str = DEFAULT_BOOST_START
+    boost_end: str = DEFAULT_BOOST_END
+    force_auto_off: bool = False
     ready: dict = field(default_factory=lambda: {d: False for d in DAYS})
     ready_time: dict = field(default_factory=lambda: {d: DEFAULT_READY_TIME for d in DAYS})
     target: dict = field(default_factory=lambda: {d: DEFAULT_TARGET_SOC for d in DAYS})
@@ -176,7 +199,19 @@ class EvSettings:
             value = _clamp(value, -4, 4)
         elif key == "battery_first":
             value = _clamp(value, 0, 100)
-        elif key in ("keep_weekly", "boost", "stop", "force"):
+        elif key == "solar_max_amps":
+            value = _clamp(value, 6, 32)
+        elif key == "solar_drop_delay":
+            value = _clamp(value, 5, 600)
+        elif key == "spike_delay":
+            value = _clamp(value, 0, 120)
+        elif key == "import_threshold":
+            value = _clamp(value, 0, 5000)
+        elif key in ("boost_start", "boost_end"):
+            if parse_time(value) is None:
+                return False
+        elif key in ("keep_weekly", "boost", "stop", "force", "boost_schedule",
+                     "force_auto_off"):
             value = bool(value)
         elif key == "profile":
             if value not in PROFILES:
@@ -188,7 +223,31 @@ class EvSettings:
         if getattr(self, key) == value:
             return False
         setattr(self, key, value)
+        # Stop and Force are opposites (EV Smart Charger v2.10.2): turning
+        # one on turns the other off.
+        if key == "stop" and value:
+            self.force = False
+        elif key == "force" and value:
+            self.stop = False
         return True
+
+
+def in_boost_window(now: datetime, start: str, end: str) -> datetime | None:
+    """The start of the Boost schedule's window ``now`` is in, or None. An
+    end before the start runs past midnight; the same start and end is no
+    window (v0.48.0)."""
+    s_min, e_min = parse_time(start), parse_time(end)
+    if s_min is None or e_min is None or s_min == e_min:
+        return None
+    day = datetime(now.year, now.month, now.day, tzinfo=now.tzinfo)
+    minute = now.hour * 60 + now.minute
+    if s_min < e_min:
+        return day + timedelta(minutes=s_min) if s_min <= minute < e_min else None
+    if minute >= s_min:
+        return day + timedelta(minutes=s_min)
+    if minute < e_min:
+        return day - timedelta(days=1) + timedelta(minutes=s_min)
+    return None
 
 
 def _number(value, default: float) -> float:
@@ -423,6 +482,7 @@ def plan_ev(
     solar_a: int | None = None,
     committed: set[datetime] | None = None,
     startup_grace: bool = False,
+    scheduled_boost: bool = False,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
@@ -436,6 +496,7 @@ def plan_ev(
     turned into a current directly. ``committed``: hours where planned
     charging started (kept planned, v0.47.0). ``startup_grace``: Home
     Assistant started a moment ago (a plan without any price waits).
+    ``scheduled_boost``: the Boost schedule's window is running (v0.48.0).
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -555,7 +616,7 @@ def plan_ev(
         return result
     if settings.force:
         return charge(REASON_FORCE, charger.max_a)
-    if settings.boost:
+    if settings.boost or scheduled_boost:
         boost_target = min(settings.boost_target, cap)
         if soc is not None and soc >= boost_target:
             result.reason = REASON_BOOST_DONE
