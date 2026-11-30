@@ -319,14 +319,15 @@ async def test_solar_waits_for_a_stable_surplus(hass, clock):
     )
     await hass.async_block_till_done()
     assert hass.states.get(PLAN).attributes["stop_threshold_a"] == 3.5
-    # v0.47.0: after its own start solar waits 60 s for the charger.
-    await _later(hass, clock, 1, grid="2000")
-    assert hass.states.get(PLAN).attributes["solar_pending"] == "settle"
-    await _later(hass, clock, 60)
-    # Buying: the charger stops after 30 s.
+    # Buying: the charger stops after 30 s …
     await _later(hass, clock, 1, grid="2000")
     assert hass.states.get(PLAN).attributes["solar_pending"] == "stop"
+    # … and, right after its own start, not before the charger has had
+    # 60 s to settle (v0.47.0).
     await _later(hass, clock, 31, grid="2000")
+    plan = hass.states.get(PLAN).attributes
+    assert plan["solar_pending"] == "settle" and plan["current_a"] == 11
+    await _later(hass, clock, 30, grid="2000")
     assert hass.states.get(PLAN).attributes["current_a"] == 0
     # Home battery first only with a home battery.
     assert hass.states.get("number.powerpilot_garage_battery_first") is None
