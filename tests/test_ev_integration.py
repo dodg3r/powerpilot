@@ -319,6 +319,13 @@ async def test_solar_waits_for_a_stable_surplus(hass, clock):
     )
     await hass.async_block_till_done()
     assert hass.states.get(PLAN).attributes["stop_threshold_a"] == 3.5
+    # The fast response to a sudden load is tested on its own below.
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_garage_spike_delay", "value": 0},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
     # Buying: the charger stops after 30 s …
     await _later(hass, clock, 1, grid="2000")
     assert hass.states.get(PLAN).attributes["solar_pending"] == "stop"
@@ -332,6 +339,19 @@ async def test_solar_waits_for_a_stable_surplus(hass, clock):
     # Home battery first only with a home battery.
     assert hass.states.get("number.powerpilot_garage_battery_first") is None
     assert hass.states.get("sensor.powerpilot_garage_charged_today") is not None
+
+
+async def test_sudden_load_gets_the_fast_response(hass, clock):
+    """v0.48.0: buying while charging on solar is answered after 10 s."""
+    await _setup(hass)
+    await _select(hass, MODE, "shadow")
+    await _later(hass, clock, 61)
+    assert hass.states.get(PLAN).attributes["current_a"] == 11
+    await _later(hass, clock, 1, grid="2000")
+    plan = hass.states.get(PLAN).attributes
+    assert plan["solar_pending"] == "spike" and plan["solar_pending_s"] == 10
+    assert plan["spike_delay"] == 10 and plan["import_threshold"] == 50
+    assert plan["solar_max_amps"] == 16
 
 
 def _battery(**extra) -> dict:
