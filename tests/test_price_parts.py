@@ -14,7 +14,6 @@ from custom_components.powerpilot.price import (
     price_settings,
     sell_prices,
     swedish_holidays,
-    total_price,
 )
 
 # Tibber + Ellevio, November 2026 (the maintainer's numbers).
@@ -98,7 +97,7 @@ def test_old_setup_keeps_its_price():
     """Before v0.40.0: (spot + addition) x (1 + VAT); sell = spot."""
     s = price_settings({"price_addition": 0.48, "price_vat": 25})
     for spot in (0.0, 0.73, 2.4):
-        assert s.buy(spot, MON_NOON) == pytest.approx(total_price(spot, 0.48, 25))
+        assert s.buy(spot, MON_NOON) == pytest.approx((spot + 0.48) * 1.25)
         assert s.sell(spot, MON_NOON) == pytest.approx(spot)
     assert price_settings({}).buy(1.2, MON_NOON) == pytest.approx(1.2)
 

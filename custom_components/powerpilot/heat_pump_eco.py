@@ -22,10 +22,6 @@ from typing import Iterable
 
 from .heat_pump import _norm, is_eco_state
 
-# The battery plan's ``covered`` per hour: the battery covers an hour when
-# it gives at least this share of what the house needs from it (house use
-# minus solar). Shown in the plan; Eco no longer depends on it (v0.41.0).
-COVER_SHARE = 0.8
 # Below this the house needs nothing from the battery (solar covers it).
 _NEED_KWH = 0.05
 DEFAULT_ECO_MAX_HOURS = 3.0
@@ -53,10 +49,9 @@ REASON_DEAREST = "dearest"          # Eco now: one of the day's dearest hours
 REASON_NONE_NOW = "not_now"         # Eco planned later, not now
 REASON_NONE_LEFT = "none_left"      # no Eco hours ahead (max 0, or all past)
 
-# Domains the Eco entity may have (Control). switch / input_boolean: on =
-# Eco. select / input_select: the option whose name contains "eco". climate:
-# the preset whose name contains "eco".
-ECO_CONTROL_DOMAINS = ["switch", "input_boolean", "select", "input_select", "climate"]
+# The Eco entity (Control): switch / input_boolean: on = Eco. select /
+# input_select: the option whose name contains "eco". climate: the preset
+# whose name contains "eco" (``eco_command``).
 _NORMAL_NAMES = ("normal", "comfort", "standard", "auto", "home", "none")
 
 

@@ -18,6 +18,7 @@ from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_state_change_event,
     async_track_time_change,
     async_track_time_interval,
@@ -60,7 +61,6 @@ from .const import (
     CONF_CHARGER_PHASES,
     CONF_CHARGER_MIN_A,
     CONF_CHARGER_MAX_A,
-    CONF_CHARGE_PLAN,
     CONF_MAIN_FUSE,
     CONF_FUSE_MARGIN,
     CONF_FUSE_MODE,
@@ -84,9 +84,11 @@ from .const import (
     MANUFACTURER,
     VERSION,
     UPDATE_INTERVAL_SECONDS,
+    REFRESH_MIN_SECONDS,
     has_planner,
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
+from .refresh_gate import RefreshGate
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import (
     battery_grid_charge_a,
@@ -176,12 +178,12 @@ from .solar_surplus import (
 )
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .price import (
+    PriceCache,
     PriceSnapshot,
     build_snapshot,
-    buy_prices,
     keep_known_prices,
+    price_read_due,
     price_settings,
-    sell_prices,
 )
 from .heat_pump_power import (
     PowerControl,
@@ -201,7 +203,12 @@ from .heat_pump_eco import (
     entity_is_eco,
     plan_eco,
 )
-from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
+from .price_source import (
+    PRICE_SOURCE_NORDPOOL,
+    PRICE_SOURCE_NOT_MAPPED,
+    async_read_prices,
+    hour_start,
+)
 
 _LOGGER = logging.getLogger(__name__)
 # The name notices carry in Home Assistant's logbook (v0.49.0: the hub has
@@ -691,6 +698,12 @@ class PowerPilotHub:
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
         self._raw_prices: dict[datetime, float] = {}
+        # Each new price read gets a number; the buy and sell prices are
+        # worked out once per read (v0.55.0).
+        self._prices_version = 0
+        self._price_cache = PriceCache()
+        # When the core Nord Pool service was last asked (v0.55.0).
+        self._prices_read_at: datetime | None = None
         # What a sold kWh earns per hour (v0.40.0).
         self._sell_prices: dict[datetime, float] = {}
         self.price_settings = price_settings(self.config)
@@ -698,6 +711,9 @@ class PowerPilotHub:
         self._price_source = PRICE_SOURCE_NOT_MAPPED
         self._listeners: list[Callable[[], None]] = []
         self._refresh_pending = False
+        # State changes refresh at most every REFRESH_MIN_SECONDS (v0.55.0).
+        self._gate = RefreshGate(REFRESH_MIN_SECONDS)
+        self._gate_unsub: Callable[[], None] | None = None
         self._unsubs: list[Callable[[], None]] = []
         # Quick re-reads while the price sensor is not ready at start (v0.12.0).
         self._retry_unsubs: list[Callable[[], None]] = []
@@ -849,7 +865,7 @@ class PowerPilotHub:
             VERSION, self.price_entity, len(self.devices),
             "on" if self.planner else "off",
         )
-        await self.async_refresh_prices()
+        await self.async_refresh_prices(force=True)
         await self.async_refresh_weather()
         self.refresh()
         if self.price_entity and not self._raw_prices:
@@ -907,6 +923,7 @@ class PowerPilotHub:
 
     async def async_unload(self) -> None:
         self._stop_price_retry()
+        self._cancel_deferred_refresh()
         try:
             await self._store.async_save(self._history_data())
         except Exception:  # noqa: BLE001 - unloading must not fail on it
@@ -937,11 +954,35 @@ class PowerPilotHub:
 
         return remove
 
-    async def async_refresh_prices(self) -> None:
-        """Re-read the price sensor (the core Nord Pool needs a service call)."""
+    def _set_raw_prices(self, prices: dict[datetime, float]) -> None:
+        self._raw_prices = prices
+        self._prices_version += 1
+
+    async def async_refresh_prices(self, force: bool = False) -> None:
+        """Re-read the price sensor (the core Nord Pool needs a service call).
+
+        A sensor with price lists in its attributes is read every time (a
+        local read). The core Nord Pool service is only asked when a price
+        is missing, on a new day or for tomorrow's prices from 12:45
+        (v0.55.0, ``price_read_due``), unless ``force``.
+        """
         if not self.price_entity:
-            self._raw_prices, self._price_source = {}, PRICE_SOURCE_NOT_MAPPED
+            self._price_source = PRICE_SOURCE_NOT_MAPPED
+            if self._raw_prices:
+                self._set_raw_prices({})
             return
+        now = dt_util.now()
+        if (
+            not force
+            and self._price_source == PRICE_SOURCE_NORDPOOL
+            and not price_read_due(
+                self._prices_read_at, self._raw_prices, now, PRICE_REFRESH_SECONDS
+            )
+        ):
+            return
+        if self._price_source == PRICE_SOURCE_NORDPOOL:
+            # The time of the attempt: a failed read is not tried again at once.
+            self._prices_read_at = now
         try:
             prices, source = await async_read_prices(self.hass, self.price_entity)
         except Exception:  # noqa: BLE001 - a broken price sensor must not stop the hub
@@ -956,9 +997,14 @@ class PowerPilotHub:
                 "No prices from %s (%s); keeping %d known hours",
                 self.price_entity, source, len(kept_prices),
             )
-            self._raw_prices = kept_prices
+            if kept_prices != self._raw_prices:
+                self._set_raw_prices(kept_prices)
             return
-        self._raw_prices, self._price_source = kept_prices, source
+        self._price_source = source
+        if source == PRICE_SOURCE_NORDPOOL:
+            self._prices_read_at = now
+        if kept_prices != self._raw_prices:
+            self._set_raw_prices(kept_prices)
         if prices:
             _LOGGER.debug(
                 "Prices from %s (%s): %d hours, %s to %s",
@@ -983,7 +1029,7 @@ class PowerPilotHub:
             if not self._retry_unsubs:
                 return
             _LOGGER.debug("Price retry (%s)", reason)
-            await self.async_refresh_prices()
+            await self.async_refresh_prices(force=True)
             self.refresh()
 
         async def on_interval(now) -> None:
@@ -1313,14 +1359,18 @@ class PowerPilotHub:
 
     @callback
     def refresh(self) -> None:
+        # Whatever asked for it, this refresh reads the latest states: a
+        # refresh waiting for the gate is not needed any more.
+        self._gate.ran(time.monotonic())
+        self._cancel_deferred_refresh()
         for device in self.devices:
             device.read()
         self.house_snapshot = self.house.read()
         # Buy and sell prices from their parts (v0.40.0): the buy price for
         # what is bought (plans, costs), the sell price for what is sold.
-        self.price_settings = price_settings(self.config)
-        prices = buy_prices(self._raw_prices, self.price_settings, dt_util.as_local)
-        self._sell_prices = sell_prices(self._raw_prices, self.price_settings, dt_util.as_local)
+        prices, self._sell_prices = self._price_cache.get(
+            self._prices_version, self.price_settings, self._raw_prices, dt_util.as_local
+        )
         now = dt_util.now()
         current_hour = hour_start(now)
         self.price_snapshot = build_snapshot(
@@ -1765,7 +1815,9 @@ class PowerPilotHub:
             energy[part] = total
         if not energy:
             return 0
-        prices = buy_prices(self._raw_prices, self.price_settings, dt_util.as_local)
+        prices, _sell = self._price_cache.get(
+            self._prices_version, self.price_settings, self._raw_prices, dt_util.as_local
+        )
         changed = 0
         for start in starts:
             record = log_hours.get(start)
@@ -2268,27 +2320,52 @@ class PowerPilotHub:
         return round(total, 2) if seen else None
 
     def _ev_charging(self) -> tuple[dict[datetime, float], float | None]:
-        """Planned EV charging of every charger with a charge plan (or
-        PowerPilot's own plan, v0.16.0), and what those chargers draw now
-        (W, None when none of them has a power)."""
+        """Planned EV charging of every charger with PowerPilot's own charge
+        plan (Shadow / Control), and what those chargers draw now (W, None
+        when none of them has a power)."""
         planned: dict[datetime, float] = {}
         power: float | None = None
         for device in self.devices:
-            snap = device.snapshot
-            own = None
-            if device.ev_plan is not None and device.ev_plan.state is not None:
-                if not device.config.get(CONF_CHARGE_PLAN):
-                    own = device.ev_plan.kwh_by_hour()
-            if getattr(snap, "planned", None) is None and own is None:
+            if device.ev_plan is None or device.ev_plan.state is None:
                 continue
-            planned = add_charging(planned, own if own is not None else snap.planned)
-            if snap.power_w is not None:
+            snap = device.snapshot
+            planned = add_charging(planned, device.ev_plan.kwh_by_hour())
+            if snap is not None and snap.power_w is not None:
                 power = (power or 0.0) + snap.power_w
         return planned, power
 
     @callback
     def _async_state_changed(self, event: Event) -> None:
+        if self._follow_every_change():
+            self.refresh()
+            return
+        delay = self._gate.delay(time.monotonic())
+        if delay <= 0:
+            self.refresh()
+        elif self._gate_unsub is None:
+            self._gate_unsub = async_call_later(self.hass, delay, self._async_deferred_refresh)
+
+    def _follow_every_change(self) -> bool:
+        """An EV charger in Control that charges or wants to: every change
+        counts (the main fuse, solar charging), as before v0.55.0."""
+        for device in self.ev_chargers:
+            if not device.controls:
+                continue
+            plan = device.ev_plan
+            if device.charging or (plan is not None and plan.want_a > 0):
+                return True
+        return False
+
+    @callback
+    def _async_deferred_refresh(self, _now) -> None:
+        self._gate_unsub = None
         self.refresh()
+
+    @callback
+    def _cancel_deferred_refresh(self) -> None:
+        unsub, self._gate_unsub = self._gate_unsub, None
+        if unsub is not None:
+            unsub()
 
     async def _async_price_changed(self, event: Event) -> None:
         await self.async_refresh_prices()

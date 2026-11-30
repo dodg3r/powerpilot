@@ -14,7 +14,6 @@ from custom_components.powerpilot.house import (
     HouseReader,
     HouseSnapshot,
     describe,
-    flow_direction,
     house_consumption_w,
     net_grid_w,
 )
@@ -35,13 +34,6 @@ def test_house_consumption():
     assert house_consumption_w(1500, None, -500) == 2000
     assert house_consumption_w(None, 4000, 0) is None
     assert house_consumption_w(-5000, 1000, 0) == 0
-
-
-def test_flow_direction():
-    assert flow_direction(None) == 0
-    assert flow_direction(10) == 0
-    assert flow_direction(500) == 1
-    assert flow_direction(-500) == -1
 
 
 def test_describe():

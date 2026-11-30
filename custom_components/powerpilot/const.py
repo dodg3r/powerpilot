@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.54.0"
+VERSION = "0.55.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -90,8 +90,6 @@ FUSE_BATTERY_BALANCE_GRACE_SECONDS = 15
 CONF_PRICE_SENSOR = "price_sensor"
 CONF_PRICE_ADDITION = "price_addition"  # per kWh, excl. VAT
 CONF_PRICE_VAT = "price_vat"            # percent
-DEFAULT_PRICE_ADDITION = 0.0
-DEFAULT_PRICE_VAT = 0.0
 # Buy and sell prices from their parts (v0.40.0, Configure -> Prices). Per
 # kWh in the price sensor's currency. Buy parts with VAT, sell parts without.
 CONF_BUY_MARKUP = "buy_markup"              # supplier markup, incl. VAT
@@ -116,6 +114,9 @@ DEFAULT_BUY_ENERGY_TAX = 0.45
 DEFAULT_SELL_BENEFIT_HIGH = 0.063
 DEFAULT_SELL_BENEFIT_LOW = 0.051
 # Prices are re-read this often (and whenever the price sensor changes).
+# The core Nord Pool service is only asked when a price is missing, on a
+# new day or, from 12:45, at most this often until tomorrow's prices come
+# (v0.55.0, ``price.price_read_due``).
 PRICE_REFRESH_SECONDS = 10 * 60
 # Quick re-reads while the price sensor is not ready at start (v0.12.0):
 # every 30 s, at most 20 times (10 min), then the normal re-read.
@@ -143,8 +144,6 @@ CONF_SOLAR_FORECAST_TOMORROW = "solar_forecast_tomorrow"  # kWh for tomorrow
 DEFAULT_BATTERY_CAPACITY = 0.0
 DEFAULT_BATTERY_MAX_POWER = 0.0
 DEFAULT_BATTERY_MIN_SOC = 10.0
-DEFAULT_BATTERY_MAX_CYCLES = 0.0
-DEFAULT_BATTERY_MIN_SPREAD = 0.0
 # Fixed facts in the setup step.
 BATTERY_NUMBER_KEYS = (
     CONF_BATTERY_CAPACITY,
@@ -227,7 +226,6 @@ HP_STATE_ON = "on"
 HP_STATE_ECO = "eco"          # Eco and running
 HP_STATE_ECO_OFF = "eco_off"  # Eco, standing still (v0.37.0: was "off")
 HP_STATE_UNKNOWN = "unknown"
-HP_STATES = [HP_STATE_OFF, HP_STATE_ON, HP_STATE_ECO, HP_STATE_ECO_OFF, HP_STATE_UNKNOWN]
 
 # Without a power sensor the power is derived from the energy meter. The meter
 # only steps in whole increments, so the last derived value is kept until the
@@ -235,6 +233,12 @@ HP_STATES = [HP_STATE_OFF, HP_STATE_ON, HP_STATE_ECO, HP_STATE_ECO_OFF, HP_STATE
 HP_DERIVED_POWER_TIMEOUT_SECONDS = 15 * 60
 # Backstop re-evaluation (the entities are also tracked for every change).
 UPDATE_INTERVAL_SECONDS = 60
+# A state change of a mapped entity refreshes the hub at most this often
+# (v0.55.0): sensors that update every second or two would otherwise work
+# out every plan and write every PowerPilot sensor each time. While an EV
+# charger in Control is charging or wants to charge every change refreshes
+# at once, so the main fuse is followed as before.
+REFRESH_MIN_SECONDS = 2.0
 
 
 def has_heat_pump(config: dict) -> bool:
@@ -271,8 +275,6 @@ DEVICE_TYPES = [
 CONF_DEVICE_POWER = "device_power"
 CONF_DEVICE_ENERGY = "device_energy"
 CONF_CHARGER_STATUS = "charger_status"
-# An EV charger's charge plan sensor, e.g. EV Smart Charger's (v0.10.0).
-CONF_CHARGE_PLAN = "charge_plan"
 # PowerPilot's own EV charging (v0.16.0): the charger's current setting and
 # on / off, and fixed facts. Since v0.17.0 (like EV Smart Charger) the
 # charger is a Tuya or generic model, turned on / off with a switch or with
@@ -326,7 +328,6 @@ DEVICE_TYPE_KEYS = {
         *CONF_CHARGER_CURRENTS,
         CONF_CHARGER_STATUS,
         CONF_DEVICE_ENERGY,
-        CONF_CHARGE_PLAN,
         CONF_CHARGER_CURRENT,
         CONF_CHARGER_SWITCH,
         CONF_CHARGER_START_BUTTON,
@@ -357,15 +358,6 @@ DEVICE_TYPE_NUMBER_KEYS = {
     DEVICE_TYPE_EV_CHARGER: EV_NUMBER_KEYS,
     DEVICE_TYPE_CAR: CAR_NUMBER_KEYS,
 }
-# Every key a device of a type stores.
-def device_type_fields(device_type: str) -> tuple:
-    return (
-        tuple(DEVICE_TYPE_KEYS.get(device_type, ()))
-        + tuple(DEVICE_TYPE_LIST_KEYS.get(device_type, ()))
-        + tuple(DEVICE_TYPE_BOOL_KEYS.get(device_type, ()))
-        + tuple(DEVICE_TYPE_CHOICE_KEYS.get(device_type, {}))
-        + tuple(DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()))
-    )
 
 
 # Solar and battery set up in the house / battery steps (v0.2.0-v0.12.0)
@@ -393,8 +385,6 @@ FLOW_IDLE_W = 30.0
 LEGACY_HEAT_PUMP_SLUG = "heat_pump"
 LEGACY_HEAT_PUMP_NAME = "Heat pump"
 # Device states published by the status sensor (besides the heat pump's).
-DEVICE_STATE_CHARGING = "charging"
-DEVICE_STATE_IDLE = "idle"
 # Above this power a charger charges / another device runs.
 CHARGER_CHARGING_W = 100.0
 DEVICE_ON_W = 5.0

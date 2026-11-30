@@ -550,20 +550,32 @@ async def test_finished_hour_goes_into_the_day(hass):
     assert planner._history[-1]["saving_actual"] == 3.0
 
 
-async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass):
+async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass, monkeypatch):
+    """PowerPilot's own charge plan (Shadow / Control) is a load in the
+    battery plan; since v0.55.0 it is the only one (no EV Smart Charger
+    charge plan sensor)."""
+    from custom_components.powerpilot.ev_charge import EvPlan
+
     now_hour = dt_util.now().replace(minute=0, second=0, microsecond=0)
     # The dear hours 17-19 tomorrow are planned charging hours of the car.
     tomorrow = now_hour.replace(hour=0) + timedelta(days=1)
-    planned = [(tomorrow + timedelta(hours=h)).isoformat() for h in (17, 18)]
+    planned = {tomorrow + timedelta(hours=h): 7.0 for h in (17, 18)}
+    own = {"plan": planned}
+    monkeypatch.setattr(EvPlan, "kwh_by_hour", lambda self: dict(own["plan"]))
     hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
-    hass.states.async_set(
-        "sensor.evsc_night_charge_plan", "planned", {"planned": planned, "power_kw": 7.0}
-    )
     await _setup_planner(hass, **{CONF_DEVICES: [
         {"name": "Garage", "type": "ev_charger", "slug": "garage",
-         CONF_DEVICE_POWER: "sensor.ev_power", "charge_plan": "sensor.evsc_night_charge_plan"},
+         CONF_DEVICE_POWER: "sensor.ev_power"},
     ]})
     await _shadow(hass)
+    # A charger in Read has no plan of its own: nothing counts.
+    assert hass.states.get("sensor.powerpilot_battery_plan").attributes["ev_kwh"] is None
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_garage_mode", "option": "shadow"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
     covers = hass.states.get("switch.powerpilot_battery_covers_ev")
     assert covers.state == "off"
     plan = hass.states.get("sensor.powerpilot_battery_plan")
@@ -571,11 +583,10 @@ async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass):
     assert plan.attributes["ev_kwh"] == 14.0
     by_start = {datetime.fromisoformat(h["start"]): h for h in plan.attributes["hours"]}
     for start in planned:
-        assert by_start[datetime.fromisoformat(start)]["ev_kwh"] == 7.0
+        assert by_start[start]["ev_kwh"] == 7.0
     assert sum(h["ev_kwh"] for h in plan.attributes["hours"]) == 14.0
     garage = hass.states.get("sensor.powerpilot_garage_status")
-    assert garage.attributes["planned_hours"] == planned
-    assert garage.attributes["planned_kwh"] == 14.0
+    assert "planned_hours" not in garage.attributes
 
     await hass.services.async_call(
         "switch", "turn_on", {"entity_id": "switch.powerpilot_battery_covers_ev"},
@@ -584,8 +595,9 @@ async def test_charge_plan_is_a_load_the_battery_does_not_cover(hass):
     await hass.async_block_till_done()
     assert hass.states.get("sensor.powerpilot_battery_plan").attributes["covers_ev"] is True
 
-    # A new plan from the charger is used at once.
-    hass.states.async_set("sensor.evsc_night_charge_plan", "planned", {"planned": [], "power_kw": 7.0})
+    # A new charge plan is used at once.
+    own["plan"] = {}
+    hass.states.async_set("sensor.ev_power", "1", {"unit_of_measurement": "W"})
     await hass.async_block_till_done()
     assert hass.states.get("sensor.powerpilot_battery_plan").attributes["ev_kwh"] is None
 

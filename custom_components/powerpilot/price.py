@@ -3,27 +3,13 @@
 The price sensor's prices (usually spot prices without VAT) are turned into
 the buy price and the sell price per kWh from the parts set under
 Configure -> Prices (v0.40.0, ``PriceSettings``; before: (price + addition)
-x (1 + VAT / 100), ``total_price``). The math is pure; reading the sensor is
+x (1 + VAT / 100)). The math is pure; reading the sensor is
 done by ``price_source``.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-
-
-def total_price(price: float, addition: float, vat_percent: float) -> float:
-    """Total price per kWh."""
-    return (price + addition) * (1 + vat_percent / 100)
-
-
-def total_prices(
-    raw: dict[datetime, float], addition: float, vat_percent: float
-) -> dict[datetime, float]:
-    return {
-        start: round(total_price(price, addition, vat_percent), 4)
-        for start, price in raw.items()
-    }
 
 
 def price_level(price: float, prices: list[float]) -> str:
@@ -112,6 +98,63 @@ def earlier_hours(
         for start, price in sorted(prices.items())
         if since <= start < current_hour
     ]
+
+
+# Nord Pool publishes tomorrow's prices around 12:45-13:00 (CET).
+TOMORROW_FROM_MINUTE = 12 * 60 + 45
+
+
+def price_read_due(
+    last_read: datetime | None,
+    prices: dict[datetime, float],
+    now: datetime,
+    retry_seconds: float,
+) -> bool:
+    """Whether a costly price read (the core Nord Pool service) is due
+    (v0.55.0). The prices only change once a day, so they are read again
+    only when something is missing:
+
+    - nothing read yet, or the hour now has no price;
+    - a new local day since the last read;
+    - tomorrow's prices are missing from 12:45, at most every
+      ``retry_seconds`` until they come.
+
+    ``now`` and the price hours are local times.
+    """
+    if last_read is None:
+        return True
+    current_hour = now.replace(minute=0, second=0, microsecond=0)
+    if current_hour not in prices:
+        return True
+    if last_read.date() != now.date():
+        return True
+    tomorrow = now.date() + timedelta(days=1)
+    if any(start.date() == tomorrow for start in prices):
+        return False
+    if now.hour * 60 + now.minute < TOMORROW_FROM_MINUTE:
+        return False
+    return (now - last_read).total_seconds() >= retry_seconds
+
+
+class PriceCache:
+    """Buy and sell prices worked out once per price read (v0.55.0): the
+    parts and the spot prices only change on a new read (Configure reloads
+    the integration), so every refresh does not have to work them out
+    again."""
+
+    def __init__(self) -> None:
+        self._key: tuple | None = None
+        self.buy: dict[datetime, float] = {}
+        self.sell: dict[datetime, float] = {}
+
+    def get(self, version: int, settings, spot: dict, local=None):
+        """(buy, sell) for the spot prices of read ``version``."""
+        key = (version, id(settings))
+        if key != self._key:
+            self.buy = buy_prices(spot, settings, local or _identity)
+            self.sell = sell_prices(spot, settings, local or _identity)
+            self._key = key
+        return self.buy, self.sell
 
 
 def keep_known_prices(

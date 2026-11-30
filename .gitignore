@@ -4,3 +4,4 @@ __pycache__/
 .coverage
 pytest.log
 custom_components/powerpilot/logs/
+.venv/

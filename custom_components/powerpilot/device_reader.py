@@ -8,7 +8,7 @@ the device.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 import time
 
@@ -27,7 +27,6 @@ from .const import (
     DEVICE_TYPE_LIST_KEYS,
     FLOW_IDLE_W,
     entity_list,
-    CONF_CHARGE_PLAN,
     CONF_CHARGER_STATUS,
     CONF_DEVICE_ENERGY,
     CONF_DEVICE_POWER,
@@ -56,7 +55,6 @@ from .devices import (
 )
 from .heat_pump import _number
 from .phases import currents_from_powers, phase_attributes
-from .ev_plan import planned_charging
 from .heat_pump import HeatPumpReader, energy_to_kwh, power_to_w
 
 
@@ -69,8 +67,6 @@ class DeviceSnapshot:
     power_source: str  # "sensor", "energy" or "none"
     energy_kwh: float | None
     charger_status: str | None = None  # the charger's own status text
-    # kWh per planned hour from a linked charge plan (v0.10.0), None without.
-    planned: dict[datetime, float] | None = field(default=None, compare=False)
     # Battery: its level in %. Solar: the forecast for today / tomorrow (kWh).
     level: float | None = None
     forecast_today_kwh: float | None = None
@@ -140,14 +136,10 @@ class DeviceReader(HeatPumpReader):
             power, source = self._fallback_power(None, now)
         power = None if power is None else max(0.0, round(power, 1))
         raw = None
-        planned = None
         if self.device_type == DEVICE_TYPE_EV_CHARGER:
             state = self._state(CONF_CHARGER_STATUS)
             raw = state.state if state is not None else None
             status = charger_status(power, CHARGER_CHARGING_W)
-            if self.config.get(CONF_CHARGE_PLAN):
-                plan = self._state(CONF_CHARGE_PLAN)
-                planned = planned_charging(dict(plan.attributes)) if plan else {}
         else:
             status = device_status(power, DEVICE_ON_W)
         return DeviceSnapshot(
@@ -156,7 +148,6 @@ class DeviceReader(HeatPumpReader):
             power_source=source,
             energy_kwh=energy,
             charger_status=raw,
-            planned=planned,
             phase_currents=phase_currents,
             phase_power_w=phase_power,
         )

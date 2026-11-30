@@ -225,10 +225,3 @@ async def async_read_prices(
         return {}, PRICE_SOURCE_MISSING
     return {}, PRICE_SOURCE_UNSUPPORTED
 
-
-async def async_read_hourly_prices(
-    hass: HomeAssistant, entity_id: str | None
-) -> dict[datetime, float]:
-    """Return hourly prices (local hour start -> price per kWh)."""
-    prices, _source = await async_read_prices(hass, entity_id)
-    return prices
