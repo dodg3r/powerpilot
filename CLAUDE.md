@@ -328,6 +328,42 @@ release (release notes in English).
 
 ## Changelog
 
+### v0.49.0
+- FIX: **the hour 23-24 lost its price every night.** At midnight the price
+  read holds only the new day (Nord Pool), and the battery plan closed the
+  finished hour by looking its price up in that read: the hour 23-24 got no
+  price (hatched in the Overview's price chart) and no measured saving. The
+  battery plan now keeps the buy and sell price it saw while the hour ran
+  and uses them when the read no longer has the hour (`_HourAverage.price`
+  / `sell`).
+- FIX: **notices never reached Home Assistant's logbook** ("Writing to the
+  logbook failed: 'PowerPilotHub' object has no attribute 'name'", logged
+  for every notice since v0.27.0). The logbook entry is now named
+  "PowerPilot" (`hub.LOGBOOK_NAME`). The phones and Recent notifications
+  were not affected.
+- FIX: **plan against outcome compares with the same plan as the red
+  edge.** An hour's planned saving came from the last plan made in it.
+  When the battery charged beyond the plan (run by hand), the plan was made
+  again, said rest and dropped the charging cost, while the outcome counted
+  it, so the outcome looked worse than the plan by the charging. The
+  planned saving (and the planned battery energy) now come from the plan
+  the hour began with (`hour_start_plan` keeps `saving` and `battery_kwh`;
+  history `saving_planned`).
+- **Energy left in the battery counts** in plan against outcome. Each hour
+  is valued on its own, so charging tonight for tomorrow's expensive hours
+  cost today and saved tomorrow, and a day ending fuller than it began
+  looked dear. Each day now sums the energy the battery gained or lost
+  (measured from its level and size, `stored_kwh`; planned from each
+  hour's start plan, `stored_kwh_plan`) and values it at what the day's
+  charging cost per kWh (`carry_price`: grid charging at the buy price,
+  solar charging at the sell price it gave up; the day's average price
+  without charging): `stored_value` / `stored_value_plan`. The page adds
+  them to the plan's and the outcome's day; `planned` / `actual` stay the
+  bare hour sums, and days from before v0.49.0 show them as before. Pure
+  `charge_split`, `carry_price` in `savings.py`. The card's explanation
+  says so. EN / SV.
+- Tests: NEW `tests/test_v0490_saving_fixes.py`.
+
 ### v0.48.0
 - **The rest of EV Smart Charger's charging logic** (points 7-9 of the
   audit and the manual profile; the maintainer said build it all):

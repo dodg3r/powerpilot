@@ -196,6 +196,9 @@ from .heat_pump_eco import (
 from .price_source import PRICE_SOURCE_NOT_MAPPED, async_read_prices, hour_start
 
 _LOGGER = logging.getLogger(__name__)
+# The name notices carry in Home Assistant's logbook (v0.49.0: the hub has
+# no ``name``; asking for it failed every logbook write since v0.27.0).
+LOGBOOK_NAME = "PowerPilot"
 # The history is written at most once a minute (v0.22.0).
 HISTORY_SAVE_DELAY_SECONDS = 60
 # v0.41.1: heat pump Control compares and corrects only after this long
@@ -1679,7 +1682,7 @@ class PowerPilotHub:
     async def _async_logbook(self, message: str) -> None:
         try:
             await self.hass.services.async_call(
-                "logbook", "log", {"name": self.name, "message": message, "domain": DOMAIN},
+                "logbook", "log", {"name": LOGBOOK_NAME, "message": message, "domain": DOMAIN},
                 blocking=False,
             )
         except Exception:  # noqa: BLE001 - the logbook must not stop the hub

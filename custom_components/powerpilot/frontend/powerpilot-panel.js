@@ -564,7 +564,7 @@ const TEXT = {
     },
     readBadge: "Read mode",
     history: "Plan against outcome",
-    historyNote: "Per day: what the plan expected the battery to save and what it actually saved, from the meters. A day below the line cost more than it saved, for example when the battery charged from the grid for the next day's expensive hours; the saving then shows the day after. Outcome against plan compares the totals.",
+    historyNote: "Per day: what the plan expected the battery to save and what it actually saved, from the meters. Both are compared with the plan each hour began with. Energy the battery holds more (or less) at the end of the day counts at what the day's charging cost, so charging tonight for tomorrow's expensive hours does not make the day look dear. A day below the line cost more than it saved. Outcome against plan compares the totals.",
     hist: {
       saved: "Saved",
       cost: "Cost",
@@ -1065,7 +1065,7 @@ const TEXT = {
     },
     readBadge: "Läsläge",
     history: "Plan mot utfall",
-    historyNote: "Per dygn: vad planen räknade med att batteriet skulle spara och vad det faktiskt sparade, enligt mätarna. Ett dygn under linjen kostade mer än det sparade, till exempel när batteriet laddade från nätet inför nästa dygns dyra timmar; besparingen syns då dygnet efter. Utfall mot plan jämför totalerna.",
+    historyNote: "Per dygn: vad planen räknade med att batteriet skulle spara och vad det faktiskt sparade, enligt mätarna. Båda jämförs med planen som gällde när varje timme började. Energi som finns mer (eller mindre) i batteriet när dygnet slutar räknas till vad dygnets laddning kostade, så laddning i kväll inför morgondagens dyra timmar gör inte dygnet dyrt. Ett dygn under linjen kostade mer än det sparade. Utfall mot plan jämför totalerna.",
     hist: {
       saved: "Sparat",
       cost: "Kostade",
@@ -3261,7 +3261,12 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- plan against outcome ---------- */
 
   _historyCard(t, plan) {
-    const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14);
+    // Energy left in the battery at the end of a day counts at what the
+    // day's charging cost (v0.49.0, ``stored_value`` / ``stored_value_plan``);
+    // days from before v0.49.0 have neither and show their bare sums.
+    const carry = (v, extra) => (this._hasPrice(v) && this._hasPrice(extra) ? Number(v) + Number(extra) : v);
+    const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14)
+      .map((d) => ({ ...d, planned: carry(d.planned, d.stored_value_plan), actual: carry(d.actual, d.stored_value) }));
     const h = t.hist;
     if (!days.length) {
       return `<div class="card"><h2>${t.history}</h2><p class="muted">${t.historyEmpty}</p></div>`;
