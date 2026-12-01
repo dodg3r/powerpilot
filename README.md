@@ -27,7 +27,7 @@ car, heat).
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (buy price from its parts, see Electricity price) | Read only (0.2, parts 0.40) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
-| EV: the charge plan as a load in the battery plan | 0.10 (EV Smart Charger's sensor until 0.54, PowerPilot's own plan since 0.16) |
+| EV: the charge plan as a load in the battery plan | 0.10 (PowerPilot's own plan since 0.16) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
 | Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
@@ -63,6 +63,10 @@ car, heat).
 | Dashboard cards (heat pump schedule, charge plan, energy statistics), added automatically; hours lost while Home Assistant was down corrected from the energy meters' statistics | 0.53 |
 | Price chart as whole calendar days: Today 00-24 with the past hours dimmed, Tomorrow on its own page once its prices are out | 0.54 |
 | Cleanup: Nord Pool asked only when prices are missing, fewer refreshes, the EV Smart Charger link removed | 0.55 |
+| The battery plan keeps the hour's decision (a new one only when it saves at least 1 kr more); taps on settings show at once | 0.56 |
+| Live house view: powers and flows follow the meters every second | 0.57 |
+| Plan against outcome values the battery's energy at what it cost to charge, across days; lost hours corrected only once every meter has its statistics | 0.58 |
+| Cleanup: stale texts, dead code and tests per module | 0.59 |
 
 ## Installation
 
@@ -550,7 +554,6 @@ hour has `eco_cut_kwh`; the schedule sensor has `eco_during_kwh`,
 | Charging power L2, L3 (summed) | sensor | No |
 | Charger status (Tuya, OCPP, ...) | sensor, binary_sensor, select | No |
 | Energy (kWh, increasing meter) | sensor | Power or energy |
-| Charge plan (e.g. EV Smart Charger's `sensor.…evsc_night_charge_plan`) | sensor | No |
 | Charging current setting (A) | number, input_number, select, input_select | For Control |
 | Charger on / off | switch, input_boolean | For Control: a switch ... |
 | Start and stop charging | button, input_button | ... or both buttons |
@@ -634,8 +637,8 @@ PowerPilot assumes a car is plugged in.
   power. No start press while a session is open and no stop press when none
   is open (the charger would reject them). Back to Read or Shadow,
   PowerPilot leaves the charger as it is.
-- Without a linked charge plan sensor, PowerPilot's own plan is the car's
-  load in the battery plan.
+- In Shadow and Control, PowerPilot's own charge plan is the car's load in
+  the battery plan.
 
 ### Car
 

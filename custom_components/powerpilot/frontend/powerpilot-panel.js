@@ -1599,8 +1599,8 @@ class PowerPilotPanel extends HTMLElement {
 
   // The lanes with a mark among the chart's columns, each column given its
   // devices for the readout (``c.devs``). EV charging the battery plan
-  // counts that no charger's lane shows (a linked EV Smart Charger plan)
-  // gets a lane of its own in the old blue.
+  // counts that no charger's lane shows (an hour the charger's own plan no
+  // longer lists, e.g. a past one) gets a lane of its own in the old blue.
   _chartLanes(t, cols) {
     const at = (c) => new Date(c.start).getTime();
     const lanes = this._deviceLanes().filter((l) => cols.some((c) => l.hours.get(at(c)) > 0));

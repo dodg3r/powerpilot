@@ -42,8 +42,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the main mode PowerPilot AI / Manual at the top and, in Manual, each EV
   charger's Stop / Boost / Force (v0.44.0, the user's exception). The
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
-  tab holds only what spans devices (house picture, battery covers EV,
-  notifications, debug log).
+  tab holds only what spans devices (battery strategy, house picture,
+  battery covers EV, notifications, debug log).
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
   the price sensor (needed for the price chart) and optionally the grid /
   main fuse meter; solar panels, the home battery and everything else are
@@ -72,7 +72,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   sidebar panel (`panel_custom`, static path `/powerpilot_static`; skipped
   when the frontend is not loaded, e.g. in tests)
 - `hub.py` — `PowerPilotHub`: tracks mapped entities, re-reads prices
-  (10 min, on change; the core Nord Pool service only when due, v0.55.0
+  (10 min, on change; the core Nord Pool service only when due,
   `price.price_read_due`), builds snapshots, notifies entities. A state
   change refreshes at most every `REFRESH_MIN_SECONDS` (2 s, pure
   `refresh_gate.py`, a late change gets one refresh when the wait is over);
@@ -80,8 +80,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   at once (`_follow_every_change`). Buy / sell prices are worked out once per
   price read (`price.PriceCache`, `_prices_version`)
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
-- `price.py` — buy and sell prices from their parts (v0.40.0,
-  `PriceSettings`: buy = spot × (1 + VAT) + markup + grid fee (high / low
+- `price.py` — buy and sell prices from their parts
+  (`PriceSettings`: buy = spot × (1 + VAT) + markup + grid fee (high / low
   load) + energy tax, all with VAT; sell = spot + grid benefit (high / low
   load) + sell addition; `PeakWindow` months / weekdays / hours / Swedish
   holidays, Ellevio's by default; `price_settings` reads the entry and
@@ -90,37 +90,36 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `price_source.py` (from EV Smart Charger, tests in
   `tests/test_price_source.py`) reads the sensor. The hub
   re-reads every 30 s (up to 10 min), on Home Assistant started and on the
-  Nord Pool service registered while it has no prices at start (v0.12.0)
-- `debug_log.py` — pure debug log to a file (v0.12.0, like EV Smart
+  Nord Pool service registered while it has no prices at start
+- `debug_log.py` — pure debug log to a file (like EV Smart
   Charger): `custom_components/powerpilot/logs/<date>.log`, 14 days, written
   from a `QueueListener` thread, HA's log keeps its level;
   `switch.powerpilot_debug_log` turns it on (restored before the first
   price read)
 - `load_profile.py` — pure house-use estimate per clock hour (24 values
-  plus a shared average), kept in the plan sensor over restarts. Since
-  v0.14.0 it also keeps the outdoor temperature each hour was learnt at and
+  plus a shared average), kept in the plan sensor over restarts. It also keeps the outdoor temperature each hour was learnt at and
   one heating slope (kW per °C colder, fitted on each hour's surprise,
   fading, only once enough varied hours are seen); `estimate(hour, temp)`
 - `weather.py` — pure: outdoor temperature per hour ahead from a weather
   entity's forecast (hourly / 3-hourly, else daily high-low middle), the
-  temperature now where it does not reach (v0.14.0). The hub reads the
+  temperature now where it does not reach. The hub reads the
   `forecast` attribute or `weather.get_forecasts` (newer HA), every 30 min
-- `solar_surplus.py` — pure (v0.15.0): surplus per hour (solar forecast
+- `solar_surplus.py` — pure: surplus per hour (solar forecast
   minus house use), effective price for a load (the surplus part at the
   spot price), `SolarDay` (solar used at home / sold today and their
   worth), `HourlyLoad` (house use learnt without a battery planner),
-  `PowerWhileRunning`. Since v0.19.0 `split_export` (export is solar only
+  `PowerWhileRunning`, `split_export` (export is solar only
   up to what the solar has left after the house, the rest the battery's)
   and `BatteryDay` (the battery used at home / sold today).
   The forecast spread is `battery_plan.solar_by_hour`
-- `history.py` — pure (v0.22.0): what is learnt and counted, kept over a
+- `history.py` — pure: what is learnt and counted, kept over a
   restart in HA storage (`Store`, `powerpilot.<entry>.history`): the hub's
   `HourlyLoad` (with the hour in progress), the day counters (solar /
   battery / grid, same day only), each heat pump's `PowerWhileRunning` and
   each charger's `TargetLatch`. The hub asks for a save at most once a
   minute (a delayed save restarts its timer on every call) and saves on
   unload
-- `day_history.py` — pure (v0.24.0): history per day. `HourMeter`
+- `day_history.py` — pure: history per day. `HourMeter`
   measures the hour in progress (bought / sold kWh and money, solar, house,
   battery, level), `DayLog` keeps every finished hour per local day for 365
   days (HA storage `powerpilot.<entry>.days`, saved after each hour and on
@@ -131,7 +130,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hour covered). `day_view.py` — websocket command `powerpilot/day`
   (`date`), reads the recorder's statistics (`statistics_during_period`,
   hourly mean, powers in W; nothing without the recorder)
-- `grid_energy.py` — pure (v0.33.0): bought and sold from the grid's
+- `grid_energy.py` — pure: bought and sold from the grid's
   optional import / export energy meters (`grid_import_energy` /
   `grid_export_energy`, kWh, total_increasing). `MeterDelta` turns
   readings into increases (reset, noise and jumps handled; last reading
@@ -140,19 +139,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `energy_dashboard_grid` reads the Energy dashboard's grid meters (a
   suggestion in the grid step). Without meters the grid power is
   integrated as before
-- `notices.py` — pure (v0.22.0, not `notify.py`: that is a notify platform
+- `notices.py` — pure (not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
-  target reached, target at risk, plug in, hard trip, prices missing; since
-  v0.26.0 the home battery: plan decision changed, not following the plan,
+  target reached, target at risk, plug in, hard trip, prices missing; the home battery: plan decision changed, not following the plan,
   its own state, `BatteryView`), each once, nothing for the state found at
   start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends
   them to the `notify.mobile_app_*` services picked under Configure →
   Notifications (`CONF_NOTIFY_SERVICES`), each kind behind
-  `switch.powerpilot_notify_<event>`. Since v0.27.0 `RecentNotices` keeps
+  `switch.powerpilot_notify_<event>`. `RecentNotices` keeps
   the latest 30 notices of the kinds that are on (in the history store),
   the hub also writes them to the logbook and `day_view.py` serves them as
   `powerpilot/notices` for the Settings tab
-- `energy_flow.py` — pure (v0.46.0): where the energy went for the
+- `energy_flow.py` — pure: where the energy went for the
   Overview's energy statistics (Sankey). `split` (the house takes solar,
   then the battery, then the grid; the battery charges from solar's
   leftover, then the grid; sold is solar's leftover, then the battery's),
@@ -161,25 +159,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `hour_flows` / `day_flows` (an hour without its own split is split on
   its hourly amounts). Today: `sensor.powerpilot_house` `flows_today`; a
   past day: the day view's `flows`
-- `battery_energy.py` — pure (v0.36.0): kWh in the home battery from its
+- `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
-  energy), solar spread, saving, outcome classification; since v0.39.0 an
+  energy), solar spread, saving, outcome classification; an
   hour is judged against its decision from when it began (`hour_start_plan`);
-  since v0.43.0 the strategy (`self_use` / `balanced` / `profit`): the
+  the strategy (`self_use` / `balanced` / `profit`): the
   selling strategies may export battery energy at the sell price less
   `wear_cost`, Balanced Energy only above `reserve_soc`
-- `hour_lock.py` — pure (v0.56.0): the hour's locked battery decision. The
+- `hour_lock.py` — pure: the hour's locked battery decision. The
   hour now is planned only for the minutes left (`planner.remaining_hour`,
   `plan_battery(first_fraction=)`); its first decision stands for the rest
   of the hour unless the battery is full / empty, a setting or the hour's
   price changed, or the new decision saves `LOCK_MIN_GAIN` (1 kr) more than
   a plan held to it (`plan_battery(first_action=)`).
-  `BatteryPlanner._locked` applies it, so the notices follow it. Since
-  v0.57.0 a locked discharge is compared with `cover_first_hour` (the
+  `BatteryPlanner._locked` applies it, so the notices follow it. A locked discharge is compared with `cover_first_hour` (the
   battery delivers exactly the house's need in the minutes left, then the
   rest planned from that level), not a whole level step
-- `live.py` — pure (v0.57.0): `live_values` (house powers, battery level,
+- `live.py` — pure: `live_values` (house powers, battery level,
   each device's power), `LIVE_SECONDS` (1). `live_view.py` — websocket
   subscription `powerpilot/live`: on every change of `hub.live_entities()`,
   at most once a second, sends `hub.live_values()` (meters read again,
@@ -192,11 +189,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   commands the battery
 - `ev_plan.py` — pure: `add_charging` (chargers' planned kWh per hour
   added up). The battery plan counts each charger's own charge plan
-  (Shadow / Control, `hub._ev_charging`); the link to EV Smart Charger's
-  charge plan sensor was removed in v0.55.0 (that integration is shut
-  down). `PlanHour.ev_kwh` takes solar surplus first; the battery covers it
+  (Shadow / Control, `hub._ev_charging`). `PlanHour.ev_kwh` takes solar surplus first; the battery covers it
   only with `BatterySpec.covers_ev` (`switch.powerpilot_battery_covers_ev`)
-- `ev_charge.py` — pure (v0.16.0): PowerPilot's own EV charging, brought in
+- `ev_charge.py` — pure: PowerPilot's own EV charging, brought in
   from EV Smart Charger. `EvSettings` (mode, target level, ready by, solar
   charging), `EvCharger` (phases, min / max A, car battery size),
   `plan_ev` (missing energy on the cheapest hours before the deadline,
@@ -204,67 +199,65 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `apply_ceiling` (the main fuse). `charge_planner.py` and `fuse_math.py`
   are EV Smart Charger's (v2.56.0) planner and fuse logic, verbatim. The
   hub reads the fuse (phase current sensors, else the grid power split
-  evenly), shares the room between chargers by priority (v0.28.0,
-  `charger_priority.py`) and, in Control
+  evenly), shares the room between chargers by priority
+  (`charger_priority.py`) and, in Control
   only, sets the current (`number` / `input_number`) and on / off
   (`switch` / `input_boolean`)
-- `charger_priority.py` — pure (v0.28.0): which charger gives way first
+- `charger_priority.py` — pure: which charger gives way first
   when the fuse runs short. `rank_chargers` (Boost / Force and High, then
   Auto by time left to the ready time, then Normal; Read chargers
   excluded), `CarSettings` (a car's priority), `offered_room`,
   `gave_way`. The hub gives the room in that order and leaves Read
   chargers' current in the house load
-- `phases.py` — pure (v0.29.0): per-phase values from a sensor's L1 / L2 /
+- `phases.py` — pure: per-phase values from a sensor's L1 / L2 /
   L3 attributes (`phase_attributes`, EV Smart Charger's names), current
   from power per phase. Read for the charger's power and current, the main
   fuse's phase current and the home battery's power
-- `entity_names.py` — pure (v0.28.0): Swedish entity names
+- `entity_names.py` — pure: Swedish entity names
   (`localize_entities`, called by each platform before adding)
-- `cars.py` — pure (v0.17.0): cars as devices (type `car`: level, charge
+- `cars.py` — pure: cars as devices (type `car`: level, charge
   limit, battery size, location, connection), the guest (`GUEST_CAR`,
   always there), the car chosen per charger (`resolve_active`) and
   automatic selection (`CarAutoSelect`, `pick_charger`)
-- `solar_charge.py` — pure (v0.18.0): EV Smart Charger's Solar Surplus.
+- `solar_charge.py` — pure: EV Smart Charger's Solar Surplus.
   `spare_power` (sold + the car's draw + the battery's charging, unless
   "home battery first up to" holds it), `SolarCharge` (6.5 / 5.5 A per
   phase plus the start offset, dead band, 60 s start / raise one level at a
   time, 30 s lower / stop, 120 s dead band start and restart block). The
   hub feeds `plan_ev(solar_a=...)` and resets it when something else decides
-- `charger.py` — pure (v0.17.0): EV Smart Charger's charger status words
+- `charger.py` — pure: EV Smart Charger's charger status words
   (no car, complete, session open / closed), model levels (generic / Tuya)
   and Control's steps (`control_steps`: switch or start / stop buttons,
   number or select current, Tuya stop-set-start, 30 s raise limit, button
   state for 60 s, no rejected presses). The hub runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
-- `heat_pump_eco.py` — pure (v0.35.0): Eco on the `eco_max_hours` most
-  expensive hours of each local calendar day (`plan_eco`, v0.41.0: any
+- `heat_pump_eco.py` — pure: Eco on the `eco_max_hours` most
+  expensive hours of each local calendar day (`plan_eco`: any
   battery, the day's past hours count so the picks stay put; `cover_share`
   stays only for the battery plan's `covered`). `EcoControl` switches the Eco control entity
   (`heat_pump_eco_control`: switch / input_boolean / select / input_select
   / climate preset, `eco_command`) in Control only: sets Eco when wanted
-  and not in Eco, counts it as set only once the entity shows Eco (v0.37.0:
-  else sent again every 2 min, 3 retries, then `failed` and the
+  and not in Eco, counts it as set only once the entity shows Eco
+  (else sent again every 2 min, 3 retries, then `failed` and the
   `heat_pump_eco` notice), gives back only what it set (to the earlier
   state, kept in the history store), leaves Eco turned off by hand after
-  it was seen alone for the period, 10 min between Eco periods. Since
-  v0.41.1 the claim on a sent Eco (`claimed`, stored as `owned`) lasts until
+  it was seen alone for the period, 10 min between Eco periods. The claim on a sent Eco (`claimed`, stored as `owned`) lasts until
   the entity is seen out of Eco: the give back is confirmed and retried
   like Eco on (`releasing`, then `release_failed` and a notice), a late Eco
   after the period is still given back (`LATE_SECONDS`) and after a restart
   the entity's real state decides (Eco outside the hours given back, a
-  missing Eco in them sent again). Since v0.42.0 (the maintainer's
-  decision) Control corrects Eco whoever set it: Eco outside the Eco hours
+  missing Eco in them sent again). Control corrects Eco whoever set it: Eco outside the Eco hours
   is taken away also when PowerPilot did not set it, Eco already on in an
   Eco hour is taken over (`corrects_foreign`; off for `PowerControl`); only
   Eco turned off by hand during an Eco hour is left alone. The hub waits
   `CONTROL_STARTUP_GRACE_SECONDS` (30) after setup before heat pump
-  Control acts. The hub runs it after the battery plan (`_update_eco`). Since v0.38.0
+  Control acts. The hub runs it after the battery plan (`_update_eco`).
   `eco_load_cut` / `add_cuts`: Eco hours take `eco_during_kwh` (0.2) off
   the house use in the battery plan and the hour after each Eco period
   `eco_after_kwh` (0.5); the hub feeds the round before's Eco hours of heat
   pumps in Control (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`),
   `covered` is judged on the use before the cut
-- `heat_pump_power.py` — pure (v0.39.0): what heat pump Control controls
+- `heat_pump_power.py` — pure: what heat pump Control controls
   (`control_type`: `eco` default / `onoff` / `both`, `controls_eco`,
   `controls_onoff`) and on / off by the schedule: `wants_off` (the
   schedule says off and the hour has a price), `power_command` (switch /
@@ -273,21 +266,21 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   changes left alone, given back only when PowerPilot turned it off, kept
   in the history store under `power`). The hub runs it after Eco
   (`_control_power`); a failure sends the `heat_pump_power` notice
-- `battery_cycles.py` — pure (v0.51.0): home battery cycles per day
+- `battery_cycles.py` — pure: home battery cycles per day
   (energy taken out over the battery size; the day log's 5-minute split
   `flow_battery_load` + `flow_battery_grid`, else the hour's net
   `battery_kwh`), `cycle_days` (last 30 days), `average_cycles`. The hub's
   `battery_cycles`, `sensor.powerpilot_<slug>_cycles_today`
-- `energy_meters.py` — pure (v0.52.0): energy meters win over power
+- `energy_meters.py` — pure: energy meters win over power
   sensors (`MeterSet` per part, `power_parts`, `choose`: the meter's kWh
   where it gave something, else the power's, with the battery's net and
   the house use worked out from the parts). The hub reads the solar
   devices' and the battery's charged / discharged meters every refresh
   (`hub._energy_delta`, `energy_meter_entities`) and feeds the hour meter,
   the 5-minute split, the battery plan and `HourlyLoad`
-- `device_colors.py` — pure (v0.50.0): each heat pump's and EV charger's
+- `device_colors.py` — pure: each heat pump's and EV charger's
   colour on the page (`PALETTE`, `free_color`, `assign_colors`)
-- `devices.py` — pure device list helpers (v0.8.0): slugs, the migration of
+- `devices.py` — pure device list helpers: slugs, the migration of
   the single heat pump of v0.1.0-v0.7.0 to the device `heat_pump` and of
   solar / battery of v0.2.0-v0.12.0 to the devices `solar` / `battery`
   (until the list is saved, `CONF_HOUSE_DEVICES_MOVED`), validation,
@@ -295,7 +288,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery keys the house reader and planner read; solar powers and
   forecasts as lists, summed). `device_reader.py` — `DeviceReader` for EV
   chargers, solar, the home battery and other devices
-- `heat_pump_schedule.py` — pure heat pump schedule (v0.9.0):
+- `heat_pump_schedule.py` — pure heat pump schedule:
   `ScheduleSettings` (mode, Auto / Manual, run hours, outdoor limit, start /
   stop per weekday), Auto = the day's cheapest hours, Manual = windows per
   weekday (past midnight when stop ≤ start), outdoor limit from the
@@ -305,30 +298,30 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   restarts, `hub.set_device_setting`); `switch.py` — a heat pump's outdoor
   limit and weekday switches
 - `config_flow.py` — name → grid meter (and optional outdoor temperature
-  sensor and weather entity, v0.14.0) → price → devices (a list: add /
+  sensor and weather entity) → price → devices (a list: add /
   change / remove; name → type → that type's entities, like the cars in EV
   Smart Charger; types heat pump, EV charger, solar, home battery (one, with
   its size and powers), other). The options flow opens with a menu: Devices
   (the list only) or All settings (grid → price); both store in
   `entry.options` (merged over `entry.data`), keeping what they did not touch.
-  Since v0.40.0 the price step only picks the sensor; Configure → Prices
+  The price step only picks the sensor; Configure → Prices
   (`prices` → `prices_sell`) holds the buy and sell parts and the high-load
   window.
-  Required fields (v0.27.0): a field a device can not do without is
+  Required fields: a field a device can not do without is
   `vol.Required` (`REQUIRED_KEYS`, Home Assistant shows an asterisk); where
   one of two fields is needed both labels end in " *" and their
   descriptions say so
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — `select.powerpilot_house_style` (the house picture on the
-  Overview: gabled / villa, v0.21.0; only the page reads it), battery mode
+  Overview: gabled / villa; only the page reads it), battery mode
   (Read / Shadow), restored over restarts; the
   planner only plans in Shadow but keeps learning house use in Read. The
   battery mode, planner numbers and plan sensor keep their entity ids and
-  sit on the battery device (`hub.battery_device_info`, v0.13.0)
+  sit on the battery device (`hub.battery_device_info`)
 - `savings.py` — pure plan against outcome per day (planned saving per hour,
-  actual saving from the meters, last 30 days). `battery_cost.py` — pure
-  (v0.58.0): the running average cost per kWh of the energy in the battery,
+  actual saving from the meters, last 30 days). `battery_cost.py` — pure:
+  the running average cost per kWh of the energy in the battery,
   across days (`cost_after`: a charge mixes in, discharging keeps it;
   `hour_value`), which values each hour's battery energy in the day
   (`stored_value`, `cost_basis`); kept in the plan sensor as
@@ -338,31 +331,32 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `_power` / `_energy_today`. `__init__.py` removes the HA device of a
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
-  no build step). Since v0.20.0 the house view is a drawn SVG house with
+  no build step). The house view is a drawn SVG house with
   animated flows (only the devices that exist) and the Overview has
   "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). House
-  styles (v0.21.0) are `HOUSE_LAYOUTS` (where each part sits and where its
-  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; since v0.23.0 the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  styles are `HOUSE_LAYOUTS` (where each part sits and where its
+  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
   settings, the battery's tab its mode, planner settings and plan against
   outcome, the solar tab its forecast and self-use) and Settings
-  (only what spans devices: battery covers EV, debug log); calls no service
+  (only what spans devices: battery strategy, house picture, battery covers
+  EV, notifications, recent notices, debug log); calls no service
   except `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on PowerPilot's own settings
-  (like the EV Smart Charger dashboard). Texts EN / SV. Since v0.25.0 the page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
+  (like the EV Smart Charger dashboard). Texts EN / SV. The page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
-  Redraws (v0.56.0): every PowerPilot setting entity (`_settingIds`) and
+  Redraws: every PowerPilot setting entity (`_settingIds`) and
   the layout draw at once; live values (`_liveIds`, only what the open tab
   shows) at most every `LIVE_MS` (5 s). Add a new setting entity's id to
-  `_settingIds`, or a tap on it shows late. Since v0.57.0 the page
+  `_settingIds`, or a tap on it shows late. The page
   subscribes to `powerpilot/live` and the house view and "Bought and sold"
   are live cards (`data-live-card`): each live message builds them again
   and swaps only the changed `data-part`s (`_patchLive`), a flow by its
   `data-sig`; a part that comes or goes draws the whole page.
-- `frontend/powerpilot-cards.js` — dashboard cards (v0.53.0):
+- `frontend/powerpilot-cards.js` — dashboard cards:
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
   (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`), each a
   subclass of the panel class (the panel module exports `PowerPilotPanel`,
@@ -371,10 +365,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `_planChart` to today. Visual editors (`…-card-editor`), `window.customCards`.
   Display only. `__init__._async_register_cards` loads the module on every
   frontend page with `frontend.add_extra_js_url` (`cards_url`), once per start
-- `lts_backfill.py` — pure (v0.53.0): hours missing or short in the day log
+- `lts_backfill.py` — pure: hours missing or short in the day log
   (Home Assistant down) corrected from the energy meters' hourly sums in
   the long-term statistics (`hours_to_check`: last 24 h, finished 10 min
-  ago, not `lts` yet; since v0.58.0 only when every configured meter part
+  ago, not `lts` yet; only when every configured meter part
   has its hourly sum, `missing_parts`, else retried and logged; battery
   meters without statistics from the level, `with_soc_battery`;
   `apply_lts`: metered parts get the exact totals, money
@@ -384,7 +378,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `lts_meter_entities`) and corrects the battery plan's outcome
   (`BatteryPlanner.correct_hour`, `savings.correct_actual`)
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
-  512 px, `icon.svg` source; v0.19.0), read by Home Assistant versions that
+  512 px, `icon.svg` source), read by Home Assistant versions that
   take brand images from a custom integration's folder
 
 ## Tests
@@ -408,4 +402,5 @@ title`), open a PR, merge when CI is green. After the merge the Release
 workflow (`.github/workflows/release.yml`) creates the tag `vX.Y.Z` on the
 merge commit and the GitHub release, and marks it as latest. It also fills in
 any older version that lacks a tag; existing tags are left alone. Without a
-notes file it uses the version's CHANGELOG.md section.
+notes file it uses the version's CHANGELOG.md section. The notes live only
+in `.github/release-notes` (no copy in the project's shared files).
