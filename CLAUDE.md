@@ -336,7 +336,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `battery_cost_per_kwh`
 - `sensor.py` — house (with the `devices` list), price, battery plan, and
   per device (its own HA device) `sensor.powerpilot_<slug>_status` /
-  `_power` / `_energy_today`. `__init__.py` removes the HA device of a
+  `_power` / `_energy_today` (not for the battery or EV chargers, v0.62.0;
+  the schedule sensor says `eco` / `normal` with Eco only, `schedule_state`). `__init__.py` removes the HA device of a
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). The house view is a drawn SVG house with

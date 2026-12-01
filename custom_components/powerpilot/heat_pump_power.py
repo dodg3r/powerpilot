@@ -55,6 +55,20 @@ def wants_off(plan_state: str | None, price_known: bool) -> bool:
     return bool(price_known and plan_state == "off")
 
 
+def schedule_state(
+    control_type: str | None, plan_state: str | None, eco_now: bool
+) -> str | None:
+    """The schedule sensor's state (v0.62.0). With on / off control the
+    run hours matter: ``run`` / ``off``. With Eco only the heat pump runs
+    every hour, so the state tells Eco: ``eco`` in an Eco hour, else
+    ``normal``."""
+    if controls_onoff(control_type):
+        return plan_state
+    if plan_state is None:
+        return None
+    return "eco" if eco_now else "normal"
+
+
 def entity_is_off(domain: str, state: str | None) -> bool | None:
     """Is the on / off entity off now; None when unknown."""
     text = _norm(state)

@@ -83,7 +83,9 @@ async def test_shadow_manual_schedule_and_outdoor_limit(hass):
         await _select(hass, f"select.powerpilot_heat_pump_{day}_start", "00:00")
         await _select(hass, f"select.powerpilot_heat_pump_{day}_stop", "00:00")
     schedule = hass.states.get(SCHEDULE)
-    assert schedule.state == "run"
+    assert schedule.attributes["plan_state"] == "run"
+    # Eco only (the default, v0.62.0): the state tells Eco, not run / off.
+    assert schedule.state == "normal"
     assert schedule.attributes["reason"] == "manual"
     assert schedule.attributes["outdoor_temperature"] == -3
     assert len(schedule.attributes["hours"]) == 24
@@ -99,8 +101,11 @@ async def test_shadow_manual_schedule_and_outdoor_limit(hass):
     )
     await hass.async_block_till_done()
     schedule = hass.states.get(SCHEDULE)
-    assert schedule.state == "off"
+    assert schedule.attributes["plan_state"] == "off"
     assert schedule.attributes["reason"] == "outdoor_limit"
+    # With on / off control the state is the schedule's.
+    await _select(hass, "select.powerpilot_heat_pump_control_type", "onoff")
+    assert hass.states.get(SCHEDULE).state == "off"
     assert schedule.attributes["blocked"] is True
 
 
@@ -108,7 +113,7 @@ async def test_auto_without_prices(hass):
     await _setup(hass)
     await _select(hass, "select.powerpilot_heat_pump_mode", "shadow")
     schedule = hass.states.get(SCHEDULE)
-    assert schedule.state == "off"
+    assert schedule.attributes["plan_state"] == "off"
     assert schedule.attributes["reason"] == "no_prices"
 
 

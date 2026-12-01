@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.62.0
+The README says PowerPilot is under active development, and the change
+backlog.
+- README: a warning at the top that PowerPilot is under active
+  development and not yet recommended for installation; installation
+  through HACS as a custom repository described.
+- EV chargers no longer get `sensor.powerpilot_<slug>_energy_today`
+  ("Energy today"): `charged_today` counts the same from the charger's
+  meter or its power, and without a meter "Energy today" was always
+  unknown. Its leftover entity is removed from the entity registry at
+  setup (`_OLD_EV_KEYS` in `__init__.py`); the panel no longer shows the
+  tile or watches the entity for chargers.
+- Heat pump schedule sensor: with the control type Eco only (the default)
+  the heat pump runs every hour, so the state is `eco` / `normal`
+  ("Eco now" / "Normal now", "Eco nu" / "Normal nu") instead of "Should
+  run" / "Should not run". With On / off or Both it stays `run` / `off`.
+  The schedule's own state is the new attribute `plan_state`; the hub's
+  on / off control still goes by the plan. Pure `schedule_state` in
+  `heat_pump_power.py`.
+
 ## v0.61.0
 Cleanup, no new features: `hub.py` (2 483 lines) split in four modules,
 the code moved as it was.

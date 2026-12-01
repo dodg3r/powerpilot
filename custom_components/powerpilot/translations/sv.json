@@ -618,7 +618,9 @@
       "schedule": {
         "state": {
           "run": "Ska gå",
-          "off": "Ska inte gå"
+          "off": "Ska inte gå",
+          "eco": "Eco nu",
+          "normal": "Normal nu"
         }
       },
       "charge_plan": {

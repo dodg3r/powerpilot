@@ -2,6 +2,13 @@
 
 # PowerPilot
 
+> [!WARNING]
+> **Under active development, not yet recommended for installation.**
+> PowerPilot changes often, settings and entities may change between
+> versions without migration, and parts of it are only tested on the
+> author's own houses. Install it only if you want to follow the
+> development and can live with things breaking.
+
 House energy overview and planner for Home Assistant.
 
 PowerPilot reads your house — solar, grid, home battery, EV and heat pump —
@@ -67,12 +74,19 @@ car, heat).
 | Live house view: powers and flows follow the meters every second | 0.57 |
 | Plan against outcome values the battery's energy at what it cost to charge, across days; lost hours corrected only once every meter has its statistics | 0.58 |
 | Cleanup: stale texts, dead code and tests per module | 0.59 |
+| Development notice in the README, EV chargers without "Energy today", heat pump schedule says Eco / Normal with Eco only | 0.62 |
 
 ## Installation
 
-Private for now. Copy `custom_components/powerpilot` to your Home Assistant
-`custom_components` folder and restart, then add **PowerPilot** under
-Settings → Devices & services.
+Not recommended yet (see the warning at the top). To try it anyway:
+
+- **HACS**: HACS → ⋮ → Custom repositories → add
+  `https://github.com/dodg3r/powerpilot` with the type **Integration**,
+  then download PowerPilot and restart Home Assistant.
+- **By hand**: copy `custom_components/powerpilot` to your Home Assistant
+  `custom_components` folder and restart.
+
+Then add **PowerPilot** under Settings → Devices & services.
 
 ## The PowerPilot page
 
@@ -371,14 +385,16 @@ Solar panels, the home battery, heat pumps, EV chargers, cars and other
 devices are added under **Configure → Devices** (cars also under
 **Configure → Cars**), like the cars in EV Smart Charger: **Add a device** → a name and a
 type → the entities of that type. Devices can be changed or removed in the
-same list. Each device becomes its own device in Home Assistant with three
-sensors, named from a slug made of the name when the device is added (the
+same list. Each device becomes its own device in Home Assistant with up to
+three sensors, named from a slug made of the name when the device is added (the
 slug stays when the device is renamed):
 
 - `sensor.powerpilot_<slug>_status`
 - `sensor.powerpilot_<slug>_power` — W (attribute `source`: sensor, energy,
   off or none)
-- `sensor.powerpilot_<slug>_energy_today` — kWh since midnight
+- `sensor.powerpilot_<slug>_energy_today` — kWh since midnight (not for
+  the home battery; not for EV chargers since 0.62, whose
+  `sensor.powerpilot_<slug>_charged_today` counts the same)
 
 Without a power sensor the power is derived from the energy meter.
 
@@ -484,7 +500,9 @@ the surplus left of the day (worth the spot price if sold) (`sensor.powerpilot_h
 `export_price`, `surplus_hours`).
 
 `sensor.powerpilot_<slug>_schedule` shows whether the heat pump would run
-now (`run` / `off`, nothing in Read), with the reason (`auto`, `manual`,
+now (`run` / `off`, nothing in Read; since 0.62 with the control type Eco
+only, where the heat pump runs every hour, `eco` / `normal` instead, and
+the schedule's own run / off in the attribute `plan_state`), with the reason (`auto`, `manual`,
 `outdoor_limit`, `no_prices`), the hours ahead, the planned hours today
 (`planned_today`) and the planned hours over every hour with a known price
 (`planned_hours`, up to `planned_until`; at least a day ahead, more once

@@ -17,6 +17,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import (
     CARDS_FILENAME,
+    DEVICE_TYPE_EV_CHARGER,
     DOMAIN,
     FRONTEND_URL_BASE,
     PANEL_COMPONENT,
@@ -76,7 +77,9 @@ def _remove_stale_devices(
 
 # A charger's settings of v0.16.0 replaced by the weekly planner and the
 # charging profile in v0.17.0.
-_OLD_EV_KEYS = ("target_soc", "ready_by", "solar_charging")
+# "Energy today" of an EV charger, removed in v0.62.0 ("Charged today"
+# counts the same from the meter or the power).
+_OLD_EV_KEYS = ("target_soc", "ready_by", "solar_charging", "energy_today")
 
 
 def _remove_old_ev_entities(
@@ -84,7 +87,10 @@ def _remove_old_ev_entities(
 ) -> None:
     registry = er.async_get(hass)
     old = {
-        f"{entry.entry_id}_{d.slug}_{key}" for d in hub.ev_chargers for key in _OLD_EV_KEYS
+        f"{entry.entry_id}_{d.slug}_{key}"
+        for d in hub.devices
+        if d.type == DEVICE_TYPE_EV_CHARGER
+        for key in _OLD_EV_KEYS
     }
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.unique_id in old:

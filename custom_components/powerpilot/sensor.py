@@ -28,12 +28,13 @@ from .const import (
     CONF_BATTERY_SOC,
     CONF_DEVICE_ENERGY,
     CONF_SOLAR_POWER,
+    DEVICE_TYPE_EV_CHARGER,
     DOMAIN,
     MANUFACTURER,
     VERSION,
 )
 from .house import describe
-from .heat_pump_power import controls_onoff
+from .heat_pump_power import controls_onoff, schedule_state
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .grid_energy import MeterDelta
@@ -57,8 +58,9 @@ async def async_setup_entry(
         if device.type == "car":
             continue
         entities.append(DevicePowerSensor(hub, entry, device))
-        # A battery has no energy meter (its level is on the status sensor).
-        if device.type != "battery":
+        # A battery has no energy meter (its level is on the status sensor);
+        # an EV charger has "Charged today" instead (v0.62.0).
+        if device.type not in ("battery", DEVICE_TYPE_EV_CHARGER):
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
         else:
             entities.append(BatteryCyclesSensor(hub, entry, device))
@@ -608,7 +610,8 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
 
 
 class HeatPumpScheduleSensor(DeviceEntity):
-    """Would the heat pump run now (Shadow / Control): run / off; the hours
+    """Would the heat pump run now (Shadow / Control): run / off, or with
+    the control type Eco only eco / normal (v0.62.0); the hours
     ahead, the settings and the Eco hours (v0.35.0) are attributes. Only
     Control's Eco switching sends anything to the heat pump."""
 
@@ -624,8 +627,12 @@ class HeatPumpScheduleSensor(DeviceEntity):
         plan = self.device.plan
         settings = self.device.settings
         eco = self.device.eco_plan
-        self._attr_native_value = plan.state if plan else None
+        # Eco only (v0.62.0): Eco now / Normal now, not run / not run.
+        self._attr_native_value = schedule_state(
+            settings.control_type, plan.state if plan else None, bool(eco and eco.now)
+        )
         self._attr_extra_state_attributes = {
+            "plan_state": plan.state if plan else None,
             "mode": settings.mode,
             "schedule_mode": settings.schedule_mode,
             "reason": plan.reason if plan else None,
