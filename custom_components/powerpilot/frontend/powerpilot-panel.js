@@ -2956,34 +2956,23 @@ class PowerPilotPanel extends HTMLElement {
     if (!this._tomorrowOk) this._priceTomorrow = false;
     const cols = live.cols.length ? this._dayFrame(price, live.cols, this._priceTomorrow) : [];
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
-    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    const scale = this._priceScale(cols);
+    const { known, min, max } = scale;
     if (!known.length) {
       return `<div class="card"><h2>${t.price}</h2>${this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     }
-    const min = Math.min(...known);
-    const max = Math.max(...known);
-    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
-    const axisVals = max > min ? [max, (max + min) / 2, min] : [max];
-    const axis = axisVals.map((v) => `
-      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
-        <span class="np-axis">${this._num(v, 2)}</span>
-      </div>`).join("");
 
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
     const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
-    let selIdx = cols.findIndex((c) => c.start === this._sel);
-    if (selIdx < 0) selIdx = nowIdx >= 0 ? nowIdx : 0;
-    this._cols = { cols, unit };
+    const selIdx = this._selected(cols, unit, nowIdx >= 0 ? nowIdx : 0);
 
     const step = cols.length > 24 ? 4 : 3;
     // Followed above the bars, controlled below (v0.50.0): the outcome
     // strip (Details) has a row on top, each device a row underneath.
     const lanes = this._chartLanes(t, cols);
     const top = this._details && planned;
-    const bars = cols.map((c, idx) => {
-      const has = this._hasPrice(c.price);
-      const h = has ? Math.round(pct(Number(c.price))) : 100;
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has) => {
       const isNow = idx === nowIdx;
       // Every bar shows what the plan wanted; for a past hour the strip under
       // it shows what the battery really did, red-edged when that did not
@@ -2998,16 +2987,10 @@ class PowerPilotPanel extends HTMLElement {
         c.past ? "past" : "",
         isNow ? "now" : "",
       ].filter(Boolean).join(" ");
-      const label = idx % step === 0 ? this._hourLabel(c.start) : "";
-      return `
-        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
-          title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
-          ${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
+      return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
           <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>
-          ${this._laneMarks(lanes, c)}
-          <span class="np-tick">${label}</span>
-        </div>`;
-    }).join("");
+          ${this._laneMarks(lanes, c)}`;
+    });
 
     // Planned battery level as a line over the bars (details). Each hour's
     // level is its END level (v0.19.1): it is drawn at the hour's right edge,
@@ -3081,12 +3064,9 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         ${this._dayNav(t, true)}
         ${summary}
-        <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
-        <div class="np-chart${this._details ? " detailed" : ""}">
-          <div class="np-grid" aria-hidden="true" style="${this._gridInset(top, lanes.length)}">${axis}${socLine}</div>
-          ${bars}
-        </div>
-        <div class="np-legend xp">${legend}</div>
+        ${this._priceChart(t, cols, unit, selIdx, scale, {
+          cls: this._details ? " detailed" : "", grid: this._gridInset(top, lanes.length), extra: socLine, bars, legend,
+        })}
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
       </div>`;
@@ -3221,24 +3201,12 @@ class PowerPilotPanel extends HTMLElement {
       action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
       imp: h.import_kwh, exp: h.export_kwh, sell: h.sell,
     }));
-    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
-    if (!known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
+    const scale = this._priceScale(cols);
+    if (!scale.known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
     const tot = data.totals || {};
-    const min = Math.min(...known);
-    const max = Math.max(...known);
-    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
-    const axisVals = max > min ? [max, (max + min) / 2, min] : [max];
-    const axis = axisVals.map((v) => `
-      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
-        <span class="np-axis">${this._num(v, 2)}</span>
-      </div>`).join("");
-    let selIdx = cols.findIndex((c) => c.start === this._sel);
-    if (selIdx < 0) selIdx = Math.max(0, cols.findIndex((c) => this._hasPrice(c.price)));
-    this._cols = { cols, unit };
+    const selIdx = this._selected(cols, unit, Math.max(0, cols.findIndex((c) => this._hasPrice(c.price))));
     const planned = cols.some((c) => c.action || c.actual);
-    const bars = cols.map((c, idx) => {
-      const has = this._hasPrice(c.price);
-      const h = has ? Math.round(pct(Number(c.price))) : 100;
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has) => {
       const shown = c.action || c.actual;
       const cls = [
         "np-bar",
@@ -3246,15 +3214,9 @@ class PowerPilotPanel extends HTMLElement {
         !planned && c.level === "low" ? "cheap" : "",
         has ? "" : "unknown",
       ].filter(Boolean).join(" ");
-      const label = idx % 3 === 0 ? this._hourLabel(c.start) : "";
-      return `
-        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
-          title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
-          ${planned ? `<span class="np-top">${this._outcomeStrip(t, c)}</span>` : ""}
-          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>
-          <span class="np-tick">${label}</span>
-        </div>`;
-    }).join("");
+      return `${planned ? `<span class="np-top">${this._outcomeStrip(t, c)}</span>` : ""}
+          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>`;
+    });
     const legend = planned
       ? this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
@@ -3269,12 +3231,9 @@ class PowerPilotPanel extends HTMLElement {
           <div class="price-now"><b>${this._priceText(tot.price_avg, "")}</b> ${unit}</div>
         </div>
         ${this._dayNav(t)}
-        <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
-        <div class="np-chart detailed">
-          <div class="np-grid" aria-hidden="true" style="${this._gridInset(planned, 0)}">${axis}</div>
-          ${bars}
-        </div>
-        <div class="np-legend xp">${legend}</div>
+        ${this._priceChart(t, cols, unit, selIdx, scale, {
+          cls: " detailed", grid: this._gridInset(planned, 0), bars, legend,
+        })}
         <div class="stats">
           ${stat(t.min, this._priceText(tot.price_min, ""))}
           ${stat(t.avg, this._priceText(tot.price_avg, ""))}
@@ -4388,18 +4347,8 @@ class PowerPilotPanel extends HTMLElement {
     if (!cols.length) return "";
     const priceState = this._hass.states[PRICE];
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
-    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
-    const min = known.length ? Math.min(...known) : 0;
-    const max = known.length ? Math.max(...known) : 0;
-    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
-    const axisVals = !known.length ? [] : max > min ? [max, (max + min) / 2, min] : [max];
-    const axis = axisVals.map((v) => `
-      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
-        <span class="np-axis">${this._num(v, 2)}</span>
-      </div>`).join("");
-    let selIdx = cols.findIndex((c) => c.start === this._sel);
-    if (selIdx < 0) selIdx = 0;
-    this._cols = { cols, unit };
+    const scale = this._priceScale(cols);
+    const selIdx = this._selected(cols, unit, 0);
     const step = cols.length > 24 ? 4 : 3;
     const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked" };
     // The ready time's column and where in that hour it falls (v0.32.0).
@@ -4412,29 +4361,72 @@ class PowerPilotPanel extends HTMLElement {
         readyFrac = pos - readyIdx;
       }
     }
-    const bars = cols.map((c, idx) => {
-      const hasPrice = this._hasPrice(c.price);
-      const height = hasPrice ? Math.round(pct(Number(c.price))) : 100;
+    const tick = (c) => new Date(c.start).getHours() % step === 0;
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice) => {
       const cls = [
         "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
         hasPrice ? "" : "unknown", idx === 0 ? "now" : "",
       ].filter(Boolean).join(" ");
-      const label = new Date(c.start).getHours() % step === 0 ? this._hourLabel(c.start) : "";
-      return `
-        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
-          title="${this._hourLabel(c.start)}:00 · ${this._hasPrice(c.price) ? this._priceText(c.price, unit) : t.priceUnknown}">
-          <div class="${cls}" style="height:${height}%"></div>
+      return `<div class="${cls}" style="height:${height}%"></div>
           ${c.eco ? `<i class="np-eco"${c.ecoColor ? ` style="background:${c.ecoColor}"` : ""}></i>` : ""}
           ${idx === readyIdx ? `<div class="np-ready${readyIdx > cols.length * 0.7 ? " flip" : ""}"
             style="left:calc(${(readyFrac * 100).toFixed(1)}% - ${readyFrac === 0 ? 2.5 : readyFrac === 1 ? -0.5 : 1}px)"
-            aria-hidden="true"><span>${ready.label}</span></div>` : ""}
-          <span class="np-tick">${label}</span>
+            aria-hidden="true"><span>${ready.label}</span></div>` : ""}`;
+    });
+    return this._priceChart(t, cols, unit, selIdx, scale, { cls: " plan-chart", bars, legend });
+  }
+
+  /* ---------- the price chart's parts (v0.60.0) ---------- */
+  // One price chart for the Overview (_priceCard), a past day
+  // (_priceDayCard) and the device charts (_planChart): the scale, the
+  // dashed max / mid / min lines, the columns with their tap target, title
+  // and hour tick, and the readout. Each caller only says what a bar looks
+  // like and what sits around it.
+
+  // The bars' scale: the known prices, their range and a bar's height (%).
+  _priceScale(cols) {
+    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    const min = known.length ? Math.min(...known) : 0;
+    const max = known.length ? Math.max(...known) : 0;
+    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
+    const lines = !known.length ? [] : max > min ? [max, (max + min) / 2, min] : [max];
+    const axis = lines.map((v) => `
+      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
+        <span class="np-axis">${this._num(v, 2)}</span>
+      </div>`).join("");
+    return { known, min, max, pct, axis };
+  }
+
+  // The tapped column (kept over redraws), else ``fallback``; the columns
+  // are kept for the readout a tap shows.
+  _selected(cols, unit, fallback) {
+    const idx = cols.findIndex((c) => c.start === this._sel);
+    this._cols = { cols, unit };
+    return idx >= 0 ? idx : fallback;
+  }
+
+  // The columns: ``inner(c, idx, height, hasPrice)`` draws what is in a
+  // column, ``tick(c, idx)`` says whether it shows its hour.
+  _priceBars(t, cols, unit, selIdx, scale, tick, inner) {
+    return cols.map((c, idx) => {
+      const has = this._hasPrice(c.price);
+      const height = has ? Math.round(scale.pct(Number(c.price))) : 100;
+      return `
+        <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
+          title="${this._hourLabel(c.start)}:00 · ${has ? this._priceText(c.price, unit) : t.priceUnknown}">
+          ${inner(c, idx, height, has)}
+          <span class="np-tick">${tick(c, idx) ? this._hourLabel(c.start) : ""}</span>
         </div>`;
     }).join("");
+  }
+
+  // The readout, the chart (``cls`` on it, ``grid`` the price lines' inset,
+  // ``extra`` drawn with the lines) and the legend.
+  _priceChart(t, cols, unit, selIdx, scale, { cls = "", grid = "", extra = "", bars, legend }) {
     return `
       <div class="np-readout" data-readout>${this._readout(t, cols[selIdx], unit)}</div>
-      <div class="np-chart plan-chart">
-        <div class="np-grid" aria-hidden="true">${axis}</div>
+      <div class="np-chart${cls}">
+        <div class="np-grid" aria-hidden="true"${grid ? ` style="${grid}"` : ""}>${scale.axis}${extra}</div>
         ${bars}
       </div>
       <div class="np-legend xp">${legend}</div>`;
