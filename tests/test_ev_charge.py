@@ -31,6 +31,7 @@ from custom_components.powerpilot.ev_charge import (
     SunInfo,
     TargetLatch,
     apply_ceiling,
+    in_boost_window,
     next_deadline,
     parse_time,
     passed_ready_days,
@@ -314,3 +315,54 @@ def test_hours_without_a_price_fill_the_day():
     assert len(starts) == 24 and starts[-1] == HOUR + timedelta(hours=23)
     unknown = [r for r in plan.hours if r["price"] is None]
     assert unknown and not any(r["charge"] or r["cheapest"] for r in unknown)
+
+
+# Stop / Force, new settings and the Boost schedule (v0.48.0).
+
+CHARGER_32 = EvCharger(phases=3, min_a=6, max_a=32, capacity_kwh=60.0, efficiency=1.0)
+
+
+def _flat_prices():
+    return {HOUR + timedelta(hours=n): 1.0 for n in range(11)}
+
+
+def test_stop_and_force_turn_each_other_off():
+    s = EvSettings(mode="control")
+    assert s.set("force", True) and s.force
+    assert s.set("stop", True) and s.stop and not s.force
+    assert s.set("force", True) and s.force and not s.stop
+    # Turning one off leaves the other alone.
+    assert s.set("force", False) and not s.force and not s.stop
+
+
+def test_new_settings_are_clamped():
+    s = EvSettings()
+    assert s.solar_max_amps == 16 and s.solar_drop_delay == 30
+    assert s.spike_delay == 10 and s.import_threshold == 50
+    s.set("solar_max_amps", 99)
+    s.set("solar_drop_delay", 1)
+    s.set("spike_delay", -5)
+    assert (s.solar_max_amps, s.solar_drop_delay, s.spike_delay) == (32, 5, 0)
+    assert not s.set("boost_start", "25:99")
+    assert s.set("boost_start", "23:00") and s.boost_start == "23:00"
+    assert s.set("boost_schedule", 1) and s.boost_schedule is True
+
+
+# Boost schedule.
+
+def test_boost_window_same_day_and_past_midnight():
+    day = datetime(2026, 11, 27)
+    assert in_boost_window(day.replace(hour=12), "10:00", "14:00") == day.replace(hour=10)
+    assert in_boost_window(day.replace(hour=14), "10:00", "14:00") is None
+    assert in_boost_window(day.replace(hour=23), "22:00", "06:00") == day.replace(hour=22)
+    early = day.replace(hour=5, minute=59)
+    assert in_boost_window(early, "22:00", "06:00") == day.replace(hour=22) - timedelta(days=1)
+    assert in_boost_window(day.replace(hour=6), "22:00", "06:00") is None
+    assert in_boost_window(day.replace(hour=12), "10:00", "10:00") is None
+
+
+def test_scheduled_boost_charges_like_boost():
+    s = EvSettings(mode="shadow", boost_amps=10, boost_target=80)
+    plan = plan_ev(s, CHARGER_32, NOW, HOUR, _flat_prices(), 20.0, scheduled_boost=True)
+    assert plan.reason == REASON_BOOST and plan.want_a == 10
+    assert plan_ev(s, CHARGER_32, NOW, HOUR, _flat_prices(), 20.0).reason != REASON_BOOST

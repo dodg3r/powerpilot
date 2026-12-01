@@ -3,6 +3,24 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.59.0
+Cleanup from the review of v0.58.0, no new features.
+- README: the EV charger's "Charge plan" row and the sentence about a
+  linked charge plan sensor removed (the EV Smart Charger link went in
+  v0.55.0); the feature table has v0.56.0-v0.59.0.
+- Dead code removed: `hub.has_solar_meter`, `battery_plan.MODE_SHADOW`.
+  The panel's comment on the extra EV lane says what it is for now (EV
+  charging the battery plan counts that no charger's own plan lists).
+- Tests per module: `test_lts_backfill_and_cards.py` split into
+  `test_lts_backfill.py` and `test_cards.py`; `test_ev_boost_and_spike.py`
+  folded into `test_ev_charge.py` (Stop / Force, settings, Boost schedule)
+  and `test_solar_charge.py` (solar ceiling, drop delay, spike). New
+  `test_device_reader.py` (charger L2 / L3, phase attributes, battery sign,
+  solar forecasts, car limit, live power).
+- CLAUDE.md: the layout describes the code as it is now, without "since
+  vX" history (that is in this file); the Settings tab's contents brought
+  up to date; release notes live only in `.github/release-notes`.
+
 ## v0.58.0
 - **The energy in the battery keeps what it cost, across days**
   (`battery_cost.py`, the case from 2026-11-30: Monday showed +5.08 kr

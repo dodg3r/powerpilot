@@ -91,7 +91,6 @@ from .savings import (
 
 _LOGGER = logging.getLogger(__name__)
 
-MODE_SHADOW = DEVICE_MODE_SHADOW
 REASON_READ_MODE = "read_mode"
 REASON_NO_SOC = "no_soc"
 REASON_NO_PRICES = "no_prices"

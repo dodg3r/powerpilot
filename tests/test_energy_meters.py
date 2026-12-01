@@ -320,7 +320,7 @@ async def test_solar_and_battery_meters_are_read(hass):
     assert hub.energy_meter_entities() == {
         "solar": ["sensor.roof_energy"], "charge": ["sensor.bat_in"], "discharge": ["sensor.bat_out"],
     }
-    assert hub.has_solar_meter and hub.battery_metered
+    assert hub.battery_metered
     hass.states.async_set("sensor.roof_energy", "100.2", {"unit_of_measurement": "kWh"})
     await hass.async_block_till_done()
     hub.refresh()

@@ -1281,10 +1281,6 @@ class PowerPilotHub:
         return out
 
     @property
-    def has_solar_meter(self) -> bool:
-        return bool(self.energy_meter_entities()["solar"])
-
-    @property
     def battery_metered(self) -> bool:
         meters = self.energy_meter_entities()
         return bool(meters["charge"] or meters["discharge"])

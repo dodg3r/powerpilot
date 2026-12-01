@@ -1,9 +1,7 @@
-"""v0.53.0: dashboard cards, and hours corrected from the energy meters'
-long-term statistics."""
+"""Hours corrected from the energy meters' long-term statistics (v0.53.0)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
-import json
 from pathlib import Path
 from unittest.mock import patch
 
@@ -16,7 +14,6 @@ from custom_components.powerpilot.const import (
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_POWER,
     DOMAIN,
-    VERSION,
 )
 from custom_components.powerpilot.day_history import DayLog, build_day, clean_hour
 from custom_components.powerpilot.energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS
@@ -205,28 +202,3 @@ async def test_no_meters_no_correction(hass):
     hub = hass.data[DOMAIN][entry.entry_id]
     assert hub.lts_meter_entities() == {}
     assert await hub.async_backfill() == 0
-
-
-# ---------- dashboard cards ----------
-
-
-def test_cards_file_reuses_the_panel():
-    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
-    assert "export { PowerPilotPanel" in panel
-    for tag in ("powerpilot-heat-pump-card", "powerpilot-charge-plan-card", "powerpilot-energy-card"):
-        assert f'"{tag}"' in cards
-        assert f'"{tag}-editor"' in cards
-    assert "window.customCards" in cards
-    assert "getConfigElement" in cards and "getStubConfig" in cards
-    # Display only: a card never calls a service.
-    assert "callService" not in cards
-
-
-def test_cards_url_and_version():
-    from custom_components.powerpilot import cards_url
-
-    url = cards_url("abcd1234", "0f0f0f0f")
-    assert url == f"/powerpilot_static/powerpilot-cards.js?v={VERSION}&h=abcd1234&c=0f0f0f0f"
-    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == VERSION
