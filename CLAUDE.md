@@ -382,6 +382,10 @@ state change at once; `tests/test_refresh_gate.py` tests the gate itself.
 ## Releases
 
 Bump `const.VERSION` and `manifest.json`, add an entry at the top of
-`CHANGELOG.md` (moved out of this file in v0.55.0), open a PR, merge when CI
-is green. The maintainer creates the tag and the GitHub
-release (release notes in English).
+`CHANGELOG.md` (moved out of this file in v0.55.0), add the English release
+notes as `.github/release-notes/vX.Y.Z.md` (first line `# PowerPilot vX.Y.Z:
+title`), open a PR, merge when CI is green. After the merge the Release
+workflow (`.github/workflows/release.yml`) creates the tag `vX.Y.Z` on the
+merge commit and the GitHub release, and marks it as latest. It also fills in
+any older version that lacks a tag; existing tags are left alone. Without a
+notes file it uses the version's CHANGELOG.md section.

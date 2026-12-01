@@ -1,0 +1,32 @@
+name: Release
+
+# Creates the git tag and the GitHub release for every version on main that
+# does not have one yet. A version is the commit where
+# custom_components/powerpilot/manifest.json got a new "version". The release
+# text comes from .github/release-notes/vX.Y.Z.md (first line "# title"),
+# else from the version's section in CHANGELOG.md. Existing tags are never
+# touched. Only the version in manifest.json on main is marked as latest.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Tag and release missing versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/release.py
