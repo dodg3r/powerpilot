@@ -21,6 +21,11 @@ began with), and values it at what the day's charging cost per kWh
 price it gave up; the day's average price when it did not charge). That
 value is ``stored_value`` / ``stored_value_plan``; ``planned`` and ``actual``
 stay the bare hour sums and the page adds the two.
+
+Since v0.58.0 the energy counts at the running average cost of the energy
+in the battery, across days (``battery_cost.py``): each hour brings its own
+value and the day adds them up (``cost_basis``). Energy charged on Sunday
+night and used on Monday then costs Monday what it cost on Sunday.
 """
 from __future__ import annotations
 
@@ -76,13 +81,18 @@ def add_hour(
     charge_kwh: float = 0.0,
     charge_cost: float = 0.0,
     price: float | None = None,
+    stored_value: float | None = None,
+    cost_avg: float | None = None,
 ) -> list[dict]:
     """Add one finished hour to its day (``day`` is an ISO date).
 
     ``stored_kwh``: the energy the battery gained (+) or lost (-) in the
     hour, ``stored_kwh_plan`` what the plan for the hour counted on;
     ``charge_kwh`` / ``charge_cost`` what charging the battery cost in the
-    hour, ``price`` the hour's buy price (v0.49.0).
+    hour, ``price`` the hour's buy price (v0.49.0). ``stored_value`` /
+    ``cost_avg`` (v0.58.0, ``battery_cost.py``): what the hour's battery
+    energy is worth at the running average cost of the energy in the
+    battery, and that average after the hour.
     """
     days = [dict(d) for d in days if isinstance(d, dict) and isinstance(d.get("date"), str)]
     entry = next((d for d in days if d["date"] == day), None)
@@ -94,7 +104,10 @@ def add_hour(
     if actual is not None:
         entry["actual"] = round((entry.get("actual") or 0.0) + actual, 3)
     entry["hours"] = int(entry.get("hours") or 0) + 1
-    _add_carry(entry, stored_kwh, stored_kwh_plan, charge_kwh, charge_cost, price)
+    _add_carry(
+        entry, stored_kwh, stored_kwh_plan, charge_kwh, charge_cost, price,
+        stored_value, cost_avg,
+    )
     days.sort(key=lambda d: d["date"])
     return days[-keep:]
 
@@ -115,6 +128,26 @@ def correct_actual(
     return days
 
 
+def correct_stored(
+    days: list[dict], day: str, kwh: float, cost_avg: float | None
+) -> list[dict]:
+    """An hour's battery energy corrected afterwards (v0.58.0: a restart in
+    the hour missed part of it): the day's ``stored_kwh`` moves by ``kwh``
+    and its value by ``kwh`` at ``cost_avg``. The plan side counts the
+    energy the plan wanted against what happened, so its value stays."""
+    if not kwh or cost_avg is None:
+        return days
+    days = [dict(d) for d in days if isinstance(d, dict) and isinstance(d.get("date"), str)]
+    entry = next((d for d in days if d["date"] == day), None)
+    if entry is None:
+        return days
+    entry["stored_kwh"] = round((_number_or_none(entry.get("stored_kwh")) or 0.0) + kwh, 4)
+    entry["stored_value"] = round(
+        (_number_or_none(entry.get("stored_value")) or 0.0) + kwh * cost_avg, 3
+    )
+    return days
+
+
 _CARRY_KEYS = (
     "stored_kwh", "stored_kwh_plan", "charge_kwh", "charge_cost", "price_sum", "price_hours",
 )
@@ -130,8 +163,18 @@ def _add_carry(
     charge_kwh: float,
     charge_cost: float,
     price: float | None,
+    stored_value: float | None = None,
+    cost_avg: float | None = None,
 ) -> None:
-    """Sum the hour's battery energy into its day and value it (v0.49.0)."""
+    """Sum the hour's battery energy into its day and value it (v0.49.0).
+
+    Since v0.58.0 the hour comes with its value at the running average cost
+    of the energy in the battery (``stored_value``, ``cost_avg``): the day
+    adds it up. The plan side is the same value plus the energy the plan
+    counted on more (or less) than happened, at that average, so an hour
+    that went as planned changes neither side's difference. Without them
+    (an older caller) the day's charging price values the day's total.
+    """
     if stored_kwh is None:
         return
     if stored_kwh_plan is None:
@@ -148,6 +191,14 @@ def _add_carry(
     }
     for key, value in add.items():
         entry[key] = round((_number_or_none(entry.get(key)) or 0.0) + value, 4)
+    if stored_value is not None and cost_avg is not None:
+        plan_value = stored_value + (stored_kwh_plan - stored_kwh) * cost_avg
+        # A day begun by an older version goes on from its value so far.
+        for key, value in (("stored_value", stored_value), ("stored_value_plan", plan_value)):
+            entry[key] = round((_number_or_none(entry.get(key)) or 0.0) + value, 3)
+        entry["carry_price"] = round(cost_avg, 4)
+        entry["cost_basis"] = 1
+        return
     price_now = carry_price(entry)
     entry["carry_price"] = None if price_now is None else round(price_now, 4)
     for key, side in (("stored_value", "stored_kwh"), ("stored_value_plan", "stored_kwh_plan")):
@@ -200,7 +251,10 @@ def clean_days(value, keep: int = DAYS_KEPT) -> list[dict]:
                 "hours": int(d["hours"]) if _number_or_none(d.get("hours")) is not None else 0,
                 **{
                     key: _number_or_none(d.get(key))
-                    for key in (*_CARRY_KEYS, "carry_price", "stored_value", "stored_value_plan")
+                    for key in (
+                        *_CARRY_KEYS, "carry_price", "stored_value", "stored_value_plan",
+                        "cost_basis",
+                    )
                     if _number_or_none(d.get(key)) is not None
                 },
             }

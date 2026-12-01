@@ -99,7 +99,14 @@ from .devices import (
 )
 from .ev_plan import add_charging
 from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
-from .lts_backfill import DELAY_MINUTES as LTS_DELAY_MINUTES, apply_lts, hours_to_check, lts_parts
+from .lts_backfill import (
+    DELAY_MINUTES as LTS_DELAY_MINUTES,
+    apply_lts,
+    hours_to_check,
+    lts_parts,
+    missing_parts,
+    with_soc_battery,
+)
 from .energy_flow import day_flows
 from .battery_cycles import DAYS_SHOWN, average_cycles, cycle_days
 from .history import HISTORY_VERSION, HistoryParts
@@ -1833,20 +1840,39 @@ class PowerPilotHub:
             if not all(sums.get(e) for e in entities):
                 continue
             total: dict = {}
+            seen: dict = {}
             for entity in entities:
                 for when, kwh in energy_changes(sums[entity]).items():
                     total[when] = total.get(when, 0.0) + kwh
-            energy[part] = total
-        if not energy:
-            return 0
+                    seen[when] = seen.get(when, 0) + 1
+            # An hour counts only where every meter of the part has it.
+            energy[part] = {w: v for w, v in total.items() if seen[w] == len(entities)}
         prices, _sell = self._price_cache.get(
             self._prices_version, self.price_settings, self._raw_prices, dt_util.as_local
         )
         changed = 0
         for start in starts:
             record = log_hours.get(start)
+            parts = lts_parts(start, energy)
+            # A battery meter without statistics for the hour: its energy
+            # from the battery's level (v0.58.0).
+            if self.planner is not None:
+                parts = with_soc_battery(
+                    meters, parts, self.planner.soc_battery_kwh(dt_util.as_local(start))
+                )
+            # Correct an hour only when every meter has its statistics
+            # (v0.58.0): else try again next hour.
+            missing = missing_parts(meters, parts)
+            if missing:
+                _LOGGER.debug(
+                    "Hour %s not corrected yet: no statistics for %s (%s)",
+                    dt_util.as_local(start).strftime("%Y-%m-%d %H:%M"),
+                    ", ".join(missing),
+                    ", ".join(e for p in missing for e in meters.get(p, [])),
+                )
+                continue
             fixed = apply_lts(
-                record, lts_parts(start, energy), prices.get(start), self._sell_prices.get(start)
+                record, parts, prices.get(start), self._sell_prices.get(start)
             )
             if fixed is None:
                 continue
