@@ -26,7 +26,8 @@ from .const import (
 )
 from .device_settings import DAY_NAMES, DeviceSettingEntity, cars, ev_chargers, heat_pumps
 from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
-from .hub import Device, PowerPilotHub
+from .device import Device
+from .hub import PowerPilotHub
 from .cars import car_options
 from .ev_charge import PROFILES
 from .heat_pump_power import CONTROL_TYPES

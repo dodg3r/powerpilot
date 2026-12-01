@@ -78,7 +78,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `refresh_gate.py`, a late change gets one refresh when the wait is over);
   while an EV charger in Control charges or wants to, every change refreshes
   at once (`_follow_every_change`). Buy / sell prices are worked out once per
-  price read (`price.PriceCache`, `_prices_version`)
+  price read (`price.PriceCache`, `_prices_version`). Split in three
+  (v0.61.0): `device.py` (`Device`, `CarChoice`: one device's reader,
+  settings, plans and a charger's charging state; the platforms import
+  `Device` from here), `ev_control.py` (`EvControlMixin`: EV chargers,
+  cars, the main fuse, Control's charger steps) and `heat_pump_control.py`
+  (`HeatPumpControlMixin`: Eco hours, Eco and on / off Control,
+  `CONTROL_STARTUP_GRACE_SECONDS`). `PowerPilotHub` keeps setup, prices,
+  refresh, history, day log, statistics correction and notices. A test
+  that fakes the clock patches `time` in all four modules
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
 - `price.py` — buy and sell prices from their parts
   (`PriceSettings`: buy = spot × (1 + VAT) + markup + grid fee (high / low

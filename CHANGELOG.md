@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.61.0
+Cleanup, no new features: `hub.py` (2 483 lines) split in four modules,
+the code moved as it was.
+- `device.py`: `Device` and `CarChoice` (a device's reader, settings,
+  plans, a charger's charging state and Control steps). `number.py`,
+  `select.py`, `sensor.py`, `switch.py` and `device_settings.py` import
+  `Device` from it.
+- `ev_control.py`: `EvControlMixin`, the hub's EV chargers, cars and main
+  fuse (`_update_ev`, `_update_cars`, `_fuse_readings`, the battery's
+  balancing, `_async_run_steps`, `_ev_charging`, ...).
+- `heat_pump_control.py`: `HeatPumpControlMixin`, Eco hours and Eco / on
+  / off Control (`_update_eco`, `_control_eco`, `_control_power`,
+  `CONTROL_STARTUP_GRACE_SECONDS`).
+- `hub.py` (about 1 500 lines) keeps setup, prices, refresh, history, the
+  day log, the statistics correction and notices;
+  `PowerPilotHub(EvControlMixin, HeatPumpControlMixin)`.
+- Every indented line of the old `hub.py` is in one of the four files
+  (checked line by line); only imports changed. Tests patch `time` in all
+  four modules and `CONTROL_STARTUP_GRACE_SECONDS` in
+  `heat_pump_control`. An unused import in `device_reader.py` removed.
+
 ## v0.60.0
 Cleanup, no new features: the panel's price chart is drawn by one set of
 methods instead of three near-copies.

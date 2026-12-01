@@ -17,7 +17,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .entity_names import localize_entities
 from .const import DOMAIN, MANUFACTURER, VERSION
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
-from .hub import Device, PowerPilotHub
+from .device import Device
+from .hub import PowerPilotHub
 from .notices import EVENTS as NOTIFY_EVENTS
 
 NOTIFY_NAMES = {

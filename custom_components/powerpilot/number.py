@@ -24,7 +24,8 @@ from .const import (
     DOMAIN,
 )
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
-from .hub import Device, PowerPilotHub
+from .device import Device
+from .hub import PowerPilotHub
 
 
 @dataclass(frozen=True)

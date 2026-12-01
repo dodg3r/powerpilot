@@ -1,0 +1,414 @@
+"""The hub's EV charging, cars and main fuse (v0.16.0-v0.18.0), a mixin of
+``PowerPilotHub``. Moved out of ``hub.py`` in v0.61.0, unchanged. A charger
+is commanded only in the mode Control."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+from datetime import datetime, timedelta
+import asyncio
+import logging
+import time
+
+from homeassistant.util import dt as dt_util
+
+from .const import (
+    DEVICE_TYPE_CAR,
+    GUEST_CAR,
+    CONF_MAIN_FUSE,
+    CONF_FUSE_MARGIN,
+    CONF_FUSE_MODE,
+    CONF_FUSE_HARD_TRIP,
+    DEFAULT_FUSE_HARD_TRIP,
+    FUSE_MODES,
+    FUSE_MODE_ADJUST,
+    FUSE_MODE_NONE,
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_POWER,
+    CONF_BATTERY_SELF_BALANCING,
+    CONF_PHASE_CURRENTS,
+    DEFAULT_FUSE_MARGIN,
+)
+from .devices import (
+    battery_grid_charge_a,
+    battery_phase_keys,
+)
+from .ev_plan import add_charging
+from .ev_charge import (
+    STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
+    SunInfo,
+)
+from .cars import pick_charger, resolve_active
+from .fuse_math import PhaseReading, compute_fuse_limit
+from .charger_priority import (
+    DEFAULT_PRIORITY,
+    gave_way,
+    offered_room,
+    rank_chargers,
+)
+from .heat_pump import _number
+from .phases import PHASE_VOLTAGE, phase_attributes
+from .device import CarChoice, Device
+
+_LOGGER = logging.getLogger(__name__)
+
+class EvControlMixin:
+    """EV chargers, cars and the main fuse."""
+
+    # ---------- EV charging and the main fuse (v0.16.0) ----------
+
+    @property
+    def ev_chargers(self) -> list[Device]:
+        return [d for d in self.devices if d.is_ev]
+
+    @property
+    def fuse_a(self) -> float:
+        try:
+            return max(0.0, float(self.config.get(CONF_MAIN_FUSE) or 0))
+        except (TypeError, ValueError):
+            return 0.0
+
+    @property
+    def fuse_mode(self) -> str:
+        """Load balancing (v0.18.0): none / display / adjust."""
+        if self.fuse_a <= 0:
+            return FUSE_MODE_NONE
+        mode = self.config.get(CONF_FUSE_MODE)
+        return mode if mode in FUSE_MODES else FUSE_MODE_ADJUST
+
+    @property
+    def hard_limit_a(self) -> float:
+        """A phase above this stops the chargers at once (fuse + X)."""
+        extra = self.config.get(CONF_FUSE_HARD_TRIP)
+        try:
+            extra = DEFAULT_FUSE_HARD_TRIP if extra is None else max(0.0, float(extra))
+        except (TypeError, ValueError):
+            extra = DEFAULT_FUSE_HARD_TRIP
+        return self.fuse_a + extra
+
+    @property
+    def battery_self_balances(self) -> bool:
+        """The home battery balances against the fuse itself (v0.18.0):
+        the box and the power on every phase, or (v0.27.0) the battery's
+        own power sensor, split over three phases."""
+        return self.battery_balance_source is not None
+
+    @property
+    def battery_balance_source(self) -> str | None:
+        """``phases`` (a sensor per phase), ``attributes`` (the power
+        sensor's L1 / L2 / L3 attributes, v0.29.0), ``total`` (the battery's
+        power sensor split over three phases, v0.27.0) or None."""
+        battery = self.battery
+        if battery is None or not battery.config.get(CONF_BATTERY_SELF_BALANCING):
+            return None
+        if battery_phase_keys(battery.config) is not None:
+            return "phases"
+        if self._battery_attribute_phases() is not None:
+            return "attributes"
+        if battery.config.get(CONF_BATTERY_POWER):
+            return "total"
+        return None
+
+    def _battery_attribute_phases(self) -> list[float] | None:
+        """The home battery's power per phase (W, + = charging) from its
+        power sensor's L1 / L2 / L3 attributes (v0.29.0)."""
+        battery = self.battery
+        entity = battery.config.get(CONF_BATTERY_POWER) if battery else None
+        state = self.hass.states.get(entity) if entity else None
+        if state is None:
+            return None
+        attrs = phase_attributes(state.attributes, _number(state.state))
+        if attrs is None or any(v is None for v in attrs):
+            return None
+        kw = str(state.attributes.get("unit_of_measurement") or "").lower() == "kw"
+        sign = -1 if battery.config.get(CONF_BATTERY_INVERT) else 1
+        return [sign * v * (1000 if kw else 1) for v in attrs]
+
+    def _battery_flexible_a(self, index: int) -> float | None:
+        """Current the self-balancing battery takes from the grid on a phase
+        (EV Smart Charger v2.53.0); it will lower that itself."""
+        source = self.battery_balance_source
+        if source is None or index >= 3:
+            return None
+        if source == "total":
+            house = self.house_snapshot
+            return battery_grid_charge_a(
+                house.battery_w if house else None, house.grid_w if house else None
+            )
+        if source == "attributes":
+            phases = self._battery_attribute_phases()
+            return None if phases is None else max(0.0, phases[index]) / PHASE_VOLTAGE
+        config = self.battery.config
+        keys, invert_key = battery_phase_keys(config)
+        state = self.hass.states.get(config.get(keys[index]))
+        power = _number(state.state) if state is not None else None
+        if power is None:
+            return None
+        unit = str(state.attributes.get("unit_of_measurement") or "")
+        if unit.lower() == "kw":
+            power *= 1000
+        if config.get(invert_key):
+            power = -power
+        return max(0.0, power) / PHASE_VOLTAGE
+
+    def _grid_phase_currents(self) -> list[float | None] | None:
+        """The main fuse's current per phase, None without phase sensors.
+        One sensor with L1 / L2 / L3 attributes gives all three (v0.29.0);
+        else each mapped sensor is one phase."""
+        mapped = [self.config[k] for k in CONF_PHASE_CURRENTS if self.config.get(k)]
+        if not mapped:
+            return None
+        states = [self.hass.states.get(e) for e in mapped]
+        if len(mapped) == 1 and states[0] is not None:
+            attrs = phase_attributes(states[0].attributes, _number(states[0].state))
+            if attrs is not None and all(v is not None for v in attrs):
+                return attrs
+        return [_number(st.state) if st is not None else None for st in states]
+
+    def _fuse_readings(self) -> list[PhaseReading]:
+        """One reading per phase: the phase current sensors (else the grid
+        power split evenly) and what the chargers draw on each phase."""
+        house = self.house_snapshot
+        grid = house.grid_w if house else None
+        grid_currents = self._grid_phase_currents()
+        phases = len(grid_currents) if grid_currents is not None else 3
+        charger_a = [0.0] * phases
+        for device in self.ev_chargers:
+            if not device.balanced:
+                # Automation off (v0.28.0): its current is house load.
+                continue
+            measured = device.fuse_phase_currents
+            if measured is not None:
+                # The charger's own current sensors (v0.17.0).
+                for n in range(min(len(measured), phases)):
+                    charger_a[n] += measured[n]
+                continue
+            if not device.charging:
+                continue
+            amps = device.ev.current_for(device.charger_power_w)
+            for n in range(min(device.ev.phases, phases)):
+                charger_a[n] += amps
+        readings = []
+        for n in range(phases):
+            current = grid_currents[n] if grid_currents is not None else None
+            share = None if grid is None else grid / phases
+            readings.append(
+                PhaseReading(
+                    grid_current_a=current,
+                    import_w=None if share is None else max(0.0, share),
+                    export_w=None if share is None else max(0.0, -share),
+                    charger_current_a=charger_a[n],
+                    flexible_a=self._battery_flexible_a(n),
+                )
+            )
+        return readings
+
+    @property
+    def cars(self) -> list[Device]:
+        return [d for d in self.devices if d.type == DEVICE_TYPE_CAR]
+
+    @property
+    def car_names(self) -> list[str]:
+        return [d.name for d in self.cars]
+
+    def active_car_name(self, charger: Device) -> str | None:
+        """The car chosen on a charger: a car or the guest (always there)."""
+        if charger.settings is None:
+            return None
+        return resolve_active(charger.settings.get("car"), self.car_names)
+
+    def _update_cars(self) -> None:
+        """Automatic car selection and each charger's car (v0.17.0)."""
+        cars = self.cars
+        chargers = self.ev_chargers
+        by_name = {d.name: d for d in cars}
+        matches = {
+            d.name: bool(getattr(d.snapshot, "matches", False)) for d in cars
+        }
+        arrived = self._car_select.arrivals(matches) if cars else None
+        if arrived and chargers:
+            slug = pick_charger(
+                arrived, [(c.slug, self.active_car_name(c)) for c in chargers], matches
+            )
+            charger = self.device(slug) if slug else None
+            if charger is not None and charger.settings is not None:
+                _LOGGER.info("%s is home and plugged in: the car on %s", arrived, charger.slug)
+                charger.settings.set("car", arrived)
+        for charger in chargers:
+            name = self.active_car_name(charger)
+            if name is None:
+                charger.car = None
+                continue
+            car = by_name.get(name) if name is not None else None
+            snap = car.snapshot if car is not None else None
+            charger.car = CarChoice(
+                name=name or GUEST_CAR,
+                guest=car is None,
+                level=getattr(snap, "level", None),
+                limit=getattr(snap, "limit", None),
+                capacity_kwh=float(getattr(snap, "capacity_kwh", None) or 0.0),
+                priority=(
+                    car.settings.get("priority")
+                    if car is not None and car.settings is not None
+                    else DEFAULT_PRIORITY
+                ),
+            )
+
+    def _update_ev(self, now: datetime, current_hour: datetime, prices: dict) -> None:
+        chargers = self.ev_chargers
+        self.fuse_limit = None
+        self.charger_order = []
+        house = self.house_snapshot
+        mode = self.fuse_mode
+        balanced = [d for d in chargers if d.balanced]
+        if mode != FUSE_MODE_NONE:
+            margin = self.config.get(CONF_FUSE_MARGIN)
+            margin = DEFAULT_FUSE_MARGIN if margin is None else float(margin)
+            commanded = sum(d.setpoint_a or 0.0 for d in balanced) or None
+            self.fuse_limit = compute_fuse_limit(
+                self._fuse_readings(), self.fuse_a, margin,
+                commanded_a=commanded, charger_on=any(d.charging for d in balanced),
+                hard_limit_a=self.hard_limit_a,
+            )
+        if not chargers:
+            return
+        mono = time.monotonic()
+        if self._ev_started_mono is None:
+            self._ev_started_mono = mono
+        startup_grace = mono - self._ev_started_mono < EV_STARTUP_GRACE_S
+        for device in chargers:
+            device.sun = self._sun_info(now, device)
+            changed = device.update_ev(
+                now, current_hour, prices, self.surplus, self._sell_prices, house, mono,
+                startup_grace=startup_grace,
+            )
+            for key in changed:
+                _LOGGER.info("EV %s: %s turned off", device.slug, key)
+        # v0.28.0: the room goes to the chargers in priority order, so the
+        # one with the lowest priority is lowered first (to its lowest
+        # current, then paused). Chargers with their automation off take no
+        # part. The home battery has already given up its grid charging
+        # (credited in the fuse limit) and the heat pumps are not touched.
+        self.charger_order = rank_chargers(
+            [d.priority_need() for d in chargers], now
+        )
+        by_slug = {d.slug: d for d in chargers}
+        room = None
+        if self.fuse_limit is not None and self.fuse_limit.valid:
+            room = self.fuse_limit.limit_a
+        used = 0.0
+        for ranked in self.charger_order:
+            device = by_slug[ranked.slug]
+            device.set_rank(ranked)
+            if ranked.rank is None:
+                device.exclude_from_fuse()
+            else:
+                limit = self.fuse_limit
+                offered = offered_room(room, used)
+                if offered is not None:
+                    limit = replace(limit, limit_a=offered)
+                used += device.apply_fuse(
+                    limit, mono, adjust=mode == FUSE_MODE_ADJUST
+                ) or 0
+                device.fuse_offered_a = offered
+                want = device.ev_plan.want_a if device.ev_plan is not None else 0
+                device.fuse_gave_way = gave_way(room, offered, device.fuse_would_a, want)
+            plan = device.ev_plan
+            if plan is not None:
+                self._log_change(
+                    f"ev_{device.slug}",
+                    (plan.state, plan.reason, plan.allowed_a, len(plan.planned), ranked.rank),
+                    "EV %s: %s (%s), want %s A, allowed %s A, fuse %s, priority %s (%s), %d h planned, need %s kWh",
+                    device.slug, plan.state, plan.reason, plan.want_a, plan.allowed_a,
+                    device.fuse_state, ranked.rank, ranked.why, len(plan.planned), plan.needed_kwh,
+                )
+            if device.controls and not device.busy:
+                steps = device.control_steps(mono)
+                if steps:
+                    device.busy = True
+                    self.hass.async_create_task(self._async_run_steps(device, steps))
+
+    async def _async_run_steps(self, device: Device, steps: list[tuple]) -> None:
+        """Carry out Control's steps for one charger, one round at a time."""
+        try:
+            for step in steps:
+                if step[0] == "sleep":
+                    await asyncio.sleep(step[1])
+                    continue
+                _, domain, service, data = step
+                _LOGGER.info("EV %s control: %s.%s %s", device.slug, domain, service, data)
+                try:
+                    await self.hass.services.async_call(domain, service, data, blocking=True)
+                except Exception as err:  # noqa: BLE001 - log and go on
+                    _LOGGER.warning("EV %s: %s.%s failed: %s", device.slug, domain, service, err)
+        finally:
+            device.busy = False
+
+    def _sun_info(self, now: datetime, device: Device) -> SunInfo:
+        """Sunset before the deadline and the next sunny day (v0.17.0)."""
+        plan = device.ev_plan
+        deadline = plan.deadline if plan is not None else None
+        try:
+            from homeassistant.helpers.sun import get_astral_event_date
+        except ImportError:  # pragma: no cover
+            return SunInfo()
+
+        def event(name: str, day) -> datetime | None:
+            value = get_astral_event_date(self.hass, name, day)
+            return dt_util.as_local(value) if value is not None else None
+
+        info = SunInfo()
+        try:
+            local = dt_util.as_local(now)
+            if deadline is not None:
+                sset = event("sunset", deadline.date())
+                if sset is None or sset >= deadline:
+                    sset = event("sunset", deadline.date() - timedelta(days=1))
+                info.sunset_before_deadline = sset
+            today = local.date()
+            rise_today = event("sunrise", today)
+            if rise_today is not None and local < rise_today:
+                day, which = today, 0
+            else:
+                day, which = today + timedelta(days=1), 1
+            info.sunrise = event("sunrise", day)
+            info.sunset_eve = event("sunset", day - timedelta(days=1))
+            info.forecast_kwh = self._forecast_kwh(which)
+        except Exception:  # noqa: BLE001 - no sun: no reserve, no sunset rule
+            return SunInfo()
+        return info
+
+    def _forecast_kwh(self, which: int) -> float | None:
+        """The solar forecast today (0) or tomorrow (1), kWh, summed."""
+        from .const import SOLAR_FORECAST_KEYS, entity_list
+        key = SOLAR_FORECAST_KEYS[which] if which < len(SOLAR_FORECAST_KEYS) else None
+        if key is None:
+            return None
+        total, seen = 0.0, False
+        for entity_id in entity_list(self.config.get(key)):
+            state = self.hass.states.get(entity_id)
+            value = _number(state.state) if state is not None else None
+            if value is None:
+                continue
+            unit = str(state.attributes.get("unit_of_measurement") or "")
+            if unit == "Wh":
+                value /= 1000
+            elif unit == "MWh":
+                value *= 1000
+            total, seen = total + value, True
+        return round(total, 2) if seen else None
+
+    def _ev_charging(self) -> tuple[dict[datetime, float], float | None]:
+        """Planned EV charging of every charger with PowerPilot's own charge
+        plan (Shadow / Control), and what those chargers draw now (W, None
+        when none of them has a power)."""
+        planned: dict[datetime, float] = {}
+        power: float | None = None
+        for device in self.devices:
+            if device.ev_plan is None or device.ev_plan.state is None:
+                continue
+            snap = device.snapshot
+            planned = add_charging(planned, device.ev_plan.kwh_by_hour())
+            if snap is not None and snap.power_w is not None:
+                power = (power or 0.0) + snap.power_w
+        return planned, power
