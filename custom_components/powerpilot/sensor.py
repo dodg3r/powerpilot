@@ -37,7 +37,8 @@ from .heat_pump_power import controls_onoff
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
 from .grid_energy import MeterDelta
-from .hub import Device, PowerPilotHub
+from .device import Device
+from .hub import PowerPilotHub
 
 
 async def async_setup_entry(

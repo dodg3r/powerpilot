@@ -48,7 +48,7 @@ async def _select(hass, entity_id, option):
 @pytest.fixture(autouse=True)
 def _no_startup_grace(monkeypatch):
     """Heat pump Control waits 30 s after setup (v0.41.1); not in these tests."""
-    monkeypatch.setattr("custom_components.powerpilot.hub.CONTROL_STARTUP_GRACE_SECONDS", 0)
+    monkeypatch.setattr("custom_components.powerpilot.heat_pump_control.CONTROL_STARTUP_GRACE_SECONDS", 0)
 
 async def test_settings_entities_and_read_mode(hass):
     await _setup(hass)

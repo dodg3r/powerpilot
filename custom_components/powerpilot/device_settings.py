@@ -12,7 +12,8 @@ from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import DOMAIN
-from .hub import Device, PowerPilotHub
+from .device import Device
+from .hub import PowerPilotHub
 
 DAY_NAMES = {
     "monday": "Monday",

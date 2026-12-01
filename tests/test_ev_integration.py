@@ -59,10 +59,11 @@ class _Clock:
 
 @pytest.fixture
 def clock(monkeypatch):
-    from custom_components.powerpilot import hub as hub_module
+    from custom_components.powerpilot import device, ev_control, heat_pump_control, hub
 
     fake = _Clock()
-    monkeypatch.setattr(hub_module, "time", fake)
+    for module in (hub, device, ev_control, heat_pump_control):
+        monkeypatch.setattr(module, "time", fake)
     return fake
 
 
