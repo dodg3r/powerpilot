@@ -615,6 +615,17 @@
           "unknown": "Unknown"
         }
       },
+      "ev_charger_status": {
+        "state": {
+          "charging": "Charging",
+          "connected": "Car connected",
+          "no_car": "No car",
+          "complete": "Fully charged",
+          "offline": "No contact",
+          "idle": "Not charging",
+          "unknown": "Unknown"
+        }
+      },
       "schedule": {
         "state": {
           "run": "Should run",

@@ -337,6 +337,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `sensor.py` — house (with the `devices` list), price, battery plan, and
   per device (its own HA device) `sensor.powerpilot_<slug>_status` /
   `_power` / `_energy_today` (not for the battery or EV chargers, v0.62.0;
+  `_cycles_today` for the home battery only; an EV charger's status is
+  `devices.charger_status`: charging / connected / no_car / complete /
+  offline from its status words, else idle, translation key
+  `ev_charger_status`, v0.62.1;
   the schedule sensor says `eco` / `normal` with Eco only, `schedule_state`). `__init__.py` removes the HA device of a
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,

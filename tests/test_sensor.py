@@ -101,9 +101,13 @@ async def test_devices_get_their_own_sensors(hass):
     assert [d["slug"] for d in house.attributes["devices"]] == ["garage", "pool"]
     assert house.attributes["devices"][0]["power_w"] == 7200.0
 
+    # v0.62.1: not drawing, the charger's own status says which state.
     hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "kW"})
     await hass.async_block_till_done()
-    assert hass.states.get("sensor.powerpilot_garage_status").state == "idle"
+    assert hass.states.get("sensor.powerpilot_garage_status").state == "connected"
+    hass.states.async_set("sensor.ev_status", "Available")
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_garage_status").state == "no_car"
 
 
 async def test_old_heat_pump_keeps_its_ids_as_a_device(hass):

@@ -79,7 +79,10 @@ def _remove_stale_devices(
 # charging profile in v0.17.0.
 # "Energy today" of an EV charger, removed in v0.62.0 ("Charged today"
 # counts the same from the meter or the power).
-_OLD_EV_KEYS = ("target_soc", "ready_by", "solar_charging", "energy_today")
+# "Cycles today" given to EV chargers by mistake in v0.62.0.
+_OLD_EV_KEYS = (
+    "target_soc", "ready_by", "solar_charging", "energy_today", "cycles_today",
+)
 
 
 def _remove_old_ev_entities(

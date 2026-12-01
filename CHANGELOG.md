@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.62.1
+Fixes for an EV charger: no battery cycles sensor, and a status in plain
+words.
+- FIX: v0.62.0 gave EV chargers the home battery's
+  `sensor.powerpilot_<slug>_cycles_today` ("Cycles today", the battery's
+  value). The sensor is created for the home battery only again, and the
+  charger's leftover entity is removed from the entity registry at setup
+  (`cycles_today` in `_OLD_EV_KEYS`).
+- An EV charger's status sensor uses EV Smart Charger's states instead of
+  charging / idle: `charging` (above 100 W), and with a status sensor
+  `connected` ("Car connected" / "Bil ansluten"), `no_car` ("No car" /
+  "Ingen bil"), `complete` ("Fully charged" / "Fulladdad") and `offline`
+  ("No contact" / "Ingen kontakt") from the charger's own status words
+  (`charger.py`'s lists, the same as EV Smart Charger's). Without a status
+  sensor `idle` ("Not charging" / "Laddar inte"). Own translation key
+  `ev_charger_status`, so the charger no longer reads "Vilar" like the
+  battery. The raw word stays in the attribute `charger_status`.
+- The charge plan sensor gains `charger_state`; the panel's charge plan
+  card shows it in words (it showed the raw status word), and the
+  charger's state texts on the page match Home Assistant's.
+
 ## v0.62.0
 The README says PowerPilot is under active development, and the change
 backlog.

@@ -615,6 +615,17 @@
           "unknown": "Okänt"
         }
       },
+      "ev_charger_status": {
+        "state": {
+          "charging": "Laddar",
+          "connected": "Bil ansluten",
+          "no_car": "Ingen bil",
+          "complete": "Fulladdad",
+          "offline": "Ingen kontakt",
+          "idle": "Laddar inte",
+          "unknown": "Okänt"
+        }
+      },
       "schedule": {
         "state": {
           "run": "Ska gå",

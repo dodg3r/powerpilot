@@ -149,7 +149,10 @@ class DeviceReader(HeatPumpReader):
         if self.device_type == DEVICE_TYPE_EV_CHARGER:
             state = self._state(CONF_CHARGER_STATUS)
             raw = state.state if state is not None else None
-            status = charger_status(power, CHARGER_CHARGING_W)
+            status = charger_status(
+                power, CHARGER_CHARGING_W, raw,
+                has_status=bool(self.config.get(CONF_CHARGER_STATUS)),
+            )
         else:
             status = device_status(power, DEVICE_ON_W)
         return DeviceSnapshot(
