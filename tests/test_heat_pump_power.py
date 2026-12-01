@@ -9,6 +9,7 @@ from custom_components.powerpilot.heat_pump_power import (
     DEFAULT_CONTROL_TYPE,
     PowerControl,
     controls_eco,
+    schedule_state,
     controls_onoff,
     entity_is_off,
     power_command,
@@ -141,3 +142,14 @@ def test_turn_on_is_checked_and_sent_again():
     t = MIN_SWITCH_SECONDS
     assert c.step(True, False, "switch", True, "off", [], t) == ("switch", "turn_on", {})
     assert c.step(True, False, "switch", True, "off", [], t + CONFIRM_SECONDS) == ("switch", "turn_on", {})
+
+
+def test_schedule_state_tells_eco_with_eco_only():
+    """v0.62.0: with Eco only the schedule sensor says Eco / Normal, not
+    run / not run (the heat pump runs every hour)."""
+    assert schedule_state(CONTROL_ECO, "off", True) == "eco"
+    assert schedule_state(CONTROL_ECO, "run", False) == "normal"
+    assert schedule_state(None, "off", False) == "normal"
+    assert schedule_state(CONTROL_ECO, None, True) is None
+    assert schedule_state(CONTROL_ONOFF, "off", True) == "off"
+    assert schedule_state(CONTROL_BOTH, "run", False) == "run"

@@ -1323,7 +1323,7 @@ class PowerPilotPanel extends HTMLElement {
   // A device's own live sensors.
   _deviceLiveIds(d) {
     return [
-      this._statusId(d), this._energyId(d),
+      this._statusId(d), ...(d.type === "ev_charger" ? [] : [this._energyId(d)]),
       ...(d.type === "battery" ? [this._cyclesId(d)] : []),
       ...(d.type === "heat_pump" ? [this._scheduleId(d)] : []),
       ...(d.type === "ev_charger" ? [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today")] : []),
@@ -5057,7 +5057,7 @@ class PowerPilotPanel extends HTMLElement {
       tiles[0] = [h.pump, hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped];
       if (hp.eco !== null) tiles.splice(1, 0, [this._eco(h.eco), hp.eco ? h.on : h.off]);
     }
-    if (device.type !== "battery" && device.type !== "car") tiles.push([t.energyToday, kwh]);
+    if (!["battery", "car", "ev_charger"].includes(device.type)) tiles.push([t.energyToday, kwh]);
     const kwhOf = (v) => (v === null || v === undefined || Number.isNaN(Number(v)) ? "–" : `${this._num(Number(v), 1)} kWh`);
     if (device.type === "battery") {
       tiles.push([t.level, a.level === null || a.level === undefined ? "–" : `${this._num(Number(a.level), 0)} %`]);

@@ -618,7 +618,9 @@
       "schedule": {
         "state": {
           "run": "Should run",
-          "off": "Should not run"
+          "off": "Should not run",
+          "eco": "Eco now",
+          "normal": "Normal now"
         }
       },
       "charge_plan": {

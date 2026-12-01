@@ -572,3 +572,32 @@ async def test_fuse_phases_from_one_sensor_with_attributes(hass):
     await _setup(hass, fuse=20, grid="6900", phase_current_l1="sensor.fuse")
     phases = hass.states.get(FUSE).attributes["phases"]
     assert [p["grid_a"] for p in phases] == [12, 8, 5]
+
+
+async def test_charger_has_no_energy_today(hass):
+    """v0.62.0: "Energy today" is gone for EV chargers ("Charged today"
+    counts the same) and a leftover registry entry is removed at setup."""
+    from homeassistant.helpers import entity_registry as er
+
+    hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.volvo_soc", "40")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={
+            "name": "PowerPilot", CONF_HP_RUNNING: None, CONF_GRID_POWER: "sensor.grid",
+            CONF_DEVICES: [_charger(), _car()],
+        },
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = f"{entry.entry_id}_garage_energy_today"
+    registry.async_get_or_create(
+        "sensor", DOMAIN, old, config_entry=entry,
+        suggested_object_id="powerpilot_garage_energy_today",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_garage_energy_today") is None
+    assert registry.async_get_entity_id("sensor", DOMAIN, old) is None
+    assert hass.states.get("sensor.powerpilot_garage_charged_today") is not None
