@@ -3,6 +3,40 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.56.0
+- **The battery plan keeps the hour's decision** (the change backlog, the
+  case from 2026-12-01: discharge at 08:00, rest at 08:15, then "not
+  following the plan" at 08:25):
+  - The hour now is planned only for the minutes left of it
+    (`planner.remaining_hour`, `plan_battery(first_fraction=)`). Before, it
+    was planned as a full hour from the level the battery had already
+    reached during it, which counted part of the hour twice and tipped near
+    ties.
+  - The first decision of an hour is locked for the rest of the hour (pure
+    `hour_lock.py`). A new plan may change it only when the battery is full
+    or empty, the battery mode, main mode, strategy or a planner setting
+    changed, the hour's price changed, or the new decision saves at least
+    1 kr more than a plan held to the locked one (`LOCK_MIN_GAIN`,
+    `plan_battery(first_action=)`). The "not following the plan" and "plan
+    changed" notices therefore follow the locked decision, like plan
+    against outcome. After a restart the lock starts from the kept
+    hour-start plan.
+  - This replaces the decision of 2026-11-28 not to lock the hour.
+- **The page shows a tap at once**: the notification switches, the battery
+  strategy, the main mode, the house picture and a car's priority were not
+  among the entities the page follows, so a tap showed only on the next
+  house reading (1-2 s). Every PowerPilot setting entity is now followed.
+- **The page draws less**: a new house reading (every 2 s, more often while
+  a charger in Control charges) drew the whole page again. Now a changed
+  setting or layout draws at once, while live values (power, plan, prices,
+  device sensors) draw it at most every 5 s (`LIVE_MS`), and only those the
+  open tab shows (a device's tab its own sensors, Settings the house and
+  the plan).
+- **Dashboard cards draw only for their own values**: the heat pump card
+  follows its schedule, status and the price, the charge plan card its
+  charge plan, charged today and the price, the energy card the house
+  (`_cardLiveIds`).
+
 ## v0.55.0
 - **Cleanup, no new features** (the maintainer's code review, items 1-7
   and 10):
