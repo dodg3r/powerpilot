@@ -103,6 +103,9 @@ class PowerPilotCardBase extends PowerPilotPanel {
   // The device type the card shows, or null.
   static get deviceType() { return null; }
 
+  // The cards show no live powers (v0.57.0): no live subscription.
+  _wantsLive() { return false; }
+
   setConfig(config) {
     if (!config || typeof config !== "object") throw new Error("Invalid configuration");
     this._config = { ...config };

@@ -120,3 +120,55 @@ async def test_price_or_setting_change_breaks_the_lock(hass):
     planner.set_setting("battery_min_soc", 5.0)
     planner._plan(h8 + timedelta(minutes=20), house, {h8: 1.99, h8 + timedelta(hours=1): 1.9}, h8)
     assert planner.snapshot.action == "discharge"
+
+
+def test_cover_first_hour_takes_only_what_the_house_needs():
+    """v0.57.0: a quarter of an hour left, the house uses 0.3 kWh then. The
+    held plan gives exactly that, not a whole level step (0.25 kWh steps of
+    a 10 kWh battery would round to 0.5)."""
+    from custom_components.powerpilot.hour_lock import cover_first_hour
+
+    hours = _hours([3.0, 1.0, 1.0], load=1.2)
+    planned = [remaining_hour(hours[0], 0.25)] + hours[1:]
+    plan, saving = cover_first_hour(planned, 50.0, SPEC, first_fraction=0.25)
+    assert len(plan) == 3
+    first = plan[0]
+    eta_out = 0.9 ** 0.5
+    assert first.action == "discharge"
+    assert abs(-first.battery_kwh - 0.3 / eta_out) < 1e-3
+    assert first.grid_kwh == 0.0
+    assert saving is not None and saving > 0
+
+
+def test_cover_first_hour_respects_power_level_and_empty():
+    from custom_components.powerpilot.hour_lock import cover_first_hour
+
+    hours = _hours([3.0, 1.0], load=40.0)
+    plan, _saving = cover_first_hour(hours, 50.0, SPEC, first_fraction=0.5)
+    # 5 kW for half an hour.
+    assert abs(plan[0].battery_kwh + 2.5) < 1e-3
+    plan, _saving = cover_first_hour(hours, 12.0, SPEC)
+    # Only down to the 10 % minimum.
+    assert abs(plan[0].battery_kwh + 0.2) < 1e-3
+    assert cover_first_hour(hours, 10.0, SPEC) == ([], None)
+    assert cover_first_hour(_hours([3.0], load=0.0), 50.0, SPEC) == ([], None)
+
+
+def test_a_step_rounding_is_no_gain_for_breaking_the_lock():
+    """The 10:45 case: a fresh plan that rests the last quarter and keeps
+    the energy for a later, dearer hour must not look 1 kr better only
+    because the held plan wasted a level step."""
+    from custom_components.powerpilot.hour_lock import cover_first_hour
+    from custom_components.powerpilot.planner import plan_saving
+
+    spec = BatterySpec(capacity_kwh=25.0, max_kw=5.0, min_soc=10.0, max_cycles=1.0)
+    hours = _hours([2.0, 1.0, 2.05, 1.0], load=1.2)
+    planned = [remaining_hour(hours[0], 0.25)] + hours[1:]
+    fresh = plan_battery(planned, 40.0, spec, first_fraction=0.25)
+    held_old = plan_battery(planned, 40.0, spec, first_fraction=0.25, first_action="discharge")
+    held_new, held_saving = cover_first_hour(planned, 40.0, spec, first_fraction=0.25)
+    fresh_saving = plan_saving(planned, fresh, spec)
+    old_gain = fresh_saving - plan_saving(planned, held_old, spec)
+    new_gain = fresh_saving - held_saving
+    assert new_gain < old_gain
+    assert new_gain < 1.0

@@ -48,10 +48,11 @@ from .heat_pump import _number, energy_to_kwh
 from .heat_pump_eco import cover_share
 from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
-from .hour_lock import HourLock, current_lock, keep_locked, needs_held_plan
+from .hour_lock import HourLock, cover_first_hour, current_lock, keep_locked, needs_held_plan
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
+    ACTION_DISCHARGE,
     DEFAULT_MAIN_MODE,
     MAIN_MODES,
     STRATEGIES,
@@ -790,12 +791,20 @@ class BatteryPlanner:
                 self._lock = HourLock(current_hour, kept["action"], kept.get("reason"), price, settings)
         lock = current_lock(self._lock, current_hour, price, settings)
         if needs_held_plan(lock, plan[0].action, plan[0].reason):
-            held = plan_battery(
-                planned, soc, self.spec, discharged_today_kwh=discharged,
-                first_fraction=fraction, first_action=lock.action,
-            )
+            if lock.action == ACTION_DISCHARGE:
+                # v0.57.0: covering the house as it really runs, not a
+                # whole level step whose excess vanished from the cost.
+                held, held_saving = cover_first_hour(
+                    planned, soc, self.spec, discharged_today_kwh=discharged,
+                    first_fraction=fraction,
+                )
+            else:
+                held = plan_battery(
+                    planned, soc, self.spec, discharged_today_kwh=discharged,
+                    first_fraction=fraction, first_action=lock.action,
+                )
+                held_saving = plan_saving(planned, held, self.spec)
             fresh_saving = plan_saving(planned, plan, self.spec)
-            held_saving = plan_saving(planned, held, self.spec)
             gain = (
                 fresh_saving - held_saving
                 if fresh_saving is not None and held_saving is not None

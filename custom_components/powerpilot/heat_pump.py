@@ -188,6 +188,12 @@ class HeatPumpReader:
             return None
         return state.attributes.get("unit_of_measurement")
 
+    def live_power_w(self) -> float | None:
+        """The power sensor now (W), for the page's live values (v0.57.0).
+        Nothing else is read or tracked; None without a power sensor."""
+        power = power_to_w(self._value(CONF_HP_POWER), self._unit(CONF_HP_POWER))
+        return None if power is None else max(0.0, round(power, 1))
+
     def read(self, now: float | None = None) -> HeatPumpSnapshot:
         now = time.monotonic() if now is None else now
         running_state = self._state(CONF_HP_RUNNING)

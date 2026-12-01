@@ -113,6 +113,17 @@ class DeviceReader(HeatPumpReader):
         values = [v for v in values if v is not None]
         return round(sum(values), 2) if values else None
 
+    def live_power_w(self) -> float | None:
+        """The power sensor now (W, a charger's L2 / L3 added), for the
+        page's live values (v0.57.0); None for solar, the battery and cars
+        (the house view reads those from the house) and without a sensor."""
+        if self.device_type in (DEVICE_TYPE_BATTERY, DEVICE_TYPE_SOLAR, DEVICE_TYPE_CAR):
+            return None
+        power = power_to_w(self._value(CONF_DEVICE_POWER), self._unit(CONF_DEVICE_POWER))
+        if self.device_type == DEVICE_TYPE_EV_CHARGER:
+            power, _phases = self._charger_power(power)
+        return None if power is None else max(0.0, round(power, 1))
+
     def read(self, now: float | None = None) -> DeviceSnapshot:
         now = time.monotonic() if now is None else now
         if self.device_type == DEVICE_TYPE_BATTERY:

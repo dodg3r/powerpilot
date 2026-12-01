@@ -88,6 +88,7 @@ from .const import (
     has_planner,
 )
 from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
+from .live import live_values
 from .refresh_gate import RefreshGate
 from .device_reader import DeviceReader, DeviceSnapshot
 from .devices import (
@@ -855,6 +856,29 @@ class PowerPilotHub:
         for device in self.devices:
             entities += device.reader.entities()
         return list(dict.fromkeys(entities))
+
+    def live_entities(self) -> list[str]:
+        """What the page's live values follow (v0.57.0): the house's meters
+        and every device's entities except cars'."""
+        entities = list(self.house.entities())
+        for device in self.devices:
+            if device.type != DEVICE_TYPE_CAR:
+                entities += device.reader.entities()
+        return list(dict.fromkeys(entities))
+
+    def live_values(self) -> dict:
+        """The page's live values now (v0.57.0): the meters read again,
+        nothing planned, counted or written. A device without a power
+        sensor keeps its power from the last refresh."""
+        devices: dict[str, float | None] = {}
+        for device in self.devices:
+            if device.type == DEVICE_TYPE_CAR:
+                continue
+            power = device.reader.live_power_w()
+            if power is None and device.snapshot is not None:
+                power = device.snapshot.power_w
+            devices[device.slug] = power
+        return live_values(self.house.read(), devices)
 
     async def async_setup(self) -> None:
         await self._async_restore_debug_log()
