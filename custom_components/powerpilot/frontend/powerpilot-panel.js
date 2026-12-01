@@ -67,6 +67,10 @@ const FUSE = "sensor.powerpilot_main_fuse";
 // Live values (power, plan, prices) draw the page again at most this often
 // (ms, v0.56.0); a changed setting draws it at once.
 const LIVE_MS = 5000;
+// The house view's powers (v0.57.0) come from `powerpilot/live` on every
+// change of a meter, at most once a second, and change only the numbers and
+// flows in place. A live message older than this gives way to the sensor.
+const LIVE_STALE_MS = 15000;
 // Longest a render is held for a pressed pointer (ms).
 const HOLD_MS = 3000;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
@@ -601,6 +605,7 @@ const TEXT = {
       worse: "Worse by",
       same: "As planned",
       below: "Below the line: cost more than it saved",
+      inProgress: "in progress",
     },
     historyEmpty: "Shows up after the first full hours.",
     planned: "Plan",
@@ -1123,6 +1128,7 @@ const TEXT = {
       worse: "Sämre med",
       same: "Som planen",
       below: "Under linjen: kostade mer än det sparade",
+      inProgress: "pågår",
     },
     historyEmpty: "Visas efter de första hela timmarna.",
     planned: "Plan",
@@ -1289,11 +1295,13 @@ class PowerPilotPanel extends HTMLElement {
   connectedCallback() {
     window.addEventListener("pointerup", this._release, true);
     window.addEventListener("pointercancel", this._release, true);
+    if (this._hass) this._subscribeLive();
   }
 
   disconnectedCallback() {
     if (this._liveTimer) clearTimeout(this._liveTimer);
     this._liveTimer = null;
+    this._unsubscribeLive();
     window.removeEventListener("pointerup", this._release, true);
     window.removeEventListener("pointercancel", this._release, true);
   }
@@ -1343,8 +1351,117 @@ class PowerPilotPanel extends HTMLElement {
     }).join("#");
   }
 
+  // The page follows the meters live (v0.57.0); the dashboard cards show
+  // no live powers and do not subscribe.
+  _wantsLive() { return true; }
+
+  _subscribeLive() {
+    if (!this._wantsLive() || this._liveSub || this._liveFailed || !this.isConnected) return;
+    const conn = this._hass && this._hass.connection;
+    if (!conn || typeof conn.subscribeMessage !== "function") return;
+    this._liveSub = conn.subscribeMessage((msg) => {
+      this._live = { ...msg, at: Date.now() };
+      this._patchLive();
+    }, { type: "powerpilot/live" }).catch(() => {
+      // An older PowerPilot without live values: the sensors as before.
+      this._liveSub = null;
+      this._liveFailed = true;
+      return null;
+    });
+  }
+
+  _unsubscribeLive() {
+    const sub = this._liveSub;
+    this._liveSub = null;
+    this._live = null;
+    if (sub) sub.then((unsub) => { if (unsub) unsub(); }).catch(() => {});
+  }
+
+  // The live values when fresh, else null (the sensors then).
+  _liveNow() {
+    const live = this._live;
+    return live && Date.now() - live.at < LIVE_STALE_MS ? live : null;
+  }
+
+  // The house sensor's attributes with the live powers over them.
+  _liveHouse(house) {
+    const a = house.attributes;
+    const live = this._liveNow();
+    if (!live) return { a, houseW: Number(house.state) };
+    const pick = (key) => (live[key] === null || live[key] === undefined ? a[key] : live[key]);
+    return {
+      a: {
+        ...a, grid_w: pick("grid_w"), solar_w: pick("solar_w"), battery_w: pick("battery_w"),
+        battery_soc: pick("battery_soc"), export_w: pick("export_w"),
+      },
+      houseW: Number(live.house_w === null || live.house_w === undefined ? house.state : live.house_w),
+    };
+  }
+
+  // A device with its live power.
+  _liveDevice(d) {
+    const live = this._liveNow();
+    const p = live && live.devices ? live.devices[d.slug] : undefined;
+    return p === null || p === undefined ? d : { ...d, power_w: p };
+  }
+
+  // Live values in place (v0.57.0): the cards marked data-live-card are
+  // built again and only their parts (data-part) that changed are swapped,
+  // so the flow dots keep running and nothing else is drawn. A part that
+  // comes or goes (the sun rises, a device appears) draws the whole page.
+  _patchLive() {
+    if (!this._hass || !this.shadowRoot) return;
+    const cards = this.shadowRoot.querySelectorAll("[data-live-card]");
+    if (!cards.length) return;
+    if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
+      || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) return;
+    const t = this._t();
+    const devices = this._devices();
+    for (const card of cards) {
+      const html = this._liveCardHtml(card.dataset.liveCard, t, devices);
+      const tpl = document.createElement("template");
+      tpl.innerHTML = html || "";
+      const fresh = tpl.content.querySelector(`[data-live-card="${card.dataset.liveCard}"]`);
+      if (!fresh || !this._patchParts(card, fresh)) {
+        this._key = "";
+        this._render();
+        return;
+      }
+    }
+  }
+
+  _liveCardHtml(name, t, devices) {
+    if (name === "house") return this._houseCard(t, this._hass.states[HOUSE], devices);
+    if (name === "grid") return this._gridValueCard(t);
+    return "";
+  }
+
+  // Swap the parts of `card` that differ in `fresh`; false when the parts
+  // are not the same set. A part's data-sig, when it has one, stands for
+  // it (a flow: its path, colour, direction and speed).
+  _patchParts(card, fresh) {
+    const olds = new Map([...card.querySelectorAll("[data-part]")].map((n) => [n.dataset.part, n]));
+    const news = [...fresh.querySelectorAll("[data-part]")];
+    if (olds.size !== news.length || news.some((n) => !olds.has(n.dataset.part))) return false;
+    const sig = (n) => n.getAttribute("data-sig") || n.outerHTML;
+    const scene = card.querySelector("svg.scene");
+    const clock = scene && typeof scene.getCurrentTime === "function" ? scene.getCurrentTime() : 0;
+    for (const node of news) {
+      const old = olds.get(node.dataset.part);
+      if (sig(old) === sig(node)) continue;
+      // A dot's start is worked out for a picture that starts now; this
+      // picture has run `clock` seconds.
+      node.querySelectorAll("animateMotion").forEach((m) => {
+        m.setAttribute("begin", `${(Number.parseFloat(m.getAttribute("begin")) + clock).toFixed(2)}s`);
+      });
+      old.replaceWith(node);
+    }
+    return true;
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (!this._liveSub) this._subscribeLive();
     const house = hass.states[HOUSE];
     const devices = this._devices(hass);
     // Settings and what decides the layout draw at once; live values at
@@ -1886,13 +2003,13 @@ class PowerPilotPanel extends HTMLElement {
   // part sits and where its flow runs) and its drawing.
   _houseCard(t, house, devices) {
     if (!house) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
-    const a = house.attributes;
-    if (!a.has_grid) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
+    if (!house.attributes.has_grid) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
+    // The live powers over the sensor's (v0.57.0).
+    const { a, houseW } = this._liveHouse(house);
     const grid = Number(a.grid_w);
     const solar = Number(a.solar_w);
     const battery = Number(a.battery_w);
-    const houseW = Number(house.state);
-    const list = devices || [];
+    const list = (devices || []).map((d) => this._liveDevice(d));
     const pump = list.find((d) => d.type === "heat_pump");
     const charger = list.find((d) => d.type === "ev_charger");
     const others = list.filter((d) => !HOUSE_NODE_TYPES.includes(d.type) && d !== pump && d !== charger);
@@ -1908,13 +2025,16 @@ class PowerPilotPanel extends HTMLElement {
     const labels = [];
     // A flow from a node to the house: dir -1 = into the house, +1 = out of
     // it, 0 = nothing flows.
-    const flow = (path, color, watts, dir) => {
+    // Each flow is a part of its own (v0.57.0), so a live value swaps only
+    // the flows whose direction or speed changed. The speed goes in steps
+    // of half a kW, so meter noise does not restart the dots every second.
+    const flow = (path, color, watts, dir, key) => {
       const active = dir !== 0;
+      const kw = Math.round((Math.abs(watts) / 1000) * 2) / 2;
+      const dur = Math.max(0.9, Math.round((3.2 - 0.45 * kw) * 10) / 10);
       let html = `<path class="sc-track${active ? "" : " idle"}" d="${path}"
         stroke="${active ? color : COLORS.idle}"/>`;
       if (active && !still) {
-        const kw = Math.abs(watts) / 1000;
-        const dur = Math.max(0.9, Math.round((3.2 - 0.45 * kw) * 10) / 10);
         const phase = (Date.now() / 1000) % dur;
         const keys = dir < 0 ? "0;1" : "1;0";
         for (let k = 0; k < 3; k += 1) {
@@ -1924,12 +2044,12 @@ class PowerPilotPanel extends HTMLElement {
               keyPoints="${keys}" keyTimes="0;1" calcMode="linear" path="${path}"/></circle>`;
         }
       }
-      flows.push(html);
+      flows.push(`<g data-part="flow-${key}" data-sig="${this._esc(`${key}|${color}|${dir}|${active && !still ? dur : 0}`)}">${html}</g>`);
     };
     // A label: name, value (in the flow's colour while it flows) and a line.
     const label = ([x, y], name, value, sub, color, active, sub2 = "") => {
       labels.push(`
-        <g class="sc-label" transform="translate(${x} ${y})">
+        <g class="sc-label" data-part="label-${labels.length}" transform="translate(${x} ${y})">
           <text class="sc-name" y="0">${name}</text>
           <text class="sc-value" y="15" ${active ? `fill="${color}"` : ""}>${value}</text>
           ${sub ? `<text class="sc-sub" y="28">${sub}</text>` : ""}
@@ -1943,21 +2063,21 @@ class PowerPilotPanel extends HTMLElement {
     // The grid: always (the house view needs the grid meter).
     const gridDir = grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0;
     const gridColor = grid < 0 ? COLORS.gridOut : COLORS.gridIn;
-    flow(L.paths.grid, gridColor, grid, gridDir);
+    flow(L.paths.grid, gridColor, grid, gridDir, "grid");
     label(L.labels.grid, t.grid, this._power(grid),
       gridDir < 0 ? t.import : gridDir > 0 ? t.export : t.idle, gridColor, gridDir !== 0);
 
     // Solar panels on the roof, the sun above while they produce.
     s.sunny = a.has_solar && solar > IDLE_W;
     if (a.has_solar) {
-      flow(L.paths.solar, COLORS.solar, solar, s.sunny ? -1 : 0);
+      flow(L.paths.solar, COLORS.solar, solar, s.sunny ? -1 : 0, "solar");
       label(L.labels.solar, t.solar, this._power(solar), "", COLORS.solar, s.sunny);
     }
 
     // The home battery, filled to its level.
     if (a.has_battery) {
       const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
-      flow(L.paths.battery, COLORS.battery, battery, dir);
+      flow(L.paths.battery, COLORS.battery, battery, dir, "battery");
       s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
       label(L.labels.battery, t.battery, this._power(battery),
         (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
@@ -1971,7 +2091,7 @@ class PowerPilotPanel extends HTMLElement {
       // pump standing still never reads as Eco turned off.
       const hp = this._hpParts(pump.status, pump.eco);
       s.running = w > IDLE_W || hp.pump === true;
-      flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0);
+      flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0, "pump");
       const h = t.hpState;
       const runText = hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped;
       const ecoText = hp.eco === null ? ""
@@ -1984,14 +2104,14 @@ class PowerPilotPanel extends HTMLElement {
     if (charger) {
       const w = Number(charger.power_w);
       s.charging = w > IDLE_W;
-      flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0);
+      flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0, "ev");
       label(L.labels.ev, this._short(charger.name), this._power(charger.power_w),
         this._deviceStateText(t, charger.type, charger.status), DEVICE_COLORS.ev_charger, s.charging);
     }
 
     s.lit = houseW > IDLE_W;
     s.still = still;
-    label(L.labels.house, t.house, this._power(house.state), "", "", false);
+    label(L.labels.house, t.house, this._power(houseW), "", "", false);
     // No sun: no empty sky above the house.
     const top = s.sunny ? 0 : a.has_solar ? L.top.solar : L.top.none;
     const art = style === "villa" ? this._villaArt(s) : this._gabledArt(s);
@@ -2001,19 +2121,23 @@ class PowerPilotPanel extends HTMLElement {
     const chips = others.map((d) => `
       <button class="sc-chip" data-open-device="${this._esc(d.slug)}">
         <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}" style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-        <span>${this._esc(d.name)}</span><b>${this._power(d.power_w)}</b>
+        <span>${this._esc(d.name)}</span><b data-part="chip-${this._esc(d.slug)}">${this._power(d.power_w)}</b>
       </button>`).join("");
+    // The picture is one part (its sig: what it shows), the frame another:
+    // a new sky height draws the whole page.
+    const artSig = `${style}|${this._dark() ? 1 : 0}|${["solar", "sunny", "battery", "soc", "pump", "running", "charger", "charging", "lit", "snow", "still"].map((k) => s[k]).join(",")}`;
     return `
-      <div class="card">
+      <div class="card" data-live-card="house">
         <svg class="scene" viewBox="0 ${top} ${L.width} ${300 - top}" role="img" aria-label="${this._esc(situation || t.house)}">
-          ${art}
+          <g data-part="frame-${top}-${style}"></g>
+          <g data-part="art" data-sig="${this._esc(artSig)}">${art}</g>
           ${flows.join("")}
           <circle class="sc-hub" cx="${hx}" cy="${hy}" r="7"/>
           <path class="sc-bolt" transform="translate(${hx - 200} ${hy - 186})" d="M201 180 L196 187 H200 L198 192 L204 185 H200 Z"/>
           ${labels.join("")}
         </svg>
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
-        <p class="situation">${situation}</p>
+        <p class="situation" data-part="situation">${situation}</p>
       </div>`;
   }
 
@@ -3649,11 +3773,14 @@ class PowerPilotPanel extends HTMLElement {
       const name = `${wd.charAt(0).toUpperCase()}${wd.slice(1)}`;
       return many ? `${name}<br>${d.getDate()}` : `${name} ${d.getDate()}`;
     };
+    // Today is not over yet (v0.57.0): its bars grow until midnight.
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     const cols = days.map((d) => `
-      <div class="hcol">
+      <div class="hcol${String(d.date).slice(0, 10) === todayIso ? " today" : ""}">
         <div class="hbody"><div class="hpos" style="height:${(posShare * 100).toFixed(1)}%">${bar(d.planned, "plan", "pos")}${bar(d.actual, "out", "pos")}</div>
         ${negTop > 0 ? `<div class="hneg" style="height:${((1 - posShare) * 100).toFixed(1)}%">${bar(d.planned, "plan", "neg")}${bar(d.actual, "out", "neg")}</div>` : ""}</div>
-        <span>${dayName(d.date)}</span>
+        <span>${dayName(d.date)}${String(d.date).slice(0, 10) === todayIso ? `<small class="hnow">${h.inProgress}</small>` : ""}</span>
       </div>`).join("");
     const sum = (k) => days.reduce((acc, d) => acc + (has(d[k]) ? Number(d[k]) : 0), 0);
     const anyOf = (k) => days.some((d) => has(d[k]));
@@ -3665,12 +3792,15 @@ class PowerPilotPanel extends HTMLElement {
         ? `<b><small>${h.saved}</small>${this._num(v, 2)} ${money}</b>`
         : `<b class="loss"><small>${h.cost}</small>${this._num(-v, 2)} ${money}</b>`;
     };
-    // Outcome against plan: a share when the plan expected a saving, else
-    // how much better or worse the outcome was.
+    // Outcome against plan: a share when the plan expected a saving and the
+    // outcome saved too, how much better or worse when both cost. Since
+    // v0.57.0 a plan near zero or an outcome on the other side of the line
+    // shows "–": a share of those means nothing (-278 % on 1 December 2026).
     const planned = sum("planned");
     const actual = sum("actual");
     let versus = "<b>–</b>";
-    if (anyOf("planned") && anyOf("actual")) {
+    const opposite = (planned > 0 && actual < -0.005) || (planned < 0 && actual > 0.005);
+    if (anyOf("planned") && anyOf("actual") && Math.abs(planned) >= 0.05 && !opposite) {
       if (planned >= 0.05) {
         const pct = Math.round((actual / planned) * 100);
         versus = `<b${pct < 0 ? ' class="loss"' : ""}><small>${h.share}</small>${this._num(pct, 0)} %</b>`;
@@ -4754,10 +4884,12 @@ class PowerPilotPanel extends HTMLElement {
     const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
     const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
     const today = h.grid_today || {};
-    const grid = Number(h.grid_w);
+    // Bought and sold now follow the meters live (v0.57.0).
+    const { a: liveA } = this._liveHouse(house);
+    const grid = Number(liveA.grid_w);
     const tiles = [
       [g.boughtNow, this._power(Number.isFinite(grid) ? Math.max(0, grid) : null)],
-      [g.soldNow, this._power(h.export_w)],
+      [g.soldNow, this._power(liveA.export_w)],
       [g.boughtToday, `${kwh(today.import_kwh)} · ${kr(today.import_cost)}`],
       [g.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`],
     ];
@@ -4766,12 +4898,12 @@ class PowerPilotPanel extends HTMLElement {
       ? g.priceNow.replace("{buy}", this._priceText(buy, unit)).replace("{sell}", this._priceText(h.export_price, unit))
       : "";
     return `
-      <div class="card">
+      <div class="card" data-live-card="grid">
         <h2>${g.title}</h2>
         ${this._dayNav(t)}
         ${now ? `<p class="muted">${now}</p>` : ""}
         <div class="tiles">
-          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
+          ${tiles.map(([label, value], i) => `<div class="tile"><span>${label}</span><b${i < 2 ? ` data-part="now-${i}"` : ""}>${value}</b></div>`).join("")}
         </div>
         <p class="muted small xp">${g.note}${today.source ? ` ${g[`source${today.source[0].toUpperCase()}${today.source.slice(1)}`] || ""}` : ""}</p>
       </div>`;
@@ -5213,6 +5345,8 @@ const STYLE = `
   .hcol > span { font-size: 11px; color: var(--secondary-text-color); margin-top: 6px; text-align: center; white-space: nowrap;
     overflow: hidden; text-overflow: ellipsis; }
   .hbody { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .hcol .hnow { display: block; font-size: 10px; font-style: italic; color: var(--evsc-fg-low); }
+  .hcol.today .hb { opacity: 0.75; }
   .hpos, .hneg { display: flex; justify-content: center; gap: 4px; box-sizing: border-box; min-height: 0; }
   .hpos { align-items: flex-end; padding-top: 16px; flex: none; }
   .hneg { align-items: flex-start; padding: 0 3px 16px; margin: 0 -3px; flex: none; border-top: 1px dashed var(--evsc-fg-low); }

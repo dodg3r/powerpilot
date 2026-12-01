@@ -175,7 +175,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   of the hour unless the battery is full / empty, a setting or the hour's
   price changed, or the new decision saves `LOCK_MIN_GAIN` (1 kr) more than
   a plan held to it (`plan_battery(first_action=)`).
-  `BatteryPlanner._locked` applies it, so the notices follow it
+  `BatteryPlanner._locked` applies it, so the notices follow it. Since
+  v0.57.0 a locked discharge is compared with `cover_first_hour` (the
+  battery delivers exactly the house's need in the minutes left, then the
+  rest planned from that level), not a whole level step
+- `live.py` — pure (v0.57.0): `live_values` (house powers, battery level,
+  each device's power), `LIVE_SECONDS` (1). `live_view.py` — websocket
+  subscription `powerpilot/live`: on every change of `hub.live_entities()`,
+  at most once a second, sends `hub.live_values()` (meters read again,
+  nothing planned or written; `live_power_w` on the readers)
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
   Assistant (level, total prices, house-use estimate, solar forecast,
   planned EV charging), plans every 5 min / new hour / new prices / new
@@ -344,7 +352,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Redraws (v0.56.0): every PowerPilot setting entity (`_settingIds`) and
   the layout draw at once; live values (`_liveIds`, only what the open tab
   shows) at most every `LIVE_MS` (5 s). Add a new setting entity's id to
-  `_settingIds`, or a tap on it shows late.
+  `_settingIds`, or a tap on it shows late. Since v0.57.0 the page
+  subscribes to `powerpilot/live` and the house view and "Bought and sold"
+  are live cards (`data-live-card`): each live message builds them again
+  and swaps only the changed `data-part`s (`_patchLive`), a flow by its
+  `data-sig`; a part that comes or goes draws the whole page.
 - `frontend/powerpilot-cards.js` — dashboard cards (v0.53.0):
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
   (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`), each a

@@ -32,6 +32,7 @@ from .const import (
 from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
 from .devices import entity_list
 from .grid_energy import energy_changes
+from .live_view import ws_live
 from .planner import with_followed
 
 _LOGGER = logging.getLogger(__name__)
@@ -47,6 +48,7 @@ def async_register(hass: HomeAssistant) -> None:
         return
     websocket_api.async_register_command(hass, ws_day)
     websocket_api.async_register_command(hass, ws_notices)
+    websocket_api.async_register_command(hass, ws_live)
     data["_ws_registered"] = True
 
 

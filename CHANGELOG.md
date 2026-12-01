@@ -3,6 +3,35 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.57.0
+- **Live values follow the meters every second** (the user: "a normal
+  Lovelace card updates every second"). New websocket subscription
+  `powerpilot/live` (`live_view.py`, pure `live.py`): on every change of a
+  mapped meter, at most once per `LIVE_SECONDS` (1 s), the hub reads the
+  house and the devices' power sensors again (`hub.live_values`,
+  `HeatPumpReader.live_power_w` / `DeviceReader.live_power_w`) without
+  planning, counting or writing anything, and sends the values. The
+  backend's 2 s refresh gate is unchanged. The page subscribes while it is
+  open (`_subscribeLive`; the dashboard cards do not) and puts the live
+  powers over the house sensor's (`_liveHouse`, `_liveDevice`, stale after
+  15 s). The house view and "Bought and sold" now are live cards
+  (`data-live-card`): a live value builds them again and swaps only the
+  parts that changed (`data-part`, `data-sig`; `_patchLive`,
+  `_patchParts`): labels, chips, flows whose direction or speed changed
+  (speed in steps of 0.5 kW so meter noise does not restart the dots). A
+  part that comes or goes draws the whole page.
+- **Hour lock compares "cover the house" as it really runs**
+  (`hour_lock.cover_first_hour`): in the minutes left the battery delivers
+  exactly what the house needs (as far as its power, level and the day's
+  cycles allow) and the rest of the day is planned from that level over the
+  same hours. Before, the held plan had to move a whole level step (a 40th
+  or a 20th of the battery); the part beyond the house's need vanished from
+  the cost and made breaking the lock look like a gain (1.29 kr at 10:45 on
+  2026-12-01). `LOCK_MIN_GAIN` stays 1 kr.
+- **Plan against outcome**: "Outcome against plan" shows "–" when the plan
+  is near zero or the outcome is on the other side of the line (it showed
+  -278 %), and today's column is marked "in progress" / "pågår".
+
 ## v0.56.0
 - **The battery plan keeps the hour's decision** (the change backlog, the
   case from 2026-12-01: discharge at 08:00, rest at 08:15, then "not
