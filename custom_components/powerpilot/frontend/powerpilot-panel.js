@@ -95,7 +95,7 @@ const DEBUG_LOG = "switch.powerpilot_debug_log";
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -264,6 +264,7 @@ const TEXT = {
         battery_state: "Battery starts charging, discharging or resting",
         heat_pump_eco: "Heat pump Eco could not be set",
         heat_pump_power: "Heat pump could not be turned off",
+        charger_no_response: "Charger did not respond to start / stop",
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
@@ -789,6 +790,7 @@ const TEXT = {
         battery_state: "Batteriet börjar ladda, ladda ur eller vila",
         heat_pump_eco: "Värmepumpens Eco gick inte att sätta",
         heat_pump_power: "Värmepumpen gick inte att stänga av",
+        charger_no_response: "Laddaren svarade inte på start / stopp",
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",

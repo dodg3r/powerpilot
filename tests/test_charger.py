@@ -110,3 +110,82 @@ def test_charged_today():
     kept = ChargedToday("2026-11-28", 2.5)
     kept.add(0, 0.0, "2026-11-28")
     assert kept.add(3600, 10.0, "2026-11-28") == 2.51
+
+
+def _button_state(status="Preparing", power=0.0):
+    return ChargerState(start_button="button.start", stop_button="button.stop",
+                        current="number.ev_a", current_a=10, status=status, power_w=power)
+
+
+def _presses(steps):
+    return [s[3]["entity_id"] for s in steps if s[0] == "call" and s[2] == "press"]
+
+
+def test_button_start_waits_for_the_power():
+    """v0.63.0: a start press is confirmed by the power, not by a timer."""
+    state, memory = _button_state(), ChargerMemory()
+    assert _presses(control_steps(10, state, memory, "generic", 0.0)) == ["button.start"]
+    # The THOR shows the power about a minute later: no second press.
+    for t in (30.0, 60.0, 61.0, 90.0):
+        assert _presses(control_steps(10, state, memory, "generic", t)) == []
+    state.power_w = 7000
+    assert control_steps(10, state, memory, "generic", 95.0) == []
+    assert memory.confirmed and memory.presses == 0
+    # A stop: confirmed when the power drops.
+    assert _presses(control_steps(0, state, memory, "generic", 200.0)) == ["button.stop"]
+    state.power_w, state.status = 0.0, "Finishing"
+    assert control_steps(0, state, memory, "generic", 202.0) == []
+    assert memory.confirmed and not is_on(state, memory, 202.0)
+
+
+def test_button_retries_three_times_then_gives_up():
+    state, memory = _button_state(), ChargerMemory()
+    pressed = []
+    for t in range(0, 1200, 2):
+        pressed += [(t, p) for p in _presses(control_steps(10, state, memory, "generic", float(t)))]
+    # Pressed at 0, 180 and 360 s; given up after that.
+    assert [t for t, _ in pressed] == [0, 180, 360]
+    assert memory.failed and memory.presses == 3
+    # A new status word: tried again.
+    state.status = "Faulted"
+    assert _presses(control_steps(10, state, memory, "generic", 1300.0)) == ["button.start"]
+    assert not memory.failed
+
+
+def test_button_stop_with_slow_status_not_pressed_again():
+    """The power drops at once but the status still says charging: the
+    stop is not pressed again while the press waits."""
+    state, memory = _button_state("Charging", 7000), ChargerMemory()
+    assert _presses(control_steps(0, state, memory, "generic", 0.0)) == ["button.stop"]
+    state.power_w = 0.0
+    for t in (2.0, 60.0, 120.0, 170.0):
+        assert control_steps(0, state, memory, "generic", t) == []
+    state.status = "Finishing"
+    assert control_steps(0, state, memory, "generic", 175.0) == []
+    assert memory.confirmed
+
+
+def test_button_rejections():
+    from custom_components.powerpilot.charger import press_rejected, rejection_state
+
+    assert rejection_state(True, "A transaction is already active") is True
+    assert rejection_state(False, "No active transaction is known") is False
+    assert rejection_state(False, "The charger is not connected") is False
+    assert rejection_state(True, "No active transaction is known") is None
+    assert rejection_state(True, "timeout") is None
+    # A rejected start is not pressed again, and gives no notice.
+    state, memory = _button_state(), ChargerMemory()
+    control_steps(10, state, memory, "generic", 0.0)
+    press_rejected(memory)
+    for t in (200.0, 400.0, 600.0):
+        assert control_steps(10, state, memory, "generic", t) == []
+    assert memory.failed and memory.failed_told
+
+
+def test_switch_charger_unchanged_by_button_rules():
+    state = ChargerState(switch="switch.ev", current="number.ev_a", switch_on=False, current_a=10)
+    memory = ChargerMemory()
+    assert _calls(control_steps(10, state, memory, "generic", 0.0)) == [("switch", "turn_on", None)]
+    assert control_steps(10, state, memory, "generic", 30.0) == []
+    assert _calls(control_steps(10, state, memory, "generic", 61.0)) == [("switch", "turn_on", None)]
+    assert memory.presses == 0

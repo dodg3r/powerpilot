@@ -641,3 +641,50 @@ async def test_charger_has_no_cycles_sensor(hass):
         if e.unique_id.endswith("_cycles_today")
     ]
     assert len(cycles) == 1 and "garage" not in cycles[0]
+
+
+async def _button_charger(hass):
+    hass.states.async_set("button.ev_start", "unknown")
+    hass.states.async_set("button.ev_stop", "unknown")
+    hass.states.async_set("sensor.ev_status", "Preparing")
+    charger = _charger(**{
+        CONF_CHARGER_SWITCH: None, CONF_CHARGER_START_BUTTON: "button.ev_start",
+        CONF_CHARGER_STOP_BUTTON: "button.ev_stop", CONF_CHARGER_STATUS: "sensor.ev_status",
+    })
+    return await _setup(hass, devices=[charger, _car()])
+
+
+async def test_buttons_pressed_three_times_then_notice(hass, clock):
+    """v0.63.0: a start the charger never confirms is pressed three times,
+    3 min apart, then a notice and no more presses."""
+    press = async_mock_service(hass, "button", "press")
+    async_mock_service(hass, "input_number", "set_value")
+    entry = await _button_charger(hass)
+    await _select(hass, MODE, "control")
+    for _ in range(50):
+        await _later(hass, clock, 20)
+    starts = [c for c in press if c.data["entity_id"] == "button.ev_start"]
+    assert len(starts) == 3
+    hub = hass.data[DOMAIN][entry.entry_id]
+    events = [n["event"] for n in hub.recent_notices.dump()]
+    assert events.count("charger_no_response") == 1
+
+
+async def test_rejected_start_is_not_pressed_again(hass, clock):
+    from homeassistant.exceptions import HomeAssistantError
+
+    calls = []
+
+    async def _press(call):
+        calls.append(call)
+        raise HomeAssistantError("A transaction is already active")
+
+    hass.services.async_register("button", "press", _press)
+    async_mock_service(hass, "input_number", "set_value")
+    entry = await _button_charger(hass)
+    await _select(hass, MODE, "control")
+    for _ in range(50):
+        await _later(hass, clock, 20)
+    assert len(calls) == 1
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert "charger_no_response" not in [n["event"] for n in hub.recent_notices.dump()]

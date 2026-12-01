@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.63.0
+EV chargers with start / stop buttons (Growatt THOR): a press is
+confirmed by the charger's own readings, and the buttons are never
+pressed over and over. Chargers with a switch are not changed.
+- A start press counts as confirmed when the charger shows an open
+  session or more than 200 W, a stop press when it shows no open session
+  and at most 200 W. Until then the pressed state counts for
+  `BUTTON_CONFIRM_S` (180 s; was a fixed 60 s, after which a start whose
+  power showed up late could be pressed again).
+- An unconfirmed press is tried again after 180 s, at most
+  `BUTTON_MAX_PRESSES` (3) times in a row; then that button is not pressed
+  again until the charger's status word changes or the other button is
+  wanted (`ChargerMemory.presses` / `failed`, `note_readings`), and the
+  hub sends the new notice `charger_no_response` ("Charging did not
+  start" / "did not stop", `switch.powerpilot_notify_charger_no_response`).
+- A rejected press that says the charger is already there ("already
+  active", "no active transaction", "not connected"; `rejection_state`,
+  like EV Smart Charger) is logged as info instead of a warning, and that
+  button is not pressed again until the readings show it or the status
+  changes (`press_rejected`, no notice).
+
 ## v0.62.1
 Fixes for an EV charger: no battery cycles sensor, and a status in plain
 words.
