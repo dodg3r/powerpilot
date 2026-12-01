@@ -83,7 +83,7 @@ async def test_full_flow_creates_entry(hass):
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "user"
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"name": "Palatset"}
+        result["flow_id"], {"name": "My house"}
     )
     assert result["step_id"] == "house"
     result = await hass.config_entries.flow.async_configure(
@@ -127,7 +127,7 @@ async def test_full_flow_creates_entry(hass):
         result["flow_id"], {"action": "done"}
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
-    assert result["title"] == "Palatset"
+    assert result["title"] == "My house"
     solar, battery, pump, charger = result["data"][CONF_DEVICES]
     assert solar["slug"] == "tak"
     assert solar["type"] == "solar"
