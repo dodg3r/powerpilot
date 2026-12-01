@@ -14,7 +14,6 @@ from custom_components.powerpilot.day_history import (
     clean_hour,
     build_day,
     day_starts,
-    spot_from_total,
     stats_hours,
 )
 
@@ -117,11 +116,6 @@ def test_day_starts_handles_clock_changes():
     assert len(day_starts(date(2026, 10, 25), TZ)) == 25
     starts = day_starts(date(2026, 11, 27), TZ)
     assert starts[0] == datetime(2026, 11, 27, 0, 0, tzinfo=TZ)
-
-
-def test_spot_from_total():
-    assert abs(spot_from_total((1.0 + 0.48) * 1.25, 0.48, 25) - 1.0) < 1e-9
-    assert spot_from_total(None, 0.48, 25) is None
 
 
 def _utc(dt):

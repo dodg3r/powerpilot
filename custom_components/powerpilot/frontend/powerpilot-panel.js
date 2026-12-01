@@ -159,7 +159,6 @@ const TEXT = {
       none: "No device here can run on automation. Heat pumps, the home battery and EV chargers can (Configure → Devices).",
       control: "Auto (control)",
       shadow: "Auto (shadow)",
-      evsc: "Auto (EV Smart Charger)",
       readOnly: "Read only",
       onSolar: "{h} h on solar",
       allOff: "Nothing is on automation now. Turn a device on with its switch.",
@@ -684,7 +683,6 @@ const TEXT = {
       none: "Ingen enhet här kan gå på automatik. Det kan värmepumpar, hemmabatteriet och elbilsladdare (Konfigurera → Enheter).",
       control: "Auto (styr)",
       shadow: "Auto (skugga)",
-      evsc: "Auto (EV Smart Charger)",
       readOnly: "Läser bara",
       onSolar: "{h} h på sol",
       allOff: "Inget går på automatik nu. Slå på en enhet med dess reglage.",
@@ -4507,7 +4505,7 @@ class PowerPilotPanel extends HTMLElement {
     }
     if (d.type === "ev_charger") {
       const own = this._hass.states[this._chargePlanId(d)];
-      const st = own && own.attributes.mode !== "read" ? own : this._hass.states[this._statusId(d)];
+      const st = own && own.attributes.mode !== "read" ? own : null;
       const planned = st && Array.isArray(st.attributes.planned_hours) ? st.attributes.planned_hours : null;
       if (!planned) return null;
       // The car on the charger (v0.17.0).
@@ -4589,10 +4587,6 @@ class PowerPilotPanel extends HTMLElement {
       const mode = modeOf(d);
       if (mode === "control") return a.control;
       if (mode === "shadow") return a.shadow;
-      if (d.type === "ev_charger") {
-        const st = this._hass.states[this._statusId(d)];
-        if (st && Array.isArray(st.attributes.planned_hours)) return a.evsc;
-      }
       return null;
     };
     // Every device that can be on automation gets a row with its switch.
@@ -4914,11 +4908,6 @@ class PowerPilotPanel extends HTMLElement {
     }
     if (device.type === "ev_charger" && a.charger_status) {
       tiles.push([t.chargerStatus, this._esc(a.charger_status)]);
-    }
-    if (device.type === "ev_charger" && Array.isArray(a.planned_hours)) {
-      const next = a.planned_hours.map((x) => new Date(x)).filter((d) => d.getTime() + 3600e3 > Date.now());
-      tiles.push([t.plannedCharging, next.length
-        ? `${next.length} h · ${this._hourLabel(next[0])}:00` : "–"]);
     }
     const tileHtml = tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("");
     if (["ev_charger", "car", "battery"].includes(device.type)) return this._heroCard(t, device, a, tileHtml);

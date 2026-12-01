@@ -27,7 +27,7 @@ car, heat).
 | PowerPilot page in the sidebar: house with energy flows | Read only (0.2) |
 | Price chart (buy price from its parts, see Electricity price) | Read only (0.2, parts 0.40) |
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
-| EV: EV Smart Charger's charge plan as a load in the battery plan | Read only (0.10) |
+| EV: the charge plan as a load in the battery plan | 0.10 (EV Smart Charger's sensor until 0.54, PowerPilot's own plan since 0.16) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
 | Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
@@ -62,6 +62,7 @@ car, heat).
 | Heat pump pump and Eco apart; energy meters win over power sensors everywhere | 0.52 |
 | Dashboard cards (heat pump schedule, charge plan, energy statistics), added automatically; hours lost while Home Assistant was down corrected from the energy meters' statistics | 0.53 |
 | Price chart as whole calendar days: Today 00-24 with the past hours dimmed, Tomorrow on its own page once its prices are out | 0.54 |
+| Cleanup: Nord Pool asked only when prices are missing, fewer refreshes, the EV Smart Charger link removed | 0.55 |
 
 ## Installation
 
@@ -345,9 +346,8 @@ How it plans, for every known price hour from now on:
   `outdoor_temperature`, `load_slope_kw_per_c` and each hour's `temp`.
 - With a solar forecast, the day's total is spread over the daylight hours
   and solar beyond the house's use charges the battery for free.
-- **EV charging** (0.10): an EV charger device with a **charge plan**
-  sensor (EV Smart Charger's `sensor.…evsc_night_charge_plan`) adds its
-  planned hours as a load (the plan's `power_kw`, else 11 kW). The car takes
+- **EV charging** (0.10): an EV charger in Shadow or Control adds the
+  planned hours of its own charge plan as a load. The car takes
   solar surplus first, then the grid. By default the battery does not
   discharge into the car; turn on `switch.powerpilot_battery_covers_ev` to
   let it. That charger's measured power is taken out of the house use the

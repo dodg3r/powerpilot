@@ -456,13 +456,6 @@ def _means(rows) -> dict[datetime, float]:
     return out
 
 
-def spot_from_total(total: float | None, addition: float, vat_percent: float) -> float | None:
-    """The spot price back from the total price (total / (1 + VAT) - addition)."""
-    if total is None:
-        return None
-    return total / (1 + vat_percent / 100) - addition
-
-
 def stats_hours(
     starts: list[datetime],
     rows: dict,

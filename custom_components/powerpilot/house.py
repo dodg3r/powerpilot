@@ -68,13 +68,6 @@ def house_consumption_w(
     return max(0.0, (solar_w or 0.0) + grid_w - (battery_w or 0.0))
 
 
-def flow_direction(value: float | None) -> int:
-    """+1, -1 or 0 (idle) for drawing a flow."""
-    if value is None or abs(value) < IDLE_W:
-        return 0
-    return 1 if value > 0 else -1
-
-
 def describe(snapshot: HouseSnapshot) -> str:
     """A short machine code the dashboard turns into a sentence.
 

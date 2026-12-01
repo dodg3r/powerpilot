@@ -445,10 +445,6 @@ class DeviceStatusSensor(DeviceEntity):
             attributes["forecast_tomorrow_kwh"] = snap.forecast_tomorrow_kwh
         else:
             attributes["charger_status"] = snap.charger_status
-            if snap.planned is not None:
-                starts = sorted(snap.planned)
-                attributes["planned_hours"] = [s.isoformat() for s in starts]
-                attributes["planned_kwh"] = round(sum(snap.planned.values()), 2)
         attributes.update(
             {
                 "power_w": snap.power_w,
