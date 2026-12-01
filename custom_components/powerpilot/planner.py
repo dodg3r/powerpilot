@@ -51,7 +51,7 @@ Everything here is pure so it can be tested without Home Assistant.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 import math
 
@@ -251,8 +251,17 @@ def plan_battery(
     spec: BatterySpec,
     steps: int | None = None,
     discharged_today_kwh: float = 0.0,
+    first_fraction: float = 1.0,
+    first_action: str | None = None,
 ) -> list[PlannedHour]:
     """The cheapest plan from the current state of charge over ``hours``.
+
+    ``first_fraction`` (v0.56.0) is the part of the first hour still left
+    (0-1): the battery can only move that part of an hour's energy in it.
+    The caller scales the first hour's energies (``remaining_hour``).
+    ``first_action`` (v0.56.0) holds the first hour to one direction (the
+    hour's locked decision, ``hour_lock.py``): charge / solar up, discharge
+    / sell down, idle resting; where that is not possible it rests.
 
     ``discharged_today_kwh`` is the stored energy already taken out of the
     battery today (only used with a cycle limit). With a cycle limit the
@@ -273,6 +282,9 @@ def plan_battery(
     # Levels per hour up (charge) and down (discharge).
     reach_up = max(0, int(spec.charge_kw / step + 1e-9))
     reach_down = max(0, int(spec.discharge_kw / step + 1e-9))
+    frac = max(0.0, min(1.0, float(first_fraction)))
+    first_up = max(0, int(spec.charge_kw * frac / step + 1e-9))
+    first_down = max(0, int(spec.discharge_kw * frac / step + 1e-9))
     reach = max(reach_up, reach_down)
     eta = max(0.5, min(1.0, spec.efficiency))
     eta_in = eta_out = math.sqrt(eta)
@@ -344,12 +356,16 @@ def plan_battery(
                 after = nxt_value[0] if not last else end_value
             vals = [0.0] * width
             pick = [0] * width
+            down, up = (first_down, first_up) if h == 0 else (reach_down, reach_up)
             for i in levels:
                 best_cost, best_j = math.inf, i
-                lo_j = max(lo, i - reach_down)
+                lo_j = max(lo, i - down)
                 if limited:
                     lo_j = max(lo_j, i - (budget - u))
-                for j in range(lo_j, min(hi, i + reach_up) + 1):
+                hi_j = min(hi, i + up)
+                if h == 0 and first_action is not None:
+                    lo_j, hi_j = _held(first_action, i, lo_j, hi_j)
+                for j in range(lo_j, hi_j + 1):
                     if same_day and j < i:
                         future = nxt_value[u + i - j][j - lo]
                     elif same_day:
@@ -411,6 +427,31 @@ def plan_battery(
         )
         level = nxt
     return plan
+
+
+def _held(action: str, i: int, lo_j: int, hi_j: int) -> tuple[int, int]:
+    """The first hour's levels when its direction is held (v0.56.0)."""
+    if action in (ACTION_CHARGE, ACTION_SOLAR):
+        lo_j = i + 1
+    elif action in (ACTION_DISCHARGE, ACTION_SELL):
+        hi_j = i - 1
+    else:
+        lo_j = hi_j = i
+    if lo_j > hi_j:
+        return i, i
+    return lo_j, hi_j
+
+
+def remaining_hour(hour: PlanHour, fraction: float) -> PlanHour:
+    """The part of an hour still left (v0.56.0): its energies scaled to
+    ``fraction`` (0-1), prices kept."""
+    f = max(0.0, min(1.0, float(fraction)))
+    return replace(
+        hour,
+        load_kwh=hour.load_kwh * f,
+        solar_kwh=hour.solar_kwh * f,
+        ev_kwh=hour.ev_kwh * f,
+    )
 
 
 def _label(

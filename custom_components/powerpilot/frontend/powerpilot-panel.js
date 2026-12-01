@@ -64,6 +64,9 @@ const CAR_SETTINGS = [["select", "priority"]];
 // The car profile without sensors (v0.17.0), as the integration names it.
 const GUEST_CAR = "Guest";
 const FUSE = "sensor.powerpilot_main_fuse";
+// Live values (power, plan, prices) draw the page again at most this often
+// (ms, v0.56.0); a changed setting draws it at once.
+const LIVE_MS = 5000;
 // Longest a render is held for a pressed pointer (ms).
 const HOLD_MS = 3000;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
@@ -1289,32 +1292,88 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   disconnectedCallback() {
+    if (this._liveTimer) clearTimeout(this._liveTimer);
+    this._liveTimer = null;
     window.removeEventListener("pointerup", this._release, true);
     window.removeEventListener("pointercancel", this._release, true);
+  }
+
+  // What the page shows that is a setting (v0.56.0): every PowerPilot
+  // setting entity, whatever the tab, so a tap shows at once.
+  _settingIds(hass, devices) {
+    const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
+    return [
+      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, COVERS_EV, DEBUG_LOG,
+      ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
+      ...SETTINGS.map((x) => x.id),
+      ...devices.flatMap((d) => (lists[d.type] || [])
+        .filter(([dom]) => dom !== "sensor")
+        .map(([dom, key]) => this._hpId(d, dom, key))),
+    ];
+  }
+
+  // A device's own live sensors.
+  _deviceLiveIds(d) {
+    return [
+      this._statusId(d), this._energyId(d),
+      ...(d.type === "battery" ? [this._cyclesId(d)] : []),
+      ...(d.type === "heat_pump" ? [this._scheduleId(d)] : []),
+      ...(d.type === "ev_charger" ? [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today")] : []),
+    ];
+  }
+
+  // The live values the open tab shows (v0.56.0): a device's tab follows
+  // only its own sensors (and the cars, for a charger), Settings only the
+  // house and the plan.
+  _liveIds(hass, devices) {
+    if (this._tab === "settings") return [HOUSE, PLAN];
+    const device = this._tabDevice(devices);
+    const base = [HOUSE, PRICE, PLAN, FUSE];
+    if (device) {
+      const cars = device.type === "ev_charger" ? devices.filter((d) => d.type === "car") : [];
+      return [...base, ...this._deviceLiveIds(device), ...cars.map((c) => this._statusId(c))];
+    }
+    return [...base, ...devices.flatMap((d) => this._deviceLiveIds(d))];
+  }
+
+  _stateKey(hass, ids) {
+    return ids.map((id) => {
+      const s = hass.states[id];
+      return s ? `${s.state}|${s.last_updated}` : "-";
+    }).join("#");
   }
 
   set hass(hass) {
     this._hass = hass;
     const house = hass.states[HOUSE];
-    const deviceIds = this._devices(hass).flatMap((d) => [
-      this._statusId(d), this._energyId(d),
-      ...(d.type === "battery" ? [this._cyclesId(d)] : []),
-      ...(d.type === "heat_pump" ? [this._scheduleId(d), ...HP_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
-      ...(d.type === "ev_charger" ? [this._chargePlanId(d), ...EV_SETTINGS.map(([dom, key]) => this._hpId(d, dom, key))] : []),
-    ]);
-    const key = [HOUSE, PRICE, PLAN, MODE, COVERS_EV, DEBUG_LOG, FUSE, ...SETTINGS.map((x) => x.id), ...deviceIds]
-      .map((id) => {
-        const s = hass.states[id];
-        return s ? `${s.state}|${s.last_updated}` : "-";
-      })
-      .join("#") + `#${hass.language}#${this._dark(hass)}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
-    if (key === this._key) return;
+    const devices = this._devices(hass);
+    // Settings and what decides the layout draw at once; live values at
+    // most every LIVE_MS (v0.56.0: before, every new house reading, every
+    // 2 s or more often, drew the whole page again).
+    const key = this._stateKey(hass, this._settingIds(hass, devices))
+      + `#${devices.map((d) => `${d.slug}:${d.type}:${d.name}:${d.color || ""}`).join(",")}`
+      + `#${hass.language}#${this._dark(hass)}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
+    const live = this._stateKey(hass, this._liveIds(hass, devices));
+    if (key === this._key && live === this._liveKey) return;
     if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
       || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) {
       this._pending = true;
       return;
     }
+    if (key === this._key) {
+      const wait = LIVE_MS - (Date.now() - (this._drawnAt || 0));
+      if (wait > 0) {
+        if (!this._liveTimer) {
+          this._liveTimer = setTimeout(() => {
+            this._liveTimer = null;
+            if (this._hass) this.hass = this._hass;
+          }, wait);
+        }
+        return;
+      }
+    }
     this._key = key;
+    this._liveKey = live;
     this._render();
   }
 
@@ -1645,6 +1704,7 @@ class PowerPilotPanel extends HTMLElement {
     const controlled = controlledList.length > 0;
     const types = new Set(controlledList.map((d) => d.type));
     const controlText = types.size > 1 ? t.controlsDevices : types.has("heat_pump") ? t.controlsHp : t.controlsEv;
+    this._drawnAt = Date.now();
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <div class="shell${this._dark() ? " dark" : ""}">

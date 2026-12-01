@@ -169,6 +169,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   since v0.43.0 the strategy (`self_use` / `balanced` / `profit`): the
   selling strategies may export battery energy at the sell price less
   `wear_cost`, Balanced Energy only above `reserve_soc`
+- `hour_lock.py` — pure (v0.56.0): the hour's locked battery decision. The
+  hour now is planned only for the minutes left (`planner.remaining_hour`,
+  `plan_battery(first_fraction=)`); its first decision stands for the rest
+  of the hour unless the battery is full / empty, a setting or the hour's
+  price changed, or the new decision saves `LOCK_MIN_GAIN` (1 kr) more than
+  a plan held to it (`plan_battery(first_action=)`).
+  `BatteryPlanner._locked` applies it, so the notices follow it
 - `battery_plan.py` — `BatteryPlanner`: feeds the planner from Home
   Assistant (level, total prices, house-use estimate, solar forecast,
   planned EV charging), plans every 5 min / new hour / new prices / new
@@ -334,6 +341,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (like the EV Smart Charger dashboard). Texts EN / SV. Since v0.25.0 the page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, purple glow).
+  Redraws (v0.56.0): every PowerPilot setting entity (`_settingIds`) and
+  the layout draw at once; live values (`_liveIds`, only what the open tab
+  shows) at most every `LIVE_MS` (5 s). Add a new setting entity's id to
+  `_settingIds`, or a tap on it shows late.
 - `frontend/powerpilot-cards.js` — dashboard cards (v0.53.0):
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
   (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`), each a

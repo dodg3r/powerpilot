@@ -48,6 +48,7 @@ from .heat_pump import _number, energy_to_kwh
 from .heat_pump_eco import cover_share
 from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
+from .hour_lock import HourLock, current_lock, keep_locked, needs_held_plan
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
@@ -64,6 +65,7 @@ from .planner import (
     hour_start_plan,
     plan_battery,
     plan_saving,
+    remaining_hour,
     surplus_export,
     shown_levels,
 )
@@ -278,6 +280,10 @@ class BatteryPlanner:
         self._eco_cut: dict[datetime, float] = {}
         self._outdoor_c: float | None = None
         self._temp_forecast: dict[datetime, float] = {}
+        # The hour's locked decision (v0.56.0, ``hour_lock.py``); after a
+        # restart it starts from the kept hour-start plan.
+        self._lock: HourLock | None = None
+        self._seed_lock = False
 
     @property
     def covers_ev(self) -> bool:
@@ -382,6 +388,7 @@ class BatteryPlanner:
         # decision from when it began (v0.39.0).
         self._hour_plan = clean_hour_plan(hour_plan)
         self.snapshot.hour_plan = self._hour_plan
+        self._seed_lock = True
         self._last_plan = None
 
     def update(
@@ -659,6 +666,11 @@ class BatteryPlanner:
             return
 
         starts = [s for s, _ in upcoming]
+        # The hour now counts only for the minutes left of it (v0.56.0):
+        # planning it as a full hour from the level reached during it
+        # counted part of it twice.
+        left = (current_hour + timedelta(hours=1) - now).total_seconds() / 3600
+        fraction = max(1 / 60, min(1.0, left)) if starts[0] == current_hour else 1.0
         solar = self._solar_by_hour(starts)
         # The house use follows the outdoor temperature ahead (v0.14.0).
         temps = temps_ahead(starts, self._temp_forecast, self._outdoor_c)
@@ -680,8 +692,15 @@ class BatteryPlanner:
         snap.discharged_today_kwh = round(discharged, 2)
         # The planner counts stored energy; the meter sees it after losses.
         eta_out = math.sqrt(max(0.5, min(1.0, self.spec.efficiency)))
+        # What is planned: the hour now scaled to what is left of it.
+        planned = [remaining_hour(hours[0], fraction)] + hours[1:]
         plan = plan_battery(
-            hours, float(soc), self.spec, discharged_today_kwh=discharged / eta_out
+            planned, float(soc), self.spec, discharged_today_kwh=discharged / eta_out,
+            first_fraction=fraction,
+        )
+        plan = self._locked(
+            plan, planned, float(soc), discharged / eta_out, fraction,
+            current_hour, upcoming[0][1] if starts[0] == current_hour else None,
         )
         values = [p for _, p in upcoming]
         levels = shown_levels(plan, float(soc))
@@ -711,10 +730,13 @@ class BatteryPlanner:
                 # hour the battery can not cover.
                 # Against the house use before Eco takes its part (v0.38.0),
                 # so Eco's own saving does not undo its hours.
-                "covered": cover_share(p.battery_kwh, base[h.start], h.solar_kwh, eta_out),
+                "covered": cover_share(
+                    p.battery_kwh, base[h.start] * (fraction if i == 0 else 1.0),
+                    h.solar_kwh * (fraction if i == 0 else 1.0), eta_out,
+                ),
                 "eco_cut_kwh": round(base[h.start] - h.load_kwh, 2),
             }
-            for h, p, shown in zip(hours, plan, levels)
+            for i, (h, p, shown) in enumerate(zip(hours, plan, levels))
         ]
         self._planned_saving = None
         if plan:
@@ -723,20 +745,71 @@ class BatteryPlanner:
             self._planned_now = plan[0].action
             self._planned_reason = plan[0].reason
             self._planned_soc = plan[0].soc_end
+            first = planned[0]
             self._planned_saving = planned_saving(
-                hours[0].price, hours[0].total_load_kwh, hours[0].solar_kwh, plan[0].grid_kwh,
-                hours[0].sell_price, surplus_export(hours[0]), plan[0].export_kwh,
+                first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
+                first.sell_price, surplus_export(first), plan[0].export_kwh,
             )
             self._hour_plan = hour_start_plan(
                 self._hour_plan, current_hour, plan[0].action, plan[0].reason,
                 plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
             )
             snap.hour_plan = self._hour_plan
-        snap.saving = plan_saving(hours, plan, self.spec)
+        snap.saving = plan_saving(planned, plan, self.spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         ev_total = sum(h.ev_kwh for h in hours)
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
         self.snapshot = snap
+
+
+    def _settings_key(self):
+        """What a changed setting breaks the hour's lock on (v0.56.0)."""
+        return (self.effective_mode, self.main_mode, self.spec)
+
+    def _locked(
+        self,
+        plan: list,
+        planned: list[PlanHour],
+        soc: float,
+        discharged: float,
+        fraction: float,
+        current_hour: datetime,
+        price: float | None,
+    ) -> list:
+        """The plan with the hour's decision locked (v0.56.0): the first
+        decision of an hour stands for the rest of it unless the battery is
+        full / empty, a setting or the hour's price changed, or the new
+        decision saves clearly more (``hour_lock.py``)."""
+        if not plan or price is None:
+            return plan
+        settings = self._settings_key()
+        if self._seed_lock:
+            self._seed_lock = False
+            kept = self._hour_plan
+            if self._lock is None and kept and kept.get("start") == current_hour.isoformat():
+                self._lock = HourLock(current_hour, kept["action"], kept.get("reason"), price, settings)
+        lock = current_lock(self._lock, current_hour, price, settings)
+        if needs_held_plan(lock, plan[0].action, plan[0].reason):
+            held = plan_battery(
+                planned, soc, self.spec, discharged_today_kwh=discharged,
+                first_fraction=fraction, first_action=lock.action,
+            )
+            fresh_saving = plan_saving(planned, plan, self.spec)
+            held_saving = plan_saving(planned, held, self.spec)
+            gain = (
+                fresh_saving - held_saving
+                if fresh_saving is not None and held_saving is not None
+                else None
+            )
+            if held and keep_locked(lock, held[0].action, gain):
+                return held
+            _LOGGER.debug(
+                "Battery plan: hour lock %s broken by %s (gain %s)",
+                lock.action, plan[0].action, gain,
+            )
+        if lock is None or lock.action != plan[0].action:
+            self._lock = HourLock(current_hour, plan[0].action, plan[0].reason, price, settings)
+        return plan
 
 
 def eco_load(load_kwh: float, cut_kwh: float) -> float:

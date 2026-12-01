@@ -28,6 +28,7 @@ const PANEL_URL = (() => {
 const { PowerPilotPanel, STYLE } = await import(PANEL_URL);
 
 const HOUSE = "sensor.powerpilot_house";
+const PRICE = "sensor.powerpilot_price";
 
 const CARD_TEXT = {
   en: {
@@ -136,6 +137,18 @@ class PowerPilotCardBase extends PowerPilotPanel {
   // The card's own content; "" when there is nothing to show.
   _cardBody() { return ""; }
 
+  // The live values the card shows (v0.56.0): a card draws again only
+  // when they change (at most every few seconds) or a setting changes, not
+  // on every reading of the whole house.
+  _cardLiveIds() { return [HOUSE, PRICE]; }
+
+  _liveIds(hass, devices) {
+    const type = this.constructor.deviceType;
+    const device = type ? this._cardDevice(devices) : null;
+    if (type && !device) return [HOUSE];
+    return this._cardLiveIds(device);
+  }
+
   _message(text) {
     return `<div class="card"><p class="muted">${this._esc(text)}</p></div>`;
   }
@@ -169,6 +182,7 @@ class PowerPilotCardBase extends PowerPilotPanel {
         if (!body) body = this._message(c.noPowerPilot);
       }
     }
+    this._drawnAt = Date.now();
     this.shadowRoot.innerHTML = `
       <style>${STYLE}${CARD_STYLE}</style>
       <div class="shell embed${this._dark() ? " dark" : ""}">${body}</div>`;
@@ -200,12 +214,14 @@ class PowerPilotHeatPumpCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-heat-pump-card"; }
   static get deviceType() { return "heat_pump"; }
   _cardBody(t, device) { return this._scheduleCard(t, device); }
+  _cardLiveIds(d) { return [this._scheduleId(d), this._statusId(d), PRICE]; }
 }
 
 class PowerPilotChargePlanCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-charge-plan-card"; }
   static get deviceType() { return "ev_charger"; }
   _cardBody(t, device) { return this._evPlanCard(t, device); }
+  _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE]; }
 }
 
 class PowerPilotEnergyCard extends PowerPilotCardBase {
@@ -213,6 +229,7 @@ class PowerPilotEnergyCard extends PowerPilotCardBase {
   static getStubConfig() { return { day_nav: true }; }
   getCardSize() { return 6; }
   _cardBody(t) { return this._flowCard(t, this._config.day_nav !== false); }
+  _cardLiveIds() { return [HOUSE]; }
 }
 
 /* ---------- the visual editor ---------- */
