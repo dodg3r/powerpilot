@@ -48,6 +48,14 @@ from .heat_pump import _number, energy_to_kwh
 from .heat_pump_eco import cover_share
 from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
+from .battery_cost import (
+    battery_from_stored,
+    clean_cost,
+    cost_after,
+    hour_value,
+    seed_from_days,
+    soc_energy,
+)
 from .hour_lock import HourLock, cover_first_hour, current_lock, keep_locked, needs_held_plan
 from .load_profile import LoadProfile
 from .weather import temps_ahead
@@ -77,6 +85,7 @@ from .savings import (
     charge_split,
     clean_days,
     correct_actual,
+    correct_stored,
     planned_saving,
 )
 
@@ -285,6 +294,8 @@ class BatteryPlanner:
         # restart it starts from the kept hour-start plan.
         self._lock: HourLock | None = None
         self._seed_lock = False
+        # The average cost per kWh of the energy in the battery (v0.58.0).
+        self._cost_avg: float | None = None
 
     @property
     def covers_ev(self) -> bool:
@@ -363,8 +374,14 @@ class BatteryPlanner:
         self._last_plan = None
         return True
 
+    @property
+    def cost_avg(self) -> float | None:
+        """The average cost per kWh of the energy in the battery (v0.58.0)."""
+        return self._cost_avg
+
     def restore(
-        self, load_kw, history, load_profile=None, days=None, hour_plan=None
+        self, load_kw, history, load_profile=None, days=None, hour_plan=None,
+        battery_cost=None,
     ) -> None:
         """Values the plan sensor kept over a restart.
 
@@ -380,6 +397,11 @@ class BatteryPlanner:
         if days is not None:
             self._days = clean_days(days)
             self.snapshot.days = list(self._days)
+        # Kept over the restart, else from the latest day's charging price
+        # (an update from a version without it).
+        self._cost_avg = clean_cost(battery_cost)
+        if self._cost_avg is None:
+            self._cost_avg = seed_from_days(self._days)
         self.snapshot.load_average_kw = round(self.load.average_kw, 2)
         self.snapshot.load_profile = self.load.as_dict()
         if isinstance(history, list):
@@ -528,6 +550,21 @@ class BatteryPlanner:
         if hour.soc_start is not None and soc_end is not None and self.spec.capacity_kwh > 0:
             stored_kwh = (float(soc_end) - hour.soc_start) / 100 * self.spec.capacity_kwh
         charge_kwh, charge_cost = charge_split(battery_kwh, grid_kwh, price, sell)
+        # The running average cost of the energy in the battery (v0.58.0,
+        # ``battery_cost.py``): the hour's battery energy is worth what it
+        # cost, across days.
+        stored_value = None
+        before = (
+            None if hour.soc_start is None else hour.soc_start / 100 * self.spec.capacity_kwh
+        )
+        avg_before = self._cost_avg
+        avg_after = cost_after(avg_before, before, charge_kwh, charge_cost, fallback=price)
+        if avg_before is None:
+            avg_before = avg_after
+        if stored_kwh is not None and before is not None:
+            stored_value = hour_value(avg_before, avg_after, before, before + stored_kwh)
+        if avg_after is not None:
+            self._cost_avg = avg_after
         self._days = add_hour(
             self._days,
             dt_util.as_local(hour.start).date().isoformat(),
@@ -538,6 +575,8 @@ class BatteryPlanner:
             charge_kwh=charge_kwh,
             charge_cost=charge_cost,
             price=price,
+            stored_value=stored_value,
+            cost_avg=avg_after if stored_value is not None else None,
         )
         self._history.append(
             {
@@ -555,6 +594,10 @@ class BatteryPlanner:
                 else self._planned_soc,
                 "saving_planned": None if planned is None else round(planned, 3),
                 "saving_actual": None if saved is None else round(saved, 3),
+                # What the day log counted for the battery's energy, so a
+                # later correction moves it by the difference (v0.58.0).
+                "stored_kwh": None if stored_kwh is None else round(stored_kwh, 3),
+                "cost_avg": None if avg_after is None else round(avg_after, 4),
             }
         )
         cutoff = hour.start - timedelta(hours=PLAN_HISTORY_HOURS - 1)
@@ -574,11 +617,28 @@ class BatteryPlanner:
         )
         if entry is None or grid_kwh is None:
             return None
+        # The energy the battery really gained or lost in the hour, from its
+        # level at the end of the hour before and of this one (v0.58.0): a
+        # restart in the hour measured only part of it.
+        true_stored = self.soc_stored_kwh(start)
         battery = battery_kwh
+        if battery is None and true_stored is not None:
+            battery = battery_from_stored(true_stored, self.spec.efficiency)
         if battery is None and isinstance(entry.get("battery_w"), (int, float)):
             battery = entry["battery_w"] / 1000
         if battery is None:
             return None
+        day = dt_util.as_local(start).date().isoformat()
+        counted = entry.get("stored_kwh")
+        if true_stored is not None and isinstance(counted, (int, float)):
+            moved = true_stored - counted
+            if abs(moved) >= 0.01:
+                avg = entry.get("cost_avg")
+                self._days = correct_stored(
+                    self._days, day, moved,
+                    avg if isinstance(avg, (int, float)) else self._cost_avg,
+                )
+                entry["stored_kwh"] = round(true_stored, 3)
         sell = self._sell.get(start)
         saved = actual_saving(entry.get("price"), grid_kwh, battery, sell)
         old = entry.get("saving_actual")
@@ -587,13 +647,28 @@ class BatteryPlanner:
         if saved is not None:
             entry["saving_actual"] = round(saved, 3)
             self._days = correct_actual(
-                self._days, dt_util.as_local(start).date().isoformat(),
+                self._days, day,
                 old if isinstance(old, (int, float)) else None, saved,
             )
         if self.snapshot is not None:
             self.snapshot.history = list(self._history)
             self.snapshot.days = list(self._days)
         return dict(entry)
+
+    def soc_stored_kwh(self, start: datetime) -> float | None:
+        """The energy the battery gained (+) or lost (-) in the finished hour
+        starting at ``start``, from the level kept at the end of the hour
+        before and of this one (v0.58.0); None without both."""
+        ends = {_parse(h.get("start")): h.get("soc") for h in self._history}
+        return soc_energy(
+            ends.get(start - timedelta(hours=1)), ends.get(start), self.spec.capacity_kwh
+        )
+
+    def soc_battery_kwh(self, start: datetime) -> float | None:
+        """The battery's own energy in the finished hour (+ charged,
+        - discharged) from its level (``soc_stored_kwh``), for an hour whose
+        battery meters have no statistics (v0.58.0)."""
+        return battery_from_stored(self.soc_stored_kwh(start), self.spec.efficiency)
 
     def _discharged_today(self, current_hour: datetime) -> float:
         """kWh the battery has delivered today (finished hours + this one)."""

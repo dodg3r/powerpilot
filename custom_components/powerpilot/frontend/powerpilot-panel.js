@@ -594,7 +594,7 @@ const TEXT = {
     },
     readBadge: "Read mode",
     history: "Plan against outcome",
-    historyNote: "Per day: what the plan expected the battery to save and what it actually saved, from the meters. Both are compared with the plan each hour began with. Energy the battery holds more (or less) at the end of the day counts at what the day's charging cost, so charging tonight for tomorrow's expensive hours does not make the day look dear. A day below the line cost more than it saved. Outcome against plan compares the totals.",
+    historyNote: "Per day: what the plan expected the battery to save and what it actually saved, from the meters. Both are compared with the plan each hour began with. Energy the battery holds more (or less) at the end of the day counts at what that energy cost to charge (a running average, also across days), so charging tonight for tomorrow's expensive hours does not make the day look dear, and tomorrow uses it at what it cost tonight. A day below the line cost more than it saved. Outcome against plan compares the totals.",
     hist: {
       saved: "Saved",
       cost: "Cost",
@@ -1117,7 +1117,7 @@ const TEXT = {
     },
     readBadge: "Läsläge",
     history: "Plan mot utfall",
-    historyNote: "Per dygn: vad planen räknade med att batteriet skulle spara och vad det faktiskt sparade, enligt mätarna. Båda jämförs med planen som gällde när varje timme började. Energi som finns mer (eller mindre) i batteriet när dygnet slutar räknas till vad dygnets laddning kostade, så laddning i kväll inför morgondagens dyra timmar gör inte dygnet dyrt. Ett dygn under linjen kostade mer än det sparade. Utfall mot plan jämför totalerna.",
+    historyNote: "Per dygn: vad planen räknade med att batteriet skulle spara och vad det faktiskt sparade, enligt mätarna. Båda jämförs med planen som gällde när varje timme började. Energi som finns mer (eller mindre) i batteriet när dygnet slutar räknas till vad den energin kostade att ladda (ett löpande snitt, även över dygn), så laddning i kväll inför morgondagens dyra timmar gör inte dygnet dyrt, och i morgon används den till vad den kostade i kväll. Ett dygn under linjen kostade mer än det sparade. Utfall mot plan jämför totalerna.",
     hist: {
       saved: "Sparat",
       cost: "Kostade",
@@ -3731,8 +3731,9 @@ class PowerPilotPanel extends HTMLElement {
   /* ---------- plan against outcome ---------- */
 
   _historyCard(t, plan) {
-    // Energy left in the battery at the end of a day counts at what the
-    // day's charging cost (v0.49.0, ``stored_value`` / ``stored_value_plan``);
+    // Energy left in the battery at the end of a day counts at what it cost
+    // to charge (v0.49.0; since v0.58.0 a running average across days,
+    // ``stored_value`` / ``stored_value_plan``);
     // days from before v0.49.0 have neither and show their bare sums.
     const carry = (v, extra) => (this._hasPrice(v) && this._hasPrice(extra) ? Number(v) + Number(extra) : v);
     const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14)

@@ -300,6 +300,7 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
                 last.attributes.get("load_profile"),
                 last.attributes.get("days"),
                 last.attributes.get("hour_plan"),
+                last.attributes.get("battery_cost_per_kwh"),
             )
             self.hub.refresh()
         await super().async_added_to_hass()
@@ -344,6 +345,13 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             # The decision for the hour now as it stood when the hour began
             # (v0.39.0): the hour is judged against it.
             "hour_plan": snap.hour_plan,
+            # What a kWh in the battery cost, a running average of its
+            # charging across days (v0.58.0): plan against outcome values
+            # the battery's energy with it.
+            "battery_cost_per_kwh": (
+                None if planner is None or planner.cost_avg is None
+                else round(planner.cost_avg, 4)
+            ),
         }
 
 

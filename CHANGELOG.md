@@ -3,6 +3,42 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.58.0
+- **The energy in the battery keeps what it cost, across days**
+  (`battery_cost.py`, the case from 2026-11-30: Monday showed +5.08 kr
+  although the battery saved 39.83 kr in Monday's hours). Before, plan
+  against outcome valued the energy the battery gained or lost in a day at
+  that day's own charging price, or at the day's average price on a day
+  without charging. Energy charged at about 1.53 on Sunday night and used
+  on Monday then counted at Monday's average (3.63): -34.75 kr, and Sunday
+  looked like a loss. Now `BatteryPlanner` keeps a running average cost per
+  kWh of the energy in the battery (`cost_after`): a charge mixes in (grid
+  at the buy price, solar at the sell price it gave up, `charge_split`),
+  discharging leaves at the average, and the battery never has to be empty.
+  Each finished hour is worth `stored_after * avg_after - stored_before *
+  avg_before` (`hour_value`, from the level and the battery size); the day
+  adds the hours up (`savings.add_hour(stored_value=, cost_avg=)`, marked
+  `cost_basis`). The plan side is the same value plus the energy the plan
+  counted on more or less than happened, at the average. The average is
+  kept in the plan sensor (`battery_cost_per_kwh`) and, after an update,
+  starts from the latest day's `carry_price`. A day begun by an older
+  version goes on from its value so far.
+- **Hours corrected from the statistics only when every meter has them**
+  (the case from 2026-11-30 13-14: two restarts, and the correction at
+  14:12 wrote back the 0.13 kWh measured after them because only the solar
+  meter had statistics for the hour). `hub.async_backfill` now corrects an
+  hour only when every configured meter part has its hourly sum
+  (`lts_backfill.missing_parts`; a part with several meters only where all
+  of them have it); else it logs which meters are missing ("Hour ... not
+  corrected yet: no statistics for ...") and tries again next hour, within
+  the 24 hours it looks back. Battery meters without statistics take the
+  battery's energy from its level at the end of the hour before and of this
+  one (`BatteryPlanner.soc_battery_kwh`, `lts_backfill.with_soc_battery`,
+  `battery_cost.battery_from_stored`). `BatteryPlanner.correct_hour` also
+  moves the day's stored battery energy and its value by what the level
+  says the hour really gained or lost (`savings.correct_stored`; history
+  entries keep `stored_kwh` and `cost_avg`), not only the saving.
+
 ## v0.57.0
 - **Live values follow the meters every second** (the user: "a normal
   Lovelace card updates every second"). New websocket subscription

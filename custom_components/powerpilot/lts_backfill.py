@@ -227,6 +227,30 @@ def apply_lts(
     return out
 
 
+def missing_parts(configured, lts: dict[str, float | None]) -> list[str]:
+    """The configured parts (``energy_meters.PARTS``) the statistics have
+    nothing for in an hour (v0.58.0): such an hour is not corrected yet, so
+    a part still measured short is not taken as whole."""
+    return [p for p in PARTS if p in configured and (lts or {}).get(p) is None]
+
+
+def with_soc_battery(
+    configured, lts: dict[str, float | None], battery_kwh: float | None
+) -> dict[str, float | None]:
+    """The battery's charge / discharge from its level (``battery_kwh``, +
+    charged, - discharged) where its meters are set but their statistics
+    have nothing for the hour (v0.58.0)."""
+    out = dict(lts or {})
+    if battery_kwh is None:
+        return out
+    wanted = [p for p in ("charge", "discharge") if p in configured]
+    if not wanted or any(out.get(p) is not None for p in wanted):
+        return out
+    out["charge"] = round(max(0.0, battery_kwh), 4)
+    out["discharge"] = round(max(0.0, -battery_kwh), 4)
+    return out
+
+
 def lts_parts(
     start_utc: datetime, energy: dict[str, dict[datetime, float]]
 ) -> dict[str, float | None]:

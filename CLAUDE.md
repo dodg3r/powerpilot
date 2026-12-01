@@ -327,7 +327,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery mode, planner numbers and plan sensor keep their entity ids and
   sit on the battery device (`hub.battery_device_info`, v0.13.0)
 - `savings.py` — pure plan against outcome per day (planned saving per hour,
-  actual saving from the meters, last 30 days)
+  actual saving from the meters, last 30 days). `battery_cost.py` — pure
+  (v0.58.0): the running average cost per kWh of the energy in the battery,
+  across days (`cost_after`: a charge mixes in, discharging keeps it;
+  `hour_value`), which values each hour's battery energy in the day
+  (`stored_value`, `cost_basis`); kept in the plan sensor as
+  `battery_cost_per_kwh`
 - `sensor.py` — house (with the `devices` list), price, battery plan, and
   per device (its own HA device) `sensor.powerpilot_<slug>_status` /
   `_power` / `_energy_today`. `__init__.py` removes the HA device of a
@@ -369,7 +374,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `lts_backfill.py` — pure (v0.53.0): hours missing or short in the day log
   (Home Assistant down) corrected from the energy meters' hourly sums in
   the long-term statistics (`hours_to_check`: last 24 h, finished 10 min
-  ago, not `lts` yet; `apply_lts`: metered parts get the exact totals, money
+  ago, not `lts` yet; since v0.58.0 only when every configured meter part
+  has its hourly sum, `missing_parts`, else retried and logged; battery
+  meters without statistics from the level, `with_soc_battery`;
+  `apply_lts`: metered parts get the exact totals, money
   / battery / house follow; `fit_flows`: the 5-minute split scaled to the
   totals by iterative proportional fitting, else split on the amounts). The
   hub runs it at minute 12 of each hour (`async_backfill`,
