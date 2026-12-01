@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.60.0
+Cleanup, no new features: the panel's price chart is drawn by one set of
+methods instead of three near-copies.
+- `_priceCard` (Overview), `_priceDayCard` (a past day) and `_planChart`
+  (heat pump schedule, charge plan, dashboard cards) each built the scale,
+  the dashed price lines, the tapped column, the columns with their title
+  and hour tick and the readout / chart / legend themselves. They now use
+  `_priceScale`, `_selected`, `_priceBars` and `_priceChart` and only draw
+  what is inside a column and what sits around the chart.
+- Checked with the same states before and after: the chart markup is the
+  same (whitespace aside) and the screenshots of the Overview (today,
+  details, tomorrow), a past day, the heat pump, charge plan and battery
+  tabs and the dashboard cards are pixel for pixel the same.
+
 ## v0.59.0
 Cleanup from the review of v0.58.0, no new features.
 - README: the EV charger's "Charge plan" row and the sentence about a
