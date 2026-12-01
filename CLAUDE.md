@@ -149,7 +149,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   integrated as before
 - `notices.py` — pure (not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
-  target reached, target at risk, plug in, hard trip, prices missing; the home battery: plan decision changed, not following the plan,
+  target reached, target at risk, plug in, hard trip, prices missing,
+  charger not responding to its buttons; the home battery: plan decision changed, not following the plan,
   its own state, `BatteryView`), each once, nothing for the state found at
   start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends
   them to the `notify.mobile_app_*` services picked under Configure →
@@ -236,8 +237,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `charger.py` — pure: EV Smart Charger's charger status words
   (no car, complete, session open / closed), model levels (generic / Tuya)
   and Control's steps (`control_steps`: switch or start / stop buttons,
-  number or select current, Tuya stop-set-start, 30 s raise limit, button
-  state for 60 s, no rejected presses). The hub runs the steps in a task
+  number or select current, Tuya stop-set-start, 30 s raise limit, no
+  rejected presses). Buttons only (v0.63.0): a press is confirmed by the
+  readings (`_reads`: open session or > 200 W), the pressed state counts
+  until then for `BUTTON_CONFIRM_S` (180 s), at most `BUTTON_MAX_PRESSES`
+  (3) in a row, then `failed` (notice `charger_no_response`) until the
+  status changes; a rejection saying the charger is already there
+  (`rejection_state`) stops further presses (`press_rejected`). The hub
+  runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `heat_pump_eco.py` — pure: Eco on the `eco_max_hours` most
   expensive hours of each local calendar day (`plan_eco`: any

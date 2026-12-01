@@ -10,8 +10,8 @@ Brought in from EV Smart Charger (``power_model`` status classifiers and
   (6, 8, 10, 13, 16, 20, 24, 32 A; a lower current while charging goes
   stop -> set -> start).
 - On / off with a switch, or with start / stop buttons. A button has no
-  state: the pressed state counts for 60 s, then the session status, then
-  the measured power. No start press while a session is open and no stop
+  state: the pressed state counts until the readings confirm it (below,
+  v0.63.0), then the session status, then the measured power. No start press while a session is open and no stop
   press when none is open and nothing draws (the charger rejects those),
   unless the opposite button was pressed within 60 s.
 - A higher current at most every 30 s; a lower current or a stop at once.
@@ -25,6 +25,20 @@ Brought in from EV Smart Charger (``power_model`` status classifiers and
   the switch reading off and the measured power at or below 200 W the
   charger's current counts as 0 (``charger_current_counts``).
 
+- Start / stop buttons (v0.63.0, the maintainer's rule for chargers
+  without a switch such as the Growatt THOR): a press is confirmed only by
+  what the charger reports, an open session or more than 200 W for a
+  start, no open session and at most 200 W for a stop. Until then the
+  pressed state counts, for ``BUTTON_CONFIRM_S`` (180 s); then the press
+  is tried again, at most ``BUTTON_MAX_PRESSES`` (3) times in a row, and
+  after that nothing more is pressed that way (``ChargerMemory.failed``,
+  the hub sends a notice) until the status changes or the other button is
+  wanted. A rejected press that says the charger is already there ("already
+  active", "no active transaction", "not connected"; ``rejection_state``,
+  like EV Smart Charger) is logged as info and that button is not pressed
+  again until the readings show it or the status changes. Switch chargers
+  are not affected.
+
 ``control_steps`` returns the steps the hub carries out: ``("call", domain,
 service, data)`` or ``("sleep", seconds)``.
 """
@@ -34,7 +48,9 @@ from dataclasses import dataclass
 
 from .const import CHARGER_MODEL_TUYA, TUYA_AMP_LEVELS
 
-BUTTON_SETTLE_S = 60.0      # a pressed button's state counts this long
+BUTTON_SETTLE_S = 60.0      # the opposite button may be pressed within this
+BUTTON_CONFIRM_S = 180.0    # an unconfirmed press counts this long (v0.63.0)
+BUTTON_MAX_PRESSES = 3      # presses in a row without confirmation
 RAISE_INTERVAL_S = 30.0     # a higher current at most this often
 STOP_DELAY_S = 5.0          # Tuya: after the stop, before the new current
 SET_DELAY_S = 1.0           # Tuya: after the new current, before the start
@@ -157,6 +173,13 @@ class ChargerMemory:
     on_sent_at: float | None = None
     off_sent_at: float | None = None
     current_sent_at: float | None = None
+    # v0.63.0, buttons: the last press confirmed by the charger's readings,
+    # unconfirmed presses in a row, given up (and the status then).
+    confirmed: bool = False
+    presses: int = 0
+    failed: bool = False
+    failed_status: str | None = None
+    failed_told: bool = False
 
     def recent(self, on: bool, now: float) -> bool:
         return (
@@ -166,17 +189,90 @@ class ChargerMemory:
         )
 
 
+def _reads(state: ChargerState) -> bool | None:
+    """What a button charger's readings say: on with an open session or
+    more than 200 W; None without a status or power reading."""
+    if state.status is None and state.power_w is None:
+        return None
+    return is_session_open(state.status) or (state.power_w or 0.0) > DRAWING_W
+
+
+def _pending(state: ChargerState, memory: ChargerMemory, now: float) -> bool:
+    """A press the charger has not confirmed yet, within its wait."""
+    return (
+        memory.commanded_at is not None
+        and not memory.confirmed
+        and _reads(state) is not memory.commanded_on
+        and now - memory.commanded_at < BUTTON_CONFIRM_S
+    )
+
+
 def is_on(state: ChargerState, memory: ChargerMemory, now: float) -> bool:
     """Is the charger on (switch state, or the button rules)."""
     if not state.uses_buttons:
         return bool(state.switch_on)
-    if memory.commanded_at is not None and now - memory.commanded_at < BUTTON_SETTLE_S:
+    reads = _reads(state)
+    if reads is None or _pending(state, memory, now):
         return bool(memory.commanded_on)
-    if is_session_open(state.status):
+    return reads
+
+
+def note_readings(state: ChargerState, memory: ChargerMemory) -> None:
+    """Buttons (v0.63.0): a press the readings confirm resets the count;
+    a new status word lets a charger that was given up be tried again."""
+    if not state.uses_buttons:
+        return
+    if (
+        memory.commanded_at is not None
+        and not memory.confirmed
+        and _reads(state) in (None, memory.commanded_on)
+    ):
+        memory.confirmed, memory.presses = True, 0
+        memory.failed, memory.failed_told = False, False
+    if memory.failed and state.status != memory.failed_status:
+        memory.failed, memory.failed_told, memory.presses = False, False, 0
+
+
+_ALREADY_ON = ("already active", "session already", "transaction is already", "already charging")
+_ALREADY_OFF = ("no active transaction", "not connected", "no transaction")
+
+
+def rejection_state(start: bool, error: str) -> bool | None:
+    """A rejected press that says the charger is already where the press
+    wanted it (EV Smart Charger v2.29.1 / v2.25.1 / v2.26.0): True for a
+    start ("already active"), False for a stop ("no active transaction",
+    "not connected"), else None."""
+    text = str(error).lower()
+    if start and any(w in text for w in _ALREADY_ON):
         return True
-    if state.status is not None or state.power_w is not None:
-        return (state.power_w or 0.0) > DRAWING_W
-    return bool(memory.commanded_on)
+    if not start and any(w in text for w in _ALREADY_OFF):
+        return False
+    return None
+
+
+def press_rejected(memory: ChargerMemory) -> None:
+    """The charger said it is already where the press wanted it: the
+    pressed state keeps counting until the readings show it, and that
+    button is not pressed again (no notice) until they do or the status
+    changes."""
+    memory.presses = BUTTON_MAX_PRESSES
+    memory.failed_told = True
+
+
+def _press(state: ChargerState, memory: ChargerMemory, on: bool, now: float) -> bool:
+    """Count a press; False when the presses that way are used up."""
+    if memory.commanded_on is on and memory.presses > 0:
+        if memory.failed or memory.presses >= BUTTON_MAX_PRESSES:
+            if not memory.failed:
+                memory.failed, memory.failed_status = True, state.status
+            return False
+        memory.presses += 1
+    else:
+        memory.presses = 1
+        memory.failed, memory.failed_told = False, False
+        memory.failed_status = None
+    memory.commanded_on, memory.commanded_at, memory.confirmed = on, now, False
+    return True
 
 
 def _domain(entity_id: str) -> str:
@@ -194,7 +290,8 @@ def _on_steps(state: ChargerState, memory: ChargerMemory, now: float, force: boo
     if state.uses_buttons:
         if not force and is_session_open(state.status) and not memory.recent(False, now):
             return []            # a session is open: the charger rejects a start
-        memory.commanded_on, memory.commanded_at = True, now
+        if not _press(state, memory, True, now):
+            return []            # pressed 3 times without an answer: given up
         return [("call", _domain(state.start_button), "press", {"entity_id": state.start_button})]
     if state.switch:
         if not force and memory.on_sent_at is not None and now - memory.on_sent_at < RESEND_START_S:
@@ -212,7 +309,8 @@ def _off_steps(state: ChargerState, memory: ChargerMemory, now: float, force: bo
             and (state.power_w or 0.0) <= DRAWING_W
         ):
             return []            # nothing to stop: the charger rejects a stop
-        memory.commanded_on, memory.commanded_at = False, now
+        if not _press(state, memory, False, now):
+            return []            # pressed 3 times without an answer: given up
         return [("call", _domain(state.stop_button), "press", {"entity_id": state.stop_button})]
     if state.switch:
         if not force and memory.off_sent_at is not None and now - memory.off_sent_at < RESEND_STOP_S:
@@ -230,6 +328,7 @@ def control_steps(
     now: float,
 ) -> list:
     """The steps that bring the charger to ``target_a`` (0 = stop)."""
+    note_readings(state, memory)
     on = is_on(state, memory, now)
     if target_a <= 0:
         return _off_steps(state, memory, now) if on else []

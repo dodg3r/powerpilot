@@ -33,6 +33,7 @@ NOTIFY_NAMES = {
     "battery_state": ("Phone notification: battery charging / discharging", "mdi:battery-sync-outline"),
     "heat_pump_eco": ("Phone notification: heat pump Eco not set", "mdi:leaf-off"),
     "heat_pump_power": ("Phone notification: heat pump not turned off", "mdi:power-plug-off-outline"),
+    "charger_no_response": ("Phone notification: charger not responding", "mdi:ev-station"),
 }
 
 

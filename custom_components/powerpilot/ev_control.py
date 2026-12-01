@@ -48,6 +48,7 @@ from .charger_priority import (
 )
 from .heat_pump import _number
 from .phases import PHASE_VOLTAGE, phase_attributes
+from .charger import press_rejected, rejection_state
 from .device import CarChoice, Device
 
 _LOGGER = logging.getLogger(__name__)
@@ -327,6 +328,28 @@ class EvControlMixin:
                 if steps:
                     device.busy = True
                     self.hass.async_create_task(self._async_run_steps(device, steps))
+                self._button_failed_notice(device)
+
+    def _button_failed_notice(self, device: Device) -> None:
+        """A start / stop button the charger did not answer after the
+        presses (v0.63.0): one notice."""
+        memory = device.memory
+        if not memory.failed or memory.failed_told:
+            return
+        memory.failed_told = True
+        state = device.charger_state()
+        button = state.start_button if memory.commanded_on else state.stop_button
+        _LOGGER.warning(
+            "EV %s: %s pressed %d times without an answer from the charger; "
+            "not pressed again until its status changes",
+            device.slug, button, memory.presses,
+        )
+        self._deliver(
+            [self.notifier.charger_failed(
+                device.name, bool(memory.commanded_on), memory.presses,
+            )],
+            dt_util.now(),
+        )
 
     async def _async_run_steps(self, device: Device, steps: list[tuple]) -> None:
         """Carry out Control's steps for one charger, one round at a time."""
@@ -340,6 +363,19 @@ class EvControlMixin:
                 try:
                     await self.hass.services.async_call(domain, service, data, blocking=True)
                 except Exception as err:  # noqa: BLE001 - log and go on
+                    state = device.charger_state()
+                    entity = data.get("entity_id")
+                    pressed = service == "press" and state.uses_buttons
+                    start = entity == state.start_button
+                    if pressed and rejection_state(start, str(err)) is not None:
+                        # v0.63.0: the charger is already there (EV Smart
+                        # Charger): not an error, and not pressed again.
+                        press_rejected(device.memory)
+                        _LOGGER.info(
+                            "EV %s: %s rejected, the charger is already %s: %s",
+                            device.slug, entity, "charging" if start else "stopped", err,
+                        )
+                        continue
                     _LOGGER.warning("EV %s: %s.%s failed: %s", device.slug, domain, service, err)
         finally:
             device.busy = False

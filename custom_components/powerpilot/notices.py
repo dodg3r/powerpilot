@@ -33,6 +33,10 @@ start.
 - ``heat_pump_eco`` (v0.37.0): Control sent Eco to a heat pump and the Eco
   entity did not follow after the retries (``Notifier.eco_failed``, sent by
   the hub when ``EcoControl.failed`` is set).
+- ``charger_no_response`` (v0.63.0): Control pressed an EV charger's start
+  or stop button three times and the charger's status / power did not
+  follow (``Notifier.charger_failed``, sent by the hub when
+  ``ChargerMemory.failed`` is set).
 - ``heat_pump_power`` (v0.39.0): Control turned a heat pump off outside its
   run hours and the on / off entity did not follow after the retries
   (``Notifier.power_failed``).
@@ -56,11 +60,12 @@ EVENT_BATTERY_MISMATCH = "battery_mismatch"
 EVENT_BATTERY_STATE = "battery_state"
 EVENT_HEAT_PUMP_ECO = "heat_pump_eco"
 EVENT_HEAT_PUMP_POWER = "heat_pump_power"
+EVENT_CHARGER_NO_RESPONSE = "charger_no_response"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
     EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
-    EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER,
+    EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER, EVENT_CHARGER_NO_RESPONSE,
 )
 # Kinds that start switched off (the battery itself flips often on its own).
 EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
@@ -134,6 +139,10 @@ TEXTS = {
                                 "PowerPilot tried {tries} times to turn off {entity} outside the run hours, but it did not change. Check the heat pump's integration."),
         "heat_pump_eco_back": ("{name}: still in Eco",
                                "PowerPilot tried {tries} times to take {entity} out of Eco after the Eco hours, but it did not change. Check the heat pump's integration."),
+        "charger_no_start": ("{name}: charging did not start",
+                             "PowerPilot pressed start {tries} times, but the charger's status and power did not show charging. It is not pressed again until the charger's status changes. Check the charger and the car."),
+        "charger_no_stop": ("{name}: charging did not stop",
+                            "PowerPilot pressed stop {tries} times, but the charger's status and power still show charging. It is not pressed again until the charger's status changes. Check the charger."),
         "heat_pump_power_back": ("{name}: could not be turned on",
                                  "PowerPilot tried {tries} times to turn {entity} on again for a run hour, but it did not change. Check the heat pump."),
         "now": "The battery is {state}{power}{soc}.",
@@ -162,6 +171,10 @@ TEXTS = {
                                 "PowerPilot försökte {tries} gånger stänga av {entity} utanför drifttimmarna, men den ändrades inte. Kontrollera värmepumpens integration."),
         "heat_pump_eco_back": ("{name}: står kvar i Eco",
                                "PowerPilot försökte {tries} gånger ta {entity} ur Eco efter Eco-timmarna, men den ändrades inte. Kontrollera värmepumpens integration."),
+        "charger_no_start": ("{name}: laddningen startade inte",
+                             "PowerPilot tryckte på start {tries} gånger, men laddarens status och effekt visade ingen laddning. Den trycks inte igen förrän laddarens status ändras. Kontrollera laddaren och bilen."),
+        "charger_no_stop": ("{name}: laddningen stoppade inte",
+                            "PowerPilot tryckte på stopp {tries} gånger, men laddarens status och effekt visar fortfarande laddning. Den trycks inte igen förrän laddarens status ändras. Kontrollera laddaren."),
         "heat_pump_power_back": ("{name}: gick inte att slå på",
                                  "PowerPilot försökte {tries} gånger slå på {entity} igen till en drifttimme, men den ändrades inte. Kontrollera värmepumpen."),
         "now": "Batteriet {state}{power}{soc}.",
@@ -367,6 +380,12 @@ class Notifier:
         """Control could not set a heat pump to Eco (v0.37.0)."""
         return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
                             name=name, entity=entity, tries=tries)
+
+    def charger_failed(self, name: str, start: bool, tries: int) -> Notice:
+        """Control's start / stop button got no answer (v0.63.0)."""
+        return self._notice(EVENT_CHARGER_NO_RESPONSE,
+                            "charger_no_start" if start else "charger_no_stop",
+                            name=name, tries=tries)
 
     def eco_back_failed(self, name: str, entity: str, tries: int) -> Notice:
         """Control could not take a heat pump out of Eco (v0.41.1)."""

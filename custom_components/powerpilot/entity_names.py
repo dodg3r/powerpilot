@@ -49,6 +49,7 @@ NAMES_SV = {
     "Phone notification: battery charging / discharging": "Mobilnotis: batteriet laddar / laddar ur",
     "Phone notification: heat pump Eco not set": "Mobilnotis: värmepumpens Eco gick inte att sätta",
     "Phone notification: heat pump not turned off": "Mobilnotis: värmepumpen gick inte att stänga av",
+    "Phone notification: charger not responding": "Mobilnotis: laddaren svarar inte",
     # Every device
     "Status": "Status",
     "Power": "Effekt",
