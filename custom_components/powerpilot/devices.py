@@ -19,6 +19,7 @@ from __future__ import annotations
 import re
 import unicodedata
 
+from .charger import is_complete, is_disconnected, is_unavailable
 from .device_colors import COLOR_TYPES, CONF_DEVICE_COLOR, assign_colors, valid_color
 
 from .const import (
@@ -333,11 +334,29 @@ def name_error(name: str, others, device_type: str | None = None) -> str | None:
     return None
 
 
-def charger_status(power_w: float | None, threshold_w: float) -> str:
-    """An EV charger: charging above the threshold, else idle (or unknown)."""
+def charger_status(
+    power_w: float | None,
+    threshold_w: float,
+    raw: str | None = None,
+    has_status: bool = False,
+) -> str:
+    """An EV charger's state (v0.62.1, EV Smart Charger's words): charging
+    above the threshold; with a status sensor no car / complete / no contact
+    / car connected from the charger's own status words (``charger.py``);
+    without one idle (or unknown without a power reading)."""
+    if power_w is not None and power_w > threshold_w:
+        return "charging"
+    if has_status:
+        if is_unavailable(raw):
+            return "offline"
+        if is_disconnected(raw):
+            return "no_car"
+        if is_complete(raw):
+            return "complete"
+        return "connected"
     if power_w is None:
         return "unknown"
-    return "charging" if power_w > threshold_w else "idle"
+    return "idle"
 
 
 def device_status(power_w: float | None, threshold_w: float) -> str:

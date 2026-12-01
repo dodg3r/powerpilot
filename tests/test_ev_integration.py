@@ -601,3 +601,43 @@ async def test_charger_has_no_energy_today(hass):
     assert hass.states.get("sensor.powerpilot_garage_energy_today") is None
     assert registry.async_get_entity_id("sensor", DOMAIN, old) is None
     assert hass.states.get("sensor.powerpilot_garage_charged_today") is not None
+
+
+async def test_charger_has_no_cycles_sensor(hass):
+    """v0.62.1: "Cycles today" belongs to the home battery only (v0.62.0
+    gave it to EV chargers too); a leftover registry entry is removed."""
+    from homeassistant.helpers import entity_registry as er
+    from custom_components.powerpilot.const import (
+        CONF_BATTERY_CAPACITY,
+        CONF_BATTERY_MAX_POWER,
+        CONF_BATTERY_SOC,
+    )
+
+    hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.soc", "50")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={
+            "name": "PowerPilot", CONF_HP_RUNNING: None, CONF_GRID_POWER: "sensor.grid",
+            CONF_BATTERY_SOC: "sensor.soc", CONF_BATTERY_CAPACITY: 10,
+            CONF_BATTERY_MAX_POWER: 5,
+            CONF_DEVICES: [_charger()],
+        },
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = f"{entry.entry_id}_garage_cycles_today"
+    registry.async_get_or_create(
+        "sensor", DOMAIN, old, config_entry=entry,
+        suggested_object_id="powerpilot_garage_cycles_today",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("sensor.powerpilot_garage_cycles_today") is None
+    assert registry.async_get_entity_id("sensor", DOMAIN, old) is None
+    cycles = [
+        e.entity_id for e in er.async_entries_for_config_entry(registry, entry.entry_id)
+        if e.unique_id.endswith("_cycles_today")
+    ]
+    assert len(cycles) == 1 and "garage" not in cycles[0]

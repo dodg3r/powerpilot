@@ -62,7 +62,9 @@ async def async_setup_entry(
         # an EV charger has "Charged today" instead (v0.62.0).
         if device.type not in ("battery", DEVICE_TYPE_EV_CHARGER):
             entities.append(DeviceEnergyTodaySensor(hub, entry, device))
-        else:
+        # Cycles only for the home battery (v0.62.1: v0.62.0 gave them to
+        # EV chargers too).
+        if device.type == "battery":
             entities.append(BatteryCyclesSensor(hub, entry, device))
         if device.type == "heat_pump" and device.settings is not None:
             entities.append(HeatPumpScheduleSensor(hub, entry, device))
@@ -388,6 +390,9 @@ class DeviceStatusSensor(DeviceEntity):
         # pump standing still never reads as Eco turned off.
         if device.type == "heat_pump":
             self._attr_translation_key = "heat_pump_status"
+        # An EV charger's states from its own status words (v0.62.1).
+        elif device.type == DEVICE_TYPE_EV_CHARGER:
+            self._attr_translation_key = "ev_charger_status"
         self._attr_icon = {
             "heat_pump": "mdi:heat-pump",
             "ev_charger": "mdi:ev-station",
@@ -747,6 +752,8 @@ class ChargePlanSensor(DeviceEntity):
             "committed": sorted(h.isoformat() for h in self.device.committed) if plan else [],
             "connected": self.device.connected,
             "charger_status": self.device.status_text,
+            # The charger's state in PowerPilot's words (v0.62.1).
+            "charger_state": self.device.snapshot.status if self.device.snapshot else None,
             "charger_power_w": self.device.charger_power_w,
             "charger_phase_a": self.device.phase_currents,
             "charger_phase_w": getattr(self.device.snapshot, "phase_power_w", None),
