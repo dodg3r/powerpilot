@@ -112,9 +112,9 @@ async def test_core_nordpool_is_not_asked_on_every_change(hass, monkeypatch):
 
     async def fake_read(hass_, entity_id):
         calls.append(entity_id)
-        return dict(known), PRICE_SOURCE_NORDPOOL
+        return dict(known), {}, PRICE_SOURCE_NORDPOOL
 
-    monkeypatch.setattr("custom_components.powerpilot.hub.async_read_prices", fake_read)
+    monkeypatch.setattr("custom_components.powerpilot.hub.async_read_price_points", fake_read)
     hass.states.async_set("sensor.nord_pool", "1.0")
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
         "name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.nord_pool", CONF_HP_RUNNING: None,

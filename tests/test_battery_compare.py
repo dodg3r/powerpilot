@@ -134,3 +134,35 @@ def test_writes_the_three_reports(tmp_path):
     assert "Batteriets AI" in (out / "report.html").read_text()
     assert "## Definitions" in (out / "report.md").read_text()
     assert bc.main([str(path), "--month", "2026-10", "--out", str(out)]) == 1
+
+
+def test_from_a_clock_time_and_wear_cost(tmp_path):
+    """v0.65.0: ``--from 2026-11-02T09:00`` starts at that hour; ``--wear-cost``
+    goes to the hindsight plan."""
+    path = tmp_path / "powerpilot.x.days"
+    path.write_text(json.dumps({"version": 1, "data": {"days": _log()}}))
+    args = bc.argparse.Namespace(month=None, start="2026-11-02T09:00", to="2026-11-02")
+    first, last, since = bc.period(args)
+    assert first == last == date(2026, 11, 2) and since == datetime(2026, 11, 2, 9)
+    hours, _ = bc.hours_between(bc.read_days(path), first, last, since)
+    assert len(hours) == 15 and hours[0].start.hour == 9
+    out = tmp_path / "out"
+    assert bc.main([str(path), "--from", "2026-11-02T09:00", "--to", "2026-11-03",
+                    "--capacity", str(CAP), "--wear-cost", "0", "--out", str(out)]) == 0
+    report = json.loads((out / "report.json").read_text())
+    assert report["battery"]["wear_cost"] == 0
+    assert report["period"]["since"] == "2026-11-02T09:00"
+
+
+def test_hours_contradicting_the_level_are_left_out():
+    log = _log()
+    day = log["2026-11-02"]
+    bad = datetime(2026, 11, 2, 18, tzinfo=TZ).isoformat()
+    # The level fell 30 % of 10 kWh while the meters say nothing.
+    prev = datetime(2026, 11, 2, 17, tzinfo=TZ).isoformat()
+    day[prev]["soc"] = 60.0
+    day[bad].update({"soc": 30.0, "battery_kwh": 0.0})
+    hours, _ = bc.hours_between(log, date(2026, 11, 2), date(2026, 11, 2))
+    kept, flagged = bc.without_contradictions(hours, CAP)
+    assert bad in flagged
+    assert len(kept) == len(hours) - len(flagged)

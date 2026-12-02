@@ -69,6 +69,7 @@ from .lts_backfill import (
     hours_to_check,
     lts_parts,
     missing_parts,
+    soc_checked,
     with_soc_battery,
 )
 from .energy_flow import day_flows
@@ -103,6 +104,7 @@ from .solar_surplus import (
 )
 from .price import (
     PriceCache,
+    add_quarters,
     PriceSnapshot,
     build_snapshot,
     keep_known_prices,
@@ -119,7 +121,7 @@ from .heat_pump_eco import (
 from .price_source import (
     PRICE_SOURCE_NORDPOOL,
     PRICE_SOURCE_NOT_MAPPED,
-    async_read_prices,
+    async_read_price_points,
     hour_start,
 )
 
@@ -161,6 +163,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
         self._raw_prices: dict[datetime, float] = {}
+        # Spot prices per quarter hour (v0.65.0), empty with hourly prices.
+        self._raw_quarters: dict[datetime, float] = {}
         # Each new price read gets a number; the buy and sell prices are
         # worked out once per read (v0.55.0).
         self._prices_version = 0
@@ -440,8 +444,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
 
         return remove
 
-    def _set_raw_prices(self, prices: dict[datetime, float]) -> None:
+    def _set_raw_prices(
+        self, prices: dict[datetime, float], quarters: dict[datetime, float] | None = None
+    ) -> None:
         self._raw_prices = prices
+        if quarters is not None:
+            self._raw_quarters = quarters
         self._prices_version += 1
 
     async def async_refresh_prices(self, force: bool = False) -> None:
@@ -455,7 +463,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         if not self.price_entity:
             self._price_source = PRICE_SOURCE_NOT_MAPPED
             if self._raw_prices:
-                self._set_raw_prices({})
+                self._set_raw_prices({}, {})
             return
         now = dt_util.now()
         if (
@@ -470,12 +478,17 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             # The time of the attempt: a failed read is not tried again at once.
             self._prices_read_at = now
         try:
-            prices, source = await async_read_prices(self.hass, self.price_entity)
+            prices, quarters, source = await async_read_price_points(
+                self.hass, self.price_entity
+            )
         except Exception:  # noqa: BLE001 - a broken price sensor must not stop the hub
             _LOGGER.debug("Reading prices failed", exc_info=True)
             return
         kept_prices, kept = keep_known_prices(
             self._raw_prices, prices, hour_start(dt_util.now())
+        )
+        kept_quarters, _kept = keep_known_prices(
+            self._raw_quarters, quarters, hour_start(dt_util.now())
         )
         if kept:
             # The sensor is not ready (or briefly gone): keep what we know.
@@ -483,14 +496,14 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
                 "No prices from %s (%s); keeping %d known hours",
                 self.price_entity, source, len(kept_prices),
             )
-            if kept_prices != self._raw_prices:
-                self._set_raw_prices(kept_prices)
+            if kept_prices != self._raw_prices or kept_quarters != self._raw_quarters:
+                self._set_raw_prices(kept_prices, kept_quarters)
             return
         self._price_source = source
         if source == PRICE_SOURCE_NORDPOOL:
             self._prices_read_at = now
-        if kept_prices != self._raw_prices:
-            self._set_raw_prices(kept_prices)
+        if kept_prices != self._raw_prices or kept_quarters != self._raw_quarters:
+            self._set_raw_prices(kept_prices, kept_quarters)
         if prices:
             _LOGGER.debug(
                 "Prices from %s (%s): %d hours, %s to %s",
@@ -851,13 +864,18 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         # Buy and sell prices from their parts (v0.40.0): the buy price for
         # what is bought (plans, costs), the sell price for what is sold.
         prices, self._sell_prices = self._price_cache.get(
-            self._prices_version, self.price_settings, self._raw_prices, dt_util.as_local
+            self._prices_version, self.price_settings, self._raw_prices, dt_util.as_local,
+            spot_quarters=self._raw_quarters,
         )
         now = dt_util.now()
         current_hour = hour_start(now)
-        self.price_snapshot = build_snapshot(
-            prices, current_hour, self._price_unit(), self._price_source,
-            sell=self._sell_prices, spot=self._raw_prices,
+        self.price_snapshot = add_quarters(
+            build_snapshot(
+                prices, current_hour, self._price_unit(), self._price_source,
+                sell=self._sell_prices, spot=self._raw_prices,
+            ),
+            self._price_cache.buy_quarters, self._price_cache.sell_quarters,
+            dt_util.as_local(now),
         )
         self.price_parts = self.price_settings.parts(dt_util.as_local(current_hour))
         self._log_change(
@@ -909,6 +927,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
                     eco_cut=self.eco_load_cuts(current_hour),
                     sell=self._sell_prices,
                     meter_kwh=self._meter_parts(),
+                    quarters=self._price_cache.buy_quarters,
+                    sell_quarters=self._price_cache.sell_quarters,
                 )
             except Exception:  # noqa: BLE001 - the plan must never stop the hub
                 _LOGGER.exception("Battery plan failed")
@@ -987,10 +1007,15 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             "battery": house.battery_w if house else None,
         }
         start = self._hour_meter.start
+        # Energy bought / sold costs / earns the quarter's price (v0.65.0).
+        local = dt_util.as_local(now)
+        quarter = local.replace(minute=local.minute - local.minute % 15, second=0, microsecond=0)
         done = self._hour_meter.add(
             now, current_hour, values, prices.get(current_hour),
             self._sell_prices.get(current_hour),
             house.battery_soc if house else None,
+            price_now=self._price_cache.buy_quarters.get(quarter),
+            spot_now=self._price_cache.sell_quarters.get(quarter),
         )
         # The energy meters' increases go to the hour now (v0.33.0) and,
         # since v0.52.0, to its 5-minute split too, with solar's and the
@@ -1133,9 +1158,18 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             # A battery meter without statistics for the hour: its energy
             # from the battery's level (v0.58.0).
             if self.planner is not None:
-                parts = with_soc_battery(
-                    meters, parts, self.planner.soc_battery_kwh(dt_util.as_local(start))
-                )
+                soc_kwh = self.planner.soc_battery_kwh(dt_util.as_local(start))
+                parts = with_soc_battery(meters, parts, soc_kwh)
+                # Battery sums that contradict the level (v0.65.0): the
+                # level wins, so battery and house are not booked as ~0.
+                parts, contradicted = soc_checked(meters, parts, soc_kwh)
+                if contradicted:
+                    _LOGGER.debug(
+                        "Hour %s: battery statistics (charge %s, discharge %s) contradict the level (%s kWh); using the level",
+                        dt_util.as_local(start).strftime("%Y-%m-%d %H:%M"),
+                        lts_parts(start, energy).get("charge"),
+                        lts_parts(start, energy).get("discharge"), round(soc_kwh, 2),
+                    )
             # Correct an hour only when every meter has its statistics
             # (v0.58.0): else try again next hour.
             missing = missing_parts(meters, parts)

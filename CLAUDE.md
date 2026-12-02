@@ -96,7 +96,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   turns the old addition into the markup until Prices is saved), levels,
   chart snapshot, `keep_known_prices` (an empty read keeps today's known prices);
   `price_source.py` (from EV Smart Charger, tests in
-  `tests/test_price_source.py`) reads the sensor. The hub
+  `tests/test_price_source.py`) reads the sensor: hourly prices and, where
+  the sensor has them, quarter-hour prices (v0.65.0, `quarter_prices`,
+  `async_read_price_points`; `PriceCache.buy_quarters` / `sell_quarters`,
+  `price.quarter_series` → the price sensor's compact `quarters` and
+  `quarter_price`; tests in `tests/test_quarter_prices.py`). The hub
   re-reads every 30 s (up to 10 min), on Home Assistant started and on the
   Nord Pool service registered while it has no prices at start
 - `debug_log.py` — pure debug log to a file (like EV Smart
@@ -175,7 +179,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hour is judged against its decision from when it began (`hour_start_plan`);
   the strategy (`self_use` / `balanced` / `profit`): the
   selling strategies may export battery energy at the sell price less
-  `wear_cost`, Balanced Energy only above `reserve_soc`
+  `wear_cost`, Balanced Energy only above `reserve_soc`. Quarter prices
+  (v0.65.0, `PlanHour.quarters`): one decision per hour, its energy split
+  over the quarters (`split_quarters`: cheapest kWh in, most valuable out,
+  a quarter of the power each), each quarter costed at its own prices
+  (`hour_flows`, `idle_cost`, `plan_cost`), `PlannedHour.quarter_kwh`,
+  `remaining_quarters` for the hour now, `quarter_action` for the decision
+  now (the plan sensor's state)
 - `hour_lock.py` — pure: the hour's locked battery decision. The
   hour now is planned only for the minutes left (`planner.remaining_hour`,
   `plan_battery(first_fraction=)`); its first decision stands for the rest
@@ -329,7 +339,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — `select.powerpilot_house_style` (the house picture on the
-  Overview: gabled / villa; only the page reads it), battery mode
+  Overview: gabled / villa; only the page reads it),
+  `select.powerpilot_price_resolution` (v0.65.0: the price chart's hour /
+  quarter, only the page reads it), battery mode
   (Read / Shadow), restored over restarts; the
   planner only plans in Shadow but keeps learning house use in Read. The
   battery mode, planner numbers and plan sensor keep their entity ids and
@@ -372,7 +384,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   tapped column), `_priceBars` (the columns; the caller draws a column's
   inside) and `_priceChart` (readout, chart, legend), used by `_priceCard`
   (Overview), `_priceDayCard` (a past day) and `_planChart` (heat pump and
-  charge plan, the dashboard cards).
+  charge plan, the dashboard cards). The Overview's 15 min view (v0.65.0,
+  `_quarterMode`, `_quarterFrame`: each quarter with its hour's column in
+  `hour`, `_quarterLine`: the stepped line, `np-qstrip`: the plan per
+  quarter, `_resolutionToggle`); the level line and the device rows stay
+  per hour.
   Redraws: every PowerPilot setting entity (`_settingIds`) and
   the layout draw at once; live values (`_liveIds`, only what the open tab
   shows) at most every `LIVE_MS` (5 s). Add a new setting entity's id to
@@ -395,7 +411,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the long-term statistics (`hours_to_check`: last 24 h, finished 10 min
   ago, not `lts` yet; only when every configured meter part
   has its hourly sum, `missing_parts`, else retried and logged; battery
-  meters without statistics from the level, `with_soc_battery`;
+  meters without statistics from the level, `with_soc_battery`; battery
+  sums that contradict the level replaced by it, `soc_checked`, v0.65.0;
   `apply_lts`: metered parts get the exact totals, money
   / battery / house follow; `fit_flows`: the 5-minute split scaled to the
   totals by iterative proportional fitting, else split on the amounts). The
@@ -406,7 +423,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the day log file and writes a report (HTML / JSON / Markdown) comparing
   the battery as it was, PowerPilot's hour-start decisions replayed and
   the hindsight plan (`plan_battery` over the period); tests in
-  `tests/test_battery_compare.py`. The day log keeps each decision's basis
+  `tests/test_battery_compare.py`. v0.65.0: hours contradicting the level
+  left out (`without_contradictions`), `--from` with a clock time,
+  `--wear-cost`. The day log keeps each decision's basis
   (`planned_kwh`, `plan_soc_start`, `plan_load_kwh`, `plan_solar_kwh`,
   from `planner.hour_start_plan(basis=)`)
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`

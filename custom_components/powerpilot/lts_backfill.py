@@ -251,6 +251,41 @@ def with_soc_battery(
     return out
 
 
+# The battery's statistics against its level (v0.65.0): an hour whose
+# battery meters' sums say about nothing while the level fell 14 % (seen on
+# a house whose meters' statistics have gaps) is not taken as measured.
+SOC_CHECK_MIN_KWH = 1.0      # the level must have moved at least this much
+SOC_CHECK_TOLERANCE = 0.8    # kWh, or half of what the level says, if more
+
+
+def battery_contradicts(lts: dict[str, float | None], soc_kwh: float | None) -> bool:
+    """Do the battery meters' sums for an hour contradict the battery's level
+    (``soc_kwh``: + charged, - discharged, from the level at both ends)?
+    Only when the level moved clearly and the meters' net is far from it."""
+    if soc_kwh is None or abs(soc_kwh) < SOC_CHECK_MIN_KWH:
+        return False
+    charge, discharge = _num((lts or {}).get("charge")), _num((lts or {}).get("discharge"))
+    if charge is None and discharge is None:
+        return False
+    net = (charge or 0.0) - (discharge or 0.0)
+    return abs(net - soc_kwh) > max(SOC_CHECK_TOLERANCE, 0.5 * abs(soc_kwh))
+
+
+def soc_checked(
+    configured, lts: dict[str, float | None], soc_kwh: float | None
+) -> tuple[dict[str, float | None], bool]:
+    """The hour's parts with the battery from its level where its meters'
+    sums contradict it (``battery_contradicts``); and whether they did. The
+    house use then follows from the parts in ``apply_lts``."""
+    if not battery_contradicts(lts, soc_kwh):
+        return dict(lts or {}), False
+    out = dict(lts or {})
+    for part in ("charge", "discharge"):
+        if part in configured:
+            out[part] = None
+    return with_soc_battery(configured, out, soc_kwh), True
+
+
 def lts_parts(
     start_utc: datetime, energy: dict[str, dict[datetime, float]]
 ) -> dict[str, float | None]:

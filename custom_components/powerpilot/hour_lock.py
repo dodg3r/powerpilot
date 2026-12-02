@@ -36,7 +36,7 @@ from .planner import (
     BatterySpec,
     PlanHour,
     PlannedHour,
-    _hour_flows,
+    hour_flows,
     _leftover_price,
     plan_battery,
     plan_saving,
@@ -163,7 +163,10 @@ def cover_first_hour(
         take = min(take, max(0.0, spec.max_cycles * cap - discharged_today_kwh))
     if take <= 1e-9:
         return [], None
-    grid, _from_grid, export, _sold = _hour_flows(first, -take, eta_in, eta_out, spec.covers_ev)
+    grid, _from_grid, export, _sold, _cost, split = hour_flows(
+        first, -take, eta_in, eta_out, spec.covers_ev,
+        charge_kw=spec.charge_kw, discharge_kw=spec.discharge_kw,
+    )
     after = stored - take
     held = PlannedHour(
         start=first.start,
@@ -174,6 +177,7 @@ def cover_first_hour(
         grid_kwh=round(grid, 3),
         battery_kwh=round(-take, 3),
         export_kwh=round(export, 3),
+        quarter_kwh=tuple(round(v, 3) for v in split),
     )
     # The rest from the level that leaves, over the same hours (the first
     # emptied and resting), so energy left at the end counts at the same

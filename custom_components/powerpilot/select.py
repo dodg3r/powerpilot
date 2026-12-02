@@ -21,6 +21,8 @@ from .const import (
     HP_MODES_OFFERED,
     HOUSE_STYLE_GABLED,
     HOUSE_STYLES,
+    PRICE_RESOLUTION_HOUR,
+    PRICE_RESOLUTIONS,
     MANUFACTURER,
     VERSION,
 )
@@ -39,7 +41,9 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SelectEntity] = [HouseStyleSelect(entry), MainModeSelect(hub, entry)]
+    entities: list[SelectEntity] = [
+        HouseStyleSelect(entry), PriceResolutionSelect(entry), MainModeSelect(hub, entry),
+    ]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
         entities.append(BatteryStrategySelect(hub, entry))
@@ -109,11 +113,13 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
     _attr_translation_key = "house_style"
     _attr_icon = "mdi:home-variant-outline"
     _attr_options = list(HOUSE_STYLES)
+    _key = "house_style"
+    _default = HOUSE_STYLE_GABLED
 
     def __init__(self, entry: ConfigEntry) -> None:
-        self._attr_unique_id = f"{entry.entry_id}_house_style"
-        self.entity_id = f"select.{DOMAIN}_house_style"
-        self._attr_current_option = HOUSE_STYLE_GABLED
+        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
+        self.entity_id = f"select.{DOMAIN}_{self._key}"
+        self._attr_current_option = self._default
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
@@ -123,7 +129,7 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
         )
 
     async def async_select_option(self, option: str) -> None:
-        if option not in HOUSE_STYLES:
+        if option not in self._attr_options:
             return
         self._attr_current_option = option
         self.async_write_ha_state()
@@ -131,9 +137,22 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
-        if last is not None and last.state in HOUSE_STYLES:
+        if last is not None and last.state in self._attr_options:
             self._attr_current_option = last.state
         self.async_write_ha_state()
+
+
+class PriceResolutionSelect(HouseStyleSelect):
+    """The price chart's resolution (v0.65.0): hourly or quarter-hour
+    prices. Only the page reads it; the battery plan uses quarter prices
+    whenever the price sensor has them."""
+
+    _attr_name = "Price chart resolution"
+    _attr_translation_key = "price_resolution"
+    _attr_icon = "mdi:chart-timeline-variant"
+    _attr_options = list(PRICE_RESOLUTIONS)
+    _key = "price_resolution"
+    _default = PRICE_RESOLUTION_HOUR
 
 
 class BatteryModeSelect(SelectEntity, RestoreEntity):

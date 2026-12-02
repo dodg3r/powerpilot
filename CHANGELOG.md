@@ -3,6 +3,67 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.65.0
+Quarter-hour prices: the price chart can show 15-minute prices, and the
+battery plan charges and discharges in an hour's cheapest and dearest
+quarters. With the change backlog: a sanity check of corrected battery
+hours against the battery's level, and the comparison tool's new options.
+- The price reader keeps quarter-hour prices where the price sensor gives
+  them (Nord Pool `raw_today` / `raw_tomorrow` entries every 15 minutes,
+  plain lists of 92-100 values, the core Nord Pool service):
+  `price_source.quarter_prices`, `points_from_attributes`,
+  `async_read_price_points` (hourly, quarters, source; `async_read_prices`
+  wraps it). Hourly prices give no quarters and everything runs on hours
+  as before. The hub keeps them (`_raw_quarters`, `keep_known_prices`) and
+  `PriceCache` works out their buy / sell prices
+  (`buy_quarters` / `sell_quarters`).
+- `sensor.powerpilot_price` gets `quarters` (compact: `start` = local
+  midnight today, `step` 15, `buy` / `sell` lists, None where unknown;
+  `price.quarter_series`, not recorded) and `quarter_price` (the quarter
+  now). The state stays the hour's price.
+- `select.powerpilot_price_resolution` (Hourly 60 min / Quarter-hour
+  15 min, default hourly, restored; EN / SV): only the page reads it.
+- Price chart (Overview): a 60 min / 15 min toggle next to the day
+  navigation, greyed when the sensor only has hourly prices. 15 min shows
+  the whole calendar day (00-24) as a stepped price line with a soft fill
+  (flat over each quarter, the past dimmed, the quarter now dashed), and
+  the battery plan as a strip under it, per quarter. Tap reads a quarter
+  (21:00-21:15). The level line, the device rows and the outcome strip
+  stay per hour. 60 min is unchanged.
+- Battery plan on quarter prices (`planner.py`): `PlanHour.quarters`
+  (buy, sell, share of an hour). The plan keeps one decision per hour,
+  but an hour's energy is split over its quarters (`split_quarters`): a
+  charge takes the cheapest stored kWh first (solar surplus at its sell
+  price, then the grid at its buy price plus the minimum spread), a
+  discharge the most valuable first (the house's need at the buy price,
+  then selling at the sell price less wear), each quarter at most a
+  quarter of the battery's power. `hour_flows` costs each quarter at its
+  own prices; the house use, solar and EV are spread evenly, so a resting
+  hour costs as on the hourly price (`idle_cost`). `PlannedHour.quarter_kwh`
+  keeps the split, `plan_cost` / `plan_saving` count it. The hour now keeps
+  only its quarters left (`remaining_quarters`); `cover_first_hour` splits
+  too. A short dip (a quarter well below its hour) is now worth charging in.
+- `BatteryPlanner` builds an hour's quarters when all four have a price
+  (`_hour_quarters`), plans again when they change, puts `quarter_kwh` on
+  the plan sensor's hours and the decision now is the quarter's
+  (`quarter_action`: an hour that charges only in its cheapest quarter
+  rests in the others), so the notices follow the quarter. The hour lock,
+  the hour-start decision, plan against outcome and the day log stay per
+  hour.
+- The day log's bought / sold money counts each kWh at the quarter's
+  price (`HourMeter.add(price_now=, spot_now=)`); the hour's price stays
+  the hour's.
+- Backlog: an hour corrected from the long-term statistics no longer
+  books the battery and the house as ~0 when the battery meters' sums
+  contradict the battery's level (`lts_backfill.battery_contradicts`,
+  `soc_checked`: the level moved at least 1 kWh and the sums are more than
+  0.8 kWh, or half, away); the level's figure is used and logged.
+- Backlog, `tools/battery_compare.py`: hours whose battery energy
+  contradicts the level change are left out and listed
+  (`without_contradictions`, report `period.contradictory_hours`);
+  `--from` takes a clock time (`2026-12-02T09:00`); `--wear-cost` for the
+  hindsight plan (report `battery.wear_cost`).
+
 ## v0.64.0
 A test tool that compares PowerPilot's battery decisions with what the
 battery's own AI really did, over a month or any period, and a day log
