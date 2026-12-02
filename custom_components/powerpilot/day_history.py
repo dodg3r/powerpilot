@@ -31,6 +31,9 @@ MAX_GAP_SECONDS = 120.0
 # The day log's hour wins over the statistics from this much of the hour.
 MIN_LOG_SECONDS = 1800.0
 
+# Copied from the battery planner's history entry (v0.64.0).
+PLAN_BASIS_KEYS = ("planned_kwh", "plan_soc_start", "plan_load_kwh", "plan_solar_kwh")
+
 # Measured per hour: power in W integrated to kWh.
 FLOWS = ("import", "export", "solar", "house", "battery")
 # The keys of a finished hour.
@@ -42,6 +45,11 @@ HOUR_KEYS = (
     *HOUR_FLOW_KEYS,
     # 1 once corrected from the long-term statistics (v0.53.0, lts_backfill.py).
     "lts",
+    # What the battery plan's hour-start decision planned and was made on
+    # (v0.64.0, ``planner.hour_start_plan``): the battery's kWh, the level
+    # then and the house use and solar it counted on. ``tools/battery_compare.py``
+    # reads them to tell a decision from a forecast that missed.
+    *PLAN_BASIS_KEYS,
 )
 TOTAL_KEYS = (
     "import_kwh", "import_cost", "export_kwh", "export_value",
@@ -270,7 +278,10 @@ def add_plan(record: dict, plan_hour: dict | None) -> dict:
     if not isinstance(plan_hour, dict):
         return record
     out = dict(record)
-    for key in ("planned", "planned_reason", "actual", "saving_planned", "saving_actual"):
+    for key in (
+        "planned", "planned_reason", "actual", "saving_planned", "saving_actual",
+        *PLAN_BASIS_KEYS,
+    ):
         if plan_hour.get(key) is not None:
             out[key] = plan_hour[key]
     if out.get("soc") is None and _number(plan_hour.get("soc")) is not None:
@@ -588,7 +599,7 @@ def build_day(
             record, source = dict(stat), "stats"
             if log is not None:
                 # A short log hour still knows what the battery planned.
-                for k in ("planned", "planned_reason", "saving_planned", "soc"):
+                for k in ("planned", "planned_reason", "saving_planned", "soc", *PLAN_BASIS_KEYS):
                     if log.get(k) is not None:
                         record[k] = log[k]
         if record is None:

@@ -402,6 +402,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hub runs it at minute 12 of each hour (`async_backfill`,
   `lts_meter_entities`) and corrects the battery plan's outcome
   (`BatteryPlanner.correct_hour`, `savings.correct_actual`)
+- `tools/battery_compare.py` (not in the integration, v0.64.0) — reads
+  the day log file and writes a report (HTML / JSON / Markdown) comparing
+  the battery as it was, PowerPilot's hour-start decisions replayed and
+  the hindsight plan (`plan_battery` over the period); tests in
+  `tests/test_battery_compare.py`. The day log keeps each decision's basis
+  (`planned_kwh`, `plan_soc_start`, `plan_load_kwh`, `plan_solar_kwh`,
+  from `planner.hour_start_plan(basis=)`)
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
   512 px, `icon.svg` source), read by Home Assistant versions that
   take brand images from a custom integration's folder
