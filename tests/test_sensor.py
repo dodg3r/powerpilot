@@ -637,6 +637,17 @@ async def test_debug_log_switch_off_by_default(hass):
     assert switch.attributes["log_file"] is None
 
 
+async def test_simple_view_lock_switch(hass):
+    """v0.66.0: off by default; only the page reads it."""
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    entity_id = "switch.powerpilot_simple_view_lock"
+    assert hass.states.get(entity_id).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": entity_id}, blocking=True)
+    assert hass.states.get(entity_id).state == "on"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": entity_id}, blocking=True)
+    assert hass.states.get(entity_id).state == "off"
+
+
 async def test_old_solar_and_battery_are_devices(hass):
     """v0.13.0: solar and battery set up before are devices; the battery's
     settings and plan sit on the battery device and keep their entity ids."""

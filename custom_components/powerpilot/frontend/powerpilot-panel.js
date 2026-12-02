@@ -454,6 +454,28 @@ const TEXT = {
       read_mode: "read mode, no plan",
     },
     tabs: { overview: "Overview", settings: "Settings", devices: "Devices" },
+    // Simple / Advanced view (v0.66.0).
+    view: {
+      title: "View",
+      simple: "Simple",
+      advanced: "Advanced",
+      note: "Simple shows the house, the price and one line per device, with each device's on / off switch. Advanced adds the details, the explanations, every device's own tab and all settings. The choice is kept per Home Assistant user.",
+      lock: "Simple view for users who are not administrators",
+      lockNote: "On: users who are not administrators always see the Simple view, without the on / off switches and the Settings tab.",
+    },
+    priceNow: { low: "Cheap now", normal: "Normal price now", high: "Expensive now" },
+    nextCheap: "Next cheap hour {time}",
+    plain: {
+      hpNormal: "Running normally",
+      hpEcoNow: "Eco now, until {time}",
+      hpEcoLater: "Running normally · Eco {hours}",
+      hpOff: "Off now · starts {time}",
+      hpOffNow: "Off now",
+      evCharging: "Charging now",
+      evReady: "ready about {time}",
+      evPlanned: "Charges from {start}, ready about {time}",
+      solarToday: "{kwh} kWh forecast today",
+    },
     modeTitle: "Battery mode",
     modeNote: "Read: PowerPilot only shows the battery. Shadow: PowerPilot also makes a plan and shows it. Nothing is ever sent to the battery.",
     modes: { read: "Read", shadow: "Shadow", control: "Control" },
@@ -981,6 +1003,28 @@ const TEXT = {
       read_mode: "läsläge, ingen plan",
     },
     tabs: { overview: "Översikt", settings: "Inställningar", devices: "Enheter" },
+    // Enkelt / Avancerat läge (v0.66.0).
+    view: {
+      title: "Visning",
+      simple: "Enkel",
+      advanced: "Avancerad",
+      note: "Enkel visar huset, priset och en rad per enhet, med enhetens på / av-knapp. Avancerad lägger till detaljerna, förklaringarna, varje enhets egen flik och alla inställningar. Valet sparas per Home Assistant-användare.",
+      lock: "Enkelt läge för användare utan admin",
+      lockNote: "På: användare som inte är administratörer ser alltid Enkelt läge, utan på / av-knapparna och fliken Inställningar.",
+    },
+    priceNow: { low: "Billigt nu", normal: "Normalpris nu", high: "Dyrt nu" },
+    nextCheap: "Nästa billiga timme {time}",
+    plain: {
+      hpNormal: "Kör normalt",
+      hpEcoNow: "Eco nu, till {time}",
+      hpEcoLater: "Kör normalt · Eco {hours}",
+      hpOff: "Avstängd nu · startar {time}",
+      hpOffNow: "Avstängd nu",
+      evCharging: "Laddar nu",
+      evReady: "klar ca {time}",
+      evPlanned: "Laddar från {start}, klar ca {time}",
+      solarToday: "Prognos i dag {kwh} kWh",
+    },
     modeTitle: "Batteriets läge",
     modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: PowerPilot gör också en plan och visar den. Inget skickas någonsin till batteriet.",
     modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
@@ -1200,6 +1244,18 @@ const HOUSE_STYLE = "select.powerpilot_house_style";
 const RESOLUTION = "select.powerpilot_price_resolution";
 // PowerPilot's own selects the page may set (besides each device's).
 const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE];
+// Simple / Advanced view (v0.66.0): kept per Home Assistant user in the
+// frontend's user data (frontend/set_user_data), with a copy per user in
+// the browser so the first draw is right. Without a choice, administrators
+// see Advanced and other users Simple. The lock (PowerPilot's own switch)
+// keeps users who are not administrators on Simple.
+const VIEW_LOCK = "switch.powerpilot_simple_view_lock";
+const VIEW_DATA_KEY = "powerpilot_view";
+const VIEW_KEY = "powerpilot-view-";
+const VIEW_EVENT = "powerpilot-view";
+const VIEWS = ["simple", "advanced"];
+// Shared by the page and the dashboard cards in one browser window.
+const VIEW_STATE = { user: undefined, value: null, loading: null };
 const HOUSE_LAYOUTS = {
   gabled: {
     width: 430,
@@ -1268,6 +1324,11 @@ class PowerPilotPanel extends HTMLElement {
     this._tomorrowOk = false;
     this._days = {};
     this._key = "";
+    // The view changed (here, on another card or once loaded): draw again.
+    this._onView = () => {
+      this._key = "";
+      if (this._hass) this._render();
+    };
     this.attachShadow({ mode: "open" });
     // A state change between press and release would replace the pressed
     // button and the click would be lost (tabs needing two taps): hold
@@ -1305,6 +1366,7 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   connectedCallback() {
+    window.addEventListener(VIEW_EVENT, this._onView);
     window.addEventListener("pointerup", this._release, true);
     window.addEventListener("pointercancel", this._release, true);
     if (this._hass) this._subscribeLive();
@@ -1314,6 +1376,7 @@ class PowerPilotPanel extends HTMLElement {
     if (this._liveTimer) clearTimeout(this._liveTimer);
     this._liveTimer = null;
     this._unsubscribeLive();
+    window.removeEventListener(VIEW_EVENT, this._onView);
     window.removeEventListener("pointerup", this._release, true);
     window.removeEventListener("pointercancel", this._release, true);
   }
@@ -1323,7 +1386,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG,
+      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -1481,7 +1544,7 @@ class PowerPilotPanel extends HTMLElement {
     // 2 s or more often, drew the whole page again).
     const key = this._stateKey(hass, this._settingIds(hass, devices))
       + `#${devices.map((d) => `${d.slug}:${d.type}:${d.name}:${d.color || ""}`).join(",")}`
-      + `#${hass.language}#${this._dark(hass)}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
+      + `#${hass.language}#${this._dark(hass)}#${this._simple()}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     const live = this._stateKey(hass, this._liveIds(hass, devices));
     if (key === this._key && live === this._liveKey) return;
     if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
@@ -1689,9 +1752,205 @@ class PowerPilotPanel extends HTMLElement {
     });
   }
 
+  /* ---------- Simple / Advanced view (v0.66.0) ---------- */
+
+  _admin() {
+    return Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
+  }
+
+  // The user's own choice, or null while none is known.
+  _userView() {
+    const hass = this._hass;
+    const user = hass && hass.user ? hass.user.id || "" : "";
+    if (VIEW_STATE.user !== user) {
+      VIEW_STATE.user = user;
+      VIEW_STATE.value = null;
+      VIEW_STATE.loading = null;
+      try {
+        const saved = window.localStorage.getItem(VIEW_KEY + user);
+        if (VIEWS.includes(saved)) VIEW_STATE.value = saved;
+      } catch (err) {
+        // No storage: wait for the user data.
+      }
+    }
+    if (!VIEW_STATE.loading && hass && typeof hass.callWS === "function") {
+      VIEW_STATE.loading = Promise.resolve()
+        .then(() => hass.callWS({ type: "frontend/get_user_data", key: VIEW_DATA_KEY }))
+        .then((res) => {
+          const value = res && res.value;
+          if (!VIEWS.includes(value) || value === VIEW_STATE.value || VIEW_STATE.user !== user) return;
+          VIEW_STATE.value = value;
+          this._keepView(user, value);
+          window.dispatchEvent(new CustomEvent(VIEW_EVENT));
+        })
+        .catch(() => { /* older frontend or no connection: by role */ });
+    }
+    return VIEW_STATE.value;
+  }
+
+  _keepView(user, value) {
+    try {
+      window.localStorage.setItem(VIEW_KEY + user, value);
+    } catch (err) {
+      // Not kept in this browser: the user data still has it.
+    }
+  }
+
+  // Users who are not administrators are held on Simple.
+  _viewLocked() {
+    const st = this._hass && this._hass.states[VIEW_LOCK];
+    return Boolean(st && st.state === "on" && !this._admin());
+  }
+
+  _simple() {
+    if (this._viewLocked()) return true;
+    const view = this._userView();
+    if (view) return view === "simple";
+    return !this._admin();
+  }
+
+  async _setView(view) {
+    if (!VIEWS.includes(view) || !this._hass || this._viewLocked()) return;
+    const user = this._hass.user ? this._hass.user.id || "" : "";
+    VIEW_STATE.user = user;
+    VIEW_STATE.value = view;
+    this._keepView(user, view);
+    window.dispatchEvent(new CustomEvent(VIEW_EVENT));
+    try {
+      await this._hass.callWS({ type: "frontend/set_user_data", key: VIEW_DATA_KEY, value: view });
+    } catch (err) {
+      // Kept in this browser only.
+    }
+  }
+
+  _viewCard(t) {
+    const v = t.view;
+    const simple = this._simple();
+    const lock = this._admin() && this._hass.states[VIEW_LOCK];
+    return `
+      <div class="card" data-xp-key="view">
+        <h2>${v.title}</h2>
+        <div class="segmented">
+          <button data-view="simple" class="${simple ? "on" : ""}">${v.simple}</button>
+          <button data-view="advanced" class="${simple ? "" : "on"}">${v.advanced}</button>
+        </div>
+        <p class="muted small${simple ? "" : " xp"}">${v.note}</p>
+        ${lock ? `
+        <div class="setting view-lock">
+          <span class="setting-name">${v.lock}</span>
+          ${this._switchButton(VIEW_LOCK, v.lock)}
+        </div>
+        <p class="muted small${simple ? "" : " xp"}">${v.lockNote}</p>` : ""}
+      </div>`;
+  }
+
+  // One plain line per device for the Simple view: what it does now and
+  // when, in everyday words.
+  _plainLine(t, d) {
+    const p = t.plain;
+    const state = this._deviceStateText(t, d.type, d.status, d.eco);
+    const time = (ms) => this._clock(new Date(ms));
+    if (d.type === "heat_pump") {
+      const st = this._hass.states[this._scheduleId(d)];
+      const a = st ? st.attributes : null;
+      if (!a || a.mode === "read" || !Array.isArray(a.hours)) return state;
+      const eco = new Set((Array.isArray(a.eco_hours) ? a.eco_hours : []).map((x) => new Date(x).getTime()));
+      if (a.eco_now && eco.size) {
+        const hour = new Date();
+        hour.setMinutes(0, 0, 0);
+        let end = hour.getTime();
+        while (eco.has(end)) end += 3600e3;
+        return p.hpEcoNow.replace("{time}", time(end));
+      }
+      if (a.schedule_used && a.plan_state === "off") {
+        const next = a.hours.find((x) => Number(x.run) > 0);
+        return next ? p.hpOff.replace("{time}", time(new Date(next.start).getTime())) : p.hpOffNow;
+      }
+      const ranges = this._ecoRanges(a.eco_hours);
+      return ranges ? p.hpEcoLater.replace("{hours}", ranges) : p.hpNormal;
+    }
+    if (d.type === "ev_charger") {
+      const own = this._hass.states[this._chargePlanId(d)];
+      const list = own && own.attributes.mode !== "read" && Array.isArray(own.attributes.planned_hours)
+        ? own.attributes.planned_hours : [];
+      const now = Date.now();
+      const ahead = list.map((x) => new Date(x).getTime()).filter((ms) => ms + 3600e3 > now).sort((x, y) => x - y);
+      const ready = ahead.length ? time(ahead[ahead.length - 1] + 3600e3) : "";
+      if (d.status === "charging") return ready ? `${p.evCharging}, ${p.evReady.replace("{time}", ready)}` : p.evCharging;
+      if (ready && !["no_car", "complete", "offline"].includes(d.status)) {
+        return p.evPlanned.replace("{start}", time(Math.max(ahead[0], now))).replace("{time}", ready);
+      }
+      return state;
+    }
+    if (d.type === "battery") {
+      const st = this._hass.states[this._statusId(d)];
+      const level = st ? st.attributes.level : null;
+      return this._hasPrice(level) ? `${this._num(Number(level), 0)} % · ${state}` : state;
+    }
+    if (d.type === "solar") {
+      const st = this._hass.states[this._statusId(d)];
+      const kwh = st ? st.attributes.forecast_today_kwh : null;
+      return this._hasPrice(kwh) ? `${state} · ${p.solarToday.replace("{kwh}", this._num(Number(kwh), 1))}` : state;
+    }
+    if (d.type === "car") {
+      const run = this._plannedRun(t, d);
+      return run ? run.text : state;
+    }
+    return state;
+  }
+
+  // The Simple view's device card: a plain line per device and, unless the
+  // view is locked, each device's automation on / off (as on the
+  // Overview's automation card).
+  _simpleDevicesCard(t, devices) {
+    if (!devices.length) return "";
+    const toggles = !this._viewLocked();
+    const rows = devices.map((d) => {
+      const entityId = this._autoModeEntity(d);
+      const st = entityId && this._hass.states[entityId];
+      const on = st ? st.state !== "read" : null;
+      const toggle = toggles && st ? `
+          <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
+            aria-checked="${on}" aria-label="${this._esc(t.auto.toggle.replace("{name}", d.name))}"><i></i></button>` : "";
+      return `
+        <div class="auto-row${on === false ? " off" : ""}">
+          <div class="device-row plain">
+            ${this._colorDot(d)}
+            <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
+              style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+            <span class="device-name">${this._esc(d.name)}
+              <small>${this._eco(this._esc(this._plainLine(t, d)))}</small></span>
+            <b>${this._power(d.power_w)}</b>
+          </div>
+          ${toggle}
+        </div>`;
+    }).join("");
+    return `<div class="card"><h2>${t.devices}</h2>${rows}</div>`;
+  }
+
+  // Cheap / normal / expensive now in words, and the next cheap hour.
+  _priceLevelLine(t, price) {
+    const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
+    const hour = new Date();
+    hour.setMinutes(0, 0, 0);
+    const nowMs = hour.getTime();
+    const now = hours.find((h) => new Date(h.start).getTime() === nowMs);
+    if (!now || !t.priceNow[now.level]) return "";
+    const next = now.level === "low" ? null
+      : hours.find((h) => new Date(h.start).getTime() > nowMs && h.level === "low");
+    return `<div class="price-level"><b class="lvl-${now.level}">${t.priceNow[now.level]}</b>${next
+      ? `<span class="muted">· ${t.nextCheap.replace("{time}", this._isoDay(new Date(next.start)) === this._isoDay(new Date())
+        ? this._clock(new Date(next.start)) : this._untilLabel(next.start))}</span>` : ""}</div>`;
+  }
+
   // Tabs: overview, one per device (or one "devices" tab), settings.
+  // Simple: the overview and, unless locked, the settings (the view only).
   _tabList(devices) {
     const tabs = [{ id: "overview" }];
+    if (this._simple()) {
+      if (!this._viewLocked()) tabs.push({ id: "settings" });
+      return tabs;
+    }
     if (devices.length > MAX_DEVICE_TABS) {
       tabs.push({ id: "devices" });
     } else {
@@ -1811,6 +2070,13 @@ class PowerPilotPanel extends HTMLElement {
     let body;
     if (this._tab === "settings") {
       body = this._settingsTab(t);
+    } else if (this._simple()) {
+      // The Simple view (v0.66.0): the house, the price and the devices.
+      body = `
+          ${this._houseCard(t, house, devices)}
+          ${this._priceCard(t, price, plan)}
+          ${this._manual() ? this._manualCard(t, devices) : ""}
+          ${this._simpleDevicesCard(t, devices)}`;
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
@@ -1843,7 +2109,7 @@ class PowerPilotPanel extends HTMLElement {
           <div class="title">${t.title}</div>
           <span class="badge${controlled ? " live" : ""}"><i></i>${controlled ? this._eco(controlText) : t.readOnly}</span>
         </div>
-        <div class="tabs-wrap">
+        <div class="tabs-wrap"${tabs.length > 1 ? "" : " hidden"}>
           <div class="tabs" role="tablist">
             ${tabs.map((tab) => `
               <button role="tab" data-tab="${this._esc(tab.id)}" class="${this._tab === tab.id ? "on" : ""}"
@@ -1949,6 +2215,9 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-toggle]").forEach((node) => {
       node.addEventListener("click", () => this._toggle(node.dataset.toggle));
     });
+    this.shadowRoot.querySelectorAll("[data-view]").forEach((node) => {
+      node.addEventListener("click", () => this._setView(node.dataset.view));
+    });
     this.shadowRoot.querySelectorAll("[data-auto-toggle]").forEach((node) => {
       node.addEventListener("click", () => this._autoToggle(node.dataset.autoToggle));
     });
@@ -1982,6 +2251,8 @@ class PowerPilotPanel extends HTMLElement {
   // visible. The card's key is the tab and its title, so it stays open over
   // renders and visits.
   _mountExplain(t) {
+    // The Simple view has no explanations (v0.66.0).
+    if (this._simple()) return;
     this.shadowRoot.querySelectorAll(".card").forEach((card, idx) => {
       if (!card.querySelector(".xp")) return;
       const head = card.querySelector("h2");
@@ -3005,6 +3276,8 @@ class PowerPilotPanel extends HTMLElement {
   // The chart's resolution: the select's (the dashboard price card keeps
   // its own, v0.65.1).
   _resolution() {
+    // The Simple view shows hours (v0.66.0).
+    if (this._simple()) return "hour";
     const st = this._hass && this._hass.states[RESOLUTION];
     return st ? st.state : "hour";
   }
@@ -3035,6 +3308,12 @@ class PowerPilotPanel extends HTMLElement {
     const last = hourCols[hourCols.length - 1];
     const end = new Date(last.start).getTime() + 3600000;
     const nowQ = this._quarterStart(new Date());
+    // The cheapest third of the known quarters from now on is "low", like
+    // the hours' level (price.price_level, v0.66.0); past quarters have none.
+    const ahead = q.buy.filter((v, i) => qStart + i * 900000 >= nowQ && this._hasPrice(v))
+      .map(Number).sort((x, y) => x - y);
+    const third = Math.floor(ahead.length / 3);
+    const lowMax = ahead.length >= 3 && third > 0 ? ahead[third - 1] : null;
     const cols = [];
     for (let ms = start; ms < end; ms += 900000) {
       const at = new Date(ms);
@@ -3048,8 +3327,9 @@ class PowerPilotPanel extends HTMLElement {
         const k = Math.floor(at.getMinutes() / 15);
         if (!(Math.abs(Number(hour.qKwh[k]) || 0) > 0.0125)) action = "idle";
       }
+      const level = lowMax !== null && ms >= nowQ && this._hasPrice(buy) && Number(buy) <= lowMax ? "low" : undefined;
       cols.push({
-        start: at.toISOString(), price: buy, sell, quarter: true, hour,
+        start: at.toISOString(), price: buy, sell, quarter: true, hour, level,
         past: ms < nowQ, action, actual: hour.actual, followed: hour.followed, lasted: hour.lasted,
       });
     }
@@ -3058,7 +3338,9 @@ class PowerPilotPanel extends HTMLElement {
 
   // The stepped price line of the quarter view (v0.65.0): flat over each
   // quarter, a soft fill under it; gaps where a price is not known.
-  _quarterLine(cols, scale, nowIdx) {
+  // v0.66.0: the fill is neutral, like the hour bars; ``kindOf(col)`` colours
+  // a quarter's fill: the plan's action, else purple on the cheapest ones.
+  _quarterLine(cols, scale, nowIdx, kindOf = () => "") {
     const y = (v) => (100 - scale.pct(Number(v))).toFixed(2);
     const runs = [];
     let run = [];
@@ -3067,20 +3349,24 @@ class PowerPilotPanel extends HTMLElement {
       run.push([i, y(c.price)]);
     });
     if (run.length) runs.push(run);
-    const paths = runs.map((r) => {
-      const line = r.map(([i, v], k) => `${k ? "L" : "M"}${i},${v} L${i + 1},${v}`).join(" ");
+    const marks = cols.map((c, i) => {
+      const kind = this._hasPrice(c.price) ? kindOf(c) : "";
+      return kind ? `<rect class="q-${kind}" x="${i}" y="${y(c.price)}" width="1.02" height="${(100 - Number(y(c.price))).toFixed(2)}"/>` : "";
+    }).join("");
+    const lines = runs.map((r) => r.map(([i, v], k) => `${k ? "L" : "M"}${i},${v} L${i + 1},${v}`).join(" "));
+    const fills = runs.map((r, k) => {
       const first = r[0][0];
       const lastX = r[r.length - 1][0] + 1;
-      return `<path class="fill" d="${line} L${lastX},100 L${first},100 Z"/>`
-        + `<path class="line" d="${line}" vector-effect="non-scaling-stroke"/>`;
+      return `<path class="fill" d="${lines[k]} L${lastX},100 L${first},100 Z"/>`;
     }).join("");
+    const strokes = lines.map((d) => `<path class="line" d="${d}" vector-effect="non-scaling-stroke"/>`).join("");
     // The past dimmed like the past bars, the quarter now marked.
     const now = nowIdx >= 0
       ? `<rect class="past" x="0" y="0" width="${nowIdx}" height="100"/>`
         + `<line class="now" x1="${nowIdx}" x2="${nowIdx}" y1="0" y2="100" vector-effect="non-scaling-stroke"/>` : "";
     return `
       <svg class="np-qline" viewBox="0 0 ${cols.length} 100" preserveAspectRatio="none" aria-hidden="true">
-        ${paths}${now}
+        ${fills}${marks}${strokes}${now}
       </svg>`;
   }
 
@@ -3096,6 +3382,10 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   _priceCard(t, price, plan) {
+    // The Simple view (v0.66.0): no details, no 15 min, no past days; cheap
+    // or expensive now in words.
+    const simple = this._simple();
+    const detailed = this._details && !simple;
     const live = this._columns(price, plan);
     const planned = live.planned;
     this._tomorrowOk = this._hasTomorrow(live.cols);
@@ -3107,7 +3397,7 @@ class PowerPilotPanel extends HTMLElement {
     const scale = this._priceScale(cols);
     const { known, min, max } = scale;
     if (!known.length) {
-      return `<div class="card"><h2>${t.price}</h2>${this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
+      return `<div class="card"><h2>${t.price}</h2>${simple ? "" : this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     }
 
     const nowHour = new Date();
@@ -3120,7 +3410,7 @@ class PowerPilotPanel extends HTMLElement {
     // Followed above the bars, controlled below (v0.50.0): the outcome
     // strip (Details) has a row on top, each device a row underneath.
     const lanes = this._chartLanes(t, hourCols);
-    const top = this._details && planned;
+    const top = detailed && planned;
     const bars = quarters ? this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx) => {
       // The quarter view (v0.65.0): the line is drawn over the columns; each
       // column keeps its tap target, the plan's strip and the device rows.
@@ -3156,7 +3446,7 @@ class PowerPilotPanel extends HTMLElement {
     // its left edge. Before, the end level sat at the bar's centre, so the
     // line seemed to fall about half an hour too early.
     let socLine = "";
-    if (this._details && planned) {
+    if (detailed && planned) {
       const y = (v) => (100 - Math.max(0, Math.min(100, Number(v)))).toFixed(1);
       const points = [];
       // Hour by hour also in the quarter view: same width, same day.
@@ -3179,10 +3469,9 @@ class PowerPilotPanel extends HTMLElement {
       ? this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + this._laneLegend(t, lanes)
-        + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
-        + (this._details ? (quarters ? `<span><i class="dot qstrip"></i>${t.quarterStrip}</span>` : this._stripLegend(t)) : "")
+        + (detailed ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
+        + (detailed ? (quarters ? `<span><i class="dot qstrip"></i>${t.quarterStrip}</span>` : this._stripLegend(t)) : "")
         + this._unknownLegend(t, cols)
-      : quarters ? this._laneLegend(t, lanes) + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`
         + this._laneLegend(t, lanes)
         + this._unknownLegend(t, cols);
@@ -3195,8 +3484,8 @@ class PowerPilotPanel extends HTMLElement {
         <div class="plan-now">
           <span class="plan-label">${t.batteryNow}</span>
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
-          ${reason ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
-          ${a.mode === "shadow"
+          ${reason && !simple ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
+          ${simple ? "" : a.mode === "shadow"
             ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
             : `<span class="shadow">${t.readBadge}</span>`}
         </div>`;
@@ -3209,7 +3498,7 @@ class PowerPilotPanel extends HTMLElement {
       current = this._num(Number(price.attributes.quarter_price), 2);
     }
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
-    const details = this._details ? `
+    const details = detailed ? `
       <div class="stats">
         ${stat(t.min, this._priceText(min, ""))}
         ${stat(t.avg, this._priceText(known.reduce((x, y) => x + y, 0) / known.length, ""))}
@@ -3226,15 +3515,21 @@ class PowerPilotPanel extends HTMLElement {
           <h2>${t.price}</h2>
           <div class="price-now"><b>${current}</b> ${unit}</div>
         </div>
-        <div class="price-tools">${this._dayNav(t, true)}${this._resolutionToggle(t, price)}</div>
+        ${simple
+          ? `${this._priceLevelLine(t, price)}${this._tomorrowOk ? `<div class="price-tools">${this._simpleDayNav(t)}</div>` : ""}`
+          : `<div class="price-tools">${this._dayNav(t, true)}${this._resolutionToggle(t, price)}</div>`}
         ${summary}
         ${this._priceChart(t, cols, unit, selIdx, scale, {
-          cls: (this._details ? " detailed" : "") + (quarters ? " quarters" : ""),
+          cls: (detailed ? " detailed" : "") + (quarters ? " quarters" : ""),
           grid: this._gridInset(top, lanes.length),
-          extra: (quarters ? this._quarterLine(cols, scale, nowIdx) : "") + socLine, bars, legend,
+          extra: (quarters ? this._quarterLine(cols, scale, nowIdx, (c) => {
+            if (!planned) return c.level === "low" ? "cheap" : "";
+            const shown = c.past ? c.action || c.actual : c.action;
+            return ["charge", "solar", "discharge", "sell"].includes(shown) ? shown : "";
+          }) : "") + socLine, bars, legend,
         })}
         ${details}
-        <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
+        ${simple ? "" : `<button class="link" data-details>${detailed ? t.hideDetails : t.details}</button>`}
       </div>`;
   }
 
@@ -3312,6 +3607,16 @@ class PowerPilotPanel extends HTMLElement {
   // ``price`` (v0.54.0): the live price chart's nav, which also steps
   // from today to tomorrow when tomorrow's prices are out. The other cards
   // stay on today.
+  // Today / tomorrow only (the Simple view, v0.66.0).
+  _simpleDayNav(t) {
+    const tomorrow = this._priceTomorrow;
+    return `
+      <div class="segmented res">
+        <button data-tomorrow="0" class="${tomorrow ? "" : "on"}">${t.day.today}</button>
+        <button data-tomorrow="1" class="${tomorrow ? "on" : ""}">${t.day.tomorrow}</button>
+      </div>`;
+  }
+
   _dayNav(t, price = false) {
     const oldest = new Date();
     oldest.setDate(oldest.getDate() - DAYS_BACK);
@@ -3623,7 +3928,9 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small xp">${t.coversEvNote}</p>
       </div>` : "";
-    return `${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
+    // Simple (v0.66.0): only the view.
+    if (this._simple()) return this._viewCard(t);
+    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -4753,7 +5060,7 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a heat pump's own switches.
   async _toggle(entityId) {
-    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG
+    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG || (entityId === VIEW_LOCK && this._admin())
       || NOTIFY_EVENTS.some((e) => entityId === `${NOTIFY_PREFIX}${e}`) || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
@@ -5465,6 +5772,14 @@ const STYLE = `
   .badge.live i { background: currentColor; box-shadow: 0 0 8px currentColor; animation: evsc-pulse-slow 3.2s ease-in-out infinite; }
   @keyframes evsc-pulse-slow { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
   .tabs-wrap { display: flex; justify-content: center; padding: 4px 16px 0; }
+  .tabs-wrap[hidden] { display: none !important; }
+  /* The Simple view (v0.66.0). */
+  .price-level { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 2px 0 6px; font-size: 14px; }
+  .price-level b { font-size: 16px; }
+  .price-level .lvl-low { color: var(--pp-purple); }
+  .price-level .lvl-high { color: var(--pp-miss); }
+  .device-row.plain { cursor: default; }
+  .view-lock { margin-top: 12px; }
   .tabs { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px; max-width: 100%;
     background: var(--evsc-surface); border: 1px solid var(--evsc-stroke); border-radius: 999px;
     box-shadow: var(--evsc-shadow-soft); backdrop-filter: var(--evsc-blur); -webkit-backdrop-filter: var(--evsc-blur); }
@@ -5653,9 +5968,16 @@ const STYLE = `
      plan as a strip under it. */
   .np-chart.quarters { gap: 0; }
   .np-qline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-  .np-qline .line { fill: none; stroke: var(--pp-purple); stroke-width: 2; stroke-linejoin: round;
-    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pp-purple) 60%, transparent)); }
-  .np-qline .fill { fill: color-mix(in srgb, var(--pp-purple) 16%, transparent); stroke: none; }
+  .np-qline .line { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent);
+    stroke-width: 1.5; stroke-linejoin: round; }
+  .np-qline .fill { fill: color-mix(in srgb, var(--primary-text-color) 12%, transparent); stroke: none; }
+  /* v0.66.0: only the cheapest quarters purple (as the cheap hours), or the
+     plan's action per quarter, like the hour bars. */
+  .np-qline .q-cheap { fill: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
+  .np-qline .q-charge { fill: var(--pp-purple); }
+  .np-qline .q-solar { fill: var(--pp-solar); }
+  .np-qline .q-discharge { fill: var(--pp-green); }
+  .np-qline .q-sell { fill: var(--pp-sell); }
   .np-qline .past { fill: var(--card-background-color); opacity: 0.55; }
   .np-qline .now { stroke: var(--primary-text-color); stroke-width: 1.5; stroke-dasharray: 3 3; }
   .np-qstrip { display: block; flex: none; height: 6px; margin-top: 3px;

@@ -43,3 +43,17 @@ def test_cards_follow_the_theme_unless_asked():
     assert "appearanceTheme" in cards and "Home Assistants tema" in cards
     # The page itself keeps its design.
     assert ".ha" not in panel.split("const STYLE")[1].split("`;")[0].replace(".shell.embed.ha", "")
+
+
+def test_simple_and_advanced_view():
+    """v0.66.0: the view is kept per user in the frontend's user data, the
+    lock is PowerPilot's own switch and the cards can follow or pick it."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    assert '"frontend/get_user_data"' in panel and '"frontend/set_user_data"' in panel
+    assert 'const VIEW_LOCK = "switch.powerpilot_simple_view_lock"' in panel
+    # The page may only switch the lock for an administrator.
+    assert "(entityId === VIEW_LOCK && this._admin())" in panel
+    for key in ("simple", "advanced", "lock", "lockNote"):
+        assert panel.count(f"      {key}: ") >= 2
+    assert 'data-key="view"' in cards and 'this._config.view === "simple"' in cards

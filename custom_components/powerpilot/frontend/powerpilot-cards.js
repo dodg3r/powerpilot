@@ -16,6 +16,10 @@
  *   plan or prices alone, 60 / 15 min (the card's own choice: a tap does
  *   not change the page's), today and tomorrow
  *
+ * v0.66.0: each card follows the user's Simple / Advanced view (the page's
+ * Settings), or is set to one in its editor (view: simple / advanced).
+ * Simple: no explanations, no details, no 15 min, no past days.
+ *
  * Display only: the cards never call a service. Settings and controls stay
  * on the PowerPilot page (the page's layout rule). Each card has a visual
  * editor (which device, today or today and tomorrow, title).
@@ -59,6 +63,10 @@ const CARD_TEXT = {
     appearance: "Appearance",
     appearanceTheme: "Home Assistant theme",
     appearancePowerPilot: "PowerPilot design",
+    view: "View",
+    viewUser: "Follow the user (Simple / Advanced on the PowerPilot page)",
+    viewSimple: "Simple",
+    viewAdvanced: "Advanced",
     displayOnly: "Display only. Settings and controls are on the PowerPilot page.",
   },
   sv: {
@@ -84,6 +92,10 @@ const CARD_TEXT = {
     appearance: "Utseende",
     appearanceTheme: "Home Assistants tema",
     appearancePowerPilot: "PowerPilot-design",
+    view: "Visning",
+    viewUser: "Följ användaren (Enkel / Avancerad på PowerPilot-sidan)",
+    viewSimple: "Enkel",
+    viewAdvanced: "Avancerad",
     displayOnly: "Bara visning. Inställningar och reglage finns på PowerPilot-sidan.",
   },
 };
@@ -156,6 +168,13 @@ class PowerPilotCardBase extends PowerPilotPanel {
 
   // The device type the card shows, or null.
   static get deviceType() { return null; }
+
+  // Simple / Advanced (v0.66.0): the card's own, else the user's.
+  _simple() {
+    if (this._config && this._config.view === "simple") return true;
+    if (this._config && this._config.view === "advanced") return false;
+    return super._simple();
+  }
 
   // The cards show no live powers (v0.57.0): no live subscription.
   _wantsLive() { return false; }
@@ -285,7 +304,7 @@ class PowerPilotEnergyCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-energy-card"; }
   static getStubConfig() { return { day_nav: true }; }
   getCardSize() { return 6; }
-  _cardBody(t) { return this._flowCard(t, this._config.day_nav !== false); }
+  _cardBody(t) { return this._flowCard(t, this._config.day_nav !== false && !this._simple()); }
   _cardLiveIds() { return [HOUSE]; }
 }
 
@@ -314,7 +333,7 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   }
 
   _cardBody(t) {
-    if (this._day) return this._priceDayCard(t);
+    if (this._day && !this._simple()) return this._priceDayCard(t);
     const plan = this._config.show_plan === false ? null : this._hass.states[PLAN];
     return this._priceCard(t, this._hass.states[PRICE], plan);
   }
@@ -414,6 +433,12 @@ class PowerPilotCardEditor extends HTMLElement {
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
+    const view = cfg.view === "simple" || cfg.view === "advanced" ? cfg.view : "";
+    fields.push(`<label>${c.view}<select data-key="view">
+      <option value=""${!view ? " selected" : ""}>${c.viewUser}</option>
+      <option value="simple"${view === "simple" ? " selected" : ""}>${c.viewSimple}</option>
+      <option value="advanced"${view === "advanced" ? " selected" : ""}>${c.viewAdvanced}</option>
+    </select></label>`);
     fields.push(`<label>${c.appearance}<select data-key="appearance">
       <option value=""${cfg.appearance !== "powerpilot" ? " selected" : ""}>${c.appearanceTheme}</option>
       <option value="powerpilot"${cfg.appearance === "powerpilot" ? " selected" : ""}>${c.appearancePowerPilot}</option>

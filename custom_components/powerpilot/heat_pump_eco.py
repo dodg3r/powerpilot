@@ -97,12 +97,15 @@ def plan_eco(
     current_hour: datetime,
     enabled: bool,
     max_hours: float,
+    off_hours: Iterable[datetime] = (),
 ) -> EcoPlan:
     """The hours the heat pump goes to Eco, from the current hour on.
 
     ``hours``: every known hour of the days concerned, past hours of today
     included (they keep the day's picks stable). Per calendar day the
     ``max_hours`` dearest hours are picked; ties go to the earlier hour.
+    ``off_hours`` (v0.66.0): hours the heat pump is planned off (control
+    type Both); Eco is only picked among the hours it runs.
     """
     if not enabled:
         return EcoPlan(frozenset(), REASON_OFF)
@@ -110,8 +113,11 @@ def plan_eco(
     if not any(h.start >= current_hour for h in priced):
         return EcoPlan(frozenset(), REASON_NO_PRICES)
     count = eco_count(max_hours)
+    off = set(off_hours)
     by_day: dict = {}
     for h in priced:
+        if h.start in off:
+            continue
         by_day.setdefault(h.day or h.start.date(), []).append(h)
     picked: set[datetime] = set()
     for day_hours in by_day.values():

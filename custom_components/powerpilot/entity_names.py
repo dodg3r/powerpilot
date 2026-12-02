@@ -30,6 +30,7 @@ NAMES_SV = {
     "Battery mode": "Batteriläge",
     "Battery covers EV charging": "Batteriet täcker elbilsladdning",
     "Debug log to file": "Felsökningslogg till fil",
+    "Simple view for non-admin users": "Enkelt läge för användare utan admin",
     "Min battery level": "Lägsta batterinivå",
     "Max battery cycles per day": "Max battericykler per dygn",
     "Min price spread": "Minsta prisskillnad",
