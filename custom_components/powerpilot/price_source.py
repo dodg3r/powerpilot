@@ -11,8 +11,11 @@ Supported sources:
   ``nordpool.get_prices_for_date`` service (currency per MWh, converted to
   currency per kWh).
 
-15-minute prices are averaged into hourly prices. The parsing helpers are
-pure so they can be tested without Home Assistant.
+15-minute prices are averaged into hourly prices; since v0.65.0 they are
+also kept as they are (``quarter_prices``), for the price chart's 15-minute
+view and the battery plan. A source with hourly prices only gives no
+quarters and everything runs on hours. The parsing helpers are pure so they
+can be tested without Home Assistant.
 """
 from __future__ import annotations
 
@@ -71,6 +74,33 @@ def aggregate_hourly(points: Iterable[tuple[datetime, float]]) -> dict[datetime,
     }
 
 
+def quarter_start(moment: datetime) -> datetime:
+    """Return the start of the local quarter hour containing ``moment``."""
+    local = dt_util.as_local(moment)
+    return local.replace(minute=local.minute - local.minute % 15, second=0, microsecond=0)
+
+
+def quarter_prices(points: Iterable[tuple[datetime, float]]) -> dict[datetime, float]:
+    """The price per local quarter hour (v0.65.0), only when the points are
+    finer than an hour: two or more points in some hour. Hourly points give
+    ``{}`` (an hourly price is not made into four equal quarters)."""
+    points = list(points)
+    per_hour: dict[datetime, int] = {}
+    for start, _price in points:
+        key = hour_start(start)
+        per_hour[key] = per_hour.get(key, 0) + 1
+    if not per_hour or max(per_hour.values()) < 2:
+        return {}
+    buckets: dict[datetime, list[float]] = {}
+    for start, price in points:
+        buckets.setdefault(quarter_start(start), []).append(price)
+    return {
+        start: round(sum(values) / len(values), 5)
+        for start, values in buckets.items()
+        if values
+    }
+
+
 def parse_price_entries(entries: Any, *, scale: float = 1.0) -> list[tuple[datetime, float]]:
     """Parse a list of price dicts into ``(start, price)`` points."""
     points: list[tuple[datetime, float]] = []
@@ -119,6 +149,14 @@ def prices_from_attributes(
     attributes: dict[str, Any], today: date
 ) -> dict[datetime, float]:
     """Return hourly prices for today and tomorrow from sensor attributes."""
+    return aggregate_hourly(points_from_attributes(attributes, today))
+
+
+def points_from_attributes(
+    attributes: dict[str, Any], today: date
+) -> list[tuple[datetime, float]]:
+    """The price points (any resolution) for today and tomorrow from sensor
+    attributes."""
     points: list[tuple[datetime, float]] = []
     tomorrow_valid = attributes.get("tomorrow_valid")
     for raw_key, plain_key, day in (
@@ -134,7 +172,7 @@ def prices_from_attributes(
             tzinfo=dt_util.DEFAULT_TIME_ZONE
         )
         points.extend(parse_price_list(attributes.get(plain_key), day_start))
-    return aggregate_hourly(points)
+    return points
 
 
 def has_attribute_prices(attributes: dict[str, Any]) -> bool:
@@ -161,12 +199,12 @@ def parse_core_nordpool_response(
     return parse_price_entries(response[area], scale=0.001)
 
 
-async def _async_core_nordpool_prices(
+async def _async_core_nordpool_points(
     hass: HomeAssistant, entity_id: str, today: date
-) -> dict[datetime, float]:
+) -> list[tuple[datetime, float]]:
     """Fetch today's and tomorrow's prices from the core Nord Pool service."""
     if not hass.services.has_service("nordpool", "get_prices_for_date"):
-        return {}
+        return []
     try:
         from homeassistant.helpers import entity_registry as er
 
@@ -174,7 +212,7 @@ async def _async_core_nordpool_prices(
     except Exception:  # noqa: BLE001 - registry lookup is best effort
         registry_entry = None
     if registry_entry is None or not registry_entry.config_entry_id:
-        return {}
+        return []
 
     points: list[tuple[datetime, float]] = []
     for day in (today, today + timedelta(days=1)):
@@ -193,7 +231,7 @@ async def _async_core_nordpool_prices(
             _LOGGER.debug("Nord Pool prices for %s not available: %s", day, err)
             continue
         points.extend(parse_core_nordpool_response(response, entity_id))
-    return aggregate_hourly(points)
+    return points
 
 
 PRICE_SOURCE_NOT_MAPPED = "not_mapped"
@@ -206,22 +244,31 @@ PRICE_SOURCE_UNSUPPORTED = "unsupported"
 async def async_read_prices(
     hass: HomeAssistant, entity_id: str | None
 ) -> tuple[dict[datetime, float], str]:
-    """Return hourly prices and where they came from (v2.21.1).
+    """Return hourly prices and where they came from (v2.21.1)."""
+    hourly, _quarters, source = await async_read_price_points(hass, entity_id)
+    return hourly, source
+
+
+async def async_read_price_points(
+    hass: HomeAssistant, entity_id: str | None
+) -> tuple[dict[datetime, float], dict[datetime, float], str]:
+    """Return hourly prices, quarter-hour prices (v0.65.0, ``{}`` when the
+    source only has hours) and where they came from.
 
     The source tells the dashboard why there are no prices: no sensor
     mapped, the sensor does not exist, or it carries no price list that
     this reader understands.
     """
     if not entity_id:
-        return {}, PRICE_SOURCE_NOT_MAPPED
+        return {}, {}, PRICE_SOURCE_NOT_MAPPED
     state = hass.states.get(entity_id)
     today = dt_util.now().date()
     if state is not None and has_attribute_prices(state.attributes):
-        return prices_from_attributes(dict(state.attributes), today), PRICE_SOURCE_ATTRIBUTES
-    prices = await _async_core_nordpool_prices(hass, entity_id, today)
-    if prices:
-        return prices, PRICE_SOURCE_NORDPOOL
+        points = points_from_attributes(dict(state.attributes), today)
+        return aggregate_hourly(points), quarter_prices(points), PRICE_SOURCE_ATTRIBUTES
+    points = await _async_core_nordpool_points(hass, entity_id, today)
+    if points:
+        return aggregate_hourly(points), quarter_prices(points), PRICE_SOURCE_NORDPOOL
     if state is None:
-        return {}, PRICE_SOURCE_MISSING
-    return {}, PRICE_SOURCE_UNSUPPORTED
-
+        return {}, {}, PRICE_SOURCE_MISSING
+    return {}, {}, PRICE_SOURCE_UNSUPPORTED

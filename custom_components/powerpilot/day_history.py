@@ -100,6 +100,18 @@ class HourMeter:
     _last: datetime | None = None
     _values: dict = field(default_factory=dict)
 
+    # The quarter hour's prices (v0.65.0), set on each ``add``.
+    rate: float | None = None
+    spot_rate: float | None = None
+
+    @property
+    def _buy_rate(self) -> float | None:
+        return self.rate if self.rate is not None else self.price
+
+    @property
+    def _sell_rate(self) -> float | None:
+        return self.spot_rate if self.spot_rate is not None else self.spot
+
     @property
     def has_meter(self) -> bool:
         return any(v is not None for v in self.meter_kwh.values())
@@ -115,7 +127,7 @@ class HourMeter:
         the grid's and (v0.52.0) ``others`` (``solar`` / ``charge`` /
         ``discharge``). With ``at`` they also go to the 5-minute split."""
         for key, kwh, price in (
-            ("import", import_kwh, self.price), ("export", export_kwh, self.spot)
+            ("import", import_kwh, self._buy_rate), ("export", export_kwh, self._sell_rate)
         ):
             if kwh is None:
                 continue
@@ -138,9 +150,14 @@ class HourMeter:
         price: float | None,
         spot: float | None,
         soc: float | None = None,
+        price_now: float | None = None,
+        spot_now: float | None = None,
     ) -> dict | None:
         """``values``: W per flow (import / export >= 0, solar, house,
-        battery + = charging), None where not measured."""
+        battery + = charging), None where not measured. ``price_now`` /
+        ``spot_now`` (v0.65.0): the quarter hour's buy / sell price, which
+        the energy bought / sold from now on costs / earns (the hour's
+        prices when not given)."""
         done = None
         if self.start is None:
             self._reset(hour, price, spot)
@@ -163,12 +180,15 @@ class HourMeter:
             self.price = price
         if self.spot is None:
             self.spot = spot
+        self.rate = price_now if price_now is not None else self.price
+        self.spot_rate = spot_now if spot_now is not None else self.spot
         if soc is not None:
             self.soc = soc
         return done
 
     def _reset(self, hour: datetime, price: float | None, spot: float | None) -> None:
         self.start, self.price, self.spot = hour, price, spot
+        self.rate = self.spot_rate = None
         self.ws = {k: 0.0 for k in FLOWS}
         self.seen = {k: 0.0 for k in FLOWS}
         self.battery_dir = {"charge": 0.0, "discharge": 0.0}
@@ -198,10 +218,10 @@ class HourMeter:
                 self.battery_dir["charge" if w > 0 else "discharge"] += abs(w) * seconds
         imp = max(0.0, _number(self._values.get("import")) or 0.0) * seconds / 3_600_000
         exp = max(0.0, _number(self._values.get("export")) or 0.0) * seconds / 3_600_000
-        if self.price is not None:
-            self.import_cost += imp * self.price
-        if self.spot is not None:
-            self.export_value += exp * self.spot
+        if self._buy_rate is not None:
+            self.import_cost += imp * self._buy_rate
+        if self._sell_rate is not None:
+            self.export_value += exp * self._sell_rate
 
     def finish(self) -> dict:
         """The hour so far as a finished hour."""

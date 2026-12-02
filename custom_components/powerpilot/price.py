@@ -41,6 +41,10 @@ class PriceSnapshot:
     average: float | None = None
     sell_current: float | None = None  # what a sold kWh earns now (v0.40.0)
     spot_current: float | None = None
+    # Quarter-hour prices (v0.65.0, ``quarter_series``), None with hourly
+    # prices only; and the buy price of the quarter now.
+    quarters: dict | None = None
+    quarter_current: float | None = None
 
 
 def build_snapshot(
@@ -78,6 +82,45 @@ def build_snapshot(
     ]
     snapshot.earlier = earlier_hours(prices, current_hour, sell)
     return snapshot
+
+
+def add_quarters(
+    snapshot: PriceSnapshot,
+    buy: dict[datetime, float] | None,
+    sell: dict[datetime, float] | None,
+    now: datetime,
+) -> PriceSnapshot:
+    """The quarter-hour prices on the snapshot (v0.65.0): the series from
+    local midnight of ``now``'s day and the buy price of the quarter now."""
+    snapshot.quarters = quarter_series(buy or {}, sell or {}, now)
+    if buy:
+        at = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+        snapshot.quarter_current = buy.get(at)
+    return snapshot
+
+
+def quarter_series(
+    buy: dict[datetime, float], sell: dict[datetime, float], now: datetime
+) -> dict | None:
+    """Quarter prices from local midnight of ``now``'s day to the last known
+    one, compact so the sensor attribute stays small (v0.65.0):
+    ``{"start": iso, "step": 15, "buy": [...], "sell": [...]}``, one value
+    per 15 minutes of real time from ``start`` (None where unknown). None
+    without quarters."""
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    keys = sorted(k for k in buy if k >= midnight)
+    if not keys:
+        return None
+    by_instant = {k.timestamp(): k for k in keys}
+    count = int((keys[-1].timestamp() - midnight.timestamp()) // 900) + 1
+    out_buy: list[float | None] = []
+    out_sell: list[float | None] = []
+    for i in range(count):
+        key = by_instant.get(midnight.timestamp() + i * 900)
+        out_buy.append(None if key is None else round(buy[key], 4))
+        value = None if key is None else sell.get(key)
+        out_sell.append(None if value is None else round(value, 4))
+    return {"start": midnight.isoformat(), "step": 15, "buy": out_buy, "sell": out_sell}
 
 
 def earlier_hours(
@@ -146,13 +189,21 @@ class PriceCache:
         self._key: tuple | None = None
         self.buy: dict[datetime, float] = {}
         self.sell: dict[datetime, float] = {}
+        # The same per quarter hour (v0.65.0), empty with hourly prices.
+        self.buy_quarters: dict[datetime, float] = {}
+        self.sell_quarters: dict[datetime, float] = {}
 
-    def get(self, version: int, settings, spot: dict, local=None):
-        """(buy, sell) for the spot prices of read ``version``."""
+    def get(self, version: int, settings, spot: dict, local=None, spot_quarters=None):
+        """(buy, sell) for the spot prices of read ``version``; the quarter
+        prices (``spot_quarters``, v0.65.0) are worked out alongside into
+        ``buy_quarters`` / ``sell_quarters``."""
         key = (version, id(settings))
         if key != self._key:
-            self.buy = buy_prices(spot, settings, local or _identity)
-            self.sell = sell_prices(spot, settings, local or _identity)
+            local = local or _identity
+            self.buy = buy_prices(spot, settings, local)
+            self.sell = sell_prices(spot, settings, local)
+            self.buy_quarters = buy_prices(spot_quarters or {}, settings, local)
+            self.sell_quarters = sell_prices(spot_quarters or {}, settings, local)
             self._key = key
         return self.buy, self.sell
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.64.0"
+VERSION = "0.65.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -429,6 +429,11 @@ def entity_list(value) -> list[str]:
 HOUSE_STYLE_GABLED = "gabled"
 HOUSE_STYLE_VILLA = "villa"
 HOUSE_STYLES = (HOUSE_STYLE_GABLED, HOUSE_STYLE_VILLA)
+# The price chart's resolution (v0.65.0): hourly prices or the quarter-hour
+# prices the price sensor gives. Only the page reads it.
+PRICE_RESOLUTION_HOUR = "hour"
+PRICE_RESOLUTION_QUARTER = "quarter"
+PRICE_RESOLUTIONS = (PRICE_RESOLUTION_HOUR, PRICE_RESOLUTION_QUARTER)
 
 # Notifications to the mobile app (v0.22.0): the notify services picked
 # under Configure -> Notifications (e.g. "mobile_app_pixel").

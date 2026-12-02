@@ -73,8 +73,11 @@ from .planner import (
     distribute_solar,
     BASIS_KEYS,
     hour_start_plan,
+    idle_cost,
     plan_battery,
+    plan_cost,
     plan_saving,
+    quarter_action,
     remaining_hour,
     surplus_export,
     shown_levels,
@@ -286,6 +289,9 @@ class BatteryPlanner:
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
         self._sell: dict[datetime, float] = {}
+        # Quarter-hour buy and sell prices (v0.65.0), empty with hourly ones.
+        self._quarters: dict[datetime, float] = {}
+        self._sell_quarters: dict[datetime, float] = {}
         # kWh less house use per hour from heat pump Eco (v0.38.0).
         self._eco_cut: dict[datetime, float] = {}
         self._outdoor_c: float | None = None
@@ -427,11 +433,17 @@ class BatteryPlanner:
         eco_cut: dict[datetime, float] | None = None,
         sell: dict[datetime, float] | None = None,
         meter_kwh: dict | None = None,
+        quarters: dict[datetime, float] | None = None,
+        sell_quarters: dict[datetime, float] | None = None,
     ) -> None:
         """Record the reading; plan again on a new hour, new prices, a new
         charge plan, new heat pump Eco hours or a timer. ``sell`` (v0.40.0):
-        what a sold kWh earns per hour."""
+        what a sold kWh earns per hour. ``quarters`` / ``sell_quarters``
+        (v0.65.0): the same per quarter hour, where the price source has
+        them."""
         self._sell = dict(sell or {})
+        self._quarters = dict(quarters or {})
+        self._sell_quarters = dict(sell_quarters or {})
         self._ev_kwh = dict(ev_kwh or {})
         self._eco_cut = dict(eco_cut or {})
         self._outdoor_c = outdoor_c
@@ -445,6 +457,8 @@ class BatteryPlanner:
                 tuple(sorted(self._sell.items())),
                 tuple(sorted(self._ev_kwh.items())),
                 tuple(sorted(self._eco_cut.items())),
+                tuple(sorted(self._quarters.items())),
+                tuple(sorted(self._sell_quarters.items())),
             )
         )
         due = (
@@ -769,6 +783,7 @@ class BatteryPlanner:
                 solar_kwh=solar.get(s, 0.0),
                 ev_kwh=self._ev_kwh.get(s, 0.0),
                 sell_price=self._sell.get(s, 0.0),
+                quarters=self._hour_quarters(s),
             )
             for s, p in upcoming
         ]
@@ -819,21 +834,29 @@ class BatteryPlanner:
                     h.solar_kwh * (fraction if i == 0 else 1.0), eta_out,
                 ),
                 "eco_cut_kwh": round(base[h.start] - h.load_kwh, 2),
+                # The battery's kWh per quarter (v0.65.0), where the hour
+                # was planned on quarter prices.
+                **({"quarter_kwh": list(p.quarter_kwh)} if p.quarter_kwh else {}),
             }
             for i, (h, p, shown) in enumerate(zip(hours, plan, levels))
         ]
         self._planned_saving = None
         if plan:
-            snap.action = plan[0].action
-            snap.reason = plan[0].reason
+            # The decision now is the quarter's (v0.65.0): an hour that
+            # charges only in its cheapest quarter rests in the others.
+            quarter = int((now - current_hour).total_seconds() // 900)
+            snap.action, snap.reason = quarter_action(plan[0], quarter)
             self._planned_now = plan[0].action
             self._planned_reason = plan[0].reason
             self._planned_soc = plan[0].soc_end
             first = planned[0]
-            self._planned_saving = planned_saving(
-                first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
-                first.sell_price, surplus_export(first), plan[0].export_kwh,
-            )
+            if plan[0].quarter_kwh:
+                self._planned_saving = idle_cost(first) - plan_cost(first, plan[0], self.spec)
+            else:
+                self._planned_saving = planned_saving(
+                    first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
+                    first.sell_price, surplus_export(first), plan[0].export_kwh,
+                )
             self._hour_plan = hour_start_plan(
                 self._hour_plan, current_hour, plan[0].action, plan[0].reason,
                 plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
@@ -851,6 +874,21 @@ class BatteryPlanner:
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
         self.snapshot = snap
 
+
+    def _hour_quarters(self, start: datetime) -> tuple:
+        """The hour's four quarters (buy, sell, share) when every one has a
+        buy price (v0.65.0), else ``()`` (planned on the hourly price)."""
+        if not self._quarters:
+            return ()
+        out = []
+        for k in range(4):
+            at = start + timedelta(minutes=15 * k)
+            buy = self._quarters.get(at)
+            if buy is None:
+                return ()
+            sell = self._sell_quarters.get(at, self._sell.get(start, 0.0))
+            out.append((buy, sell, 0.25))
+        return tuple(out)
 
     def _settings_key(self):
         """What a changed setting breaks the hour's lock on (v0.56.0)."""

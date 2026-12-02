@@ -47,6 +47,15 @@ Assumptions (kept simple on purpose):
   battery only covers it when ``covers_ev`` is set; otherwise it never
   discharges into the car.
 
+Quarter-hour prices (v0.65.0, ``PlanHour.quarters``): the plan still has
+one decision per hour, but within an hour the battery charges in its
+cheapest quarters and discharges in its dearest, each quarter at most a
+quarter of an hour's power. A short price dip (2.65 kr 21:00-21:15 in an
+hour that averages more) is then worth charging in; an hour without
+quarters is planned on its hourly price as before. The house use, solar and
+planned EV charging are spread evenly over the hour's quarters, so an hour
+where the battery rests costs exactly as on the hourly price.
+
 Everything here is pure so it can be tested without Home Assistant.
 """
 from __future__ import annotations
@@ -158,6 +167,9 @@ class PlanHour:
     solar_kwh: float = 0.0
     ev_kwh: float = 0.0   # planned EV charging this hour
     sell_price: float = 0.0  # what an exported kWh earns (v0.40.0)
+    # The hour's quarters (v0.65.0): (buy price, sell price, share of an
+    # hour still to plan in it), oldest first; empty = hourly price only.
+    quarters: tuple = ()
 
     @property
     def total_load_kwh(self) -> float:
@@ -176,6 +188,9 @@ class PlannedHour:
     export_kwh: float = 0.0  # sold this hour with the plan (v0.40.0)
     # Of ``export_kwh``, what the battery sells (v0.43.0, not Self-use First).
     battery_export_kwh: float = 0.0
+    # The battery's kWh per quarter of the hour (v0.65.0), only for an hour
+    # planned on quarter prices.
+    quarter_kwh: tuple = ()
 
 
 def _leftover_price(hours: list[PlanHour]) -> float:
@@ -187,7 +202,7 @@ def _leftover_price(hours: list[PlanHour]) -> float:
     return (ordered[middle - 1] + ordered[middle]) / 2
 
 
-def _hour_flows(
+def _single_flows(
     hour: PlanHour,
     delta: float,
     eta_in: float,
@@ -196,8 +211,7 @@ def _hour_flows(
     sell: bool = False,
 ) -> tuple[float, float, float, float]:
     """(grid kWh, grid kWh used for charging, exported kWh, of it from the
-    battery) for a change of ``delta``. Without ``sell`` the battery only
-    covers the house (what it sends beyond is not counted)."""
+    battery) for a change of ``delta`` on the hour's own amounts."""
     need = max(0.0, hour.load_kwh - hour.solar_kwh)
     surplus = max(0.0, hour.solar_kwh - hour.load_kwh)
     # The car takes solar surplus first, then the grid.
@@ -217,9 +231,167 @@ def _hour_flows(
     return max(0.0, need - delivered) + ev_grid, 0.0, surplus + sold, sold
 
 
+def quarter_parts(hour: PlanHour) -> list[tuple[PlanHour, float]]:
+    """The hour's quarters as small hours of their own (v0.65.0), with the
+    share of an hour each still has: the house use, solar and EV spread over
+    them by that share, each with its own prices. ``[]`` without quarters."""
+    if not hour.quarters:
+        return []
+    total = sum(max(0.0, float(q[2])) for q in hour.quarters)
+    if total <= 0:
+        return []
+    out = []
+    for buy, sell, share in hour.quarters:
+        w = max(0.0, float(share)) / total
+        out.append(
+            (
+                replace(
+                    hour, price=float(buy), sell_price=float(sell),
+                    load_kwh=hour.load_kwh * w, solar_kwh=hour.solar_kwh * w,
+                    ev_kwh=hour.ev_kwh * w, quarters=(),
+                ),
+                max(0.0, float(share)),
+            )
+        )
+    return out
+
+
+def split_quarters(
+    hour: PlanHour,
+    delta: float,
+    eta_in: float,
+    eta_out: float,
+    covers_ev: bool = False,
+    sell: bool = False,
+    wear_cost: float = 0.0,
+    spread: float = 0.0,
+    charge_kw: float | None = None,
+    discharge_kw: float | None = None,
+) -> list[float]:
+    """The hour's change ``delta`` spread over its quarters (v0.65.0): when
+    charging, the cheapest stored kWh first (solar surplus at its sell price,
+    then the grid at its buy price plus ``spread``); when discharging, the
+    most valuable first (the house's need at the buy price, then, with
+    ``sell``, the grid at the sell price less ``wear_cost``). A quarter takes
+    at most its share of an hour at the battery's power. ``[]`` without
+    quarters."""
+    parts = quarter_parts(hour)
+    if not parts:
+        return []
+    out = [0.0] * len(parts)
+    if abs(delta) <= 1e-12:
+        return out
+    segments: list[tuple[float, int, float]] = []  # (order key, quarter, stored kWh)
+    if delta > 0:
+        for k, (q, share) in enumerate(parts):
+            cap = (charge_kw if charge_kw is not None else math.inf) * share
+            surplus = max(0.0, q.solar_kwh - q.load_kwh)
+            surplus -= min(surplus, max(0.0, q.ev_kwh))
+            solar_stored = min(cap, surplus * eta_in)
+            if solar_stored > 1e-12:
+                segments.append((q.sell_price / eta_in, k, solar_stored))
+            if cap - solar_stored > 1e-12:
+                segments.append(((q.price + spread) / eta_in, k, cap - solar_stored))
+        want = delta
+    else:
+        for k, (q, share) in enumerate(parts):
+            cap = (discharge_kw if discharge_kw is not None else math.inf) * share
+            need = max(0.0, q.load_kwh - q.solar_kwh) + (_ev_grid(q) if covers_ev else 0.0)
+            need_stored = min(cap, max(0.0, need) / eta_out)
+            if need_stored > 1e-12:
+                segments.append((-q.price * eta_out, k, need_stored))
+            rest = cap - need_stored
+            if rest > 1e-12:
+                value = (q.sell_price - wear_cost) * eta_out if sell else 0.0
+                segments.append((-max(0.0, value), k, rest))
+        want = -delta
+    segments.sort(key=lambda seg: (seg[0], seg[1]))
+    for _key, k, room in segments:
+        if want <= 1e-12:
+            break
+        take = min(room, want)
+        out[k] += take
+        want -= take
+    if want > 1e-9:
+        # Beyond the quarters' power (only by rounding): evenly.
+        for k in range(len(out)):
+            out[k] += want / len(out)
+    sign = 1.0 if delta > 0 else -1.0
+    return [sign * v for v in out]
+
+
+def _ev_grid(hour: PlanHour) -> float:
+    """The car's charging that solar surplus does not cover."""
+    surplus = max(0.0, hour.solar_kwh - hour.load_kwh)
+    return max(0.0, hour.ev_kwh) - min(surplus, max(0.0, hour.ev_kwh))
+
+
+def hour_flows(
+    hour: PlanHour,
+    delta: float,
+    eta_in: float,
+    eta_out: float,
+    covers_ev: bool = False,
+    sell: bool = False,
+    wear_cost: float = 0.0,
+    spread: float = 0.0,
+    charge_kw: float | None = None,
+    discharge_kw: float | None = None,
+) -> tuple[float, float, float, float, float, list[float]]:
+    """(grid kWh, grid kWh for charging, exported kWh, of it from the
+    battery, money, battery kWh per quarter) for a change of ``delta``. The
+    money is what is bought at the buy price less what is sold at the sell
+    price, plus ``wear_cost`` per kWh the battery sells; with quarters
+    (v0.65.0) each quarter at its own prices."""
+    split = split_quarters(
+        hour, delta, eta_in, eta_out, covers_ev, sell, wear_cost, spread,
+        charge_kw, discharge_kw,
+    )
+    if not split:
+        grid, from_grid, export, sold = _single_flows(
+            hour, delta, eta_in, eta_out, covers_ev, sell
+        )
+        cost = hour.price * grid - hour.sell_price * export + wear_cost * sold
+        return grid, from_grid, export, sold, cost, []
+    grid = from_grid = export = sold = cost = 0.0
+    for (q, _share), d in zip(quarter_parts(hour), split):
+        g, fg, e, s_ = _single_flows(q, d, eta_in, eta_out, covers_ev, sell)
+        grid += g
+        from_grid += fg
+        export += e
+        sold += s_
+        cost += q.price * g - q.sell_price * e + wear_cost * s_
+    return grid, from_grid, export, sold, cost, split
+
+
+def _hour_flows(
+    hour: PlanHour,
+    delta: float,
+    eta_in: float,
+    eta_out: float,
+    covers_ev: bool = False,
+    sell: bool = False,
+    charge_kw: float | None = None,
+    discharge_kw: float | None = None,
+) -> tuple[float, float, float, float]:
+    """(grid kWh, grid kWh used for charging, exported kWh, of it from the
+    battery) for a change of ``delta``. Without ``sell`` the battery only
+    covers the house (what it sends beyond is not counted)."""
+    return hour_flows(
+        hour, delta, eta_in, eta_out, covers_ev, sell,
+        charge_kw=charge_kw, discharge_kw=discharge_kw,
+    )[:4]
+
+
 def surplus_export(hour: PlanHour) -> float:
     """What the hour exports with the battery resting (v0.40.0)."""
-    return _hour_flows(hour, 0.0, 1.0, 1.0)[2]
+    return _single_flows(hour, 0.0, 1.0, 1.0)[2]
+
+
+def idle_cost(hour: PlanHour) -> float:
+    """What the hour costs with the battery resting (v0.65.0: per quarter
+    where it has quarters)."""
+    return hour_flows(hour, 0.0, 1.0, 1.0)[4]
 
 
 def _hour_cost(
@@ -230,14 +402,17 @@ def _hour_cost(
     covers_ev: bool = False,
     sell: bool = False,
     wear_cost: float = 0.0,
+    spread: float = 0.0,
+    charge_kw: float | None = None,
+    discharge_kw: float | None = None,
 ) -> tuple[float, float, float]:
     """(cost, grid kWh, grid kWh used for charging) for a change of ``delta``.
     The cost is what is bought at the buy price less what is sold at the
     sell price, plus ``wear_cost`` per kWh the battery sells (v0.43.0)."""
-    grid, from_grid, export, sold = _hour_flows(
-        hour, delta, eta_in, eta_out, covers_ev, sell
+    grid, from_grid, _export, _sold, cost, _split = hour_flows(
+        hour, delta, eta_in, eta_out, covers_ev, sell, wear_cost, spread,
+        charge_kw, discharge_kw,
     )
-    cost = hour.price * grid - hour.sell_price * export + wear_cost * sold
     return cost, grid, from_grid
 
 
@@ -318,17 +493,20 @@ def plan_battery(
     floor = math.ceil(spec.sell_floor_soc / 100 * steps - 1e-9)
     costs: list[dict[int, float]] = []
     sell_costs: list[dict[int, float]] = []
+    caps = {"charge_kw": spec.charge_kw, "discharge_kw": spec.discharge_kw}
     for hour in hours:
         row = {}
         sell_row = {}
         for d in range(-reach, reach + 1):
             cost, _grid, from_grid = _hour_cost(
-                hour, d * step, eta_in, eta_out, spec.covers_ev
+                hour, d * step, eta_in, eta_out, spec.covers_ev,
+                spread=spread, **caps,
             )
             row[d] = cost + spread * from_grid
             if sells and d < 0:
                 cost, _grid, _fg = _hour_cost(
-                    hour, d * step, eta_in, eta_out, spec.covers_ev, True, wear
+                    hour, d * step, eta_in, eta_out, spec.covers_ev, True, wear,
+                    **caps,
                 )
                 sell_row[d] = min(row[d], cost)
             else:
@@ -397,13 +575,16 @@ def plan_battery(
         selling = sells and delta < 0 and nxt >= floor
         if selling:
             # Sell only where it pays this hour (same rule as the DP rows).
-            plain = _hour_cost(hour, delta, eta_in, eta_out, spec.covers_ev)[0]
+            plain = _hour_cost(
+                hour, delta, eta_in, eta_out, spec.covers_ev, spread=spread, **caps
+            )[0]
             sold_cost = _hour_cost(
-                hour, delta, eta_in, eta_out, spec.covers_ev, True, wear
+                hour, delta, eta_in, eta_out, spec.covers_ev, True, wear, **caps
             )[0]
             selling = sold_cost < plain
-        grid, from_grid, export, sold = _hour_flows(
-            hour, delta, eta_in, eta_out, spec.covers_ev, selling
+        grid, from_grid, export, sold, _cost, split = hour_flows(
+            hour, delta, eta_in, eta_out, spec.covers_ev, selling,
+            wear if selling else 0.0, 0.0 if selling else spread, **caps,
         )
         if limited:
             used += max(0, level - nxt)
@@ -423,6 +604,7 @@ def plan_battery(
                 battery_kwh=round(delta, 3),
                 export_kwh=round(export, 3),
                 battery_export_kwh=round(sold, 3),
+                quarter_kwh=tuple(round(v, 3) for v in split),
             )
         )
         level = nxt
@@ -451,7 +633,35 @@ def remaining_hour(hour: PlanHour, fraction: float) -> PlanHour:
         load_kwh=hour.load_kwh * f,
         solar_kwh=hour.solar_kwh * f,
         ev_kwh=hour.ev_kwh * f,
+        quarters=remaining_quarters(hour.quarters, f),
     )
+
+
+def remaining_quarters(quarters: tuple, fraction: float) -> tuple:
+    """The quarters' shares with only the last ``fraction`` of the hour left
+    (v0.65.0): a past quarter keeps no share, the quarter now what is left
+    of it."""
+    n = len(quarters)
+    if not n:
+        return ()
+    left_from = 1.0 - max(0.0, min(1.0, float(fraction)))
+    out = []
+    for k, (buy, sell, _share) in enumerate(quarters):
+        lo, hi = k / n, (k + 1) / n
+        out.append((buy, sell, round(max(0.0, hi - max(lo, left_from)), 6)))
+    return tuple(out)
+
+
+def quarter_action(planned: PlannedHour, index: int) -> tuple[str, str]:
+    """The decision for one quarter of a planned hour (v0.65.0): the hour's
+    own where the battery moves in that quarter, else resting."""
+    if not planned.quarter_kwh or not 0 <= index < len(planned.quarter_kwh):
+        return planned.action, planned.reason
+    if abs(planned.quarter_kwh[index]) > _IDLE_KWH / 4:
+        return planned.action, planned.reason
+    if planned.action == ACTION_IDLE:
+        return planned.action, planned.reason
+    return ACTION_IDLE, REASON_HOLD
 
 
 def _label(
@@ -549,14 +759,27 @@ def plan_saving(
     """
     if not hours or len(plan) != len(hours):
         return None
-    base = sum(
-        h.price * max(0.0, h.total_load_kwh - h.solar_kwh) - h.sell_price * surplus_export(h)
-        for h in hours
-    )
-    cost = sum(h.price * p.grid_kwh - h.sell_price * p.export_kwh for h, p in zip(hours, plan))
+    base = sum(idle_cost(h) for h in hours)
+    cost = sum(plan_cost(h, p, spec) for h, p in zip(hours, plan))
     stored = (plan[-1].soc_end - plan[0].soc_start) / 100 * spec.capacity_kwh
     eta_out = math.sqrt(max(0.5, min(1.0, spec.efficiency)))
     return round(base - cost + stored * eta_out * _leftover_price(hours), 2)
+
+
+def plan_cost(hour: PlanHour, planned: PlannedHour, spec: BatterySpec) -> float:
+    """What an hour costs with the plan's decision for it: bought less sold
+    (no wear). With quarters (v0.65.0) each quarter at its own prices, as
+    the plan split it."""
+    parts = quarter_parts(hour)
+    if not planned.quarter_kwh or len(planned.quarter_kwh) != len(parts):
+        return hour.price * planned.grid_kwh - hour.sell_price * planned.export_kwh
+    eta = math.sqrt(max(0.5, min(1.0, spec.efficiency)))
+    sell = planned.battery_export_kwh > 0
+    total = 0.0
+    for (q, _share), d in zip(parts, planned.quarter_kwh):
+        g, _fg, e, _s = _single_flows(q, d, eta, eta, spec.covers_ev, sell)
+        total += q.price * g - q.sell_price * e
+    return total
 
 
 # Average battery power (W) that counts as doing something in an hour: below

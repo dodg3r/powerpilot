@@ -225,7 +225,7 @@ class PriceSensor(PowerPilotEntity):
     _attr_icon = "mdi:cash-clock"
     _attr_state_class = SensorStateClass.MEASUREMENT
     # The hour list is for the dashboard, not for the recorder.
-    _unrecorded_attributes = frozenset({"hours", "earlier"})
+    _unrecorded_attributes = frozenset({"hours", "earlier", "quarters"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "price")
@@ -247,6 +247,9 @@ class PriceSensor(PowerPilotEntity):
             "parts": self.hub.price_parts,
             "hours": snap.hours,
             "earlier": snap.earlier,
+            # Quarter-hour prices (v0.65.0) where the price source has them.
+            "quarter_price": snap.quarter_current,
+            "quarters": snap.quarters,
         }
 
 

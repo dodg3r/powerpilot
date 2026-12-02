@@ -124,9 +124,13 @@ def read_days(path: str | Path) -> dict:
     return days
 
 
-def hours_between(days: dict, first: date, last: date) -> tuple[list[Hour], int]:
+def hours_between(
+    days: dict, first: date, last: date, since: datetime | None = None
+) -> tuple[list[Hour], int]:
     """The usable hours from ``first`` to ``last`` (local days, inclusive),
-    and how many were left out (no price or no house use)."""
+    and how many were left out (no price or no house use). ``since``
+    (v0.65.0, local clock time) leaves out the hours before it on the first
+    day, e.g. from when the battery's AI took over."""
     rows = []
     for day, hours in days.items():
         try:
@@ -153,6 +157,8 @@ def hours_between(days: dict, first: date, last: date) -> tuple[list[Hour], int]
         soc_start = prev_soc if consecutive else _num(rec.get("plan_soc_start"))
         prev_soc, prev_start = soc, start
         if not in_period:
+            continue
+        if since is not None and start.replace(tzinfo=None) < since:
             continue
         if price is None or house is None:
             skipped += 1
@@ -207,13 +213,42 @@ class Battery:
     def eta(self) -> float:
         return math.sqrt(max(0.5, min(1.0, self.efficiency)))
 
-    def spec(self, strategy: str = "self_use"):
+    def spec(self, strategy: str = "self_use", wear_cost: float | None = None):
         return planner.BatterySpec(
             capacity_kwh=self.capacity, max_kw=max(self.charge_kw, self.discharge_kw),
             max_charge_kw=self.charge_kw, max_discharge_kw=self.discharge_kw,
             min_soc=self.min_soc, max_soc=self.max_soc, efficiency=self.efficiency,
             strategy=strategy,
+            wear_cost=planner.DEFAULT_WEAR_COST if wear_cost is None else max(0.0, wear_cost),
         )
+
+
+# An hour whose battery energy contradicts its level (v0.65.0): the level
+# moved at least this much (kWh) and the meters' figure is further from it
+# than this, or half of it if more. Such hours (e.g. hours corrected from
+# statistics whose battery sums were ~0) are left out of the comparison.
+CONTRADICT_MIN_KWH = 1.0
+CONTRADICT_TOLERANCE = 0.8
+
+
+def contradicts(h: Hour, capacity: float) -> bool:
+    """Does the hour's battery energy contradict its level change?"""
+    if h.soc_start is None or h.soc_end is None or capacity <= 0:
+        return False
+    by_level = (h.soc_end - h.soc_start) / 100 * capacity
+    if abs(by_level) < CONTRADICT_MIN_KWH:
+        return False
+    measured = h.battery_kwh or 0.0
+    return abs(measured - by_level) > max(CONTRADICT_TOLERANCE, 0.5 * abs(by_level))
+
+
+def without_contradictions(hours: list[Hour], capacity: float) -> tuple[list[Hour], list[str]]:
+    """The hours whose battery energy agrees with the level, and the starts
+    of those left out."""
+    kept, flagged = [], []
+    for h in hours:
+        (flagged if contradicts(h, capacity) else kept).append(h)
+    return kept, [h.start.isoformat() for h in flagged]
 
 
 def estimate_battery(hours: list[Hour], capacity=None, charge_kw=None,
@@ -304,14 +339,15 @@ def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
     return out
 
 
-def hindsight(hours: list[Hour], bat: Battery, soc0: float, strategy: str) -> list[dict]:
+def hindsight(hours: list[Hour], bat: Battery, soc0: float, strategy: str,
+              wear_cost: float | None = None) -> list[dict]:
     """The best plan knowing every hour (PowerPilot's own planner)."""
     plan_hours = [
         planner.PlanHour(start=h.start, price=h.price, load_kwh=h.house,
                          solar_kwh=h.solar, sell_price=h.sell)
         for h in hours
     ]
-    plan = planner.plan_battery(plan_hours, soc0, bat.spec(strategy))
+    plan = planner.plan_battery(plan_hours, soc0, bat.spec(strategy, wear_cost))
     out = []
     for h, p in zip(hours, plan):
         out.append({
@@ -366,7 +402,8 @@ def _weighted(pairs) -> float | None:
     return round(sum(p * w for p, w in pairs) / total, 3) if total > 0.05 else None
 
 
-def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use") -> dict:
+def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
+            wear_cost: float | None = None) -> dict:
     """Everything the report shows, as plain data."""
     if not hours:
         raise ValueError("no usable hours in the period")
@@ -375,7 +412,7 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use") -> dict
         first_soc = next((h.soc_end for h in hours if h.soc_end is not None), 50.0)
     last_soc = next((h.soc_end for h in reversed(hours) if h.soc_end is not None), first_soc)
     sim = replay(hours, bat, first_soc)
-    best = hindsight(hours, bat, first_soc, strategy)
+    best = hindsight(hours, bat, first_soc, strategy, wear_cost)
     value = statistics.median(h.price for h in hours) * bat.eta
 
     def saving(costs: list[float], soc_end: float) -> float:
@@ -447,7 +484,8 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use") -> dict
         "battery": {"capacity_kwh": bat.capacity, "charge_kw": bat.charge_kw,
                     "discharge_kw": bat.discharge_kw, "min_soc": bat.min_soc,
                     "efficiency": bat.efficiency, "estimated": bat.estimated,
-                    "strategy": strategy},
+                    "strategy": strategy,
+                    "wear_cost": planner.DEFAULT_WEAR_COST if wear_cost is None else wear_cost},
         "period": {"first": hours[0].day, "last": hours[-1].day, "hours": len(hours),
                    "with_decision": sum(h.planned is not None for h in hours)},
         "totals": totals,
@@ -592,6 +630,7 @@ TEXT = {
         "up": "laddar", "down": "laddar ur", "rest": "vilar",
         "better_ai": "Dagar då AI:n var bättre än PowerPilot", "better_pp": "Dagar då PowerPilot var bättre",
         "estimated": "Uppskattat från loggen (ange med argument för exakta värden)",
+        "flagged": "timmar utelämnade: batteriets energi motsäger nivån",
         "battery": "Batteri", "notes": "Så läser du siffrorna",
         "note1": "Alla tre räknas på samma förbrukning, sol och priser. Energi som batteriet har mer "
                  "eller mindre av vid slutet räknas till periodens medianpris.",
@@ -619,6 +658,7 @@ TEXT = {
         "up": "charges", "down": "discharges", "rest": "rests",
         "better_ai": "Days the AI beat PowerPilot", "better_pp": "Days PowerPilot beat the AI",
         "estimated": "Estimated from the log (give them as arguments for exact values)",
+        "flagged": "hours left out: the battery's energy contradicts its level",
         "battery": "Battery", "notes": "How to read the figures",
         "note1": "All three are worked out on the same house use, solar and prices. Energy the "
                  "battery holds more or less of at the end counts at the period's median price.",
@@ -691,6 +731,8 @@ def write_html(result: dict, lang: str = "sv") -> str:
     bat = result["battery"]
     est = f' <span class="sub">({e(t["estimated"])}: {", ".join(bat["estimated"])})</span>' \
         if bat["estimated"] else ""
+    left_out = result["period"].get("contradictory_hours") or []
+    flagged = f' · {len(left_out)} {e(t["flagged"])}' if left_out else ""
     return f"""<!doctype html><html lang="{lang}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>{e(t["title"])}</title>
 <style>
@@ -712,7 +754,7 @@ border-top:4px solid transparent;border-radius:2px;box-sizing:border-box;opacity
 <h1>{e(t["title"])}</h1>
 <p class="sub">{e(t["period"])}: {e(per["first"])} – {e(per["last"])} · {per["hours"]} {e(t["hours"])},
 {per["with_decision"]} {e(t["decisions"])} · {e(t["battery"])} {bat["capacity_kwh"]} kWh,
-{bat["charge_kw"]} / {bat["discharge_kw"]} kW, min {bat["min_soc"]} %{est}</p>
+{bat["charge_kw"]} / {bat["discharge_kw"]} kW, min {bat["min_soc"]} %{est}{flagged}</p>
 <h2>{e(t["saving"])}</h2>
 <div class="tiles">{tile(t["actual"], tot["actual"])}{tile(t["powerpilot"], tot["powerpilot"])}
 {tile(t["hindsight"], tot["hindsight"])}
@@ -776,7 +818,14 @@ def write_markdown(result: dict) -> str:
         f"{bat['discharge_kw']} kW, min {bat['min_soc']} %, round trip {bat['efficiency']}"
         + (f" (estimated: {', '.join(bat['estimated'])})" if bat["estimated"] else ""),
         f"- {per['hours']} hours, {per['with_decision']} with a PowerPilot decision; start "
-        f"level {tot['soc_start']} %.",
+        f"level {tot['soc_start']} %."
+        + (f" From {per['since']}." if per.get("since") else "")
+        + f" Hindsight wear cost {bat.get('wear_cost')} kr per kWh sold.",
+        *([
+            f"- Left out: {len(per['contradictory_hours'])} hours whose battery energy "
+            "contradicts the level change (at least 1 kWh by level, the meters far from it): "
+            + ", ".join(per["contradictory_hours"])
+        ] if per.get("contradictory_hours") else []),
         "",
         "## Money (kr)",
         "| | cost | saving | level at end |",
@@ -825,21 +874,28 @@ def write_markdown(result: dict) -> str:
     return "\n".join(lines) + "\n"
 
 
-def period(args) -> tuple[date, date]:
+def period(args) -> tuple[date, date, datetime | None]:
+    """First and last day, and (v0.65.0) the clock time to start from when
+    ``--from`` gives one (``2026-12-02T09:00``)."""
     if args.month:
         first = date.fromisoformat(f"{args.month}-01")
         nxt = (first.replace(day=28) + timedelta(days=4)).replace(day=1)
-        return first, nxt - timedelta(days=1)
+        return first, nxt - timedelta(days=1), None
     last = date.fromisoformat(args.to) if args.to else date.today() - timedelta(days=1)
-    first = date.fromisoformat(args.start) if args.start else last - timedelta(days=29)
-    return first, last
+    since = None
+    if args.start and "T" in args.start:
+        since = datetime.fromisoformat(args.start).replace(tzinfo=None)
+        first = since.date()
+    else:
+        first = date.fromisoformat(args.start) if args.start else last - timedelta(days=29)
+    return first, max(first, last), since
 
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("days_file", help=".storage/powerpilot.<entry>.days")
     p.add_argument("--month", help="YYYY-MM (else the last 30 days)")
-    p.add_argument("--from", dest="start", help="YYYY-MM-DD")
+    p.add_argument("--from", dest="start", help="YYYY-MM-DD or YYYY-MM-DDTHH:MM")
     p.add_argument("--to", help="YYYY-MM-DD (inclusive)")
     p.add_argument("--capacity", type=float, help="battery size, kWh")
     p.add_argument("--charge-kw", type=float)
@@ -848,18 +904,27 @@ def main(argv=None) -> int:
     p.add_argument("--efficiency", type=float, default=0.9, help="round trip")
     p.add_argument("--strategy", default="self_use",
                    choices=["self_use", "balanced", "profit"], help="for hindsight")
+    p.add_argument("--wear-cost", type=float, default=None,
+                   help="per kWh the battery sells, for hindsight (default: PowerPilot's)")
     p.add_argument("--lang", default="sv", choices=list(TEXT))
     p.add_argument("--out", default="battery-report", help="output folder")
     args = p.parse_args(argv)
-    first, last = period(args)
-    hours, skipped = hours_between(read_days(args.days_file), first, last)
+    first, last, since = period(args)
+    hours, skipped = hours_between(read_days(args.days_file), first, last, since)
     if not hours:
         print(f"No usable hours between {first} and {last}.", file=sys.stderr)
         return 1
     bat = estimate_battery(hours, args.capacity, args.charge_kw, args.discharge_kw,
                            args.min_soc, args.efficiency)
-    result = compare(hours, bat, args.strategy)
+    hours, flagged = without_contradictions(hours, bat.capacity)
+    if not hours:
+        print("Every hour contradicts its battery level.", file=sys.stderr)
+        return 1
+    result = compare(hours, bat, args.strategy, args.wear_cost)
     result["period"]["skipped_hours"] = skipped
+    result["period"]["since"] = since.isoformat(timespec="minutes") if since else None
+    # Hours whose battery energy contradicts the level (v0.65.0).
+    result["period"]["contradictory_hours"] = flagged
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "report.json").write_text(json.dumps(result, indent=1, ensure_ascii=False), "utf-8")

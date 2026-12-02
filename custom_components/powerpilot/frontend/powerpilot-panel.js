@@ -395,6 +395,9 @@ const TEXT = {
     noGrid: "Pick a grid meter under Configure to see the house.",
     planHint: "Enter the battery's size, both powers and its level (Configure → Devices) and pick a price sensor to see the battery plan here.",
     tapHint: "Tap a bar",
+    resolution: { hour: "60 min", quarter: "15 min" },
+    noQuarters: "The price sensor only gives hourly prices",
+    quarterStrip: "Strip: the plan per quarter",
     batteryNow: "Battery now",
     shadow: "Shadow mode",
     shadowNote: "Shadow mode: the plan is only shown; the battery is not controlled.",
@@ -919,6 +922,9 @@ const TEXT = {
     noGrid: "Välj en nätmätare under Konfigurera för att se huset.",
     planHint: "Ange batteriets storlek, båda effekterna och nivån (Konfigurera → Enheter) och välj en prissensor för att se batteriplanen här.",
     tapHint: "Tryck på en stapel",
+    resolution: { hour: "60 min", quarter: "15 min" },
+    noQuarters: "Prissensorn ger bara timpriser",
+    quarterStrip: "Remsan: planen per kvart",
     batteryNow: "Batteriet nu",
     shadow: "Skuggläge",
     shadowNote: "Skuggläge: planen visas bara; batteriet styrs inte.",
@@ -1190,6 +1196,8 @@ const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 // House styles (v0.21.0): where each part sits in the house view and where
 // its flow runs to the house's hub. Paths run from the part to the hub.
 const HOUSE_STYLE = "select.powerpilot_house_style";
+// The price chart's resolution (v0.65.0): hour or quarter (15 min).
+const RESOLUTION = "select.powerpilot_price_resolution";
 const HOUSE_LAYOUTS = {
   gabled: {
     width: 430,
@@ -1313,7 +1321,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, COVERS_EV, DEBUG_LOG,
+      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -2757,6 +2765,7 @@ class PowerPilotPanel extends HTMLElement {
         start: h.start, price: h.price, level: h.level, action: h.action,
         reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
         eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh,
+        qKwh: Array.isArray(h.quarter_kwh) ? h.quarter_kwh : null,
       }));
       return { cols: history.concat(upcoming), planned: true };
     }
@@ -2797,7 +2806,13 @@ class PowerPilotPanel extends HTMLElement {
     nowHour.setMinutes(0, 0, 0);
     const lang = (this._hass && this._hass.language) || "en";
     let when = `${this._hourLabel(col.start)}:00`;
-    if (d.getTime() === nowHour.getTime()) when = `${t.now} ${when}`;
+    if (col.quarter) {
+      // A quarter hour (v0.65.0): 21:00–21:15.
+      const end = new Date(d.getTime() + 900000);
+      when = `${this._clock(d)}–${this._clock(end)}`;
+      const nowQ = this._quarterStart(new Date());
+      if (d.getTime() === nowQ) when = `${t.now} ${when}`;
+    } else if (d.getTime() === nowHour.getTime()) when = `${t.now} ${when}`;
     else if (d.toDateString() !== new Date().toDateString()) {
       when = `${d.toLocaleDateString(lang, { weekday: "short" })} ${when}`;
     }
@@ -2951,12 +2966,108 @@ class PowerPilotPanel extends HTMLElement {
     });
   }
 
+  // Quarter-hour prices (v0.65.0): the price sensor's ``quarters``
+  // ({start, step, buy, sell}, one value per 15 minutes from start).
+  _hasQuarters(price) {
+    const q = price && price.attributes && price.attributes.quarters;
+    return Boolean(q && Array.isArray(q.buy) && q.buy.some((v) => this._hasPrice(v)));
+  }
+
+  _quarterMode(price) {
+    const st = this._hass && this._hass.states[RESOLUTION];
+    return Boolean(st && st.state === "quarter" && this._hasQuarters(price));
+  }
+
+  _quarterStart(d) {
+    const q = new Date(d);
+    q.setMinutes(q.getMinutes() - (q.getMinutes() % 15), 0, 0);
+    return q.getTime();
+  }
+
+  _clock(d) {
+    return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  }
+
+  // The day's quarters (v0.65.0), each with its hour's column (``hour``)
+  // for the plan, the outcome and the device rows. A quarter of an hour
+  // planned on quarter prices rests where the plan moves nothing in it.
+  _quarterFrame(price, hourCols) {
+    const q = price.attributes.quarters;
+    const qStart = new Date(q.start).getTime();
+    const byHour = new Map(hourCols.map((c) => [new Date(c.start).getTime(), c]));
+    if (!hourCols.length) return [];
+    const start = new Date(hourCols[0].start).getTime();
+    const last = hourCols[hourCols.length - 1];
+    const end = new Date(last.start).getTime() + 3600000;
+    const nowQ = this._quarterStart(new Date());
+    const cols = [];
+    for (let ms = start; ms < end; ms += 900000) {
+      const at = new Date(ms);
+      const hourMs = new Date(ms).setMinutes(0, 0, 0);
+      const hour = byHour.get(hourMs) || { start: new Date(hourMs).toISOString() };
+      const i = Math.round((ms - qStart) / 900000);
+      const buy = i >= 0 && i < q.buy.length ? q.buy[i] : null;
+      const sell = Array.isArray(q.sell) && i >= 0 && i < q.sell.length ? q.sell[i] : null;
+      let action = hour.action;
+      if (!hour.past && Array.isArray(hour.qKwh) && action && action !== "idle") {
+        const k = Math.floor(at.getMinutes() / 15);
+        if (!(Math.abs(Number(hour.qKwh[k]) || 0) > 0.0125)) action = "idle";
+      }
+      cols.push({
+        start: at.toISOString(), price: buy, sell, quarter: true, hour,
+        past: ms < nowQ, action, actual: hour.actual, followed: hour.followed, lasted: hour.lasted,
+      });
+    }
+    return cols;
+  }
+
+  // The stepped price line of the quarter view (v0.65.0): flat over each
+  // quarter, a soft fill under it; gaps where a price is not known.
+  _quarterLine(cols, scale, nowIdx) {
+    const y = (v) => (100 - scale.pct(Number(v))).toFixed(2);
+    const runs = [];
+    let run = [];
+    cols.forEach((c, i) => {
+      if (!this._hasPrice(c.price)) { if (run.length) runs.push(run); run = []; return; }
+      run.push([i, y(c.price)]);
+    });
+    if (run.length) runs.push(run);
+    const paths = runs.map((r) => {
+      const line = r.map(([i, v], k) => `${k ? "L" : "M"}${i},${v} L${i + 1},${v}`).join(" ");
+      const first = r[0][0];
+      const lastX = r[r.length - 1][0] + 1;
+      return `<path class="fill" d="${line} L${lastX},100 L${first},100 Z"/>`
+        + `<path class="line" d="${line}" vector-effect="non-scaling-stroke"/>`;
+    }).join("");
+    // The past dimmed like the past bars, the quarter now marked.
+    const now = nowIdx >= 0
+      ? `<rect class="past" x="0" y="0" width="${nowIdx}" height="100"/>`
+        + `<line class="now" x1="${nowIdx}" x2="${nowIdx}" y1="0" y2="100" vector-effect="non-scaling-stroke"/>` : "";
+    return `
+      <svg class="np-qline" viewBox="0 0 ${cols.length} 100" preserveAspectRatio="none" aria-hidden="true">
+        ${paths}${now}
+      </svg>`;
+  }
+
+  // 60 min / 15 min above the chart (v0.65.0); greyed without quarters.
+  _resolutionToggle(t, price) {
+    const st = this._hass && this._hass.states[RESOLUTION];
+    if (!st) return "";
+    if (!this._hasQuarters(price)) {
+      return `<div class="segmented res off" title="${t.noQuarters}">
+        <button class="on" disabled>${t.resolution.hour}</button><button disabled>${t.resolution.quarter}</button></div>`;
+    }
+    return this._segmented(RESOLUTION, t.resolution).replace('class="segmented"', 'class="segmented res"');
+  }
+
   _priceCard(t, price, plan) {
     const live = this._columns(price, plan);
     const planned = live.planned;
     this._tomorrowOk = this._hasTomorrow(live.cols);
     if (!this._tomorrowOk) this._priceTomorrow = false;
-    const cols = live.cols.length ? this._dayFrame(price, live.cols, this._priceTomorrow) : [];
+    const hourCols = live.cols.length ? this._dayFrame(price, live.cols, this._priceTomorrow) : [];
+    const quarters = this._quarterMode(price);
+    const cols = quarters ? this._quarterFrame(price, hourCols) : hourCols;
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols);
     const { known, min, max } = scale;
@@ -2966,15 +3077,25 @@ class PowerPilotPanel extends HTMLElement {
 
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
-    const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    const nowMs = quarters ? this._quarterStart(new Date()) : nowHour.getTime();
+    const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowMs);
     const selIdx = this._selected(cols, unit, nowIdx >= 0 ? nowIdx : 0);
 
-    const step = cols.length > 24 ? 4 : 3;
+    const step = quarters ? 12 : cols.length > 24 ? 4 : 3;
     // Followed above the bars, controlled below (v0.50.0): the outcome
     // strip (Details) has a row on top, each device a row underneath.
-    const lanes = this._chartLanes(t, cols);
+    const lanes = this._chartLanes(t, hourCols);
     const top = this._details && planned;
-    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has) => {
+    const bars = quarters ? this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx) => {
+      // The quarter view (v0.65.0): the line is drawn over the columns; each
+      // column keeps its tap target, the plan's strip and the device rows.
+      const cls = ["np-qstrip", planned && c.action ? `a-${c.action}` : "", c.past ? "past" : ""]
+        .filter(Boolean).join(" ");
+      return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c.hour) : ""}</span>` : ""}
+          <div class="np-barbox"></div>
+          ${planned ? `<i class="${cls}"></i>` : ""}
+          ${this._laneMarks(lanes, c.hour)}`;
+    }) : this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has) => {
       const isNow = idx === nowIdx;
       // Every bar shows what the plan wanted; for a past hour the strip under
       // it shows what the battery really did, red-edged when that did not
@@ -3003,15 +3124,16 @@ class PowerPilotPanel extends HTMLElement {
     if (this._details && planned) {
       const y = (v) => (100 - Math.max(0, Math.min(100, Number(v)))).toFixed(1);
       const points = [];
-      cols.forEach((c, i) => {
+      // Hour by hour also in the quarter view: same width, same day.
+      hourCols.forEach((c, i) => {
         if (!this._hasPrice(c.soc)) return;
-        const before = i > 0 && this._hasPrice(cols[i - 1].soc) ? cols[i - 1].soc : c.socStart;
+        const before = i > 0 && this._hasPrice(hourCols[i - 1].soc) ? hourCols[i - 1].soc : c.socStart;
         if (!points.length && this._hasPrice(before)) points.push(`${i},${y(before)}`);
         points.push(`${i + 1},${y(c.soc)}`);
       });
       if (points.length > 1) {
         socLine = `
-          <svg class="np-soc" viewBox="0 0 ${cols.length} 100" preserveAspectRatio="none" aria-hidden="true">
+          <svg class="np-soc" viewBox="0 0 ${hourCols.length} 100" preserveAspectRatio="none" aria-hidden="true">
             <polyline points="${points.join(" ")}" vector-effect="non-scaling-stroke"/>
           </svg>`;
       }
@@ -3023,8 +3145,9 @@ class PowerPilotPanel extends HTMLElement {
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + this._laneLegend(t, lanes)
         + (this._details ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
-        + (this._details ? this._stripLegend(t) : "")
+        + (this._details ? (quarters ? `<span><i class="dot qstrip"></i>${t.quarterStrip}</span>` : this._stripLegend(t)) : "")
         + this._unknownLegend(t, cols)
+      : quarters ? this._laneLegend(t, lanes) + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`
         + this._laneLegend(t, lanes)
         + this._unknownLegend(t, cols);
@@ -3044,8 +3167,12 @@ class PowerPilotPanel extends HTMLElement {
         </div>`;
     }
 
-    const current = price && !["unknown", "unavailable"].includes(price.state)
+    let current = price && !["unknown", "unavailable"].includes(price.state)
       ? this._num(Number(price.state), 2) : "–";
+    // The quarter's own price in the quarter view (v0.65.0).
+    if (quarters && this._hasPrice(price.attributes.quarter_price)) {
+      current = this._num(Number(price.attributes.quarter_price), 2);
+    }
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const details = this._details ? `
       <div class="stats">
@@ -3064,10 +3191,12 @@ class PowerPilotPanel extends HTMLElement {
           <h2>${t.price}</h2>
           <div class="price-now"><b>${current}</b> ${unit}</div>
         </div>
-        ${this._dayNav(t, true)}
+        <div class="price-tools">${this._dayNav(t, true)}${this._resolutionToggle(t, price)}</div>
         ${summary}
         ${this._priceChart(t, cols, unit, selIdx, scale, {
-          cls: this._details ? " detailed" : "", grid: this._gridInset(top, lanes.length), extra: socLine, bars, legend,
+          cls: (this._details ? " detailed" : "") + (quarters ? " quarters" : ""),
+          grid: this._gridInset(top, lanes.length),
+          extra: (quarters ? this._quarterLine(cols, scale, nowIdx) : "") + socLine, bars, legend,
         })}
         ${details}
         <button class="link" data-details>${this._details ? t.hideDetails : t.details}</button>
@@ -4417,7 +4546,7 @@ class PowerPilotPanel extends HTMLElement {
       const height = has ? Math.round(scale.pct(Number(c.price))) : 100;
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
-          title="${this._hourLabel(c.start)}:00 · ${has ? this._priceText(c.price, unit) : t.priceUnknown}">
+          title="${c.quarter ? this._clock(new Date(c.start)) : `${this._hourLabel(c.start)}:00`} · ${has ? this._priceText(c.price, unit) : t.priceUnknown}">
           ${inner(c, idx, height, has)}
           <span class="np-tick">${tick(c, idx) ? this._hourLabel(c.start) : ""}</span>
         </div>`;
@@ -5481,6 +5610,29 @@ const STYLE = `
     background: radial-gradient(60% 100% at 50% 100%,
       color-mix(in srgb, var(--pp-purple) 18%, transparent), transparent 75%); }
   .np-chart.detailed { height: 170px; }
+  /* The quarter view (v0.65.0): a stepped line over 96 thin columns, the
+     plan as a strip under it. */
+  .np-chart.quarters { gap: 0; }
+  .np-qline { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .np-qline .line { fill: none; stroke: var(--pp-purple); stroke-width: 2; stroke-linejoin: round;
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--pp-purple) 60%, transparent)); }
+  .np-qline .fill { fill: color-mix(in srgb, var(--pp-purple) 16%, transparent); stroke: none; }
+  .np-qline .past { fill: var(--card-background-color); opacity: 0.55; }
+  .np-qline .now { stroke: var(--primary-text-color); stroke-width: 1.5; stroke-dasharray: 3 3; }
+  .np-qstrip { display: block; flex: none; height: 6px; margin-top: 3px;
+    background: color-mix(in srgb, var(--primary-text-color) 12%, transparent); }
+  .np-qstrip.a-charge { background: var(--pp-purple); }
+  .np-qstrip.a-solar { background: var(--pp-solar); }
+  .np-qstrip.a-discharge { background: var(--pp-green); }
+  .np-qstrip.a-sell { background: var(--pp-sell); }
+  .np-qstrip.past { opacity: 0.45; }
+  .np-chart.quarters .np-col.sel::after { content: ""; position: absolute; top: 0; bottom: 0; left: 50%;
+    border-left: 2px solid var(--pp-purple); pointer-events: none; }
+  .dot.qstrip { height: 4px; width: 14px; vertical-align: 1px; background: linear-gradient(90deg, var(--pp-purple) 0 33%, var(--pp-solar) 33% 66%, var(--pp-green) 66%); }
+  .price-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
+  .segmented.res { gap: 4px; }
+  .segmented.res button { padding: 4px 10px; font-size: 12px; }
+  .segmented.res.off { opacity: 0.45; }
   .np-grid { position: absolute; top: 8px; bottom: 18px; left: 6px; right: 40px; pointer-events: none; }
   .np-gridline { position: absolute; left: 0; right: 0;
     border-top: 1px dashed color-mix(in srgb, var(--primary-text-color) 18%, transparent); }

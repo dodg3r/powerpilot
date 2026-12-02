@@ -559,6 +559,12 @@
           "auto": "Auto"
         }
       },
+      "price_resolution": {
+        "state": {
+          "hour": "Hourly prices (60 min)",
+          "quarter": "Quarter-hour prices (15 min)"
+        }
+      },
       "house_style": {
         "state": {
           "gabled": "Gabled house",

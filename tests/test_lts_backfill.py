@@ -22,8 +22,10 @@ from custom_components.powerpilot.lts_backfill import (
     apply_lts,
     fit_flows,
     hours_to_check,
+    battery_contradicts,
     lts_parts,
     needs_backfill,
+    soc_checked,
 )
 from custom_components.powerpilot.savings import correct_actual
 
@@ -202,3 +204,20 @@ async def test_no_meters_no_correction(hass):
     hub = hass.data[DOMAIN][entry.entry_id]
     assert hub.lts_meter_entities() == {}
     assert await hub.async_backfill() == 0
+
+
+def test_battery_statistics_that_contradict_the_level():
+    """v0.65.0: battery sums of about nothing while the level fell 14 % of a
+    15.6 kWh battery (about 2.2 kWh) are replaced by the level's figure."""
+    configured = {"import": ["sensor.i"], "charge": ["sensor.c"], "discharge": ["sensor.d"]}
+    lts = {"import": 0.4, "export": 0.0, "charge": 0.0, "discharge": 0.02}
+    assert battery_contradicts(lts, -2.2)
+    parts, flagged = soc_checked(configured, lts, -2.2)
+    assert flagged and parts["discharge"] == 2.2 and parts["charge"] == 0.0
+    fixed = apply_lts({"price": 2.0, "seconds": 1800}, parts)
+    assert fixed["battery_kwh"] == -2.2
+    assert fixed["house_kwh"] == 2.6
+    # Close enough, a level that hardly moved, or no level: kept.
+    assert not battery_contradicts({"charge": 0.0, "discharge": 2.0}, -2.2)
+    assert not battery_contradicts({"charge": 0.0, "discharge": 0.0}, -0.5)
+    assert soc_checked(configured, lts, None) == (lts, False)
