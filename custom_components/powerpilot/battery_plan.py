@@ -71,6 +71,7 @@ from .planner import (
     classify_actual,
     clean_hour_plan,
     distribute_solar,
+    BASIS_KEYS,
     hour_start_plan,
     plan_battery,
     plan_saving,
@@ -591,6 +592,14 @@ class BatteryPlanner:
                 "planned_soc": start_plan["soc"]
                 if start_plan and start_plan.get("soc") is not None
                 else self._planned_soc,
+                # What the hour-start decision planned and was made on
+                # (v0.64.0): the battery's kWh, the level then and the house
+                # use and solar it counted on (kept in the day log).
+                "planned_kwh": planned_kwh,
+                **{
+                    f"plan_{name}": start_plan.get(name) if start_plan else None
+                    for name in BASIS_KEYS
+                },
                 "saving_planned": None if planned is None else round(planned, 3),
                 "saving_actual": None if saved is None else round(saved, 3),
                 # What the day log counted for the battery's energy, so a
@@ -828,6 +837,12 @@ class BatteryPlanner:
             self._hour_plan = hour_start_plan(
                 self._hour_plan, current_hour, plan[0].action, plan[0].reason,
                 plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
+                # What it was decided on, for the whole hour (v0.64.0).
+                basis={
+                    "soc_start": float(soc),
+                    "load_kwh": hours[0].load_kwh,
+                    "solar_kwh": hours[0].solar_kwh,
+                },
             )
             snap.hour_plan = self._hour_plan
         snap.saving = plan_saving(planned, plan, self.spec)

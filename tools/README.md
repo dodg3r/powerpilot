@@ -1,0 +1,35 @@
+# Tools
+
+Scripts outside the integration. Home Assistant never loads them; HACS does
+not install them.
+
+## battery_compare.py
+
+Compares PowerPilot's battery decisions with what the battery really did
+(for example the battery's own AI while PowerPilot plans in Shadow), for a
+month or any period, from PowerPilot's day log.
+
+It needs Python 3.10 or newer and nothing else. Run it from a copy of this
+repository (it uses `custom_components/powerpilot/planner.py`):
+
+```
+python3 tools/battery_compare.py /config/.storage/powerpilot.<entry>.days \
+    --month 2026-11 --capacity 24 --charge-kw 12 --discharge-kw 12 --min-soc 10 \
+    --out battery-report
+```
+
+- The day log file is `powerpilot.<entry id>.days` in Home Assistant's
+  `.storage` folder (one per PowerPilot entry). A copy works just as well.
+- Without `--month`, `--from` / `--to` give the period; without either it
+  takes the last 30 days.
+- `--capacity`, `--charge-kw`, `--discharge-kw` and `--min-soc` are the
+  battery's; left out, they are estimated from the log (the report says so).
+- `--strategy` (`self_use` default, `balanced`, `profit`) is used for the
+  hindsight plan; pick `profit` if the battery sells to the grid.
+- `--lang en` for an English HTML page.
+
+It writes `report.html` (to look at), `report.json` (every hour and figure)
+and `report.md` (the findings with their definitions, for a reader who will
+improve the planner). PowerPilot's decisions only exist for hours the
+battery was in Shadow; other hours are marked unknown and replayed as the
+battery really did.

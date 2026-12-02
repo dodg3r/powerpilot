@@ -96,7 +96,10 @@ async def test_hour_23_keeps_its_price_and_its_start_plan(hass):
     charging = HouseSnapshot(grid_w=3000, solar_w=0, battery_w=2000, battery_soc=40, house_w=1000)
     planner._sample(h23 + timedelta(minutes=1), charging, h23, {h23: 2.2})
     planner._sample(h23 + timedelta(minutes=50), charging, h23, {h23: 2.2})
-    planner._hour_plan = hour_start_plan(None, h23, "charge", "cheap_hour", 60.0, -4.4, 2.0)
+    planner._hour_plan = hour_start_plan(
+        None, h23, "charge", "cheap_hour", 60.0, -4.4, 2.0,
+        basis={"soc_start": 40.0, "load_kwh": 1.1, "solar_kwh": 0.0},
+    )
     planner._planned_saving = 0.0  # the last plan in the hour said rest
 
     # Midnight: only Monday's prices.
@@ -109,6 +112,9 @@ async def test_hour_23_keeps_its_price_and_its_start_plan(hass):
     assert last["price"] == 2.2
     assert last["saving_planned"] == -4.4
     assert last["saving_actual"] == -4.4
+    # What the decision planned and was made on (v0.64.0, for the day log).
+    assert last["planned_kwh"] == 2.0 and last["plan_soc_start"] == 40.0
+    assert last["plan_load_kwh"] == 1.1 and last["plan_solar_kwh"] == 0.0
     day = next(d for d in planner._days if d["date"] == "2026-11-29")
     assert day["planned"] == -4.4
     assert day["actual"] == -4.4

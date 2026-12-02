@@ -3,6 +3,33 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.64.0
+A test tool that compares PowerPilot's battery decisions with what the
+battery's own AI really did, over a month or any period, and a day log
+that keeps what each decision was made on.
+- `tools/battery_compare.py` (not part of the integration; Home Assistant
+  never loads it) reads the day log (`.storage/powerpilot.<entry>.days`)
+  and writes `report.html` (overview, sv / en), `report.json` (every hour
+  and figure) and `report.md` (the findings with their definitions). It
+  compares three runs of the same hours on the real house use, solar and
+  prices: the battery as it was (`actual`), PowerPilot's hour-start
+  decisions replayed on a simulated battery (`powerpilot`) and the
+  planner's best plan with perfect knowledge (`hindsight`, the yardstick
+  and per-hour referee: same / PowerPilot right / AI right / neither).
+  Also: savings against no battery, the most common differences, at
+  which clock hours and in which third of the day's prices each one
+  charges and discharges, the price in and out per kWh, cycles, the
+  average level per clock hour, the days either one did better and the
+  forecast errors. The battery's size and powers are given as arguments
+  or estimated from the log. See `tools/README.md`.
+- The battery plan's hour-start decision keeps what it was made on
+  (`planner.hour_start_plan(basis=)`, `BASIS_KEYS`): the level then and
+  the hour's house use and solar it counted on. The plan sensor's
+  `history` entries and the day log's hours get `planned_kwh`,
+  `plan_soc_start`, `plan_load_kwh` and `plan_solar_kwh`
+  (`day_history.PLAN_BASIS_KEYS`), so a wrong decision can be told apart
+  from a forecast that missed.
+
 ## v0.63.0
 EV chargers with start / stop buttons (Growatt THOR): a press is
 confirmed by the charger's own readings, and the buttons are never

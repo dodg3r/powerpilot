@@ -205,3 +205,17 @@ def test_a_restart_in_the_hour_adds_up():
     hour = log.hours(H10.date())[H10]
     assert hour["import_kwh"] == 1.2 and hour["import_cost"] == 2.4
     assert hour["seconds"] == 3500 and hour["actual"] == "idle"
+
+
+def test_day_log_keeps_what_the_decision_was_made_on():
+    """v0.64.0: the hour-start decision's planned kWh, level and forecasts."""
+    from custom_components.powerpilot.day_history import add_plan, clean_hour
+
+    record = add_plan(
+        {"price": 1.0},
+        {"planned": "charge", "planned_kwh": 2.5, "plan_soc_start": 40.0,
+         "plan_load_kwh": 1.1, "plan_solar_kwh": None},
+    )
+    kept = clean_hour(record)
+    assert kept["planned_kwh"] == 2.5 and kept["plan_soc_start"] == 40.0
+    assert kept["plan_load_kwh"] == 1.1 and kept["plan_solar_kwh"] is None

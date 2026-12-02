@@ -645,6 +645,10 @@ def with_followed(hours: list[dict] | None) -> list[dict]:
     return out
 
 
+# What an hour's decision was made on (v0.64.0, ``hour_start_plan``).
+BASIS_KEYS = ("soc_start", "load_kwh", "solar_kwh")
+
+
 def hour_start_plan(
     kept: dict | None,
     hour_start: datetime,
@@ -653,6 +657,7 @@ def hour_start_plan(
     soc: float | None = None,
     saving: float | None = None,
     battery_kwh: float | None = None,
+    basis: dict | None = None,
 ) -> dict | None:
     """The plan's decision for an hour as it stood when the hour began
     (v0.39.0).
@@ -669,16 +674,26 @@ def hour_start_plan(
     ``hour_start``; otherwise this decision starts a new one. Without a
     decision (no prices, no level, Read) nothing is kept yet, so the first
     plan with one counts.
+
+    ``basis`` (v0.64.0) is what the decision was made on: the level when it
+    was made (``soc_start``) and the hour's house use and solar it counted
+    on for the whole hour (``load_kwh`` / ``solar_kwh``), kept so a decision
+    can later be told apart from a forecast that missed
+    (``tools/battery_compare.py``).
     """
     key = hour_start.isoformat()
     if isinstance(kept, dict) and kept.get("start") == key and kept.get("action"):
         return kept
     if not action:
         return None
-    return {
+    out = {
         "start": key, "action": action, "reason": reason, "soc": soc,
         "saving": saving, "battery_kwh": battery_kwh,
     }
+    for name in BASIS_KEYS:
+        value = (basis or {}).get(name)
+        out[name] = None if value is None else round(float(value), 3)
+    return out
 
 
 def clean_hour_plan(value) -> dict | None:
@@ -707,4 +722,5 @@ def clean_hour_plan(value) -> dict | None:
         "soc": number("soc"),
         "saving": number("saving"),
         "battery_kwh": number("battery_kwh"),
+        **{name: number(name) for name in BASIS_KEYS},
     }

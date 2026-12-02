@@ -322,7 +322,14 @@ def test_hour_start_plan_keeps_the_first_decision_of_the_hour():
     kept = hour_start_plan(None, h18, ACTION_DISCHARGE, "expensive_hour", 20.0)
     assert kept == {"start": h18.isoformat(), "action": ACTION_DISCHARGE,
                     "reason": "expensive_hour", "soc": 20.0,
-                    "saving": None, "battery_kwh": None}
+                    "saving": None, "battery_kwh": None,
+                    "soc_start": None, "load_kwh": None, "solar_kwh": None}
+    # What it was decided on (v0.64.0).
+    based = hour_start_plan(
+        None, h18, ACTION_DISCHARGE, basis={"soc_start": 42, "load_kwh": 1.23456}
+    )
+    assert based["soc_start"] == 42.0 and based["load_kwh"] == 1.235
+    assert clean_hour_plan(based)["load_kwh"] == 1.235
     again = hour_start_plan(kept, h18, ACTION_IDLE, REASON_EMPTY, 10.0)
     assert again is kept
     assert followed_plan(again["action"], ACTION_DISCHARGE, again["reason"]) is True
@@ -338,7 +345,10 @@ def test_hour_start_plan_keeps_the_first_decision_of_the_hour():
 def test_clean_hour_plan_after_a_restart():
     h = T0.replace(hour=18).isoformat()
     good = {"start": h, "action": ACTION_DISCHARGE, "reason": "expensive_hour", "soc": 20}
-    assert clean_hour_plan(good) == {**good, "soc": 20.0, "saving": None, "battery_kwh": None}
+    assert clean_hour_plan(good) == {
+        **good, "soc": 20.0, "saving": None, "battery_kwh": None,
+        "soc_start": None, "load_kwh": None, "solar_kwh": None,
+    }
     assert clean_hour_plan({"start": h, "action": ACTION_IDLE})["reason"] is None
     assert clean_hour_plan({"start": h, "action": "fly"}) is None
     assert clean_hour_plan({"start": "nope", "action": ACTION_IDLE}) is None
