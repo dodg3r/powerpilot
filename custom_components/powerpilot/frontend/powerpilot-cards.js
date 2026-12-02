@@ -12,6 +12,9 @@
  * - powerpilot-heat-pump-card: a heat pump's schedule with its price chart
  * - powerpilot-charge-plan-card: an EV charger's charge plan with its chart
  * - powerpilot-energy-card: the energy statistics (where the energy went)
+ * - powerpilot-price-card: the price chart only (v0.65.1), with the battery
+ *   plan or prices alone, 60 / 15 min (the card's own choice: a tap does
+ *   not change the page's), today and tomorrow
  *
  * Display only: the cards never call a service. Settings and controls stay
  * on the PowerPilot page (the page's layout rule). Each card has a visual
@@ -29,12 +32,20 @@ const { PowerPilotPanel, STYLE } = await import(PANEL_URL);
 
 const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
+const PLAN = "sensor.powerpilot_battery_plan";
+const RESOLUTION = "select.powerpilot_price_resolution";
 
 const CARD_TEXT = {
   en: {
     heatPump: { name: "PowerPilot heat pump schedule", description: "A heat pump's schedule and Eco hours over the electricity price, as on the PowerPilot page." },
     chargePlan: { name: "PowerPilot charge plan", description: "An EV charger's charge plan over the electricity price, as on the PowerPilot page." },
     energy: { name: "PowerPilot energy statistics", description: "Where the day's energy came from and went (solar, battery, grid), as on the PowerPilot page." },
+    price: { name: "PowerPilot price chart", description: "The electricity price per hour or quarter hour, today and tomorrow, as on the PowerPilot page." },
+    showPlan: "Show the battery plan in the chart",
+    resolution: "Prices shown at first",
+    resolutionPage: "As on the PowerPilot page",
+    resolutionHour: "60 min",
+    resolutionQuarter: "15 min",
     noPowerPilot: "PowerPilot is not set up, or its house sensor is missing.",
     noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot." },
     pickDevice: "The device of this card is gone. Pick one in the card's settings.",
@@ -51,6 +62,12 @@ const CARD_TEXT = {
     heatPump: { name: "PowerPilot värmepumpens schema", description: "Värmepumpens schema och Eco-timmar över elpriset, som på PowerPilot-sidan." },
     chargePlan: { name: "PowerPilot laddplan", description: "Elbilsladdarens laddplan över elpriset, som på PowerPilot-sidan." },
     energy: { name: "PowerPilot energistatistik", description: "Var dagens energi kom ifrån och tog vägen (sol, batteri, nät), som på PowerPilot-sidan." },
+    price: { name: "PowerPilot prisgraf", description: "Elpriset per timme eller kvart, i dag och i morgon, som på PowerPilot-sidan." },
+    showPlan: "Visa batteriets plan i grafen",
+    resolution: "Priser som visas först",
+    resolutionPage: "Som på PowerPilot-sidan",
+    resolutionHour: "60 min",
+    resolutionQuarter: "15 min",
     noPowerPilot: "PowerPilot är inte installerat, eller så saknas dess hussensor.",
     noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot." },
     pickDevice: "Kortets enhet finns inte längre. Välj en i kortets inställningar.",
@@ -235,6 +252,51 @@ class PowerPilotEnergyCard extends PowerPilotCardBase {
   _cardLiveIds() { return [HOUSE]; }
 }
 
+class PowerPilotPriceCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-price-card"; }
+  static getStubConfig() { return { show_plan: true }; }
+  getCardSize() { return 5; }
+
+  setConfig(config) {
+    super.setConfig(config);
+    this._res = null;
+  }
+
+  // 60 / 15 min: the card's own (a tap here does not change the page's).
+  _resolution() {
+    if (this._res) return this._res;
+    if (this._config.resolution === "hour" || this._config.resolution === "quarter") return this._config.resolution;
+    return super._resolution();
+  }
+
+  _resolutionToggle(t, price) {
+    const quarter = this._quarterMode(price);
+    const off = !this._hasQuarters(price);
+    const b = (key, on) => `<button data-card-res="${key}" class="${on ? "on" : ""}"${off ? " disabled" : ""}>${t.resolution[key]}</button>`;
+    return `<div class="segmented res${off ? " off" : ""}"${off ? ` title="${t.noQuarters}"` : ""}>${b("hour", !quarter)}${b("quarter", quarter)}</div>`;
+  }
+
+  _cardBody(t) {
+    if (this._day) return this._priceDayCard(t);
+    const plan = this._config.show_plan === false ? null : this._hass.states[PLAN];
+    return this._priceCard(t, this._hass.states[PRICE], plan);
+  }
+
+  _cardLiveIds() { return [PRICE, PLAN, RESOLUTION]; }
+
+  _render() {
+    super._render();
+    if (!this.shadowRoot) return;
+    this.shadowRoot.querySelectorAll("[data-card-res]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._res = node.dataset.cardRes;
+        this._sel = null;
+        this._render();
+      });
+    });
+  }
+}
+
 /* ---------- the visual editor ---------- */
 
 const EDITOR_STYLE = `
@@ -304,6 +366,14 @@ class PowerPilotCardEditor extends HTMLElement {
         <option value="all"${cfg.range !== "today" ? " selected" : ""}>${c.rangeAll}</option>
         <option value="today"${cfg.range === "today" ? " selected" : ""}>${c.rangeToday}</option>
       </select></label>`);
+    } else if (this.card.cardType === "powerpilot-price-card") {
+      fields.push(`<label class="check"><input type="checkbox" data-key="show_plan"${cfg.show_plan !== false ? " checked" : ""}>${c.showPlan}</label>`);
+      const res = cfg.resolution || "";
+      fields.push(`<label>${c.resolution}<select data-key="resolution">
+        <option value=""${!res ? " selected" : ""}>${c.resolutionPage}</option>
+        <option value="hour"${res === "hour" ? " selected" : ""}>${c.resolutionHour}</option>
+        <option value="quarter"${res === "quarter" ? " selected" : ""}>${c.resolutionQuarter}</option>
+      </select></label>`);
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
@@ -328,11 +398,13 @@ const CARDS = [
   [PowerPilotHeatPumpCard, "heatPump"],
   [PowerPilotChargePlanCard, "chargePlan"],
   [PowerPilotEnergyCard, "energy"],
+  [PowerPilotPriceCard, "price"],
 ];
 const TAGS = {
   "powerpilot-heat-pump-card": "powerpilot-heat-pump-card-editor",
   "powerpilot-charge-plan-card": "powerpilot-charge-plan-card-editor",
   "powerpilot-energy-card": "powerpilot-energy-card-editor",
+  "powerpilot-price-card": "powerpilot-price-card-editor",
 };
 
 const texts = cardText(null);

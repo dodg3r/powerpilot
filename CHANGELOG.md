@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.65.1
+- The price chart's 15 min button only flickered: the page only sets its
+  own selects from a list (`_selectOption`), and the resolution select was
+  not on it. The list is now `SELECTS_OWN` (house picture, price chart
+  resolution, battery strategy, main mode) plus each device's selects.
+- Energy statistics: a box nothing went through in the period (0.00 kWh,
+  e.g. Solar on a dark day) is greyed out (`flow-node.empty`).
+- New dashboard card `powerpilot-price-card` (PowerPilot price chart): the
+  Overview's price chart alone, today and tomorrow, day arrows, 60 / 15 min
+  and Details. Editor: the battery plan in the chart or prices only
+  (`show_plan`), the resolution shown first (`resolution`: as on the page,
+  hour, quarter), title. Its 60 / 15 min buttons are the card's own
+  (`_resolution`, `data-card-res`): display only, no service is called.
+
 ## v0.65.0
 Quarter-hour prices: the price chart can show 15-minute prices, and the
 battery plan charges and discharges in an hour's cheapest and dearest

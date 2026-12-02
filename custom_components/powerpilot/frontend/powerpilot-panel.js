@@ -1198,6 +1198,8 @@ const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
+// PowerPilot's own selects the page may set (besides each device's).
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE];
 const HOUSE_LAYOUTS = {
   gabled: {
     width: 430,
@@ -2973,9 +2975,15 @@ class PowerPilotPanel extends HTMLElement {
     return Boolean(q && Array.isArray(q.buy) && q.buy.some((v) => this._hasPrice(v)));
   }
 
-  _quarterMode(price) {
+  // The chart's resolution: the select's (the dashboard price card keeps
+  // its own, v0.65.1).
+  _resolution() {
     const st = this._hass && this._hass.states[RESOLUTION];
-    return Boolean(st && st.state === "quarter" && this._hasQuarters(price));
+    return st ? st.state : "hour";
+  }
+
+  _quarterMode(price) {
+    return this._resolution() === "quarter" && this._hasQuarters(price);
   }
 
   _quarterStart(d) {
@@ -3517,7 +3525,9 @@ class PowerPilotPanel extends HTMLElement {
       const total = n.side === "s" ? totalL : totalR;
       const pct = !sel && n.h >= 96 && total > 0
         ? `<span class="flow-pct">${this._num((n.value / total) * 100, 2)}%</span>` : "";
-      const cls = `flow-node ${n.side === "s" ? "src" : "dst"} n-${n.key}${sel && n.id === sel.id ? " picked" : ""}${dim ? " dim" : ""}`;
+      // A box nothing went through is greyed out (v0.65.1).
+      const empty = n.value < EPS;
+      const cls = `flow-node ${n.side === "s" ? "src" : "dst"} n-${n.key}${sel && n.id === sel.id ? " picked" : ""}${dim ? " dim" : ""}${empty ? " empty" : ""}`;
       return `<div class="${cls}" data-flow-node="${n.id}" role="button" tabindex="0"
           style="top:${n.y.toFixed(1)}px;height:${n.h.toFixed(1)}px">
           <span class="flow-name">${this._esc(name(n.key))}</span>
@@ -4687,7 +4697,9 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
-    if (!this._hass || !(entityId === HOUSE_STYLE || entityId === STRATEGY || entityId === MAIN_MODE || this._isHpSetting(entityId, "select"))) return;
+    // Only PowerPilot's own selects (v0.65.1: the price chart's resolution
+    // was missing, so 15 min only flickered).
+    if (!this._hass || !(SELECTS_OWN.includes(entityId) || this._isHpSetting(entityId, "select"))) return;
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
@@ -6073,6 +6085,8 @@ const STYLE = `
   .flow-node.n-load { background: var(--pp-flow-load); }
   .flow-node.picked { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
   .flow-node.dim { opacity: 0.35; }
+  .flow-node.empty { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent) !important;
+    color: var(--secondary-text-color) !important; filter: grayscale(1); opacity: 0.6; }
   .flow-name { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.2; }
   .flow-node b { font-size: 1.05rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
   .flow-node small { font-size: 0.68rem; line-height: 1.1; }

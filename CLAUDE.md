@@ -399,7 +399,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `data-sig`; a part that comes or goes draws the whole page.
 - `frontend/powerpilot-cards.js` — dashboard cards:
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
-  (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`), each a
+  (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`),
+  `powerpilot-price-card` (v0.65.1, `_priceCard`; `show_plan`, its own
+  60 / 15 min via `_resolution`, no service), each a
   subclass of the panel class (the panel module exports `PowerPilotPanel`,
   `STYLE`, `TEXT` and is imported with the panel's own `?v=&h=` query) that
   draws one card and wires it with `_wire`; `_range === "today"` cuts
