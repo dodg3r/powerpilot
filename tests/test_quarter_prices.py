@@ -236,3 +236,14 @@ def test_the_page_may_set_the_resolution():
     assert "SELECTS_OWN.includes(entityId)" in panel
     # v0.65.1: an energy statistics box with nothing through it is greyed.
     assert '${empty ? " empty" : ""}' in panel and ".flow-node.empty" in panel
+
+
+def test_a_finger_drag_reads_the_chart():
+    """v0.65.3: a touch pointer dragged along the chart moves the readout."""
+    from pathlib import Path
+
+    panel = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
+             / "powerpilot-panel.js").read_text(encoding="utf-8")
+    assert 'querySelectorAll(".np-chart").forEach' in panel
+    assert 'chart.addEventListener("pointermove", follow)' in panel
+    assert "touch-action: pan-y" in panel

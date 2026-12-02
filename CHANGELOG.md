@@ -3,6 +3,13 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.65.3
+- Price charts: drag a finger along the chart to read the columns (hour
+  or quarter), no need to lift and tap again. Touch pointers on
+  `.np-chart` follow the finger by its x position (`_wire`); the card's
+  `touch-action: pan-y` keeps vertical page scroll. The page, the price
+  card and the plan charts share it.
+
 ## v0.65.2
 - Dashboard cards follow the Home Assistant theme by default: the card
   background, text, secondary text, lines, corners, shadow, border, font

@@ -1862,18 +1862,45 @@ class PowerPilotPanel extends HTMLElement {
   _wire(devices) {
     // Tap a column to read its price and decision (touch has no hover).
     // Hovering with a mouse reads it too (v0.31.0).
+    const readCol = (node) => {
+      const data = this._cols;
+      const col = data && data.cols[Number(node.dataset.idx)];
+      if (!col || col.start === this._sel && node.classList.contains("sel")) return;
+      this._sel = col.start;
+      this.shadowRoot.querySelectorAll("[data-idx]").forEach((n) => n.classList.toggle("sel", n === node));
+      const out = this.shadowRoot.querySelector("[data-readout]");
+      if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
+    };
     this.shadowRoot.querySelectorAll("[data-idx]").forEach((node) => {
-      const read = () => {
-        const data = this._cols;
-        const col = data && data.cols[Number(node.dataset.idx)];
-        if (!col) return;
-        this._sel = col.start;
-        this.shadowRoot.querySelectorAll("[data-idx]").forEach((n) => n.classList.toggle("sel", n === node));
-        const out = this.shadowRoot.querySelector("[data-readout]");
-        if (out) out.innerHTML = this._readout(this._t(), col, data.unit);
+      node.addEventListener("click", () => readCol(node));
+      node.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") readCol(node); });
+    });
+    // v0.65.3: drag a finger along the chart to read the columns, no need
+    // to lift and tap again. The card keeps touch-action: pan-y, so an
+    // upward or downward swipe still scrolls the page (the browser then
+    // cancels the pointer).
+    this.shadowRoot.querySelectorAll(".np-chart").forEach((chart) => {
+      const cols = [...chart.querySelectorAll("[data-idx]")];
+      if (!cols.length) return;
+      let active = null;
+      const at = (x) => cols.find((n) => {
+        const r = n.getBoundingClientRect();
+        return x >= r.left && x < r.right;
+      });
+      const follow = (ev) => {
+        if (active !== ev.pointerId) return;
+        const node = at(ev.clientX);
+        if (node) readCol(node);
       };
-      node.addEventListener("click", read);
-      node.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") read(); });
+      const stop = (ev) => { if (active === ev.pointerId) active = null; };
+      chart.addEventListener("pointerdown", (ev) => {
+        if (ev.pointerType === "mouse") return;
+        active = ev.pointerId;
+        follow(ev);
+      });
+      chart.addEventListener("pointermove", follow);
+      chart.addEventListener("pointerup", stop);
+      chart.addEventListener("pointercancel", stop);
     });
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
       node.addEventListener("click", () => {
