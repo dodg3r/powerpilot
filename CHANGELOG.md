@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.65.1
+- The price chart's 15 min button only flickered: the page only sets its
+  own selects from a list (`_selectOption`), and the resolution select was
+  not on it. The list is now `SELECTS_OWN` (house picture, price chart
+  resolution, battery strategy, main mode) plus each device's selects.
+
 ## v0.65.0
 Quarter-hour prices: the price chart can show 15-minute prices, and the
 battery plan charges and discharges in an hour's cheapest and dearest

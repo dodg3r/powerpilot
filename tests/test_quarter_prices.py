@@ -221,3 +221,16 @@ def test_hour_meter_counts_each_quarter_at_its_price():
     assert done["import_kwh"] == 2.0
     assert abs(done["import_cost"] - 5.9) < 1e-6
     assert done["price"] == 3.1
+
+
+def test_the_page_may_set_the_resolution():
+    """v0.65.1: the page's own-select list holds the resolution select, so
+    a tap on 15 min is sent (it only flickered before)."""
+    from pathlib import Path
+    import re
+
+    panel = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
+             / "powerpilot-panel.js").read_text(encoding="utf-8")
+    own = re.search(r"const SELECTS_OWN = \[([^\]]*)\]", panel).group(1)
+    assert "RESOLUTION" in own and "HOUSE_STYLE" in own
+    assert "SELECTS_OWN.includes(entityId)" in panel

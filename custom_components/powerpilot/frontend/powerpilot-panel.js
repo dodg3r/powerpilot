@@ -1198,6 +1198,8 @@ const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
+// PowerPilot's own selects the page may set (besides each device's).
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE];
 const HOUSE_LAYOUTS = {
   gabled: {
     width: 430,
@@ -4687,7 +4689,9 @@ class PowerPilotPanel extends HTMLElement {
 
   // Only a device's own selects, only options they offer.
   async _selectOption(entityId, option) {
-    if (!this._hass || !(entityId === HOUSE_STYLE || entityId === STRATEGY || entityId === MAIN_MODE || this._isHpSetting(entityId, "select"))) return;
+    // Only PowerPilot's own selects (v0.65.1: the price chart's resolution
+    // was missing, so 15 min only flickered).
+    if (!this._hass || !(SELECTS_OWN.includes(entityId) || this._isHpSetting(entityId, "select"))) return;
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
