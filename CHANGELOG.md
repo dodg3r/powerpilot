@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.65.2
+- Dashboard cards follow the Home Assistant theme by default: the card
+  background, text, secondary text, lines, corners, shadow, border, font
+  and the accent (60 / 15 min, Details, the (i) when open) come from the
+  theme's variables (`--ha-card-background`, `--primary-text-color`,
+  `--primary-color`, `--ha-card-border-radius` …, read on the host as
+  `--ppx-*` before the shell sets its own). The data colours (charge,
+  solar, sell, energy boxes, device colours) stay. New editor setting
+  Appearance (`appearance`): Home Assistant theme (default, also for
+  existing cards) or PowerPilot design (`powerpilot`, the page's look as
+  before). The sidebar page keeps its own design.
+
 ## v0.65.1
 - The price chart's 15 min button only flickered: the page only sets its
   own selects from a list (`_selectOption`), and the resolution select was

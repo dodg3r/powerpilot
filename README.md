@@ -160,8 +160,12 @@ and search for **PowerPilot**:
 | PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
 | PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
 
-The cards are the PowerPilot page's own cards, so they look the same (light
-and dark follow Home Assistant's theme). Each has a visual editor: the
+The cards are the PowerPilot page's own cards. Since 0.65.2 they follow
+your Home Assistant theme by default (card background, text, lines, corners,
+shadow, border, font and the accent colour of buttons and links; the chart's
+data colours stay). Choose **Appearance: PowerPilot design** in a card's
+editor (`appearance: powerpilot`) to keep the PowerPilot page's own look.
+The PowerPilot page itself always keeps its design. Each has a visual editor: the
 device (for the heat pump and charge plan cards), the hours shown (today and
 tomorrow, or today only), an optional title and, for the energy statistics,
 the day arrows. In YAML:
@@ -171,6 +175,7 @@ type: custom:powerpilot-heat-pump-card
 device: heat_pump      # the device's slug; empty = the first heat pump
 range: today           # all (default) or today
 title: Heat pump       # optional
+appearance: powerpilot # optional: the PowerPilot design instead of the theme
 ```
 
 ```yaml
