@@ -158,6 +158,7 @@ and search for **PowerPilot**:
 | PowerPilot heat pump schedule | `custom:powerpilot-heat-pump-card` | A heat pump's schedule and Eco hours over the price |
 | PowerPilot charge plan | `custom:powerpilot-charge-plan-card` | An EV charger's charge plan over the price, with the car's level, target and ready time |
 | PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
+| PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
 
 The cards are the PowerPilot page's own cards, so they look the same (light
 and dark follow Home Assistant's theme). Each has a visual editor: the
@@ -172,6 +173,13 @@ range: today           # all (default) or today
 title: Heat pump       # optional
 ```
 
+```yaml
+type: custom:powerpilot-price-card
+show_plan: false       # prices only (default true: the battery plan's colours)
+resolution: quarter    # hour / quarter; empty = as on the PowerPilot page
+```
+
+The price card's 60 / 15 min buttons only change that card.
 The cards only show: settings and controls stay on the PowerPilot page.
 After an update, reload the browser page once to get the new cards.
 

@@ -2975,9 +2975,15 @@ class PowerPilotPanel extends HTMLElement {
     return Boolean(q && Array.isArray(q.buy) && q.buy.some((v) => this._hasPrice(v)));
   }
 
-  _quarterMode(price) {
+  // The chart's resolution: the select's (the dashboard price card keeps
+  // its own, v0.65.1).
+  _resolution() {
     const st = this._hass && this._hass.states[RESOLUTION];
-    return Boolean(st && st.state === "quarter" && this._hasQuarters(price));
+    return st ? st.state : "hour";
+  }
+
+  _quarterMode(price) {
+    return this._resolution() === "quarter" && this._hasQuarters(price);
   }
 
   _quarterStart(d) {

@@ -10,6 +10,12 @@ from these entries (in English).
   resolution, battery strategy, main mode) plus each device's selects.
 - Energy statistics: a box nothing went through in the period (0.00 kWh,
   e.g. Solar on a dark day) is greyed out (`flow-node.empty`).
+- New dashboard card `powerpilot-price-card` (PowerPilot price chart): the
+  Overview's price chart alone, today and tomorrow, day arrows, 60 / 15 min
+  and Details. Editor: the battery plan in the chart or prices only
+  (`show_plan`), the resolution shown first (`resolution`: as on the page,
+  hour, quarter), title. Its 60 / 15 min buttons are the card's own
+  (`_resolution`, `data-card-res`): display only, no service is called.
 
 ## v0.65.0
 Quarter-hour prices: the price chart can show 15-minute prices, and the

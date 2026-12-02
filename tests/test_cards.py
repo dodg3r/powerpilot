@@ -13,7 +13,8 @@ def test_cards_file_reuses_the_panel():
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
     panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
     assert "export { PowerPilotPanel" in panel
-    for tag in ("powerpilot-heat-pump-card", "powerpilot-charge-plan-card", "powerpilot-energy-card"):
+    for tag in ("powerpilot-heat-pump-card", "powerpilot-charge-plan-card", "powerpilot-energy-card",
+                "powerpilot-price-card"):
         assert f'"{tag}"' in cards
         assert f'"{tag}-editor"' in cards
     assert "window.customCards" in cards
