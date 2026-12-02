@@ -56,6 +56,9 @@ const CARD_TEXT = {
     title: "Title (optional)",
     titleHelp: "Empty: the device's name and the card's title.",
     dayNav: "Day arrows (browse back day by day)",
+    appearance: "Appearance",
+    appearanceTheme: "Home Assistant theme",
+    appearancePowerPilot: "PowerPilot design",
     displayOnly: "Display only. Settings and controls are on the PowerPilot page.",
   },
   sv: {
@@ -78,6 +81,9 @@ const CARD_TEXT = {
     title: "Rubrik (valfri)",
     titleHelp: "Tom: enhetens namn och kortets rubrik.",
     dayNav: "Dagpilar (bläddra bakåt dag för dag)",
+    appearance: "Utseende",
+    appearanceTheme: "Home Assistants tema",
+    appearancePowerPilot: "PowerPilot-design",
     displayOnly: "Bara visning. Inställningar och reglage finns på PowerPilot-sidan.",
   },
 };
@@ -105,6 +111,37 @@ const CARD_STYLE = `
   .shell.embed > .card { border: none; box-shadow: none; border-radius: inherit; }
   .shell.embed > .card > .muted:only-child { margin: 0; }
   .card-dev { color: var(--evsc-fg-mid); font-weight: 600; }
+  /* v0.65.2: the card follows the Home Assistant theme (the default; the
+     setting appearance: powerpilot keeps the page's design). The theme's
+     colours are taken on the host, before the shell sets its own. Card,
+     text, lines, corners, shadow, border, font and the accent follow the
+     theme; the data colours (charge, solar, sell, devices) stay. */
+  :host {
+    --ppx-fg: var(--primary-text-color, #1c1c1e);
+    --ppx-fg2: var(--secondary-text-color, #6b6b70);
+    --ppx-bg: var(--ha-card-background, var(--card-background-color, #fff));
+    --ppx-bg2: var(--secondary-background-color, rgba(127, 127, 127, 0.08));
+    --ppx-line: var(--divider-color, rgba(127, 127, 127, 0.2));
+    --ppx-accent: var(--primary-color, #03a9f4);
+    --ppx-radius: var(--ha-card-border-radius, 12px);
+    --ppx-shadow: var(--ha-card-box-shadow, none);
+    --ppx-border: var(--ha-card-border-width, 1px) solid var(--ha-card-border-color, var(--divider-color, rgba(127, 127, 127, 0.2)));
+    --ppx-font: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, var(--mdc-typography-font-family, Roboto, Noto, sans-serif)));
+  }
+  .shell.embed.ha {
+    --evsc-fg: var(--ppx-fg); --evsc-fg-mid: var(--ppx-fg2);
+    --evsc-fg-low: color-mix(in srgb, var(--ppx-fg2) 75%, transparent);
+    --evsc-solid: var(--ppx-bg); --evsc-surface: var(--ppx-bg2); --evsc-surface-strong: var(--ppx-bg2);
+    --evsc-stroke: var(--ppx-line); --evsc-stroke-strong: var(--ppx-line);
+    --evsc-font: var(--ppx-font);
+    background: var(--ppx-bg); color: var(--ppx-fg); font-family: var(--ppx-font); letter-spacing: normal;
+    border-radius: var(--ppx-radius); box-shadow: var(--ppx-shadow); border: var(--ppx-border);
+  }
+  .shell.embed.ha > .card { background: transparent; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  .shell.embed.ha .segmented button.on, .shell.embed.ha .card.xp-open .xp-btn {
+    background: var(--ppx-accent); border-color: var(--ppx-accent); color: var(--text-primary-color, #fff);
+    box-shadow: none; }
+  .shell.embed.ha .link, .shell.embed.ha .link-btn { color: var(--ppx-accent); }
 `;
 
 class PowerPilotCardBase extends PowerPilotPanel {
@@ -205,7 +242,7 @@ class PowerPilotCardBase extends PowerPilotPanel {
     this._drawnAt = Date.now();
     this.shadowRoot.innerHTML = `
       <style>${STYLE}${CARD_STYLE}</style>
-      <div class="shell embed${this._dark() ? " dark" : ""}">${body}</div>`;
+      <div class="shell embed${this._dark() ? " dark" : ""}${this._config.appearance === "powerpilot" ? "" : " ha"}">${body}</div>`;
     this._title(device);
     this._mountExplain(t);
     this._wire(devices);
@@ -377,6 +414,10 @@ class PowerPilotCardEditor extends HTMLElement {
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
+    fields.push(`<label>${c.appearance}<select data-key="appearance">
+      <option value=""${cfg.appearance !== "powerpilot" ? " selected" : ""}>${c.appearanceTheme}</option>
+      <option value="powerpilot"${cfg.appearance === "powerpilot" ? " selected" : ""}>${c.appearancePowerPilot}</option>
+    </select></label>`);
     fields.push(`<label>${c.title}<input type="text" data-key="title" value="${this._esc(cfg.title || "")}"><small>${c.titleHelp}</small></label>`);
     this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style>
       <div class="form">${fields.join("")}<small>${c.displayOnly}</small></div>`;

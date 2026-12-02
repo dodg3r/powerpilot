@@ -405,7 +405,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   subclass of the panel class (the panel module exports `PowerPilotPanel`,
   `STYLE`, `TEXT` and is imported with the panel's own `?v=&h=` query) that
   draws one card and wires it with `_wire`; `_range === "today"` cuts
-  `_planChart` to today. Visual editors (`…-card-editor`), `window.customCards`.
+  `_planChart` to today. v0.65.2: the cards follow the Home Assistant
+  theme (`.shell.embed.ha`, the theme's variables read on `:host` as
+  `--ppx-*`) unless `appearance: powerpilot`; the panel keeps its design. Visual editors (`…-card-editor`), `window.customCards`.
   Display only. `__init__._async_register_cards` loads the module on every
   frontend page with `frontend.add_extra_js_url` (`cards_url`), once per start
 - `lts_backfill.py` — pure: hours missing or short in the day log

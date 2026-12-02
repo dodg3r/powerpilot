@@ -30,3 +30,16 @@ def test_cards_url_and_version():
     assert url == f"/powerpilot_static/powerpilot-cards.js?v={VERSION}&h=abcd1234&c=0f0f0f0f"
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
     assert manifest["version"] == VERSION
+
+
+def test_cards_follow_the_theme_unless_asked():
+    """v0.65.2: the cards follow the Home Assistant theme by default; the
+    editor's appearance: powerpilot keeps the page's design."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    assert '.shell.embed.ha {' in cards and "--ppx-accent: var(--primary-color" in cards
+    assert 'this._config.appearance === "powerpilot" ? "" : " ha"' in cards
+    assert 'data-key="appearance"' in cards
+    assert "appearanceTheme" in cards and "Home Assistants tema" in cards
+    # The page itself keeps its design.
+    assert ".ha" not in panel.split("const STYLE")[1].split("`;")[0].replace(".shell.embed.ha", "")
