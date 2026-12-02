@@ -3519,7 +3519,9 @@ class PowerPilotPanel extends HTMLElement {
       const total = n.side === "s" ? totalL : totalR;
       const pct = !sel && n.h >= 96 && total > 0
         ? `<span class="flow-pct">${this._num((n.value / total) * 100, 2)}%</span>` : "";
-      const cls = `flow-node ${n.side === "s" ? "src" : "dst"} n-${n.key}${sel && n.id === sel.id ? " picked" : ""}${dim ? " dim" : ""}`;
+      // A box nothing went through is greyed out (v0.65.1).
+      const empty = n.value < EPS;
+      const cls = `flow-node ${n.side === "s" ? "src" : "dst"} n-${n.key}${sel && n.id === sel.id ? " picked" : ""}${dim ? " dim" : ""}${empty ? " empty" : ""}`;
       return `<div class="${cls}" data-flow-node="${n.id}" role="button" tabindex="0"
           style="top:${n.y.toFixed(1)}px;height:${n.h.toFixed(1)}px">
           <span class="flow-name">${this._esc(name(n.key))}</span>
@@ -6077,6 +6079,8 @@ const STYLE = `
   .flow-node.n-load { background: var(--pp-flow-load); }
   .flow-node.picked { border-color: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25); }
   .flow-node.dim { opacity: 0.35; }
+  .flow-node.empty { background: color-mix(in srgb, var(--primary-text-color) 12%, transparent) !important;
+    color: var(--secondary-text-color) !important; filter: grayscale(1); opacity: 0.6; }
   .flow-name { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; line-height: 1.2; }
   .flow-node b { font-size: 1.05rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; }
   .flow-node small { font-size: 0.68rem; line-height: 1.1; }

@@ -8,6 +8,8 @@ from these entries (in English).
   own selects from a list (`_selectOption`), and the resolution select was
   not on it. The list is now `SELECTS_OWN` (house picture, price chart
   resolution, battery strategy, main mode) plus each device's selects.
+- Energy statistics: a box nothing went through in the period (0.00 kWh,
+  e.g. Solar on a dark day) is greyed out (`flow-node.empty`).
 
 ## v0.65.0
 Quarter-hour prices: the price chart can show 15-minute prices, and the

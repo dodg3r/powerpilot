@@ -234,3 +234,5 @@ def test_the_page_may_set_the_resolution():
     own = re.search(r"const SELECTS_OWN = \[([^\]]*)\]", panel).group(1)
     assert "RESOLUTION" in own and "HOUSE_STYLE" in own
     assert "SELECTS_OWN.includes(entityId)" in panel
+    # v0.65.1: an energy statistics box with nothing through it is greyed.
+    assert '${empty ? " empty" : ""}' in panel and ".flow-node.empty" in panel
