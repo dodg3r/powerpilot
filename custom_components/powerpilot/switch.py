@@ -41,7 +41,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[SwitchEntity] = [DebugLogSwitch(hub, entry)]
+    entities: list[SwitchEntity] = [DebugLogSwitch(hub, entry), SimpleViewLockSwitch(entry)]
     # One switch per kind of notification, once phones are picked (v0.22.0).
     if hub.notify_services:
         entities += [NotifySwitch(hub, entry, event) for event in NOTIFY_EVENTS]
@@ -219,6 +219,45 @@ class DebugLogSwitch(SwitchEntity, RestoreEntity):
     async def async_will_remove_from_hass(self) -> None:
         # A reload turns it on again from the kept state.
         await self.hub.async_set_debug_log(False)
+
+
+class SimpleViewLockSwitch(SwitchEntity, RestoreEntity):
+    """Users who are not administrators always see the page's Simple view
+    (v0.66.0). Only the page reads it; the view itself (Simple / Advanced)
+    is kept per Home Assistant user in the frontend's user data. Off by
+    default."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Simple view for non-admin users"
+    _attr_icon = "mdi:account-lock-outline"
+
+    def __init__(self, entry: ConfigEntry) -> None:
+        self._attr_unique_id = f"{entry.entry_id}_simple_view_lock"
+        self.entity_id = f"switch.{DOMAIN}_simple_view_lock"
+        self._attr_is_on = False
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self._attr_is_on = True
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self._attr_is_on = False
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        self._attr_is_on = last is not None and last.state == "on"
+        self.async_write_ha_state()
 
 
 class NotifySwitch(SwitchEntity, RestoreEntity):

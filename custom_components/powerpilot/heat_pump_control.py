@@ -19,6 +19,7 @@ from .const import (
 from .heat_pump_power import (
     controls_eco,
     controls_onoff,
+    off_hours,
     entity_is_off,
     wants_off,
 )
@@ -63,11 +64,13 @@ class HeatPumpControlMixin:
             if settings is None:
                 continue
             if settings.mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL):
-                # v0.39.0: no Eco hours when the control type is on / off only.
+                # v0.39.0: no Eco hours when the control type is on / off only;
+                # v0.66.0: with Both, none in the hours the heat pump is off.
                 device.eco_plan = plan_eco(
                     hours, current_hour,
                     settings.eco_expensive and controls_eco(settings.control_type),
                     settings.eco_max_hours,
+                    off_hours(settings.control_type, device.plan.hours if device.plan else []),
                 )
             else:
                 device.eco_plan = EcoPlan(frozenset(), ECO_REASON_READ_MODE)

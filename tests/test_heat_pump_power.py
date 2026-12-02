@@ -12,6 +12,7 @@ from custom_components.powerpilot.heat_pump_power import (
     schedule_state,
     controls_onoff,
     entity_is_off,
+    off_hours,
     power_command,
     wants_off,
 )
@@ -153,3 +154,30 @@ def test_schedule_state_tells_eco_with_eco_only():
     assert schedule_state(CONTROL_ECO, None, True) is None
     assert schedule_state(CONTROL_ONOFF, "off", True) == "off"
     assert schedule_state(CONTROL_BOTH, "run", False) == "run"
+
+
+def test_off_hours_only_with_both():
+    """v0.66.0: with Both, the hours the schedule turns the heat pump off
+    get no Eco; an hour without a price is never off."""
+    from datetime import datetime, timedelta, timezone
+
+    from custom_components.powerpilot.heat_pump_eco import EcoHour, plan_eco
+
+    start = datetime(2026, 12, 2, 16, 0, tzinfo=timezone.utc)
+    rows = [
+        {"start": (start + timedelta(hours=i)).isoformat(), "run": run, "price": price}
+        for i, (run, price) in enumerate([(0.0, 3.0), (1.0, 2.5), (0.0, 2.0), (0.5, 1.0), (0.0, None)])
+    ]
+    assert off_hours(CONTROL_ECO, rows) == frozenset()
+    assert off_hours(CONTROL_ONOFF, rows) == frozenset()
+    off = off_hours(CONTROL_BOTH, rows)
+    assert off == {start, start + timedelta(hours=2)}
+    assert off_hours(CONTROL_BOTH, [{"start": "bad", "run": 0, "price": 1.0}]) == frozenset()
+
+    hours = [EcoHour(start + timedelta(hours=i), p) for i, p in enumerate([3.0, 2.5, 2.0, 1.0])]
+    # Without the off hours the dearest two are 16:00 and 17:00; the pump
+    # is off at 16:00, so Eco moves to the dearest hours it runs.
+    assert plan_eco(hours, start, True, 2).hours == {start, start + timedelta(hours=1)}
+    plan = plan_eco(hours, start, True, 2, off)
+    assert plan.hours == {start + timedelta(hours=1), start + timedelta(hours=3)}
+    assert not plan.now

@@ -141,10 +141,30 @@ PowerPilot adds its own page to the sidebar:
   for solar its forecast and self-use. With more than three devices there is one
   **Devices** tab with a dropdown instead. Solar and the battery are drawn
   in the house view only when they exist.
-- **Settings**: only what spans devices (house picture, battery covers EV,
-  debug log).
+- **Settings**: only what spans devices (view, house picture, battery covers
+  EV, notifications, debug log).
 
 Only what you map is shown.
+
+### Simple and Advanced view (0.66)
+
+Settings → **View** picks **Simple** or **Advanced**, kept per Home
+Assistant user (in the frontend's user data, so it follows the user to
+every browser and phone). Without a choice, administrators see Advanced and
+everyone else Simple.
+
+- **Simple**: the house with its live flows, the price chart with "cheap
+  now / normal price now / expensive now" and the next cheap hour (today and
+  tomorrow, 60 min), one plain line per device ("Charges from 01:00, ready
+  about 05:00", "Running normally · Eco 17–19", "55 % · Discharging") with
+  its automation on / off switch, and in Manual each charger's Stop / Boost
+  / Force. No device tabs, no details, no explanations; the Settings tab
+  holds only the view.
+- **Advanced**: everything, as before.
+
+An administrator can turn on **Simple view for users who are not
+administrators** (`switch.powerpilot_simple_view_lock`): those users then
+always see Simple, without the on / off switches and the Settings tab.
 
 ## Dashboard cards
 
@@ -176,7 +196,12 @@ device: heat_pump      # the device's slug; empty = the first heat pump
 range: today           # all (default) or today
 title: Heat pump       # optional
 appearance: powerpilot # optional: the PowerPilot design instead of the theme
+view: simple           # optional (0.66): simple / advanced; empty = follow the user's view
 ```
+
+Every card follows the user's Simple / Advanced view unless **View** in its
+editor says otherwise: a family dashboard can use `view: simple` (no
+explanations, no details, no 15 min, no past days).
 
 ```yaml
 type: custom:powerpilot-price-card

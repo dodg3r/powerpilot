@@ -3,6 +3,32 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.66.0
+- Simple and Advanced view. Settings → View (`_viewCard`) picks Simple or
+  Advanced per Home Assistant user, kept in the frontend's user data
+  (`frontend/get_user_data` / `set_user_data`, key `powerpilot_view`; a
+  copy per user in the browser, `powerpilot-view-<user>`). Without a
+  choice administrators see Advanced, other users Simple. Simple: the
+  house view, the price chart (60 min, today / tomorrow, no details) with
+  cheap / normal / expensive now in words and the next cheap hour
+  (`_priceLevelLine`), one plain line per device (`_plainLine`) with the
+  automation on / off (`_simpleDevicesCard`), the Manual card in Manual;
+  no device tabs, no explanations (i), the Settings tab with the view only.
+  New `switch.powerpilot_simple_view_lock` (PowerPilot's own setting,
+  restored, off by default): users who are not administrators always see
+  Simple, without on / off switches or the Settings tab; only
+  administrators see and change it. Dashboard cards get View in their
+  editor (`view: simple / advanced`, empty = follow the user).
+- Heat pump with the control type Both: Eco is only planned in the hours
+  the heat pump runs, never in the hours the schedule turns it off
+  (`heat_pump_power.off_hours`, `plan_eco(off_hours=)`); the dearest run
+  hours get the Eco instead.
+- Price chart 15 min: the whole chart was purple. The stepped line and its
+  fill are neutral now, like the hour bars; the cheapest third of the
+  quarters from now on is purple (as the cheap hours, `level` in
+  `_quarterFrame`), or with the battery plan each quarter's action colour
+  (charge / solar / discharge / sell), like the 60 min bars.
+
 ## v0.65.3
 - Price charts: drag a finger along the chart to read the columns (hour
   or quarter), no need to lift and tap again. Touch pointers on

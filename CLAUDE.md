@@ -29,7 +29,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
   `switch.powerpilot_debug_log`, `switch.powerpilot_notify_<event>`,
-  `switch.py`) are not
+  `switch.powerpilot_simple_view_lock`, `switch.py`) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -42,8 +42,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the main mode PowerPilot AI / Manual at the top and, in Manual, each EV
   charger's Stop / Boost / Force (v0.44.0, the user's exception). The
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
-  tab holds only what spans devices (battery strategy, house picture,
+  tab holds only what spans devices (view, battery strategy, house picture,
   battery covers EV, notifications, debug log).
+- Simple / Advanced view (v0.66.0): per Home Assistant user (frontend user
+  data `powerpilot_view`; no choice = Advanced for admins, Simple else).
+  Simple: house, price chart (60 min, cheap / expensive now in words), one
+  plain line per device with its automation on / off, Manual's charger
+  buttons; Settings holds only the view. `switch.powerpilot_simple_view_lock`
+  holds non-admins on Simple without on / off switches. A new page part
+  belongs to Advanced unless it is plain enough for the family.
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
   the price sensor (needed for the price chart) and optionally the grid /
   main fuse meter; solar panels, the home battery and everything else are
@@ -284,7 +291,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `covered` is judged on the use before the cut
 - `heat_pump_power.py` — pure: what heat pump Control controls
   (`control_type`: `eco` default / `onoff` / `both`, `controls_eco`,
-  `controls_onoff`) and on / off by the schedule: `wants_off` (the
+  `controls_onoff`; with `both` no Eco in the hours the schedule turns
+  it off, `off_hours` → `plan_eco(off_hours=)`, v0.66.0) and on / off by
+  the schedule: `wants_off` (the
   schedule says off and the hour has a price), `power_command` (switch /
   input_boolean, climate HVAC mode off and back), `PowerControl`
   (`EcoControl` with off in the place of Eco: confirm, retries, hand
@@ -386,7 +395,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (Overview), `_priceDayCard` (a past day) and `_planChart` (heat pump and
   charge plan, the dashboard cards). The Overview's 15 min view (v0.65.0,
   `_quarterMode`, `_quarterFrame`: each quarter with its hour's column in
-  `hour`, `_quarterLine`: the stepped line, `np-qstrip`: the plan per
+  `hour` and its `level` (cheapest third ahead), `_quarterLine`: the
+  stepped line, neutral, cheap / plan colours per quarter (v0.66.0), `np-qstrip`: the plan per
   quarter, `_resolutionToggle`); the level line and the device rows stay
   per hour.
   Redraws: every PowerPilot setting entity (`_settingIds`) and

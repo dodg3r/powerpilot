@@ -9,7 +9,8 @@ Pure, no Home Assistant. A heat pump has two kinds of Control, picked with
 - ``onoff``: only on / off. The heat pump is turned off outside its run
   hours (the schedule: the day's cheapest hours on Auto, the week on
   Manual) and turned on again when a run hour comes.
-- ``both``: Eco and on / off, each on its own.
+- ``both``: Eco and on / off. Eco is only planned in the hours the heat
+  pump runs (v0.66.0, ``off_hours``): a heat pump that is off has no Eco.
 
 On / off switches only the entity the user picked from the heat pump's own
 integration (``heat_pump_power_control``: a switch / input_boolean, or a
@@ -23,6 +24,8 @@ periods. It never turns the heat pump off while the hour now has no known
 price (no schedule to go by).
 """
 from __future__ import annotations
+
+from datetime import datetime
 
 from .heat_pump import _norm
 from .heat_pump_eco import EcoControl
@@ -53,6 +56,25 @@ def wants_off(plan_state: str | None, price_known: bool) -> bool:
     this hour, and the hour has a known price (else there is no schedule
     to go by and the heat pump stays on)."""
     return bool(price_known and plan_state == "off")
+
+
+def off_hours(control_type: str | None, rows: list[dict]) -> frozenset[datetime]:
+    """The hours the schedule turns the heat pump off, where Eco is not
+    planned (v0.66.0). Only with the control type Both: with Eco only the
+    heat pump runs every hour, with on / off only there is no Eco. An hour
+    without a known price is never off (``wants_off``)."""
+    if not (controls_onoff(control_type) and controls_eco(control_type)):
+        return frozenset()
+    out: set[datetime] = set()
+    for row in rows or []:
+        if row.get("price") is None or float(row.get("run") or 0) > 0:
+            continue
+        start = row.get("start")
+        try:
+            out.add(start if isinstance(start, datetime) else datetime.fromisoformat(start))
+        except (TypeError, ValueError):
+            continue
+    return frozenset(out)
 
 
 def schedule_state(
