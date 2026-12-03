@@ -579,12 +579,6 @@
           "profit": "Profit Max",
           "inverter": "Växelriktarens AI"
         }
-      },
-      "main_mode": {
-        "state": {
-          "ai": "PowerPilot AI",
-          "manual": "Manuell"
-        }
       }
     },
     "sensor": {

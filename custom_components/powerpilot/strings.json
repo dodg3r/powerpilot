@@ -579,12 +579,6 @@
           "profit": "Profit Max",
           "inverter": "Inverter's own AI"
         }
-      },
-      "main_mode": {
-        "state": {
-          "ai": "PowerPilot AI",
-          "manual": "Manual"
-        }
       }
     },
     "sensor": {

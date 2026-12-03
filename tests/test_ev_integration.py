@@ -704,3 +704,26 @@ async def test_old_force_and_boost_schedule_entities_are_gone(hass):
     plan = hass.states.get(PLAN).attributes
     for key in ("force", "force_auto_off", "boost_schedule", "scheduled_boost"):
         assert key not in plan
+
+
+async def test_main_mode_select_is_removed(hass):
+    """v0.73.0: the main mode PowerPilot AI / Manual is gone; a leftover
+    registry entry is removed at setup."""
+    from homeassistant.helpers import entity_registry as er
+
+    hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_HP_RUNNING: None, CONF_GRID_POWER: "sensor.grid"},
+    )
+    entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = f"{entry.entry_id}_main_mode"
+    registry.async_get_or_create(
+        "select", DOMAIN, old, config_entry=entry,
+        suggested_object_id="powerpilot_main_mode",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get("select.powerpilot_main_mode") is None
+    assert registry.async_get_entity_id("select", DOMAIN, old) is None

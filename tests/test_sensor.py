@@ -469,37 +469,21 @@ async def test_battery_strategy_select(hass):
         assert "battery_export_kwh" in h
 
 
-async def test_main_mode_pauses_the_battery_plan(hass):
-    """v0.44.0: PowerPilot AI by default; Manual gives no battery plan and
-    keeps the strategy; the inverter's own AI is Read since v0.69.0."""
+async def test_no_main_mode_and_inverter_ai_is_read(hass):
+    """v0.73.0: the main mode PowerPilot AI / Manual is gone, PowerPilot
+    always plans; the inverter's own AI is Read since v0.69.0."""
     entry = await _setup_planner(hass)
     await _shadow(hass)
-    main = hass.states.get("select.powerpilot_main_mode")
-    assert main.state == "ai"
-    assert main.attributes["options"] == ["ai", "manual"]
+    assert hass.states.get("select.powerpilot_main_mode") is None
     assert "inverter" in hass.states.get("select.powerpilot_battery_strategy").attributes["options"]
     await hass.services.async_call(
         "select", "select_option",
         {"entity_id": "select.powerpilot_battery_strategy", "option": "profit"},
         blocking=True,
     )
-    await hass.services.async_call(
-        "select", "select_option",
-        {"entity_id": "select.powerpilot_main_mode", "option": "manual"},
-        blocking=True,
-    )
     await hass.async_block_till_done()
     plan = hass.states.get("sensor.powerpilot_battery_plan")
-    assert plan.attributes["reason"] == "manual"
-    assert plan.attributes["main_mode"] == "manual"
-    assert plan.attributes["hours"] == []
-    await hass.services.async_call(
-        "select", "select_option",
-        {"entity_id": "select.powerpilot_main_mode", "option": "ai"},
-        blocking=True,
-    )
-    await hass.async_block_till_done()
-    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert "main_mode" not in plan.attributes
     assert plan.attributes["strategy"] == "profit"
     assert plan.attributes["hours"]
     await hass.services.async_call(

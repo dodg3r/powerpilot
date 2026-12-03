@@ -46,10 +46,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   run. The Overview shows only whole-house results (flows, price chart,
   when each device is planned to run); its only controls are the
   automation on / off switches per device (v0.20.0, the user's exception),
-  the main mode PowerPilot AI / Manual at the top, in Manual each EV
-  charger's Stop / Force charging (v0.44.0, the user's exception) and each
-  EV charger's card with Force charging, its current and target (v0.72.0,
-  the user's exception; no strategy line on the Overview since v0.72.0). The
+  and each EV charger's card with Force charging, its current and target
+  (v0.72.0, the user's exception; no strategy line on the Overview since
+  v0.72.0). The main mode PowerPilot AI / Manual and Manual's charger
+  buttons are gone (v0.73.0): PowerPilot always plans; Stop charging is on
+  the charger's tab. The
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
   tab holds only what spans devices (view, battery strategy, house picture,
   battery covers EV, notifications, debug log, delete history (v0.68.0,
@@ -58,7 +59,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   data `powerpilot_view`; no choice = Advanced for admins, Simple else).
   Simple: house, each EV charger's card, price chart (60 min, cheap /
   expensive now in words), one plain line per device with its automation
-  on / off, Manual's charger buttons; Settings holds only the view. `switch.powerpilot_simple_view_lock`
+  on / off; Settings holds only the view. `switch.powerpilot_simple_view_lock`
   holds non-admins on Simple without on / off switches. A new page part
   belongs to Advanced unless it is plain enough for the family.
 - Modular (v0.13.0): nothing needs solar or a battery. The base setup is
@@ -427,10 +428,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
   no build step). The house view is a drawn SVG house with
-  animated flows (only the devices that exist) and the Overview has
-  "Bought and sold" (`grid_today`, `GridDay` in `solar_surplus.py`). House
+  animated flows (only the devices that exist) and the Overview's
+  Energy statistics card has the day's cost tiles on top (v0.73.0,
+  `_costTiles`, was the card "Bought and sold": `grid_today`, `GridDay` in
+  `solar_surplus.py`; one day picker). House
   styles are `HOUSE_LAYOUTS` (where each part sits and where its
-  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). v0.72.0: the 3D house (`iso`, default; `HOUSE_LAYOUTS.iso` from `isoPt` / `isoPath`, `_isoCard`, `_isoArt`, `_isoCar`, label boxes `_isoChip` / `_isoChargerChip`) and a card per EV charger under the house (`_chargerCard`, `_chargerInfo`, `_nextCharge`; Force charging = the charger's `boost` switch and numbers). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). v0.72.0: the 3D house (`iso`, default; `HOUSE_LAYOUTS.iso` from `isoPt` / `isoPath`, `_isoCard`, `_isoArt`, `_isoCar`, label boxes `_isoChip` / `_isoChargerChip`; v0.73.0: heading = buy price and the sell price under it, no level word) and a card per EV charger under the house (`_chargerCard`, `_chargerInfo`, `_nextCharge`; Force charging = the charger's `boost` switch and numbers; v0.73.0 mode badge `_chargeBadge`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
@@ -457,8 +460,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the layout draw at once; live values (`_liveIds`, only what the open tab
   shows) at most every `LIVE_MS` (5 s). Add a new setting entity's id to
   `_settingIds`, or a tap on it shows late. The page
-  subscribes to `powerpilot/live` and the house view and "Bought and sold"
-  are live cards (`data-live-card`): each live message builds them again
+  subscribes to `powerpilot/live` and the house view is a live card (`data-live-card`): each live message builds them again
   and swaps only the changed `data-part`s (`_patchLive`), a flow by its
   `data-sig`; a part that comes or goes draws the whole page.
 - `frontend/powerpilot-cards.js` — dashboard cards:

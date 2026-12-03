@@ -642,22 +642,9 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
 
     @property
     def main_mode(self) -> str:
-        """PowerPilot AI / Manual (v0.44.0)."""
+        """Always PowerPilot AI since v0.73.0 (the main mode AI / Manual of
+        v0.44.0 is gone); the planner keeps its Manual for its tests."""
         return self._main_mode
-
-    @callback
-    def set_main_mode(self, main_mode: str) -> None:
-        """The main mode changed (select entity): plan again at once."""
-        from .planner import MAIN_MODES
-
-        if main_mode not in MAIN_MODES:
-            return
-        changed = main_mode != self._main_mode
-        self._main_mode = main_mode
-        if self.planner is not None and self.planner.set_main_mode(main_mode):
-            changed = True
-        if changed:
-            self.refresh()
 
     @property
     def battery_strategy(self) -> str | None:

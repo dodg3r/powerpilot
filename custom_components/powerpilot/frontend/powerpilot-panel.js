@@ -83,7 +83,6 @@ const MODE = "select.powerpilot_battery_mode";
 // The battery strategy (v0.43.0): Self-use First / Balanced Energy / Profit Max.
 const STRATEGY = "select.powerpilot_battery_strategy";
 // The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
-const MAIN_MODE = "select.powerpilot_main_mode";
 // The inverter profile in use (v0.69.0): the user's own name for the mode
 // the inverter's AI runs, and the PowerPilot strategy it is compared with.
 const PROFILE = "select.powerpilot_inverter_profile";
@@ -202,15 +201,6 @@ const TEXT = {
     aiNote: "How PowerPilot AI plans the home battery. It applies to the whole system, since the inverter usually runs both the solar panels and the battery.",
     strategyNow: "Strategy",
     strategyChange: "Change under Settings",
-    mainTitle: "Main mode",
-    mainModes: { ai: "PowerPilot AI", manual: "Manual" },
-    mainNotes: {
-      ai: "PowerPilot AI plans the house: the home battery by the strategy, EV charging and heat pumps by price.",
-      manual: "Manual: you steer yourself. PowerPilot makes no battery plan and shows the controls below. Devices keep their own mode; the AI settings are kept for when you pick PowerPilot AI again.",
-    },
-    manualTitle: "Manual controls",
-    manualNone: "No EV chargers to steer. Turn devices' automation on or off below.",
-    manualBattery: "Manual: no battery plan.",
     batterySold: "Battery sells {kwh} kWh",
     house: "House",
     solar: "Solar",
@@ -278,18 +268,6 @@ const TEXT = {
       noData: "No energy data for this day yet.",
       note: "Where the day's energy came from (left) and where it went (right). The meters only say how much the solar panels made, the battery charged and discharged and the house bought and sold, so PowerPilot splits every 5 minutes: the house takes solar first, then the battery, then the grid; the battery charges from solar's leftover, then from the grid; what is sold is solar's leftover first, then the battery's. Hours from before this version or from Home Assistant's statistics are split per hour. Tap a box to see where its energy went; tap it again to go back.",
     },
-    gridValue: {
-      title: "Bought and sold",
-      boughtNow: "Buying now",
-      soldNow: "Selling now",
-      boughtToday: "Bought today",
-      soldToday: "Sold today",
-      priceNow: "Now: buy {buy} · sell {sell}",
-      note: "Bought power costs the buy price (spot with VAT, markup, grid fee and tax); sold power earns the sell price (spot + grid benefit). The meter cannot tell whether the sun or the battery sells, so sales are shown for the whole house. The price parts are set under Configure → Prices.",
-      sourceMeter: "Today counted from the grid's energy meters.",
-      sourcePower: "Today counted from the grid power. Pick the grid's energy meters under Configure for exact figures that also survive restarts.",
-      sourceMixed: "Today counted partly from an energy meter and partly from the grid power.",
-    },
     day: {
       today: "Today",
       yesterday: "Yesterday",
@@ -310,6 +288,12 @@ const TEXT = {
       noteLog: "From PowerPilot's day log.",
       noteStats: "Estimated from Home Assistant's hourly statistics.",
       noteMixed: "From PowerPilot's day log; other hours estimated from Home Assistant's hourly statistics.",
+    },
+    cost: {
+      cost: "Cost",
+      costSub: "bought {bought} · sold {sold}",
+      paid: "Average price paid",
+      saved: "Battery saved",
     },
     systemTitle: "Whole system",
     notify: {
@@ -443,8 +427,8 @@ const TEXT = {
     iso: {
       title: "The house now",
       waiting: "Waiting",
-      in: "in",
-      out: "out",
+      in: "charging",
+      out: "discharging",
       car: "car {soc} %",
       today: "Today {kwh} kWh",
       next: "Next: {when}",
@@ -460,6 +444,17 @@ const TEXT = {
       current: "Current",
       targetLabel: "Target",
       needsControl: "Charges only when the charger's mode is Control.",
+      sell: "Sell price",
+      badge: {
+        force: "Force charging",
+        plan: "Charge plan {when}",
+        byPlan: "Charging by plan",
+        solar: "Solar",
+        stopped: "Stopped",
+        read: "Automation off",
+        prices: "Waiting for prices",
+        off: "Charging: Off",
+      },
     },
     price: "Electricity price",
     now: "Now",
@@ -861,15 +856,6 @@ const TEXT = {
     aiNote: "Hur PowerPilot AI planerar hemmabatteriet. Det gäller hela systemet, eftersom växelriktaren oftast sköter både solpanelerna och batteriet.",
     strategyNow: "Strategi",
     strategyChange: "Ändra under Inställningar",
-    mainTitle: "Huvudläge",
-    mainModes: { ai: "PowerPilot AI", manual: "Manuell" },
-    mainNotes: {
-      ai: "PowerPilot AI planerar huset: hemmabatteriet efter strategin, elbilsladdning och värmepumpar efter priset.",
-      manual: "Manuell: du styr själv. PowerPilot gör ingen batteriplan och visar reglagen nedan. Enheterna behåller sina egna lägen, och AI-inställningarna sparas till när du väljer PowerPilot AI igen.",
-    },
-    manualTitle: "Manuell styrning",
-    manualNone: "Inga elbilsladdare att styra. Slå på eller av enheternas automation nedan.",
-    manualBattery: "Manuell: ingen batteriplan.",
     batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
     solar: "Sol",
@@ -937,18 +923,6 @@ const TEXT = {
       noData: "Ingen energidata för den här dagen än.",
       note: "Varifrån dagens energi kom (vänster) och vart den tog vägen (höger). Mätarna säger bara hur mycket solpanelerna gav, hur mycket hemmabatteriet laddade och laddade ur och hur mycket huset köpte och sålde, så PowerPilot fördelar var 5:e minut: huset tar solen först, sedan batteriet, sedan nätet; batteriet laddas av det solen har över, sedan från nätet; det som säljs är först solens överskott, sedan batteriets. Timmar från före den här versionen eller från Home Assistants statistik fördelas per timme. Tryck på en ruta för att se vart dess energi tog vägen; tryck igen för att gå tillbaka.",
     },
-    gridValue: {
-      title: "Köpt och sålt",
-      boughtNow: "Köper nu",
-      soldNow: "Säljer nu",
-      boughtToday: "Köpt i dag",
-      soldToday: "Sålt i dag",
-      priceNow: "Nu: köpa {buy} · sälja {sell}",
-      note: "Köpt el kostar köppriset (spotpris med moms, påslag, nätavgift och skatt); såld el ger säljpriset (spotpris + nätnytta). Mätaren kan inte avgöra om det är solen eller batteriet som säljer, så försäljningen visas för hela huset. Prisdelarna ställs in under Konfigurera → Priser.",
-      sourceMeter: "I dag räknat från nätets energimätare.",
-      sourcePower: "I dag räknat från nätets effekt. Välj nätets energimätare under Konfigurera för exakta värden som även klarar omstarter.",
-      sourceMixed: "I dag räknat delvis från en energimätare och delvis från nätets effekt.",
-    },
     day: {
       today: "I dag",
       yesterday: "I går",
@@ -969,6 +943,12 @@ const TEXT = {
       noteLog: "Från PowerPilots dagslogg.",
       noteStats: "Uppskattat ur Home Assistants timstatistik.",
       noteMixed: "Från PowerPilots dagslogg; övriga timmar uppskattade ur Home Assistants timstatistik.",
+    },
+    cost: {
+      cost: "Kostnad",
+      costSub: "köpt {bought} · sålt {sold}",
+      paid: "Snittpris köpt el",
+      saved: "Batteriet sparade",
     },
     systemTitle: "Hela systemet",
     notify: {
@@ -1099,8 +1079,8 @@ const TEXT = {
     iso: {
       title: "Huset nu",
       waiting: "Väntar",
-      in: "in",
-      out: "ur",
+      in: "laddar",
+      out: "laddar ur",
       car: "bil {soc} %",
       today: "Idag {kwh} kWh",
       next: "Nästa: {when}",
@@ -1116,6 +1096,17 @@ const TEXT = {
       current: "Ström",
       targetLabel: "Mål",
       needsControl: "Laddar bara när laddboxens läge är Styr.",
+      sell: "Säljpris",
+      badge: {
+        force: "Tvinga laddning",
+        plan: "Laddplan {when}",
+        byPlan: "Laddar enligt plan",
+        solar: "Sol",
+        stopped: "Stoppad",
+        read: "Automatik av",
+        prices: "Väntar på priser",
+        off: "Laddning: Av",
+      },
     },
     price: "Elpris",
     now: "Nu",
@@ -1468,7 +1459,7 @@ const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
 // PowerPilot's own selects the page may set (besides each device's).
-const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE, PROFILE];
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
 // Simple / Advanced view (v0.66.0): kept per Home Assistant user in the
 // frontend's user data (frontend/set_user_data), with a copy per user in
 // the browser so the first draw is right. Without a choice, administrators
@@ -1643,7 +1634,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, MAIN_MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
+      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -1764,7 +1755,6 @@ class PowerPilotPanel extends HTMLElement {
 
   _liveCardHtml(name, t, devices) {
     if (name === "house") return this._houseCard(t, this._hass.states[HOUSE], devices);
-    if (name === "grid") return this._gridValueCard(t);
     return "";
   }
 
@@ -2343,20 +2333,16 @@ class PowerPilotPanel extends HTMLElement {
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}
           ${this._priceCard(t, price, plan)}
-          ${this._manual() ? this._manualCard(t, devices) : ""}
           ${this._simpleDevicesCard(t, devices)}`;
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
-      // The main mode on top (v0.44.0); Manual adds the hands-on controls.
+      // The main mode AI / Manual is gone since v0.73.0.
       body = `
-          ${this._mainModeCard(t)}
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}
-          ${this._day ? this._gridDayCard(t) : this._gridValueCard(t)}
-          ${this._flowCard(t)}
+          ${this._flowCard(t, true, true)}
           ${this._fuseCard(t)}
-          ${this._manual() ? this._manualCard(t, devices) : ""}
           ${this._autoCard(t, devices)}
           ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
@@ -2783,17 +2769,16 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  // "1,12 SEK/kWh · Cheap now" for the 3D house's heading.
+  // The 3D house's heading (v0.73.0): the buy price now and the sell
+  // price under it; no cheap / expensive word (it is relative to the day).
   _isoPrice(t) {
     const price = this._hass.states[PRICE];
     if (!price || !this._hasPrice(price.state)) return "";
-    const unit = price.attributes.unit_of_measurement || "";
-    const hours = Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
-    const hour = new Date();
-    hour.setMinutes(0, 0, 0);
-    const now = hours.find((h) => new Date(h.start).getTime() === hour.getTime());
-    const level = now && t.priceNow[now.level] ? now.level : null;
-    return `${t.price} <b class="${level ? `lvl-${level}` : ""}">${this._num(Number(price.state), 2)}</b> ${this._esc(unit)}${level ? ` · ${t.priceNow[level]}` : ""}`;
+    const unit = this._esc(price.attributes.unit_of_measurement || "");
+    const house = this._hass.states[HOUSE];
+    const sell = house && house.attributes.export_price;
+    return `<span>${t.price} <b>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
+      this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}`;
   }
 
   // Text width in the picture, roughly (no layout pass for SVG text).
@@ -3071,6 +3056,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="cc-head">
           <div><div class="cc-name" style="color:${color}">${this._esc(d.name)}</div>
             <div class="cc-power">${this._power(info.power_w)}</div></div>
+          ${this._chargeBadge(t, d, info, color)}
           <span class="cc-status${tone ? "" : " plain"}" ${tone ? `style="color:${tone};border-color:${tone}"` : ""}><i></i>${this._esc(info.word)}</span>
         </div>
         ${soc}
@@ -3094,6 +3080,26 @@ class PowerPilotPanel extends HTMLElement {
             ${mode && mode.state !== "control" ? `<p class="muted small">${t.iso.needsControl}</p>` : ""}
           </div>` : ""}
       </div>`;
+  }
+
+  // The charger card's mode badge (v0.73.0): what decides the charging
+  // now, from the charge plan; grey "Charging: Off" when nothing does.
+  _chargeBadge(t, d, info, color) {
+    const b = t.iso.badge;
+    const plan = this._hass.states[this._chargePlanId(d)];
+    const pa = plan ? plan.attributes : {};
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const reason = pa.reason;
+    let text = b.off;
+    let tone = "";
+    if (pa.stop || reason === "stopped") [text, tone] = [b.stopped, "var(--pp-miss)"];
+    else if ((mode && mode.state === "read") || reason === "read_mode") text = b.read;
+    else if (pa.boost || reason === "boost") [text, tone] = [b.force, color];
+    else if (reason === "solar_surplus") [text, tone] = [b.solar, "var(--pp-flow-solar)"];
+    else if (info.next && info.next.start <= Date.now()) [text, tone] = [b.byPlan, color];
+    else if (info.next) [text, tone] = [b.plan.replace("{when}", info.next.when), color];
+    else if (reason === "waiting_for_prices" || reason === "no_prices") text = b.prices;
+    return `<span class="cc-badge${tone ? "" : " plain"}"${tone ? ` style="--cb:${tone}"` : ""}>${this._esc(text)}</span>`;
   }
 
   _chargerCards(t, devices) {
@@ -4410,6 +4416,51 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  // The Overview's cost tiles (v0.73.0) for today or the picked day: the
+  // net cost (bought less sold, both under it), the average price paid
+  // for bought power and, with a home battery, what it saved.
+  _costTiles(t, house) {
+    const c = t.cost;
+    const a = house.attributes;
+    let bought;
+    let sold;
+    let kwh;
+    let saved = null;
+    let unit;
+    if (this._day) {
+      const { msg, data } = this._dayState(t);
+      if (msg || !data) return "";
+      const tot = data.totals || {};
+      ({ import_cost: bought, export_value: sold, import_kwh: kwh, saving_actual: saved } = tot);
+      unit = data.unit || "";
+    } else {
+      const today = a.grid_today || {};
+      ({ import_cost: bought, export_value: sold, import_kwh: kwh } = today);
+      const price = this._hass.states[PRICE];
+      unit = (price && price.attributes.unit_of_measurement) || "";
+      const plan = this._hass.states[PLAN];
+      const days = plan && Array.isArray(plan.attributes.days) ? plan.attributes.days : [];
+      const entry = days.find((d) => d && d.date === this._isoDay(new Date()));
+      saved = entry ? entry.actual : null;
+    }
+    if (!this._hasPrice(bought) && !this._hasPrice(sold)) return "";
+    const raw = unit.split("/")[0] || "";
+    const money = raw === "SEK" && t === TEXT.sv ? "kr" : raw;
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${this._esc(money)}` : ""}` : "–");
+    const num = (v) => (this._hasPrice(v) ? this._num(Number(v), 2) : "–");
+    const net = this._hasPrice(bought) ? Number(bought) - (Number(sold) || 0) : null;
+    const paid = this._hasPrice(bought) && Number(kwh) > 0 ? Number(bought) / Number(kwh) : null;
+    const tiles = [
+      [c.cost, kr(net), c.costSub.replace("{bought}", num(bought)).replace("{sold}", kr(sold))],
+      [c.paid, paid === null ? "–" : `${this._num(paid, 2)}`, this._esc(unit)],
+    ];
+    if (a.has_battery) tiles.push([c.saved, kr(saved), ""]);
+    return `
+      <div class="tiles cost-tiles" style="grid-template-columns:repeat(${tiles.length}, minmax(0, 1fr))">
+        ${tiles.map(([label, value, sub]) => `<div class="tile"><span>${label}</span><b>${value}</b>${sub ? `<small>${sub}</small>` : ""}</div>`).join("")}
+      </div>`;
+  }
+
   // Energy statistics (v0.46.0): a Sankey of where the day's energy came
   // from (solar, battery, grid) and where it went (battery, house, grid),
   // like the inverter apps. The split is estimated per 5 minutes
@@ -4417,7 +4468,9 @@ class PowerPilotPanel extends HTMLElement {
   // view. Only boxes with energy are drawn, so a house without solar or a
   // battery gets only what it has.
   // ``nav`` (v0.53.0, the dashboard card): the day arrows also on today.
-  _flowCard(t, nav = false) {
+  // ``money`` (v0.73.0, the Overview): the day's cost tiles on top (was
+  // the card "Bought and sold"), one day picker for both.
+  _flowCard(t, nav = false, money = false) {
     const house = this._hass.states[HOUSE];
     if (!house || !house.attributes.has_grid) return "";
     const f = t.flow;
@@ -4436,7 +4489,8 @@ class PowerPilotPanel extends HTMLElement {
     const head = `
       <div class="flow-head"><h2>${f.title}</h2>
         ${dataText ? `<span class="flow-sub">${f.estimated} · ${dataText}</span>` : ""}</div>
-      ${this._day || nav ? this._dayNav(t) : ""}`;
+      ${this._day || nav ? this._dayNav(t) : ""}
+      ${money ? this._costTiles(t, house) : ""}`;
     if (msg) return `<div class="card flow-card">${head}<p class="muted">${msg}</p></div>`;
     const fl = info.flows;
     const v = (k) => Math.max(0, Number(fl[k]) || 0);
@@ -4571,40 +4625,6 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         ${summary}
         <p class="muted small xp">${f.note}</p>
-      </div>`;
-  }
-
-  _gridDayCard(t) {
-    const house = this._hass.states[HOUSE];
-    if (!house || !house.attributes.has_grid) return "";
-    const g = t.gridValue;
-    const { msg, data } = this._dayState(t);
-    if (msg) return `<div class="card"><h2>${g.title}</h2>${this._dayNav(t)}<p class="muted">${msg}</p></div>`;
-    const tot = data.totals || {};
-    const unit = data.unit || "";
-    const money = unit.split("/")[0] || "";
-    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
-    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
-    if (!this._hasPrice(tot.import_kwh) && !this._hasPrice(tot.export_kwh)) {
-      return `<div class="card"><h2>${g.title}</h2>${this._dayNav(t)}<p class="muted">${t.day.empty}</p></div>`;
-    }
-    const net = this._hasPrice(tot.import_cost)
-      ? Number(tot.import_cost) - (Number(tot.export_value) || 0) : null;
-    const tiles = [
-      [t.day.bought, `${kwh(tot.import_kwh)} · ${kr(tot.import_cost)}`],
-      [t.day.sold, `${kwh(tot.export_kwh)} · ${kr(tot.export_value)}`],
-      [t.day.net, kr(net)],
-      [t.day.paid, this._priceText(tot.price_paid, unit)],
-    ];
-    if (this._hasPrice(tot.saving_actual)) tiles.push([t.day.saved, kr(tot.saving_actual)]);
-    return `
-      <div class="card">
-        <h2>${g.title}</h2>
-        ${this._dayNav(t)}
-        <div class="tiles">
-          ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
-        </div>
-        <p class="muted small xp">${this._dayNote(t, data.source)} ${g.note}</p>
       </div>`;
   }
 
@@ -4854,17 +4874,11 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  _manual() {
-    const st = this._hass && this._hass.states[MAIN_MODE];
-    return !!st && st.state === "manual";
-  }
-
   // PowerPilot AI on the Settings tab (v0.44.0; the strategy was on the
-  // battery's tab in v0.43.0): the strategy and its settings. Hidden in
-  // Manual (kept for when AI is picked again).
+  // battery's tab in v0.43.0): the strategy and its settings.
   _strategyCard(t) {
     const st = this._hass.states[STRATEGY];
-    if (!st || this._manual()) return "";
+    if (!st) return "";
     const options = (st.attributes.options || []).filter((o) => t.strategies[o]);
     const rows = SETTINGS.filter((def) => def.strategies && def.strategies.includes(st.state))
       .map((def) => this._settingRow(t, def)).join("");
@@ -4886,7 +4900,7 @@ class PowerPilotPanel extends HTMLElement {
   // v0.44.0)?
   _inverter() {
     const strat = this._hass && this._hass.states[STRATEGY];
-    return !!strat && strat.state === "inverter" && !this._manual();
+    return !!strat && strat.state === "inverter";
   }
 
   _learning() {
@@ -5124,57 +5138,13 @@ class PowerPilotPanel extends HTMLElement {
   _strategyLine(t) {
     const st = this._hass.states[STRATEGY];
     if (!st) return "";
-    const text = this._manual()
-      ? t.manualBattery
-      : `${t.strategyNow}: <b>${t.strategies[st.state] || st.state}</b>`;
+    const text = `${t.strategyNow}: <b>${t.strategies[st.state] || st.state}</b>`;
     return `
       <div class="card">
         <div class="setting">
           <span class="setting-name">${text}</span>
-          ${this._manual() ? "" : `<button class="link-btn" data-tab="settings">${t.strategyChange}</button>`}
+          <button class="link-btn" data-tab="settings">${t.strategyChange}</button>
         </div>
-      </div>`;
-  }
-
-  // The main mode at the top of the Overview (v0.44.0, the user's
-  // exception to "no controls on the Overview").
-  _mainModeCard(t) {
-    const st = this._hass.states[MAIN_MODE];
-    if (!st) return "";
-    const options = (st.attributes.options || []).filter((o) => t.mainModes[o]);
-    // The battery strategy is changed under Settings only (v0.72.0).
-    return `
-      <div class="card">
-        <h2>${t.mainTitle}</h2>
-        <div class="segmented">
-          ${options.map((o) => `
-            <button data-select-entity="${MAIN_MODE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.mainModes[o]}</button>`).join("")}
-        </div>
-        <p class="muted small xp">${t.mainNotes[st.state] || t.mainNotes.ai}</p>
-      </div>`;
-  }
-
-  // Manual (v0.44.0): each EV charger's Stop / Force charging on the
-  // Overview (the charger's own switches; v0.72.0: the old Force is gone,
-  // Boost is called Force charging).
-  _manualCard(t, devices) {
-    const e = t.ev;
-    const chargers = devices.filter((d) => d.type === "ev_charger");
-    const rows = chargers.map((d) => {
-      const id = (dom, key) => this._hpId(d, dom, key);
-      if (!this._hass.states[id("switch", "stop")]) return "";
-      return `
-        <div class="manual-charger">
-          <b>${this._esc(d.name)}</b>
-          <div class="setting"><span class="setting-name">${e.stop}</span>${this._switchButton(id("switch", "stop"), e.stop, "red")}</div>
-          <div class="setting"><span class="setting-name">${e.boost}</span>${this._switchButton(id("switch", "boost"), e.boost, "amber")}</div>
-        </div>`;
-    }).join("");
-    return `
-      <div class="card">
-        <h2>${t.manualTitle}</h2>
-        ${rows.trim() ? rows : `<p class="muted">${t.manualNone}</p>`}
-        ${rows.trim() ? `<p class="muted small xp">${e.controlsNote}</p>` : ""}
       </div>`;
   }
 
@@ -6141,7 +6111,6 @@ class PowerPilotPanel extends HTMLElement {
       const plan = this._hass.states[PLAN];
       // With the strategy (v0.43.0).
       const strat = this._hass.states[STRATEGY];
-      if (this._manual()) return { text: t.manualBattery };
       const name = strat && t.strategies[strat.state] ? t.strategies[strat.state] : "";
       if (plan && t.action[plan.state]) return { text: `${t.planNow}: ${t.action[plan.state]}${name ? ` · ${name}` : ""}` };
       // v0.69.0: the inverter's AI with the profile in use.
@@ -6348,46 +6317,6 @@ class PowerPilotPanel extends HTMLElement {
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
         <p class="muted small xp">${s.note}</p>
-      </div>`;
-  }
-
-  // Overview (v0.20.0): bought and sold for the whole house, now and today.
-  // The meter can not tell which source sells, so sold is one figure here
-  // instead of per solar / battery.
-  _gridValueCard(t) {
-    const house = this._hass.states[HOUSE];
-    if (!house) return "";
-    const h = house.attributes;
-    if (!h.has_grid) return "";
-    const g = t.gridValue;
-    const price = this._hass.states[PRICE];
-    const unit = (price && price.attributes.unit_of_measurement) || "";
-    const money = unit.split("/")[0] || "";
-    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 2)}${money ? ` ${money}` : ""}` : "–");
-    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
-    const today = h.grid_today || {};
-    // Bought and sold now follow the meters live (v0.57.0).
-    const { a: liveA } = this._liveHouse(house);
-    const grid = Number(liveA.grid_w);
-    const tiles = [
-      [g.boughtNow, this._power(Number.isFinite(grid) ? Math.max(0, grid) : null)],
-      [g.soldNow, this._power(liveA.export_w)],
-      [g.boughtToday, `${kwh(today.import_kwh)} · ${kr(today.import_cost)}`],
-      [g.soldToday, `${kwh(today.export_kwh)} · ${kr(today.export_value)}`],
-    ];
-    const buy = price ? Number(price.state) : NaN;
-    const now = this._hasPrice(h.export_price) && Number.isFinite(buy)
-      ? g.priceNow.replace("{buy}", this._priceText(buy, unit)).replace("{sell}", this._priceText(h.export_price, unit))
-      : "";
-    return `
-      <div class="card" data-live-card="grid">
-        <h2>${g.title}</h2>
-        ${this._dayNav(t)}
-        ${now ? `<p class="muted">${now}</p>` : ""}
-        <div class="tiles">
-          ${tiles.map(([label, value], i) => `<div class="tile"><span>${label}</span><b${i < 2 ? ` data-part="now-${i}"` : ""}>${value}</b></div>`).join("")}
-        </div>
-        <p class="muted small xp">${g.note}${today.source ? ` ${g[`source${today.source[0].toUpperCase()}${today.source.slice(1)}`] || ""}` : ""}</p>
       </div>`;
   }
 
@@ -6889,12 +6818,10 @@ const STYLE = `
 
   .scene { display: block; width: 100%; height: auto; max-height: 460px; overflow: visible; }
   /* The 3D house and the charger card (v0.72.0). */
-  .iso-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .iso-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
   .iso-head h2 { margin: 0; }
-  .iso-price { font-size: 12px; color: var(--evsc-fg-mid); }
+  .iso-price { font-size: 12px; color: var(--evsc-fg-mid); display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   .iso-price b { color: var(--evsc-fg); }
-  .iso-price b.lvl-low { color: var(--pp-purple); }
-  .iso-price b.lvl-high { color: var(--pp-miss); }
   .scene.iso { max-height: 520px; margin: 4px auto 0; }
   .iso-chip rect { fill: var(--evsc-solid); fill-opacity: 0.9; stroke: var(--evsc-stroke-strong); stroke-width: 1; }
   .iso-chip rect.iso-pill { fill-opacity: 0.14; stroke-opacity: 0.4; }
@@ -6905,6 +6832,10 @@ const STYLE = `
   .iso-s { font-size: 9.5px; font-weight: 600; fill: var(--evsc-fg-mid); }
   .iso-p { font-size: 10px; font-weight: 700; text-anchor: start !important; }
   .charger-card .cc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .charger-card .cc-head > div:first-child { margin-right: auto; }
+  .cc-badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap;
+    color: var(--cb); background: color-mix(in srgb, var(--cb) 14%, transparent); border: 1px solid color-mix(in srgb, var(--cb) 45%, transparent); }
+  .cc-badge.plain { --cb: var(--evsc-fg-mid); background: transparent; border-color: var(--evsc-stroke-strong); }
   .cc-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
   .cc-power { font-size: 22px; font-weight: 700; margin-top: 2px; }
   .cc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px;
@@ -7174,8 +7105,6 @@ const STYLE = `
   .act.a-discharge { color: var(--pp-green); }
   .act.a-sell { color: var(--pp-sell); }
   .link-btn { background: none; border: 0; padding: 4px 0; color: var(--evsc-sys-blue); font: inherit; font-size: 13px; cursor: pointer; text-decoration: underline; }
-  .manual-charger { padding: 6px 0 10px; border-bottom: 1px solid color-mix(in srgb, var(--primary-text-color) 10%, transparent); }
-  .manual-charger:last-of-type { border-bottom: 0; }
   .shadow { margin-left: auto; font-size: 11px; padding: 1px 8px; border-radius: 10px;
     border: 1px solid color-mix(in srgb, var(--pp-purple) 50%, transparent); color: var(--pp-purple); }
   .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px;
@@ -7198,6 +7127,8 @@ const STYLE = `
   .tile { display: flex; flex-direction: column; padding: 10px; border-radius: 8px;
     background: var(--secondary-background-color); }
   .tile b { font-size: 16px; }
+  .tile small { font-size: 11px; color: var(--secondary-text-color); margin-top: 3px; }
+  .cost-tiles { margin: 4px 0 12px; }
   h2 ha-icon { --mdc-icon-size: 20px; vertical-align: -3px; margin-right: 4px; }
   .device-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 4px;
     background: none; border: none; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08));
