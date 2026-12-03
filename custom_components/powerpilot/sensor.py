@@ -348,6 +348,10 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "unit": self.hub.price_unit,
             "updated": snap.updated.isoformat() if snap.updated else None,
             "hours": with_energy(snap.hours, capacity),
+            # The inverter's own AI (v0.70.0): the hours are PowerPilot's
+            # suggestion, not a plan the battery follows.
+            "suggestion": snap.suggestion,
+            "suggestion_action": snap.suggestion_action,
             "history": with_energy(with_followed(snap.history), capacity),
             "days": snap.days,
             # The decision for the hour now as it stood when the hour began

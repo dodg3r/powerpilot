@@ -25,8 +25,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Control code lives behind a per device mode (Read / Shadow /
   Control) that defaults to Read. The home battery never offers Control.
   Reason: the battery's warranty. The battery strategy "Inverter's own AI"
-  is Read (v0.69.0): no plan shown, no plan notices; PowerPilot plans in the
-  background with the inverter profile's strategy and learns from it.
+  is Read (v0.69.0): no plan decision, no plan notices; PowerPilot plans in
+  the background with the inverter profile's strategy and learns from it.
+  Since v0.70.0 that plan is shown in the price chart as "PowerPilot's
+  suggestion" (plan sensor `suggestion`, `suggestion_action`; state stays
+  unknown so no notice follows it).
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
