@@ -14,6 +14,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .entity_names import localize_entities
+from .inverter_learning import DEFAULT_PROFILE_NAME
 from .const import (
     DEVICE_MODES_OFFERED,
     DOMAIN,
@@ -47,6 +48,7 @@ async def async_setup_entry(
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
         entities.append(BatteryStrategySelect(hub, entry))
+        entities.append(InverterProfileSelect(hub, entry))
     # Heat pumps: Read / Shadow / Control (v0.35.0: Control switches Eco).
     for device in heat_pumps(hub):
         entities += [
@@ -188,6 +190,9 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in DEVICE_MODES_OFFERED:
             self.hub.set_battery_mode(last.state)
+        # The mode in effect follows the strategy (Read with the inverter's
+        # own AI, v0.69.0).
+        self.async_on_remove(self.hub.add_listener(self.async_write_ha_state))
         self.async_write_ha_state()
 
 
@@ -269,6 +274,45 @@ class BatteryStrategySelect(SelectEntity, RestoreEntity):
         if last is not None and last.state in STRATEGIES:
             self.hub.set_battery_strategy(last.state)
         self.async_write_ha_state()
+
+
+class InverterProfileSelect(SelectEntity):
+    """The inverter profile in use (v0.69.0): which mode the inverter's own
+    AI runs, by the name the user gave it (inverters name their modes
+    differently). Its options are the user's profiles; PowerPilot learns
+    per profile. Kept in the history store, not restored from the state."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Inverter profile"
+    _attr_icon = "mdi:solar-power-variant"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_inverter_profile"
+        self.entity_id = f"select.{DOMAIN}_inverter_profile"
+        self._attr_device_info = hub.battery_device_info(entry.entry_id)
+
+    @property
+    def options(self) -> list[str]:
+        planner = self.hub.planner
+        names = planner.learning.names if planner is not None else []
+        return names or [DEFAULT_PROFILE_NAME]
+
+    @property
+    def current_option(self) -> str | None:
+        planner = self.hub.planner
+        profile = planner.learning.active_profile if planner is not None else None
+        return profile["name"] if profile else None
+
+    async def async_select_option(self, option: str) -> None:
+        self.hub.select_inverter_profile(option)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hub.add_listener(self.async_write_ha_state))
 
 
 class DeviceSelect(DeviceSettingEntity, SelectEntity):

@@ -83,10 +83,12 @@ STRATEGY_SELF_USE = "self_use"
 STRATEGY_BALANCED = "balanced"
 STRATEGY_PROFIT = "profit"
 # The inverter's own AI (v0.44.0, e.g. Sigenergy's): the manufacturer runs
-# the battery. The battery is always in Shadow then: PowerPilot plans it as
-# Self-use First (it never sells) so its decisions can be compared with
-# what the inverter's AI really does, and plans the rest as before.
+# the battery. Since v0.69.0 the battery is in Read then (no plan shown, no
+# plan notices); in the background PowerPilot plans it with the strategy of
+# the user's inverter profile and learns from what the inverter's AI did
+# (``inverter_learning.py``).
 STRATEGY_INVERTER = "inverter"
+REASON_INVERTER = "inverter_ai"
 STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT, STRATEGY_INVERTER)
 
 # The main mode (v0.44.0): PowerPilot AI plans; Manual leaves it to the user.
@@ -100,16 +102,20 @@ REASON_MANUAL = "manual"
 def no_plan_reason(main_mode: str, strategy: str) -> str | None:
     """Why the battery gets no plan from the main mode (v0.44.0), or None
     when PowerPilot plans it. Manual: the user steers. The inverter's own
-    AI still gets a plan, to compare with."""
+    AI (v0.69.0): no plan is shown, one is made in the background to learn
+    from."""
     if main_mode == MAIN_MODE_MANUAL:
         return REASON_MANUAL
+    if strategy == STRATEGY_INVERTER:
+        return REASON_INVERTER
     return None
 
 
 def battery_mode(mode: str, strategy: str) -> str:
-    """The battery's mode in effect (v0.44.0): always Shadow with the
-    inverter's own AI (Read / Shadow is not offered then), else its own."""
-    return "shadow" if strategy == STRATEGY_INVERTER else mode
+    """The battery's mode in effect (v0.44.0): with the inverter's own AI
+    always Read since v0.69.0 (Shadow before; Read / Shadow is not offered
+    then), else its own."""
+    return "read" if strategy == STRATEGY_INVERTER else mode
 DEFAULT_STRATEGY = STRATEGY_SELF_USE
 DEFAULT_RESERVE_SOC = 50.0  # percent, Balanced Energy
 DEFAULT_WEAR_COST = 0.10    # per kWh the battery sells

@@ -3,6 +3,45 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.69.0
+- The battery strategy "Inverter's own AI" is Read (was Shadow since
+  v0.44.0): no battery plan on the Overview or the price chart, no
+  "plan changed" / "not following the plan" notices
+  (`planner.battery_mode`, `no_plan_reason` → `inverter_ai`). The battery
+  mode select follows the strategy at once. The battery's tab shows what
+  the battery earned per day (plan against outcome without the plan bars).
+- Inverter profiles: inverters name their modes differently, so the user
+  makes profiles on the battery's tab, each a free name (e.g. "Profit Max",
+  "Egen förbrukning") and the PowerPilot strategy it is compared with
+  (Self-use First / Balanced Energy / Profit Max; default profile "Profit
+  Max"). `select.powerpilot_inverter_profile` picks the profile in use (by
+  name, also for automations); add / change / remove / pick over the
+  websocket `powerpilot/inverter_profiles` (PowerPilot's own setting). At
+  most 8; removing a profile removes its lessons. Kept in the history
+  store (`history.py`, `inverter`).
+- Learning in the background (pure `inverter_learning.py`): the battery is
+  still planned with the profile's strategy (`BatteryPlanner.plan_spec`,
+  hour lock included), and every finished hour PowerPilot's hour-start
+  decision is replayed from the real start level on the hour's real house
+  use, solar and prices (`replay_hour`) and compared with what the
+  inverter's AI did (from the level, else its meter; selling when it
+  exported more than the solar left over). `gain` = how many kr the AI did
+  better, energy left in the battery at the day's median buy price after
+  losses. Lessons per profile, 60 days, with the settings they were learnt
+  on. `summarize` adds them up per pattern (sold, skipped sell, charged,
+  skipped charge, covered the house, held), with the clock hours and the
+  hours with quarter prices; `suggest` turns a clear pattern (at least
+  4 hours, 2 kr, 60 % on the same side) into one change per setting: min
+  price spread ±0.05, max cycles +0.5 when the cycle limit held PowerPilot
+  back, wear cost ±0.05, Profit Max when the compared strategy never
+  sells. Suggestions only after 48 hours over 3 days on today's settings
+  (`needs_data` before). The battery's tab shows the card "Learnt from the
+  inverter's AI" (also later with PowerPilot's own strategy); Apply sets
+  the PowerPilot setting (`number.set_value`, the strategy select or the
+  profile's strategy). Nothing changes by itself.
+- Plan sensor attribute `inverter_learning`. Delete history's "plan"
+  category also deletes the lessons (the profiles stay).
+
 ## v0.68.0
 - Delete history (Settings, administrators only, `_wipeCard`): deletes
   PowerPilot's own history for a fresh start after a warning and the typed

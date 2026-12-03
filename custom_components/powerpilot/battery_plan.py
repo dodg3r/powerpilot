@@ -66,13 +66,17 @@ from .hour_lock import (
     needs_held_plan,
 )
 from .history_wipe import wipe_days, wipe_timed
+from .inverter_learning import HourFacts, InverterLearning, lesson, stored_value, summarize
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
     ACTION_DISCHARGE,
     DEFAULT_MAIN_MODE,
+    MAIN_MODE_MANUAL,
     MAIN_MODES,
+    REASON_INVERTER,
     STRATEGIES,
+    STRATEGY_INVERTER,
     battery_mode,
     no_plan_reason,
     BatterySpec,
@@ -311,6 +315,10 @@ class BatteryPlanner:
         self._seed_lock = False
         # The average cost per kWh of the energy in the battery (v0.58.0).
         self._cost_avg: float | None = None
+        # The inverter's own AI (v0.69.0): the user's profiles and what was
+        # learnt from each (``inverter_learning.py``, kept in the history
+        # store by the hub).
+        self.learning = InverterLearning()
 
     @property
     def covers_ev(self) -> bool:
@@ -364,13 +372,42 @@ class BatteryPlanner:
         if strategy not in STRATEGIES or strategy == self.spec.strategy:
             return False
         self.spec = replace(self.spec, strategy=strategy)
+        if strategy == STRATEGY_INVERTER:
+            self.learning.ensure_default()
         self._last_plan = None
         return True
 
     @property
     def effective_mode(self) -> str:
-        """Always Shadow with the inverter's own AI (v0.44.0)."""
+        """Always Read with the inverter's own AI (v0.69.0; Shadow since
+        v0.44.0)."""
         return battery_mode(self.mode, self.spec.strategy)
+
+    @property
+    def learns(self) -> bool:
+        """The inverter's own AI runs the battery and PowerPilot learns from
+        it in the background (v0.69.0); not in Manual."""
+        return self.spec.strategy == STRATEGY_INVERTER and self.main_mode != MAIN_MODE_MANUAL
+
+    @property
+    def plan_spec(self) -> BatterySpec:
+        """The battery as planned: with the inverter's own AI, with the
+        strategy of the user's active inverter profile (v0.69.0)."""
+        if self.spec.strategy != STRATEGY_INVERTER:
+            return self.spec
+        profile = self.learning.active_profile
+        return replace(self.spec, strategy=profile["strategy"] if profile else "profit")
+
+    def learning_summary(self, today: str | None = None) -> dict | None:
+        """What was learnt from the inverter's AI (v0.69.0), None when there
+        is no profile."""
+        if not self.learning.profiles:
+            return None
+        return summarize(self.learning, self.plan_spec, self.learns, today)
+
+    def changed_learning(self) -> None:
+        """A profile was added, changed, removed or picked: plan again."""
+        self._last_plan = None
 
     def set_main_mode(self, main_mode: str) -> bool:
         """PowerPilot AI / Manual (v0.44.0); True when it changed. The
@@ -631,10 +668,54 @@ class BatteryPlanner:
                 "cost_avg": None if avg_after is None else round(avg_after, 4),
             }
         )
+        if self.learns and start_plan is not None:
+            self._learn(hour, start_plan, prices, price, sell, grid_kwh, battery_kwh, soc_end)
         cutoff = hour.start - timedelta(hours=PLAN_HISTORY_HOURS - 1)
         self._history = [
             h for h in self._history if _parse(h.get("start")) and _parse(h["start"]) >= cutoff
         ]
+
+    def _learn(
+        self, hour: _HourAverage, start_plan: dict, prices: dict[datetime, float],
+        price: float | None, sell: float | None, grid_kwh: float | None,
+        battery_kwh: float | None, soc_end,
+    ) -> None:
+        """The finished hour's lesson from the inverter's AI (v0.69.0): what
+        it did against PowerPilot's hour-start decision, in kr."""
+        if price is None or hour.seconds <= 0:
+            return
+        house_w = hour.metered_w("house")
+        if house_w is None:
+            house_w = hour.house_w
+        solar_w = hour.metered_w("solar")
+        if solar_w is None and "solar" in hour.part_ws:
+            solar_w = hour.part_ws["solar"] / hour.seconds
+        if house_w is None:
+            return
+        facts = HourFacts(
+            start=hour.start,
+            price=float(price),
+            sell=float(sell or 0.0),
+            house_kwh=max(0.0, house_w / 1000),
+            solar_kwh=max(0.0, (solar_w or 0.0) / 1000),
+            soc_start=hour.soc_start,
+            soc_end=None if soc_end is None else float(soc_end),
+            grid_kwh=grid_kwh,
+            battery_kwh=battery_kwh,
+            action=start_plan.get("action"),
+            reason=start_plan.get("reason"),
+            planned_kwh=start_plan.get("battery_kwh"),
+            quarters=any(
+                hour.start + timedelta(minutes=15 * k) in self._quarters for k in range(4)
+            ),
+            seconds=hour.seconds,
+        )
+        spec = self.plan_spec
+        value = stored_value(
+            prices, dt_util.as_local(hour.start).date(), dt_util.as_local,
+            float(price), spec.efficiency,
+        )
+        self.learning.add(lesson(facts, spec, value))
 
     def correct_hour(
         self, start: datetime, grid_kwh: float | None, battery_kwh: float | None
@@ -699,6 +780,7 @@ class BatteryPlanner:
             )
             out["plan_days"] = days
             out["plan_hours"] = hours
+            out["inverter_lessons"] = self.learning.wipe(cut, dt_util.as_local)
         if "battery_cost" in categories:
             out["battery_cost"] = int(self._cost_avg is not None)
             self._cost_avg = None
@@ -782,12 +864,16 @@ class BatteryPlanner:
         )
         upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
         soc = house.battery_soc if house else None
-        if self.effective_mode != DEVICE_MODE_SHADOW:
-            snap.reason = REASON_READ_MODE
-        elif no_plan_reason(self.main_mode, self.spec.strategy):
+        # The inverter's own AI (v0.69.0): planned in the background with
+        # the active profile's strategy, to learn from; nothing is shown.
+        spec = self.plan_spec
+        learns = self.learns
+        if self.main_mode == MAIN_MODE_MANUAL:
             # Manual (v0.44.0): no battery plan;
             # the house use is still learnt.
             snap.reason = no_plan_reason(self.main_mode, self.spec.strategy)
+        elif not learns and self.effective_mode != DEVICE_MODE_SHADOW:
+            snap.reason = REASON_READ_MODE
         elif not upcoming:
             snap.reason = REASON_NO_PRICES
         elif soc is None:
@@ -831,7 +917,7 @@ class BatteryPlanner:
         # What is planned: the hour now scaled to what is left of it.
         planned = [remaining_hour(hours[0], fraction)] + hours[1:]
         plan = plan_battery(
-            planned, float(soc), self.spec, discharged_today_kwh=discharged / eta_out,
+            planned, float(soc), spec, discharged_today_kwh=discharged / eta_out,
             first_fraction=fraction,
         )
         plan = self._locked(
@@ -888,7 +974,7 @@ class BatteryPlanner:
             self._planned_soc = plan[0].soc_end
             first = planned[0]
             if plan[0].quarter_kwh:
-                self._planned_saving = idle_cost(first) - plan_cost(first, plan[0], self.spec)
+                self._planned_saving = idle_cost(first) - plan_cost(first, plan[0], spec)
             else:
                 self._planned_saving = planned_saving(
                     first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
@@ -905,10 +991,14 @@ class BatteryPlanner:
                 },
             )
             snap.hour_plan = self._hour_plan
-        snap.saving = plan_saving(planned, plan, self.spec)
+        snap.saving = plan_saving(planned, plan, spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         ev_total = sum(h.ev_kwh for h in hours)
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
+        if learns:
+            # Read to the user: no decision, no hours, no saving.
+            snap.action, snap.reason = None, REASON_INVERTER
+            snap.hours, snap.saving = [], None
         self.snapshot = snap
 
 
@@ -929,7 +1019,7 @@ class BatteryPlanner:
 
     def _settings_key(self):
         """What a changed setting breaks the hour's lock on (v0.56.0)."""
-        return (self.effective_mode, self.main_mode, self.spec)
+        return (self.effective_mode, self.main_mode, self.plan_spec)
 
     def _locked(
         self,
@@ -948,27 +1038,28 @@ class BatteryPlanner:
         if not plan or price is None:
             return plan
         settings = self._settings_key()
+        spec = self.plan_spec
         if self._seed_lock:
             self._seed_lock = False
             kept = self._hour_plan
             if self._lock is None and kept and kept.get("start") == current_hour.isoformat():
                 self._lock = HourLock(current_hour, kept["action"], kept.get("reason"), price, settings)
         lock = current_lock(self._lock, current_hour, price, settings)
-        if needs_held_plan(lock, plan[0].action, plan[0].reason, soc, self.spec):
+        if needs_held_plan(lock, plan[0].action, plan[0].reason, soc, spec):
             if lock.action == ACTION_DISCHARGE:
                 # v0.57.0: covering the house as it really runs, not a
                 # whole level step whose excess vanished from the cost.
                 held, held_saving = cover_first_hour(
-                    planned, soc, self.spec, discharged_today_kwh=discharged,
+                    planned, soc, spec, discharged_today_kwh=discharged,
                     first_fraction=fraction,
                 )
             else:
                 held = plan_battery(
-                    planned, soc, self.spec, discharged_today_kwh=discharged,
+                    planned, soc, spec, discharged_today_kwh=discharged,
                     first_fraction=fraction, first_action=lock.action,
                 )
-                held_saving = plan_saving(planned, held, self.spec)
-            fresh_saving = plan_saving(planned, plan, self.spec)
+                held_saving = plan_saving(planned, held, spec)
+            fresh_saving = plan_saving(planned, plan, spec)
             gain = (
                 fresh_saving - held_saving
                 if fresh_saving is not None and held_saving is not None
@@ -976,7 +1067,7 @@ class BatteryPlanner:
             )
             if held and keep_locked(lock, held[0].action, gain):
                 return held
-            if fits_no_step(lock, held, soc, self.spec):
+            if fits_no_step(lock, held, soc, spec):
                 # v0.67.0: no whole level step fits in the minutes left (or
                 # the level rounds to the top step): the charge stands.
                 return [as_locked(held[0], lock)] + held[1:]

@@ -5,6 +5,9 @@ day log and Home Assistant's long-term statistics (``day_history`` does the
 math). Read only: nothing is written and no device is touched.
 
 Since v0.27.0 also ``powerpilot/notices``: the latest notices, newest first.
+Since v0.69.0 ``powerpilot/inverter_profiles``: add / change / remove / pick
+an inverter profile (PowerPilot's own setting).
+
 Since v0.68.0 ``powerpilot/delete_history`` (administrators only): deletes
 PowerPilot's own history (``history_wipe.py``), never a setting, a device
 or Home Assistant's statistics.
@@ -43,6 +46,7 @@ _LOGGER = logging.getLogger(__name__)
 WS_DAY = f"{DOMAIN}/day"
 WS_NOTICES = f"{DOMAIN}/notices"
 WS_DELETE_HISTORY = f"{DOMAIN}/delete_history"
+WS_INVERTER_PROFILES = f"{DOMAIN}/inverter_profiles"
 
 
 @callback
@@ -54,6 +58,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_day)
     websocket_api.async_register_command(hass, ws_notices)
     websocket_api.async_register_command(hass, ws_delete_history)
+    websocket_api.async_register_command(hass, ws_inverter_profiles)
     websocket_api.async_register_command(hass, ws_live)
     data["_ws_registered"] = True
 
@@ -238,3 +243,33 @@ def ws_delete_history(hass: HomeAssistant, connection, msg: dict) -> None:
         "categories": sorted(categories),
         "before": cut.isoformat() if cut else None,
     })
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_INVERTER_PROFILES,
+        vol.Required("action"): vol.In(["add", "update", "remove", "select"]),
+        vol.Optional("profile"): str,
+        vol.Optional("name"): str,
+        vol.Optional("strategy"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+@callback
+def ws_inverter_profiles(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The user's inverter profiles (v0.69.0): a free name for a mode of the
+    inverter's own AI and the PowerPilot strategy it is compared with.
+    PowerPilot's own setting, not device control."""
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    hub = hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    try:
+        result = hub.inverter_profiles(
+            msg["action"], msg.get("profile"), msg.get("name"), msg.get("strategy")
+        )
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_format", str(err))
+        return
+    connection.send_result(msg["id"], result)
