@@ -125,7 +125,7 @@ async def test_charger_settings_and_read_mode(hass):
     assert float(hass.states.get("number.powerpilot_garage_monday_target").state) == 80
     assert float(hass.states.get("number.powerpilot_garage_night_amps").state) == 16
     assert hass.states.get("switch.powerpilot_garage_keep_weekly").state == "on"
-    for key in ("boost", "stop", "force"):
+    for key in ("boost", "stop"):
         assert hass.states.get(f"switch.powerpilot_garage_{key}").state == "off"
     # v0.16.0's settings are gone.
     assert hass.states.get("number.powerpilot_garage_target_soc") is None
@@ -288,7 +288,7 @@ async def test_main_fuse_sensor(hass):
         hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
     await hass.async_block_till_done()
     await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
     fuse = hass.states.get(FUSE)
     assert fuse.attributes["overloaded"] is True
     assert hass.states.get(PLAN).attributes["current_a"] == 0
@@ -385,7 +385,7 @@ async def test_fuse_display_only_shows(hass):
         hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
     await hass.async_block_till_done()
     await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
     fuse = hass.states.get(FUSE)
     assert fuse.attributes["mode"] == "display"
     assert fuse.attributes["overloaded"] is True
@@ -398,7 +398,7 @@ async def test_fuse_off(hass):
     await _setup(hass, fuse=25, phases=True, fuse_mode="none")
     assert hass.states.get(FUSE) is None
     await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
     assert hass.states.get(PLAN).attributes["current_a"] == 16
 
 
@@ -407,7 +407,7 @@ async def test_fuse_hard_trip(hass):
     hass.states.async_set("sensor.l1", "31", {"unit_of_measurement": "A"})
     await hass.async_block_till_done()
     await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
     fuse = hass.states.get(FUSE)
     assert fuse.attributes["hard_limit_a"] == 30
     assert fuse.attributes["hard_trip"] is True
@@ -444,7 +444,7 @@ async def test_self_balancing_battery_is_credited(hass, clock):
     # v0.28.0: a charger in Read takes no part in load balancing, so the
     # automation is turned on before the phases rise.
     await _select(hass, MODE, "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
     assert hass.states.get(PLAN).attributes["current_a"] == 16
     for n in (1, 2, 3):
         hass.states.async_set(f"sensor.l{n}", "24", {"unit_of_measurement": "A"})
@@ -500,8 +500,8 @@ async def test_charger_priority_order(hass):
     order = hass.states.get(FUSE).attributes["priority_order"]
     assert [r["slug"] for r in order] == ["carport", "garage"]
     assert hass.states.get("sensor.powerpilot_tesla_status").attributes["priority"] == "high"
-    # Force counts as high: equal, so the device list order decides.
-    await _switch(hass, "switch.powerpilot_garage_force")
+    # Force charging counts as high: equal, so the device list order decides.
+    await _switch(hass, "switch.powerpilot_garage_boost")
     garage = hass.states.get(PLAN).attributes
     assert (garage["priority_rank"], garage["priority_why"]) == (1, "boost")
 
@@ -513,8 +513,8 @@ async def test_room_goes_by_priority_and_read_is_left_out(hass, clock):
     await _two_chargers(hass)
     await _select(hass, MODE, "shadow")
     await _select(hass, "select.powerpilot_carport_mode", "shadow")
-    await _switch(hass, "switch.powerpilot_garage_force")
-    await _switch(hass, "switch.powerpilot_carport_force")
+    await _switch(hass, "switch.powerpilot_garage_boost")
+    await _switch(hass, "switch.powerpilot_carport_boost")
     garage = hass.states.get(PLAN).attributes
     carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
     assert garage["current_a"] == 14
@@ -688,3 +688,19 @@ async def test_rejected_start_is_not_pressed_again(hass, clock):
     assert len(calls) == 1
     hub = hass.data[DOMAIN][entry.entry_id]
     assert "charger_no_response" not in [n["event"] for n in hub.recent_notices.dump()]
+
+
+async def test_old_force_and_boost_schedule_entities_are_gone(hass):
+    """v0.72.0: Boost is Force charging; the old Force, Force off at unplug
+    and the Boost schedule are gone."""
+    await _setup(hass)
+    assert hass.states.get("switch.powerpilot_garage_boost").attributes["friendly_name"].endswith("Force charging")
+    for entity_id in (
+        "switch.powerpilot_garage_force", "switch.powerpilot_garage_force_auto_off",
+        "switch.powerpilot_garage_boost_schedule", "select.powerpilot_garage_boost_start",
+        "select.powerpilot_garage_boost_end",
+    ):
+        assert hass.states.get(entity_id) is None
+    plan = hass.states.get(PLAN).attributes
+    for key in ("force", "force_auto_off", "boost_schedule", "scheduled_boost"):
+        assert key not in plan

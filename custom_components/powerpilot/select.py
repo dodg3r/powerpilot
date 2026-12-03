@@ -20,7 +20,7 @@ from .const import (
     DOMAIN,
     EV_MODES_OFFERED,
     HP_MODES_OFFERED,
-    HOUSE_STYLE_GABLED,
+    HOUSE_STYLE_ISO,
     HOUSE_STYLES,
     PRICE_RESOLUTION_HOUR,
     PRICE_RESOLUTIONS,
@@ -78,11 +78,6 @@ async def async_setup_entry(
             DeviceSelect(hub, entry, device, "profile", "profile", "Charging profile",
                          "mdi:solar-power-variant", list(PROFILES)),
             CarSelect(hub, entry, device),
-            # v0.48.0: the Boost schedule's window.
-            DeviceSelect(hub, entry, device, "boost_start", "boost_start",
-                         "Boost schedule start", "mdi:clock-start", list(TIME_OPTIONS)),
-            DeviceSelect(hub, entry, device, "boost_end", "boost_end",
-                         "Boost schedule end", "mdi:clock-end", list(TIME_OPTIONS)),
         ]
         for day, name in DAY_NAMES.items():
             entities.append(
@@ -116,7 +111,7 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
     _attr_icon = "mdi:home-variant-outline"
     _attr_options = list(HOUSE_STYLES)
     _key = "house_style"
-    _default = HOUSE_STYLE_GABLED
+    _default = HOUSE_STYLE_ISO
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"

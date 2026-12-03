@@ -387,29 +387,39 @@ CHARGED_TODAY_MAX_GAP_SECONDS = 50
 
 
 class ChargedToday:
-    """Energy the charger delivered today (kWh), from its power."""
+    """Energy the charger delivered today (kWh), from its power, and what it
+    cost (v0.72.0): each part at the buy price when it was charged. Energy
+    charged while no price is known adds no cost."""
 
-    def __init__(self, day: str | None = None, kwh: float = 0.0) -> None:
+    def __init__(self, day: str | None = None, kwh: float = 0.0, cost: float = 0.0) -> None:
         self.day = day
         self.kwh = kwh
+        self.cost = cost
         self._last: float | None = None
 
-    def add(self, power_w: float | None, now: float, day: str) -> float:
-        """One reading at ``now`` (seconds); a new day starts at 0."""
+    def _new_day(self, day: str) -> None:
         if day != self.day:
-            self.day, self.kwh = day, 0.0
+            self.day, self.kwh, self.cost = day, 0.0, 0.0
+
+    def _count(self, kwh: float, price: float | None) -> None:
+        self.kwh += kwh
+        if price is not None:
+            self.cost += kwh * price
+
+    def add(self, power_w: float | None, now: float, day: str, price: float | None = None) -> float:
+        """One reading at ``now`` (seconds); a new day starts at 0."""
+        self._new_day(day)
         if self._last is not None:
             gap = min(max(0.0, now - self._last), CHARGED_TODAY_MAX_GAP_SECONDS)
-            self.kwh += max(0.0, power_w or 0.0) * gap / 3_600_000
+            self._count(max(0.0, power_w or 0.0) * gap / 3_600_000, price)
         self._last = now
         return round(self.kwh, 3)
 
-    def add_kwh(self, kwh: float | None, now: float, day: str) -> float:
+    def add_kwh(self, kwh: float | None, now: float, day: str, price: float | None = None) -> float:
         """An energy meter's increase (v0.52.0): with a meter the charger's
         energy is counted from it, not from the power."""
-        if day != self.day:
-            self.day, self.kwh = day, 0.0
+        self._new_day(day)
         if kwh is not None:
-            self.kwh += max(0.0, kwh)
+            self._count(max(0.0, kwh), price)
         self._last = now
         return round(self.kwh, 3)

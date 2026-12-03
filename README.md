@@ -36,7 +36,7 @@ car, heat).
 | Home battery planner | Shadow mode (0.3): the plan is shown, nothing is sent |
 | EV: the charge plan as a load in the battery plan | 0.10 (PowerPilot's own plan since 0.16) |
 | EV charging: target level, ready by, cheapest hours and solar surplus | Read / Shadow / Control (0.16) |
-| Cars (guest, automatic selection), weekly planner, Boost / Stop / Force, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger |
+| Cars (guest, automatic selection), weekly planner, Stop / Force charging, switch or buttons, Tuya / generic | 0.17, like EV Smart Charger; 0.72: Boost became Force charging, the old Force and the Boost schedule removed |
 | Load balancing on the main fuse (per phase) | 0.16: limits the EV chargers' current; 0.18: off / show / show and limit, hard limit, self-balancing battery |
 | Solar surplus charging like EV Smart Charger (thresholds, delays, home battery first), charged today | 0.18 |
 | Charger priority when the main fuse runs short (per car: high / normal / auto) | 0.28 |
@@ -60,6 +60,7 @@ car, heat).
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
 | Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 | Inverter's own AI is Read; inverter profiles; learning from the inverter's AI with suggested settings | 0.69 |
+| 3D house on the Overview, a card per EV charger with Force charging, no strategy line on the Overview | 0.72 |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
 | Energy statistics: Sankey of where the day's energy came from and went (solar / battery / grid), split per 5 minutes, tap a box to follow it | 0.46 |
 | EV charging details from EV Smart Charger: no repeated commands, frozen OCPP current ignored, 60 s grace for a status blink, a started planned hour kept, a plan without prices at sunset, solar waits for the charger | 0.47 |
@@ -101,9 +102,16 @@ PowerPilot adds its own page to the sidebar:
   you have is drawn; other devices are listed under the house. A sentence
   says what is happening ("The sun covers the house and the rest is sold").
   Since 0.21 the Settings tab chooses the house picture
-  (`select.powerpilot_house_style`): the gabled house (default) or a villa
-  with a hipped roof, a basement floor and an outdoor stair, with snow from
-  November to March.
+  (`select.powerpilot_house_style`): the gabled house or a villa with a
+  hipped roof, a basement floor and an outdoor stair, with snow from
+  November to March. Since 0.72 the default is a 3D house: an isometric
+  house with a label at each part (grid, solar, battery level, heat pump
+  Off / On / Eco, house) and the charger's session in the picture (status,
+  power, the car's level, charged today and its cost, the next planned
+  charge). Under the house each EV charger has its own card: status, power,
+  the car's level against its target, charged today (kWh and money at the
+  buy price), the next planned charge and Force charging with its current
+  and target.
 - **Bought and sold** (0.20): bought and sold now and today (kWh and money:
   bought at the buy price, sold at the sell price) for the whole house,
   since the meter cannot tell whether the sun or the battery sells
@@ -158,8 +166,8 @@ everyone else Simple.
   now / normal price now / expensive now" and the next cheap hour (today and
   tomorrow, 60 min), one plain line per device ("Charges from 01:00, ready
   about 05:00", "Running normally · Eco 17–19", "55 % · Discharging") with
-  its automation on / off switch, and in Manual each charger's Stop / Boost
-  / Force. No device tabs, no details, no explanations; the Settings tab
+  its automation on / off switch, each charger's card with Force charging
+  and, in Manual, each charger's Stop / Force charging. No device tabs, no details, no explanations; the Settings tab
   holds only the view.
 - **Advanced**: everything, as before.
 
@@ -250,7 +258,7 @@ the home battery first lets go of its grid charging, heat pumps are not
 touched and the charger with the lowest priority is lowered first (to its
 lowest current, then paused). The priority belongs to the car
 (`select.powerpilot_<car>_priority`: high, normal or auto; auto puts the
-car with the least time left to its ready time first; Boost and Force count
+car with the least time left to its ready time first; Force charging counts
 as high). A charger whose automation is off (Read) takes no part. An overload lowers the current at once,
 a phase above fuse + the hard limit stops charging at once (with a 120 s
 hold), more current comes back only once the room has held for 60 s (in one
@@ -684,11 +692,15 @@ PowerPilot assumes a car is plugged in.
   charging for the battery while its level is below it (100 = always).
 - `sensor.powerpilot_<slug>_charged_today` (0.18): the charger's power
   integrated every 10 s from midnight (kWh), kept over a restart.
-- `switch.powerpilot_<slug>_stop` (Stop charging), `_force` (Force charging,
-  the highest current) and `_boost` (Boost: `number.powerpilot_<slug>_boost_amps`
-  until `_boost_target`, then it turns itself off; without a car level until
-  switched off).
-- Order: Stop charging > no car plugged in > Force charging > Boost > a
+- `switch.powerpilot_<slug>_stop` (Stop charging) and `_boost` (Force
+  charging, called Boost before 0.72: `number.powerpilot_<slug>_boost_amps`
+  until `_boost_target`, whatever the price, then it turns itself off; also
+  off when the car is unplugged; without a car level until switched off).
+  Stop and Force charging are never on at once. The old Force (the highest
+  current, no target), Force off at unplug and the Boost schedule were
+  removed in 0.72; their entities are removed on update. `charged_today`
+  has the attribute `cost` (0.72: each part at the buy price when charged).
+- Order: Stop charging > no car plugged in > Force charging > a
   planned hour > solar surplus > idle. The main fuse has the last word (see
   Grid meter).
 - `sensor.powerpilot_<slug>_charge_plan`: `charge`, `solar`, `paused` (the

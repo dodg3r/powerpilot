@@ -53,10 +53,9 @@ const EV_SETTINGS = [
   ["select", "mode"], ["select", "profile"], ["select", "car"],
   ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
   ["number", "solar_start_offset"], ["number", "battery_first"], ["sensor", "charged_today"],
-  ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"], ["switch", "force"],
+  ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"],
   ["number", "solar_max_amps"], ["number", "solar_drop_delay"], ["number", "spike_delay"],
-  ["number", "import_threshold"], ["switch", "boost_schedule"], ["select", "boost_start"],
-  ["select", "boost_end"], ["switch", "force_auto_off"],
+  ["number", "import_threshold"],
   ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
 ];
 // A car's own settings (v0.28.0): its priority at the main fuse.
@@ -338,7 +337,7 @@ const TEXT = {
       phoneOff: "Not sent to the phones: turned off for this kind.",
     },
     houseStyleTitle: "House picture",
-    houseStyles: { gabled: "Gabled house", villa: "Villa" },
+    houseStyles: { iso: "3D house", gabled: "Gabled house", villa: "Villa" },
     houseStyleNote: "The house drawn on the Overview. Villa: a low house with a hipped roof, a basement floor and an outdoor stair, with snow from November to March.",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
@@ -440,6 +439,28 @@ const TEXT = {
     charging: "Charging",
     discharging: "Discharging",
     idle: "Idle",
+    // The 3D house and the charger card on the Overview (v0.72.0).
+    iso: {
+      title: "The house now",
+      waiting: "Waiting",
+      in: "in",
+      out: "out",
+      car: "car {soc} %",
+      today: "Today {kwh} kWh",
+      next: "Next: {when}",
+      now: "now",
+      chargedToday: "Charged today",
+      nextCharge: "Next charge",
+      noPlan: "None planned",
+      target: "target {target} %",
+      by: "by {time}",
+      forceSub: "Charges now to the target, whatever the price",
+      start: "Start",
+      stop: "Stop",
+      current: "Current",
+      targetLabel: "Target",
+      needsControl: "Charges only when the charger's mode is Control.",
+    },
     price: "Electricity price",
     now: "Now",
     details: "Details",
@@ -593,10 +614,10 @@ const TEXT = {
       priority: {
         title: "Priority",
         label: "Priority at the main fuse",
-        note: "When the current under the main fuse runs short, the charger with the lowest priority is lowered first (to its lowest current, then paused). Auto puts the car with the least time left before its ready time first. Boost and Force always count as High.",
+        note: "When the current under the main fuse runs short, the charger with the lowest priority is lowered first (to its lowest current, then paused). Auto puts the car with the least time left before its ready time first. Force charging always counts as High.",
         options: { high: "High", normal: "Normal", auto: "Auto" },
         rank: "{n} of {total}",
-        why: { high: "high", boost: "Boost / Force", deadline: "ready in {h}", normal: "normal", excluded: "automation off" },
+        why: { high: "high", boost: "Force charging", deadline: "ready in {h}", normal: "normal", excluded: "automation off" },
         gaveWay: "Lowered so a car with higher priority can charge.",
         excluded: "Automation off: not part of load balancing.",
       },
@@ -612,17 +633,10 @@ const TEXT = {
       readyByShort: "Ready by",
       controls: "Controls",
       stop: "Stop charging",
-      boost: "Boost",
-      force: "Force charging",
-      boostAmps: "Boost current",
-      boostTarget: "Boost target",
-      controlsNote: "Stop charging overrides everything. Force charging charges at the highest current. Boost charges at its own current until it reaches its target, then turns itself off. Boost also turns off when the car is unplugged. Stop and Force are never on at the same time.",
-      boostSchedule: "Boost schedule",
-      boostScheduleNote: "Every day between these times Boost charges at its current until its target. Unplugging or reaching the target ends that day's window.",
-      boostStart: "From",
-      boostEnd: "Until",
-      forceAutoOff: "Force off at unplug",
-      forceAutoOffNote: "Force charging turns itself off when the car is unplugged.",
+      boost: "Force charging",
+      boostAmps: "Force charging current",
+      boostTarget: "Force charging target",
+      controlsNote: "Stop charging overrides everything. Force charging charges now at its own current, whatever the price, until the car reaches its target, then turns itself off. It also turns off when the car is unplugged. Stop and Force charging are never on at the same time.",
       solarMax: "Solar max current",
       solarMaxNote: "Solar charging never goes above this current.",
       solarDrop: "Solar drop delay",
@@ -652,7 +666,7 @@ const TEXT = {
       solarSkipNote: "With at least this much solar forecast for the next day, the night before is only a reserve (0 = off).",
       settingsNote: "The missing energy is placed on the cheapest hours before the ready time; an hour with forecast solar surplus counts at the price the solar power would sell for. With the Solar surplus profile, the car also takes live surplus outside those hours.",
       states: { charge: "Charging", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
-      banner: { charging: "Car charging", boost: "Boost charging", stop: "Charging stopped", force: "Force charging", plan: "Charge plan running", paused: "Paused by the main fuse" },
+      banner: { charging: "Car charging", boost: "Force charging", stop: "Charging stopped", plan: "Charge plan running", paused: "Paused by the main fuse" },
       ringCar: "Car", ringBattery: "Home battery", ringTarget: "target {v}", ringLimit: "limit {v}",
       reasons: {
         planned: "planned hour", solar_surplus: "solar surplus", target_reached: "target reached",
@@ -660,7 +674,7 @@ const TEXT = {
         no_car_level: "no car level", no_capacity: "no battery size set",
         no_prices: "no prices yet", fuse_limit: "main fuse", guest: "guest car, cheapest hours",
         no_ready_day: "no car-ready day, solar only", no_car: "no car plugged in",
-        stopped: "Stop charging is on", force: "Force charging", boost: "Boost", boost_done: "Boost target reached",
+        stopped: "Stop charging is on", boost: "Force charging", boost_done: "Force charging target reached",
       },
       readyDay: "Ready day",
       reserve: "Night before a sunny day: reserve only",
@@ -982,7 +996,7 @@ const TEXT = {
       phoneOff: "Inte skickad till mobilen: avstängd för det här slaget.",
     },
     houseStyleTitle: "Husbild",
-    houseStyles: { gabled: "Hus med sadeltak", villa: "Villa" },
+    houseStyles: { iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
     houseStyleNote: "Huset som ritas på fliken Översikt. Villa: ett lågt hus med valmat tak, källarplan och yttertrappa, med snö från november till mars.",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, elbilsladdare med mera under Konfigurera → Enheter.",
@@ -1082,6 +1096,27 @@ const TEXT = {
     charging: "Laddar",
     discharging: "Laddar ur",
     idle: "Vilar",
+    iso: {
+      title: "Huset nu",
+      waiting: "Väntar",
+      in: "in",
+      out: "ur",
+      car: "bil {soc} %",
+      today: "Idag {kwh} kWh",
+      next: "Nästa: {when}",
+      now: "nu",
+      chargedToday: "Laddat idag",
+      nextCharge: "Nästa laddning",
+      noPlan: "Ingen planerad",
+      target: "mål {target} %",
+      by: "kl {time}",
+      forceSub: "Laddar nu till målet, oavsett pris",
+      start: "Starta",
+      stop: "Stoppa",
+      current: "Ström",
+      targetLabel: "Mål",
+      needsControl: "Laddar bara när laddboxens läge är Styr.",
+    },
     price: "Elpris",
     now: "Nu",
     details: "Detaljer",
@@ -1234,10 +1269,10 @@ const TEXT = {
       priority: {
         title: "Prioritet",
         label: "Prioritet vid huvudsäkringen",
-        note: "När strömmen under huvudsäkringen inte räcker sänks laddaren med lägst prioritet först (till sin lägsta ström, och sedan pausas den). Auto sätter bilen med kortast tid kvar till sin klartid först. Boost och Tvinga räknas alltid som Hög.",
+        note: "När strömmen under huvudsäkringen inte räcker sänks laddaren med lägst prioritet först (till sin lägsta ström, och sedan pausas den). Auto sätter bilen med kortast tid kvar till sin klartid först. Tvinga laddning räknas alltid som Hög.",
         options: { high: "Hög", normal: "Normal", auto: "Auto" },
         rank: "{n} av {total}",
-        why: { high: "hög", boost: "Boost / Tvinga", deadline: "klar om {h}", normal: "normal", excluded: "automatik av" },
+        why: { high: "hög", boost: "Tvinga laddning", deadline: "klar om {h}", normal: "normal", excluded: "automatik av" },
         gaveWay: "Sänkt så att en bil med högre prioritet kan ladda.",
         excluded: "Automatik av: ingår inte i lastbalanseringen.",
       },
@@ -1253,17 +1288,10 @@ const TEXT = {
       readyByShort: "Klar till",
       controls: "Styrning",
       stop: "Stoppa laddning",
-      boost: "Boost",
-      force: "Tvinga laddning",
-      boostAmps: "Boostström",
-      boostTarget: "Boostmål",
-      controlsNote: "Stoppa laddning går före allt annat. Tvinga laddning laddar med högsta strömmen. Boost laddar med sin egen ström tills målet är nått och stänger sedan av sig själv. Boost stängs också av när bilen kopplas ur. Stoppa och Tvinga kan aldrig vara på samtidigt.",
-      boostSchedule: "Boostschema",
-      boostScheduleNote: "Varje dag mellan de här tiderna laddar Boost med sin ström tills målet är nått. Urkoppling eller nått mål avslutar dagens fönster.",
-      boostStart: "Från",
-      boostEnd: "Till",
-      forceAutoOff: "Tvinga av vid urkoppling",
-      forceAutoOffNote: "Tvinga laddning stängs av automatiskt när bilen kopplas ur.",
+      boost: "Tvinga laddning",
+      boostAmps: "Ström för tvingad laddning",
+      boostTarget: "Mål för tvingad laddning",
+      controlsNote: "Stoppa laddning går före allt annat. Tvinga laddning laddar nu med sin egen ström, oavsett pris, tills bilen når målet och stänger sedan av sig själv. Den stängs också av när bilen kopplas ur. Stoppa och Tvinga laddning kan aldrig vara på samtidigt.",
       solarMax: "Maxström för sol",
       solarMaxNote: "Solladdningen går aldrig över den här strömmen.",
       solarDrop: "Fördröjning vid minskad sol",
@@ -1293,7 +1321,7 @@ const TEXT = {
       solarSkipNote: "Med minst så här stor solprognos för nästa dag blir natten före bara en reserv (0 = av).",
       settingsNote: "Energin som saknas läggs på de billigaste timmarna före klartiden; en timme med prognostiserat solöverskott räknas till det pris solelen skulle säljas för. Med profilen Solöverskott tar bilen även direkt överskott utanför de timmarna.",
       states: { charge: "Laddar", solar: "Laddar med sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
-      banner: { charging: "Bilen laddar", boost: "Boostladdning", stop: "Laddningen stoppad", force: "Tvingad laddning", plan: "Laddplanen laddar", paused: "Pausad av huvudsäkringen" },
+      banner: { charging: "Bilen laddar", boost: "Tvingad laddning", stop: "Laddningen stoppad", plan: "Laddplanen laddar", paused: "Pausad av huvudsäkringen" },
       ringCar: "Bil", ringBattery: "Hemmabatteri", ringTarget: "mål {v}", ringLimit: "laddgräns {v}",
       reasons: {
         planned: "planerad timme", solar_surplus: "solöverskott", target_reached: "målet nått",
@@ -1301,7 +1329,7 @@ const TEXT = {
         no_car_level: "ingen bilnivå", no_capacity: "ingen batteristorlek angiven",
         no_prices: "inga priser än", fuse_limit: "huvudsäkringen", guest: "gästbil, billigaste timmarna",
         no_ready_day: "ingen dag med bil klar, bara sol", no_car: "ingen bil inkopplad",
-        stopped: "Stoppa laddning är på", force: "Tvinga laddning", boost: "Boost", boost_done: "Boostmålet nått",
+        stopped: "Stoppa laddning är på", boost: "Tvinga laddning", boost_done: "Målet för tvingad laddning nått",
       },
       readyDay: "Klardag",
       reserve: "Natten före en solig dag: bara reserv",
@@ -1489,6 +1517,38 @@ const HOUSE_LAYOUTS = {
     },
   },
 };
+
+// The 3D house (v0.72.0): an isometric picture drawn from points in 3D
+// (x to the right and back, y to the left and front, z up; 17 px a unit),
+// with a label at each part instead of text under it. Paths run from the
+// part to the house, like the other styles.
+const ISO = { S: 17, OX: 160, OY: 128, W: 338, H: 364, TOP: 40 };
+function isoPt(x, y, z) {
+  const c = Math.cos(Math.PI / 6);
+  return [ISO.OX + (x - y) * c * ISO.S, ISO.OY + (x + y) * 0.5 * ISO.S - z * ISO.S];
+}
+function isoPath(...pts) {
+  return `M ${pts.map((q) => isoPt(...q).map((v) => v.toFixed(1)).join(" ")).join(" L ")}`;
+}
+const ISO_PYLON = [-0.2, 4.6];
+HOUSE_LAYOUTS.iso = {
+  iso: true,
+  width: ISO.W,
+  paths: {
+    grid: isoPath([ISO_PYLON[0], ISO_PYLON[1], 4.9], [1.4, 4.9, 3.6], [2.2, 5.0, 2.5]),
+    solar: isoPath([4.5, 4.0, 4.0], [4.5, 4.4, 2.6], [4.5, 5.1, 1.5]),
+    battery: isoPath([7.75, 2.42, 1.3], [7.75, 2.9, 1.3], [7.0, 2.9, 1.3]),
+    pump: isoPath([7.9, 3.85, 1.05], [7.9, 3.85, 1.6], [7.0, 3.85, 1.6]),
+    ev: isoPath([1.8, 6.5, 0.95], [2.2, 5.8, 0.9], [2.6, 5.05, 0.85]),
+  },
+  // Each label's centre; the charger's label is a box from its top left.
+  labels: {
+    grid: [78, 130], solar: [250, 70], battery: [292, 124], pump: [290, 236],
+    house: [206, 300], ev: [8, 282],
+  },
+};
+// The charger's status on the Overview (v0.72.0): its colour.
+const CHARGER_TONES = { charging: "#00d35a", waiting: "#ffb547", complete: "#58a6ff" };
 
 class PowerPilotPanel extends HTMLElement {
   constructor() {
@@ -2281,6 +2341,7 @@ class PowerPilotPanel extends HTMLElement {
       // The Simple view (v0.66.0): the house, the price and the devices.
       body = `
           ${this._houseCard(t, house, devices)}
+          ${this._chargerCards(t, devices)}
           ${this._priceCard(t, price, plan)}
           ${this._manual() ? this._manualCard(t, devices) : ""}
           ${this._simpleDevicesCard(t, devices)}`;
@@ -2291,6 +2352,7 @@ class PowerPilotPanel extends HTMLElement {
       body = `
           ${this._mainModeCard(t)}
           ${this._houseCard(t, house, devices)}
+          ${this._chargerCards(t, devices)}
           ${this._day ? this._gridDayCard(t) : this._gridValueCard(t)}
           ${this._flowCard(t)}
           ${this._fuseCard(t)}
@@ -2538,8 +2600,8 @@ class PowerPilotPanel extends HTMLElement {
     let still = false;
     try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
     const styleState = this._hass.states[HOUSE_STYLE];
-    const style = (styleState && styleState.state) || "gabled";
-    const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.gabled;
+    const style = (styleState && styleState.state) || "iso";
+    const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.iso;
     const month = new Date().getMonth();
     const snow = L.snow && (month >= 10 || month <= 2);
 
@@ -2569,7 +2631,12 @@ class PowerPilotPanel extends HTMLElement {
       flows.push(`<g data-part="flow-${key}" data-sig="${this._esc(`${key}|${color}|${dir}|${active && !still ? dur : 0}`)}">${html}</g>`);
     };
     // A label: name, value (in the flow's colour while it flows) and a line.
+    // The 3D house (v0.72.0): a small box with the value and one line.
     const label = ([x, y], name, value, sub, color, active, sub2 = "") => {
+      if (L.iso) {
+        labels.push(this._isoChip(labels.length, x, y, value, [name, sub].filter(Boolean).join(" · "), color, active));
+        return;
+      }
       labels.push(`
         <g class="sc-label" data-part="label-${labels.length}" transform="translate(${x} ${y})">
           <text class="sc-name" y="0">${name}</text>
@@ -2601,9 +2668,15 @@ class PowerPilotPanel extends HTMLElement {
       const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
       flow(L.paths.battery, COLORS.battery, battery, dir, "battery");
       s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
-      label(L.labels.battery, t.battery, this._power(battery),
-        (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
-        COLORS.battery, dir !== 0);
+      if (L.iso && s.soc !== null) {
+        label(L.labels.battery, t.battery, `${this._num(s.soc, 0)} %`,
+          dir !== 0 ? `${dir > 0 ? t.iso.in : t.iso.out} ${this._power(battery)}` : t.idle,
+          COLORS.battery, true);
+      } else {
+        label(L.labels.battery, t.battery, this._power(battery),
+          (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
+          COLORS.battery, dir !== 0);
+      }
     }
 
     // The heat pump's outdoor unit.
@@ -2618,22 +2691,43 @@ class PowerPilotPanel extends HTMLElement {
       const runText = hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped;
       const ecoText = hp.eco === null ? ""
         : `<tspan class="sc-eco">Eco</tspan> ${this._esc((hp.eco ? h.ecoOn : h.ecoOff).replace(/^Eco\s*/, ""))}`;
-      label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
-        runText, DEVICE_COLORS.heat_pump, s.running, ecoText);
+      if (L.iso) {
+        // Off, On (running, Eco off) or Eco in green (v0.72.0).
+        const word = hp.eco ? `<tspan class="sc-eco">Eco</tspan>`
+          : hp.pump === null ? this._esc(t.deviceState.heat_pump.unknown)
+            : hp.pump || s.running ? this._esc(h.on) : this._esc(h.off);
+        s.eco = !!hp.eco;
+        label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
+          word, this._deviceColor(pump) || DEVICE_COLORS.heat_pump, true);
+      } else {
+        label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
+          runText, DEVICE_COLORS.heat_pump, s.running, ecoText);
+      }
     }
 
     // The EV charger and a car.
     if (charger) {
       const w = Number(charger.power_w);
       s.charging = w > IDLE_W;
-      flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0, "ev");
-      label(L.labels.ev, this._short(charger.name), this._power(charger.power_w),
-        this._deviceStateText(t, charger.type, charger.status), DEVICE_COLORS.ev_charger, s.charging);
+      if (L.iso) {
+        // The charger's session in the picture (v0.72.0).
+        const info = this._chargerInfo(t, charger);
+        s.car = info.car;
+        s.evColor = this._deviceColor(charger) || DEVICE_COLORS.ev_charger;
+        flow(L.paths.ev, s.evColor, w, s.charging ? 1 : 0, "ev");
+        labels.push(this._isoChargerChip(t, L.labels.ev, info, s.evColor));
+      } else {
+        flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0, "ev");
+        label(L.labels.ev, this._short(charger.name), this._power(charger.power_w),
+          this._deviceStateText(t, charger.type, charger.status), DEVICE_COLORS.ev_charger, s.charging);
+      }
     }
 
     s.lit = houseW > IDLE_W;
     s.still = still;
-    label(L.labels.house, t.house, this._power(houseW), "", "", false);
+    if (L.iso) label(L.labels.house, "", this._power(houseW), t.house, "#9d6cf2", true);
+    else label(L.labels.house, t.house, this._power(houseW), "", "", false);
+    if (L.iso) return this._isoCard(t, a, s, flows, labels, others, style);
     // No sun: no empty sky above the house.
     const top = s.sunny ? 0 : a.has_solar ? L.top.solar : L.top.none;
     const art = style === "villa" ? this._villaArt(s) : this._gabledArt(s);
@@ -2661,6 +2755,349 @@ class PowerPilotPanel extends HTMLElement {
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation" data-part="situation">${situation}</p>
       </div>`;
+  }
+
+  // The 3D house's card (v0.72.0): a heading with the price now, the
+  // picture with its labels, the other devices and the situation.
+  _isoCard(t, a, s, flows, labels, others, style) {
+    const situation = t.situation[a.situation] || "";
+    const chips = others.map((d) => `
+      <button class="sc-chip" data-open-device="${this._esc(d.slug)}">
+        <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}" style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
+        <span>${this._esc(d.name)}</span><b data-part="chip-${this._esc(d.slug)}">${this._power(d.power_w)}</b>
+      </button>`).join("");
+    const dark = this._dark();
+    const artSig = `${style}|${dark ? 1 : 0}|${["solar", "sunny", "battery", "pump", "running", "eco", "charger", "charging", "car", "lit", "evColor"].map((k) => s[k]).join(",")}|${s.soc === null || s.soc === undefined ? "-" : Math.round(s.soc / 20)}`;
+    const parts = ["solar", "battery", "pump", "charger"].filter((k) => s[k]).join("-");
+    return `
+      <div class="card iso-card" data-live-card="house">
+        <div class="iso-head"><h2>${t.iso.title}</h2><span class="iso-price" data-part="iso-price">${this._isoPrice(t)}</span></div>
+        <svg class="scene iso" viewBox="0 ${ISO.TOP} ${ISO.W} ${ISO.H - ISO.TOP}" role="img" aria-label="${this._esc(situation || t.house)}">
+          <g data-part="frame-iso-${parts}"></g>
+          <g data-part="art" data-sig="${this._esc(artSig)}">${this._isoArt(s, dark)}</g>
+          ${flows.join("")}
+          ${labels.join("")}
+        </svg>
+        ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
+        <p class="situation" data-part="situation">${situation}</p>
+      </div>`;
+  }
+
+  // "1,12 SEK/kWh · Cheap now" for the 3D house's heading.
+  _isoPrice(t) {
+    const price = this._hass.states[PRICE];
+    if (!price || !this._hasPrice(price.state)) return "";
+    const unit = price.attributes.unit_of_measurement || "";
+    const hours = Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
+    const hour = new Date();
+    hour.setMinutes(0, 0, 0);
+    const now = hours.find((h) => new Date(h.start).getTime() === hour.getTime());
+    const level = now && t.priceNow[now.level] ? now.level : null;
+    return `${t.price} <b class="${level ? `lvl-${level}` : ""}">${this._num(Number(price.state), 2)}</b> ${this._esc(unit)}${level ? ` · ${t.priceNow[level]}` : ""}`;
+  }
+
+  // Text width in the picture, roughly (no layout pass for SVG text).
+  _isoWidth(html, px) {
+    const text = String(html).replace(/<[^>]*>/g, "").replace(/&[a-z]+;/g, "x");
+    return text.length * px;
+  }
+
+  // A label of the 3D house: a box with a dot, the value and one line.
+  _isoChip(n, x, y, value, sub, color, active) {
+    const vw = this._isoWidth(value, 7.6) + 12;
+    const sw = this._isoWidth(sub, 5.5);
+    const w = Math.max(vw, sw) + 18;
+    const cx = Math.max(w / 2 + 2, Math.min(ISO.W - w / 2 - 2, x));
+    const dot = active && color ? `<circle cx="${(-vw / 2 + 4).toFixed(1)}" cy="-6" r="3.4" fill="${color}"/>` : "";
+    return `
+      <g class="iso-chip" data-part="label-${n}" transform="translate(${cx.toFixed(1)} ${y})">
+        <rect x="${(-w / 2).toFixed(1)}" y="-17" width="${w.toFixed(1)}" height="34" rx="10"/>
+        ${dot}
+        <text class="iso-v" x="${dot ? 6 : 0}" y="-1">${value}</text>
+        <text class="iso-s" x="0" y="12">${sub}</text>
+      </g>`;
+  }
+
+  // The charger's label in the 3D house: status, power and the car's
+  // level, what it charged today and the next planned charge.
+  _isoChargerChip(t, [x, y], info, color) {
+    const lines = [
+      `${this._power(info.power_w)}${info.soc === null ? "" : ` · ${this._esc(t.iso.car.replace("{soc}", this._num(info.soc, 0)))}`}`,
+      info.kwh === null ? "" : `${this._esc(t.iso.today.replace("{kwh}", this._num(info.kwh, 1)))}${info.cost === null ? "" : ` · ${this._num(info.cost, 2)} ${this._esc(info.money)}`}`,
+      info.next ? this._esc(t.iso.next.replace("{when}", info.next.when)) : "",
+    ];
+    const w = Math.max(this._isoWidth(info.word, 6.2) + 30, this._isoWidth(lines[0], 7.4), this._isoWidth(lines[1], 5.6), this._isoWidth(lines[2], 5.8)) + 20;
+    const h = 30 + 16 + (lines[1] ? 13 : 0) + (lines[2] ? 13 : 0);
+    const tone = CHARGER_TONES[info.tone] || "var(--evsc-fg-mid)";
+    const pw = this._isoWidth(info.word, 6.2) + 24;
+    return `
+      <g class="iso-chip ev" data-part="label-ev" transform="translate(${x} ${y})">
+        <rect x="0" y="0" width="${w.toFixed(1)}" height="${h}" rx="12" style="stroke:${color}"/>
+        <rect class="iso-pill" x="10" y="8" width="${pw.toFixed(1)}" height="17" rx="8.5" style="fill:${tone};stroke:${tone}"/>
+        <circle cx="19" cy="16.5" r="3" fill="${tone}"/>
+        <text class="iso-p" x="27" y="20.5" style="fill:${tone}">${this._esc(info.word)}</text>
+        <text class="iso-v left" x="12" y="41">${lines[0]}</text>
+        ${lines[1] ? `<text class="iso-s left" x="12" y="54">${lines[1]}</text>` : ""}
+        ${lines[2] ? `<text class="iso-s left" x="12" y="${lines[1] ? 67 : 54}" style="fill:${color}">${lines[2]}</text>` : ""}
+      </g>`;
+  }
+
+  // What the Overview shows of an EV charger (v0.72.0): its status in
+  // words and a tone, the power, the car's level and target, what it
+  // charged today and its cost, and the next planned charge.
+  _chargerInfo(t, d) {
+    const plan = this._hass.states[this._chargePlanId(d)];
+    const pa = plan ? plan.attributes : {};
+    const today = this._hass.states[this._hpId(d, "sensor", "charged_today")];
+    const status = d.status;
+    const next = this._nextCharge(t, pa.planned_hours);
+    const tone = status === "charging" ? "charging" : status === "complete" ? "complete"
+      : status === "connected" && next ? "waiting" : "";
+    const word = tone === "waiting" ? t.iso.waiting : this._deviceStateText(t, "ev_charger", status);
+    const num = (v) => (this._hasPrice(v) ? Number(v) : null);
+    const raw = ((today && today.attributes.unit) || "").split("/")[0];
+    return {
+      status, tone, word, next,
+      power_w: d.power_w,
+      car: ["charging", "connected", "complete"].includes(status),
+      soc: num(pa.car_soc),
+      target: num(pa.target_soc),
+      deadline: pa.deadline ? new Date(pa.deadline) : null,
+      carName: pa.car && !pa.car_guest ? pa.car : null,
+      kwh: today ? num(today.state) : null,
+      cost: today ? num(today.attributes.cost) : null,
+      money: raw === "SEK" && t === TEXT.sv ? "kr" : raw,
+      plannedKwh: num(pa.planned_kwh),
+    };
+  }
+
+  // The next planned charge: "01–04", or "now–04" while it runs.
+  _nextCharge(t, hours) {
+    if (!Array.isArray(hours) || !hours.length) return null;
+    const starts = [...new Set(hours.map((h) => new Date(h).getTime()).filter((v) => Number.isFinite(v)))].sort((x, y) => x - y);
+    const now = Date.now();
+    const HOUR = 3600000;
+    let i = 0;
+    while (i < starts.length) {
+      const first = starts[i];
+      let end = first + HOUR;
+      i += 1;
+      while (i < starts.length && starts[i] === end) { end += HOUR; i += 1; }
+      if (end > now) {
+        const hh = (ms) => String(new Date(ms).getHours()).padStart(2, "0");
+        return { start: first, end, when: `${first <= now ? t.iso.now : hh(first)}–${hh(end)}` };
+      }
+    }
+    return null;
+  }
+
+  // The 3D house's picture: ground, power pole, house, solar panels, home
+  // battery, heat pump, charger and car; only what exists. Light theme: a
+  // light ground, dark theme: a dark one.
+  _isoArt(s, dark) {
+    const P = isoPt;
+    const pts = (a) => a.map((q) => P(...q).map((v) => v.toFixed(1)).join(",")).join(" ");
+    const poly = (a, fill, extra = "") => `<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`;
+    const box = (x0, y0, z0, x1, y1, z1, top, left, right, extra = "") =>
+      poly([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], top, extra)
+      + poly([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], left, extra)
+      + poly([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], right, extra);
+    const line = (a, b, stroke, width, extra = "") => {
+      const [p, q] = [P(...a), P(...b)];
+      return `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${stroke}" stroke-width="${width}" ${extra}/>`;
+    };
+    const c = dark
+      ? { g0: "#2a3a3a", g1: "#151a1c", gs: "#0f1314", ge: "#0b0e0f", drive: "#262a2e", pole: "#7d7f96", wire: "#55576a", winLit: ["#ffd98a", "#e8a03c"], win: ["#3a4458", "#262d3b"] }
+      : { g0: "#dfe8e4", g1: "#c3cfca", gs: "#a9b5b0", ge: "#97a39e", drive: "#b7bec3", pole: "#6b6e85", wire: "#8a8ca0", winLit: ["#ffd98a", "#e8a03c"], win: ["#9fb4cc", "#7f96b2"] };
+    const win = s.lit ? c.winLit : c.win;
+    let o = `<defs>
+      <radialGradient id="iso-ground" cx=".5" cy=".5" r=".6"><stop offset="0" stop-color="${c.g0}"/><stop offset="1" stop-color="${c.g1}"/></radialGradient>
+      <linearGradient id="iso-roof" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3a3a46"/><stop offset="1" stop-color="#2a2a33"/></linearGradient>
+      <linearGradient id="iso-panel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2d4f8f"/><stop offset=".55" stop-color="#1d3566"/><stop offset="1" stop-color="#2b5aa8"/></linearGradient>
+      <linearGradient id="iso-win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${win[0]}"/><stop offset="1" stop-color="${win[1]}"/></linearGradient>
+      <linearGradient id="iso-car" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f07ab8"/><stop offset=".45" stop-color="#d4589a"/><stop offset="1" stop-color="#8f2f63"/></linearGradient>
+      <linearGradient id="iso-glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5d6f94"/><stop offset=".5" stop-color="#232b3d"/><stop offset="1" stop-color="#3b4a6b"/></linearGradient>
+      <filter id="iso-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="2.5"/></filter>
+    </defs>`;
+    // Ground and the drive.
+    o += poly([[-0.3, -0.3, 0], [10.2, -0.3, 0], [10.2, 9.2, 0], [-0.3, 9.2, 0]], "url(#iso-ground)", 'stroke="rgba(127,127,127,.15)"');
+    o += poly([[-0.3, 9.2, 0], [10.2, 9.2, 0], [10.2, 9.2, -0.4], [-0.3, 9.2, -0.4]], c.gs);
+    o += poly([[10.2, -0.3, 0], [10.2, 9.2, 0], [10.2, 9.2, -0.4], [10.2, -0.3, -0.4]], c.ge);
+    if (s.charger) o += poly([[0.6, 5.6, 0], [5.6, 5.6, 0], [5.6, 9.2, 0], [0.6, 9.2, 0]], c.drive);
+    // The power pole.
+    const [px, py] = ISO_PYLON;
+    o += line([px, py, 0], [px, py, 5.6], c.pole, 3);
+    o += line([px - 1.3, py + 1.3, 4.9], [px + 1.3, py - 1.3, 4.9], c.pole, 2.4);
+    o += line([px - 0.9, py + 0.9, 5.4], [px + 0.9, py - 0.9, 5.4], c.pole, 2.4);
+    { const a = P(px - 0.1, py - 2.2, 4.9); const b = P(px, py, 5.6);
+      o += `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)} q10,6 ${(b[0] - a[0] - 14).toFixed(1)},${(b[1] - a[1] + 6).toFixed(1)}" stroke="${c.wire}" stroke-width="1" fill="none"/>`; }
+    // The house.
+    const X0 = 2, X1 = 7, Y0 = 1, Y1 = 5, Z = 3.0, RZ = 4.7, RY = 3;
+    o += poly([[X0 - 0.3, Y0 - 0.3, Z - 0.15], [X1 + 0.3, Y0 - 0.3, Z - 0.15], [X1 + 0.3, RY, RZ], [X0 - 0.3, RY, RZ]], "#2b2b35");
+    o += box(X0, Y0, 0, X1, Y1, Z, "#3b3b45", "#e7e3dc", "#c9c4bc");
+    o += poly([[X1, Y0, Z], [X1, Y1, Z], [X1, RY, RZ]], "#c9c4bc");
+    const wy = (xa, xb, za, zb) => poly([[xa, Y1, za], [xb, Y1, za], [xb, Y1, zb], [xa, Y1, zb]], "url(#iso-win)", 'stroke="#5a4a36" stroke-width="1"');
+    const wx = (ya, yb, za, zb) => poly([[X1, ya, za], [X1, yb, za], [X1, yb, zb], [X1, ya, zb]], "url(#iso-win)", 'stroke="#5a4a36" stroke-width="1"');
+    o += wy(4.6, 6.4, 1.2, 2.4) + poly([[3.2, Y1, 0], [4.1, Y1, 0], [4.1, Y1, 2.2], [3.2, Y1, 2.2]], "#4a3c30");
+    o += wx(1.6, 2.6, 1.3, 2.4) + wx(3.4, 4.4, 1.3, 2.4) + wx(2.55, 3.45, 3.2, 3.9);
+    o += poly([[X0 - 0.3, RY, RZ], [X1 + 0.3, RY, RZ], [X1 + 0.3, Y1 + 0.35, Z - 0.2], [X0 - 0.3, Y1 + 0.35, Z - 0.2]], "url(#iso-roof)", 'stroke="#1d1d24" stroke-width="1"');
+    o += poly([[X0 - 0.3, Y1 + 0.35, Z - 0.2], [X1 + 0.3, Y1 + 0.35, Z - 0.2], [X1 + 0.3, Y1 + 0.35, Z - 0.4], [X0 - 0.3, Y1 + 0.35, Z - 0.4]], "#1b1b21");
+    o += poly([[X1 + 0.3, RY, RZ], [X1 + 0.3, Y1 + 0.35, Z - 0.2], [X1 + 0.3, Y1 + 0.35, Z - 0.4], [X1 + 0.3, RY, RZ - 0.2]], "#24242c");
+    // Solar panels on the roof's front side.
+    if (s.solar) {
+      const roof = (x, f) => [x, RY + 0.15 + f * (Y1 + 0.1 - RY - 0.15), RZ - 0.05 - f * (RZ - 0.05 - (Z - 0.1)) + 0.04];
+      for (let r = 0; r < 2; r += 1) {
+        for (let k = 0; k < 5; k += 1) {
+          const xa = X0 + 0.25 + k * 0.95; const xb = xa + 0.85; const fa = 0.06 + r * 0.48; const fb = fa + 0.42;
+          o += poly([roof(xa, fa), roof(xb, fa), roof(xb, fb), roof(xa, fb)], "url(#iso-panel)",
+            `stroke="#8fb3ff" stroke-opacity="${s.sunny ? 0.7 : 0.35}" stroke-width=".8"`);
+        }
+      }
+    }
+    // The home battery by the right wall, its level in five lights.
+    if (s.battery) {
+      o += box(7.35, 1.4, 0, 8.15, 2.4, 1.9, "#e8eef0", "#cfd7da", "#b7c0c4", 'stroke="rgba(0,0,0,.15)" stroke-width=".6"');
+      const lit = s.soc === null || s.soc === undefined ? 0 : Math.round(s.soc / 20);
+      for (let i = 0; i < 5; i += 1) {
+        const z = 0.45 + i * 0.24;
+        o += poly([[8.15, 1.75, z], [8.15, 2.05, z], [8.15, 2.05, z + 0.12], [8.15, 1.75, z + 0.12]], i < lit ? COLORS.battery : "#7b8a8e");
+      }
+    }
+    // The heat pump's outdoor unit; its fan turns while it runs.
+    if (s.pump) {
+      o += box(7.35, 3.2, 0, 8.55, 4.5, 1.05, "#d9dcde", "#c4c8cb", "#aeb3b7", 'stroke="rgba(0,0,0,.15)" stroke-width=".6"');
+      const f = P(8.55, 3.85, 0.52).map((v) => v.toFixed(1));
+      const spin = s.running && !s.still
+        ? `<animateTransform attributeName="transform" type="rotate" from="0 ${f[0]} ${f[1]}" to="360 ${f[0]} ${f[1]}" dur="1.6s" repeatCount="indefinite" additive="sum"/>` : "";
+      o += `<ellipse cx="${f[0]}" cy="${f[1]}" rx="8.5" ry="11" transform="rotate(-30 ${f[0]} ${f[1]})" fill="#5d6368" stroke="#8a9095"/>
+        <g transform="translate(${f[0]} ${f[1]}) rotate(-30) scale(0.77 1) translate(${-f[0]} ${-f[1]})"><g>${spin}
+          <path d="M${f[0]} ${f[1]} l0 -9 M${f[0]} ${f[1]} l7.8 4.5 M${f[0]} ${f[1]} l-7.8 4.5" stroke="#2e3236" stroke-width="2.4" stroke-linecap="round"/></g></g>
+        <circle cx="${f[0]}" cy="${f[1]}" r="2.6" fill="#2e3236"/>`;
+      if (s.eco) {
+        const e = P(8.55, 4.35, 0.95).map((v) => v.toFixed(1));
+        o += `<circle cx="${e[0]}" cy="${e[1]}" r="2" fill="#2fbf71"/>`;
+      }
+    }
+    // The charger on the front wall and, while a car is plugged in, the car.
+    if (s.charger) {
+      const ev = s.evColor || DEVICE_COLORS.ev_charger;
+      if (s.car) {
+        const a = P(2.6, Y1 + 0.05, 0.85); const b = P(1.75, 6.55, 0.95);
+        o += `<path d="M${a[0].toFixed(1)},${a[1].toFixed(1)} C${(a[0] - 2).toFixed(1)},${(a[1] + 16).toFixed(1)} ${(b[0] + 4).toFixed(1)},${(b[1] - 10).toFixed(1)} ${b[0].toFixed(1)},${b[1].toFixed(1)}" stroke="#0d0d10" stroke-width="2.6" fill="none" stroke-linecap="round"/>`;
+      }
+      o += poly([[2.35, Y1 + 0.02, 0.8], [2.85, Y1 + 0.02, 0.8], [2.85, Y1 + 0.02, 1.9], [2.35, Y1 + 0.02, 1.9]], "#24242b", `stroke="${ev}" stroke-width="1"`);
+      const l = P(2.6, Y1 + 0.03, 1.55).map((v) => v.toFixed(1));
+      const light = s.charging ? "#00d35a" : s.car ? "#ffb547" : "#6b7280";
+      o += `<circle cx="${l[0]}" cy="${l[1]}" r="2.6" fill="${light}"/>${s.charging ? `<circle cx="${l[0]}" cy="${l[1]}" r="6" fill="${light}" opacity=".35" filter="url(#iso-blur)"/>` : ""}`;
+      if (s.car) o += this._isoCar(P, pts, poly);
+    }
+    return o;
+  }
+
+  // The car: a side profile pulled out along y, glass all round, wheels
+  // drawn as circles on the near side.
+  _isoCar(P, pts, poly) {
+    const y0 = 6.5;
+    const y1 = 7.95;
+    let o = `<polygon points="${pts([[0.8, y0 - 0.1, 0], [5.2, y0 - 0.1, 0], [5.2, y1 + 0.25, 0], [0.8, y1 + 0.25, 0]])}" fill="#000" opacity=".45" filter="url(#iso-blur)"/>`;
+    const body = [[1.0, 0.38], [4.78, 0.38], [4.9, 0.58], [4.82, 0.82], [4.15, 1.02], [3.95, 1.06], [1.45, 1.08], [1.08, 1.0], [0.98, 0.78]];
+    const cab = [[1.5, 1.06], [3.9, 1.06], [3.05, 1.66], [1.95, 1.68], [1.62, 1.38]];
+    const pink = (k) => `rgb(${Math.round(150 + 105 * k)},${Math.round(45 + 70 * k)},${Math.round(95 + 70 * k)})`;
+    const glass = (k) => `rgb(${Math.round(30 + 40 * k)},${Math.round(36 + 52 * k)},${Math.round(52 + 70 * k)})`;
+    const extrude = (prof, ya, yb, colour) => {
+      let out = "";
+      const n = prof.length;
+      const cx = prof.reduce((sum, q) => sum + q[0], 0) / n;
+      const cz = prof.reduce((sum, q) => sum + q[1], 0) / n;
+      for (let i = 0; i < n; i += 1) {
+        const A = prof[i]; const B = prof[(i + 1) % n];
+        let nx = B[1] - A[1]; let nz = -(B[0] - A[0]);
+        if (nx * ((A[0] + B[0]) / 2 - cx) + nz * ((A[1] + B[1]) / 2 - cz) < 0) { nx = -nx; nz = -nz; }
+        const len = Math.hypot(nx, nz); nx /= len; nz /= len;
+        if (nx + nz <= 0.02) continue;
+        const k = Math.max(0, Math.min(1, 0.55 + 0.45 * nz - 0.1 * nx));
+        out += poly([[A[0], ya, A[1]], [B[0], ya, B[1]], [B[0], yb, B[1]], [A[0], yb, A[1]]], colour(nx, nz, k), 'stroke="rgba(0,0,0,.25)" stroke-width=".5"');
+      }
+      return out;
+    };
+    o += extrude(body, y0, y1, (nx, nz, k) => pink(k));
+    o += extrude(cab, y0 + 0.18, y1 - 0.18, (nx, nz, k) => (nz > 0.9 ? "#1c2230" : glass(k)));
+    const side = (prof, y, fill, extra = "") => poly(prof.map((q) => [q[0], y, q[1]]), fill, extra);
+    o += side(body, y1, "url(#iso-car)", 'stroke="rgba(0,0,0,.3)" stroke-width=".6"');
+    o += side([[1.68, 1.13], [3.72, 1.13], [3.0, 1.6], [2.0, 1.62], [1.72, 1.36]], y1 - 0.17, "url(#iso-glass)", 'stroke="#14161c" stroke-width=".8"');
+    const seg = (a, b, stroke, width, extra = "") => {
+      const [p, q] = [P(...a), P(...b)];
+      return `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${stroke}" stroke-width="${width}" ${extra}/>`;
+    };
+    o += seg([2.62, y1 - 0.17, 1.13], [2.62, y1 - 0.17, 1.62], "#14161c", 2);
+    o += seg([1.1, y1 + 0.01, 0.82], [4.7, y1 + 0.01, 0.8], "#ffd0e8", 0.8, 'stroke-opacity=".55"');
+    o += seg([2.62, y1 + 0.01, 0.45], [2.62, y1 + 0.01, 1.06], "rgba(0,0,0,.35)", 0.7);
+    const circ = (xc, y, zc, r) => Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * 2 * Math.PI;
+      return [xc + r * Math.cos(a), y, zc + r * Math.sin(a)];
+    });
+    [1.75, 4.05].forEach((x) => {
+      o += poly(circ(x, y1 + 0.005, 0.42, 0.47), "#141418");
+      o += poly(circ(x, y1 + 0.02, 0.38, 0.38), "#0b0b0d");
+      o += poly(circ(x, y1 + 0.03, 0.38, 0.24), "#b9bfc8", 'stroke="#7d848f" stroke-width=".6"');
+      o += poly(circ(x, y1 + 0.035, 0.38, 0.08), "#5b616b");
+    });
+    o += seg([4.88, y1 - 0.08, 0.66], [4.84, y1 - 0.38, 0.7], "#eaf6ff", 2.2, 'stroke-linecap="round"');
+    o += seg([4.9, y0 + 0.1, 0.64], [4.86, y0 + 0.4, 0.68], "#eaf6ff", 2.2, 'stroke-linecap="round"');
+    o += seg([1.0, y1 + 0.01, 0.85], [1.0, y1 - 0.25, 0.86], "#ff3b4f", 2, 'stroke-linecap="round"');
+    return o;
+  }
+
+  // An EV charger on the Overview (v0.72.0): status, power, the car's
+  // level and target, charged today and its cost, the next planned charge
+  // and Force charging with its current and target (the charger's own
+  // switch and numbers, PowerPilot's settings).
+  _chargerCard(t, d) {
+    const e = t.ev;
+    const info = this._chargerInfo(t, this._liveDevice(d));
+    const color = this._deviceColor(d) || DEVICE_COLORS.ev_charger;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const force = this._hass.states[id("switch", "boost")];
+    const on = force && force.state === "on";
+    const mode = this._hass.states[id("select", "mode")];
+    const tone = CHARGER_TONES[info.tone];
+    const soc = info.soc === null ? "" : `
+      <div class="cc-car"><span class="muted">${this._esc(info.carName || "")}</span>
+        <span><b>${this._num(info.soc, 0)} %</b>${info.target === null ? "" : ` <span class="muted">→ ${this._esc(t.iso.target.replace("{target}", this._num(info.target, 0)))}${info.deadline ? ` ${this._esc(t.iso.by.replace("{time}", this._clock(info.deadline)))}` : ""}</span>`}</span></div>
+      <div class="cc-bar"><div style="width:${Math.max(0, Math.min(100, info.soc))}%;background:${color}"></div>
+        ${info.target === null ? "" : `<i style="left:${Math.max(0, Math.min(100, info.target))}%"></i>`}</div>`;
+    return `
+      <div class="card charger-card">
+        <div class="cc-head">
+          <div><div class="cc-name" style="color:${color}">${this._esc(d.name)}</div>
+            <div class="cc-power">${this._power(info.power_w)}</div></div>
+          <span class="cc-status${tone ? "" : " plain"}" ${tone ? `style="color:${tone};border-color:${tone}"` : ""}><i></i>${this._esc(info.word)}</span>
+        </div>
+        ${soc}
+        <div class="cc-tiles">
+          <div class="cc-tile"><span>${t.iso.chargedToday}</span><b>${info.kwh === null ? "–" : `${this._num(info.kwh, 1)} kWh`}</b>
+            ${info.cost === null ? "" : `<small>${this._num(info.cost, 2)} ${this._esc(info.money)}</small>`}</div>
+          <div class="cc-tile"><span>${t.iso.nextCharge}</span><b>${info.next ? this._esc(info.next.when) : t.iso.noPlan}</b>
+            ${info.next && info.plannedKwh ? `<small>≈ ${this._num(info.plannedKwh, 0)} kWh</small>` : ""}</div>
+        </div>
+        ${force ? `
+          <div class="cc-force${on ? " on" : ""}" style="--cc:${color}">
+            <div class="cc-force-head">
+              <ha-icon icon="mdi:flash"></ha-icon>
+              <div><b>${e.boost}</b><small>${t.iso.forceSub}</small></div>
+              <button class="cc-go" data-toggle="${id("switch", "boost")}" role="switch" aria-checked="${on}">${on ? t.iso.stop : t.iso.start}</button>
+            </div>
+            <div class="cc-steps">
+              <div><span>${t.iso.current}</span>${this._stepper(t, id("number", "boost_amps"), 0)}</div>
+              <div><span>${t.iso.targetLabel}</span>${this._stepper(t, id("number", "boost_target"), 0)}</div>
+            </div>
+            ${mode && mode.state !== "control" ? `<p class="muted small">${t.iso.needsControl}</p>` : ""}
+          </div>` : ""}
+      </div>`;
+  }
+
+  _chargerCards(t, devices) {
+    return devices.filter((d) => d.type === "ev_charger").map((d) => this._chargerCard(t, d)).join("");
   }
 
   _sun(x, y) {
@@ -4705,10 +5142,7 @@ class PowerPilotPanel extends HTMLElement {
     const st = this._hass.states[MAIN_MODE];
     if (!st) return "";
     const options = (st.attributes.options || []).filter((o) => t.mainModes[o]);
-    const strat = this._hass.states[STRATEGY];
-    const line = st.state !== "manual" && strat && t.strategies[strat.state]
-      ? `<div class="setting"><span class="setting-name">${t.strategyNow}: <b>${t.strategies[strat.state]}</b></span>
-          <button class="link-btn" data-tab="settings">${t.strategyChange}</button></div>` : "";
+    // The battery strategy is changed under Settings only (v0.72.0).
     return `
       <div class="card">
         <h2>${t.mainTitle}</h2>
@@ -4717,12 +5151,12 @@ class PowerPilotPanel extends HTMLElement {
             <button data-select-entity="${MAIN_MODE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.mainModes[o]}</button>`).join("")}
         </div>
         <p class="muted small xp">${t.mainNotes[st.state] || t.mainNotes.ai}</p>
-        ${line}
       </div>`;
   }
 
-  // Manual (v0.44.0): each EV charger's Stop / Boost / Force on the
-  // Overview (the charger's own switches).
+  // Manual (v0.44.0): each EV charger's Stop / Force charging on the
+  // Overview (the charger's own switches; v0.72.0: the old Force is gone,
+  // Boost is called Force charging).
   _manualCard(t, devices) {
     const e = t.ev;
     const chargers = devices.filter((d) => d.type === "ev_charger");
@@ -4734,7 +5168,6 @@ class PowerPilotPanel extends HTMLElement {
           <b>${this._esc(d.name)}</b>
           <div class="setting"><span class="setting-name">${e.stop}</span>${this._switchButton(id("switch", "stop"), e.stop, "red")}</div>
           <div class="setting"><span class="setting-name">${e.boost}</span>${this._switchButton(id("switch", "boost"), e.boost, "amber")}</div>
-          <div class="setting"><span class="setting-name">${e.force}</span>${this._switchButton(id("switch", "force"), e.force, "red")}</div>
         </div>`;
     }).join("");
     return `
@@ -5163,7 +5596,8 @@ class PowerPilotPanel extends HTMLElement {
     const id = (dom, key) => this._hpId(d, dom, key);
     const mode = this._hass.states[id("select", "mode")];
     const m = mode ? mode.state : "read";
-    const boost = this._hass.states[id("switch", "boost")];
+    // Force charging (v0.72.0: the former Boost) with its current and
+    // target always shown; the old Force and the Boost schedule are gone.
     return `
       <div class="card">
         <h2>${e.controls}</h2>
@@ -5175,7 +5609,6 @@ class PowerPilotPanel extends HTMLElement {
           <span class="setting-name">${e.boost}</span>
           ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
         </div>
-        ${boost && boost.state === "on" ? `
         <div class="setting">
           <span class="setting-name">${e.boostAmps}</span>
           ${this._stepper(t, id("number", "boost_amps"), 0)}
@@ -5183,33 +5616,8 @@ class PowerPilotPanel extends HTMLElement {
         <div class="setting">
           <span class="setting-name">${e.boostTarget}</span>
           ${this._stepper(t, id("number", "boost_target"), 0)}
-        </div>` : ""}
-        <div class="setting">
-          <span class="setting-name">${e.force}</span>
-          ${this._switchButton(id("switch", "force"), e.force, "red")}
         </div>
         <p class="muted small xp">${e.controlsNote}</p>
-        ${this._hass.states[id("switch", "boost_schedule")] ? `
-        <div class="setting">
-          <span class="setting-name">${e.boostSchedule}</span>
-          ${this._switchButton(id("switch", "boost_schedule"), e.boostSchedule, "amber")}
-        </div>
-        ${this._hass.states[id("switch", "boost_schedule")].state === "on" ? `
-        <div class="setting">
-          <span class="setting-name">${e.boostStart}</span>
-          ${this._timeSelect(id("select", "boost_start"), e.boostStart)}
-        </div>
-        <div class="setting">
-          <span class="setting-name">${e.boostEnd}</span>
-          ${this._timeSelect(id("select", "boost_end"), e.boostEnd)}
-        </div>` : ""}
-        <p class="muted small xp">${e.boostScheduleNote}</p>` : ""}
-        ${this._hass.states[id("switch", "force_auto_off")] ? `
-        <div class="setting">
-          <span class="setting-name">${e.forceAutoOff}</span>
-          ${this._switchButton(id("switch", "force_auto_off"), e.forceAutoOff)}
-        </div>
-        <p class="muted small xp">${e.forceAutoOffNote}</p>` : ""}
       </div>
       ${this._weeklyPlanner(t, d)}
       <div class="card">
@@ -5545,7 +5953,7 @@ class PowerPilotPanel extends HTMLElement {
   // start needs and what solar charging is about to do.
   _solarLine(e, a) {
     if (a.profile !== "solar_surplus" || a.spare_w === null || a.spare_w === undefined) return "";
-    if (["stopped", "no_car", "force", "boost", "planned"].includes(a.reason)) return "";
+    if (["stopped", "no_car", "boost", "planned"].includes(a.reason)) return "";
     const kw = (w) => `${this._num(Math.max(0, Number(w) || 0) / 1000, 1)} kW`;
     const parts = [];
     if (!(Number(a.solar_a) > 0)) {
@@ -6220,7 +6628,6 @@ class PowerPilotPanel extends HTMLElement {
       const w = Number(a.power_w !== undefined ? a.power_w : device.power_w);
       const charging = w > IDLE_W;
       if (on("stop")) banner = "stop";
-      else if (on("force") && charging) banner = "force";
       else if (on("boost") && charging) banner = "boost";
       else if (plan && plan.state === "paused") banner = "paused";
       else if (charging && pa.reason === "planned") banner = "plan";
@@ -6481,6 +6888,56 @@ const STYLE = `
   .small { font-size: 12px; margin-top: 8px; }
 
   .scene { display: block; width: 100%; height: auto; max-height: 460px; overflow: visible; }
+  /* The 3D house and the charger card (v0.72.0). */
+  .iso-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .iso-head h2 { margin: 0; }
+  .iso-price { font-size: 12px; color: var(--evsc-fg-mid); }
+  .iso-price b { color: var(--evsc-fg); }
+  .iso-price b.lvl-low { color: var(--pp-purple); }
+  .iso-price b.lvl-high { color: var(--pp-miss); }
+  .scene.iso { max-height: 520px; margin: 4px auto 0; }
+  .iso-chip rect { fill: var(--evsc-solid); fill-opacity: 0.9; stroke: var(--evsc-stroke-strong); stroke-width: 1; }
+  .iso-chip rect.iso-pill { fill-opacity: 0.14; stroke-opacity: 0.4; }
+  .iso-chip.ev > rect:first-child { stroke-opacity: 0.6; }
+  .iso-chip text { text-anchor: middle; }
+  .iso-chip text.left { text-anchor: start; }
+  .iso-v { font-size: 13px; font-weight: 700; fill: var(--evsc-fg); }
+  .iso-s { font-size: 9.5px; font-weight: 600; fill: var(--evsc-fg-mid); }
+  .iso-p { font-size: 10px; font-weight: 700; text-anchor: start !important; }
+  .charger-card .cc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .cc-name { font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  .cc-power { font-size: 22px; font-weight: 700; margin-top: 2px; }
+  .cc-status { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 4px 10px;
+    border-radius: 999px; border: 1px solid; background: color-mix(in srgb, currentColor 13%, transparent); white-space: nowrap; }
+  .cc-status i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; box-shadow: 0 0 8px currentColor; }
+  .cc-status.plain { color: var(--evsc-fg-mid); border-color: var(--evsc-stroke-strong); }
+  .cc-status.plain i { box-shadow: none; }
+  .cc-car { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; margin: 12px 0 4px; }
+  .cc-bar { position: relative; height: 6px; border-radius: 3px; background: var(--evsc-stroke-strong); }
+  .cc-bar div { height: 100%; border-radius: 3px; }
+  .cc-bar i { position: absolute; top: -2px; width: 2px; height: 10px; background: var(--evsc-fg); opacity: 0.7; }
+  .cc-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+  .cc-tile { padding: 8px 10px; border-radius: 14px; border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong); }
+  .cc-tile span { display: block; font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); }
+  .cc-tile b { font-size: 16px; }
+  .cc-tile small { font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); margin-left: 4px; }
+  .cc-force { margin-top: 12px; padding: 12px; border-radius: 16px;
+    border: 1.5px solid color-mix(in srgb, var(--cc) 55%, transparent);
+    background: linear-gradient(135deg, color-mix(in srgb, var(--cc) 16%, transparent), color-mix(in srgb, var(--cc) 5%, transparent)); }
+  .cc-force-head { display: flex; align-items: center; gap: 10px; }
+  .cc-force-head ha-icon { color: var(--cc); --mdc-icon-size: 20px; width: 30px; height: 30px; display: grid; place-items: center;
+    border-radius: 50%; background: color-mix(in srgb, var(--cc) 18%, transparent); flex: none; }
+  .cc-force-head div { flex: 1; min-width: 0; }
+  .cc-force-head b { display: block; font-size: 15px; }
+  .cc-force-head small { display: block; font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); }
+  .cc-go { flex: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; color: #fff; background: var(--cc);
+    border: 1px solid var(--cc); padding: 6px 14px; border-radius: 999px; }
+  .cc-force.on .cc-go { background: none; color: var(--cc); }
+  .cc-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .cc-steps > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
+    border-radius: 12px; border: 1px solid var(--evsc-stroke-strong); background: var(--evsc-surface); }
+  .cc-steps span { font-size: 10px; font-weight: 600; color: var(--evsc-fg-mid); }
+  .cc-force p { margin: 8px 0 0; }
   .sc-ground { stroke: color-mix(in srgb, var(--primary-text-color) 22%, transparent); stroke-width: 1.5; }
   .sc-metal path { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent);
     stroke-width: 1.6; stroke-linecap: round; }
@@ -6925,6 +7382,9 @@ const STYLE = `
   .day-row .stepper { grid-template-columns: auto minmax(64px, auto) auto; gap: 4px; }
   .day-row .stepper button { min-width: 34px; min-height: 34px; padding: 4px 8px; }
   .day-row .stepper b { min-width: 64px; min-height: 34px; font-size: 0.95rem; }
+  .cc-steps .stepper { grid-template-columns: auto minmax(52px, 1fr) auto; gap: 4px; width: 100%; }
+  .cc-steps .stepper button { min-width: 32px; min-height: 32px; padding: 2px 6px; border-radius: 50%; }
+  .cc-steps .stepper b { min-width: 0; min-height: 32px; padding: 0 4px; font-size: 1rem; }
 
   /* Weekly planner for a charger (v0.29.0): EV Smart Charger's layout. */
   .wp-sub { margin: -6px 0 14px; font-size: 11px; color: var(--evsc-fg-low); }
@@ -7024,7 +7484,7 @@ const STYLE = `
     box-shadow: 0 0 8px color-mix(in srgb, currentColor 60%, transparent); }
   .hero-banner { position: relative; overflow: hidden; display: flex; align-items: center; gap: 10px;
     padding: 11px 22px; font-weight: 600; font-size: 0.85rem; letter-spacing: 0.1em; text-transform: uppercase; color: #fff; }
-  .banner-stop, .banner-force, .banner-paused { background: var(--evsc-sys-red); }
+  .banner-stop, .banner-paused { background: var(--evsc-sys-red); }
   .banner-boost { background: var(--evsc-deep-orange); }
   .banner-plan { background: var(--evsc-sys-indigo); }
   .banner-charging { background: linear-gradient(90deg, #00b34a 0%, var(--evsc-aurora-green) 50%, #00b34a 100%);
@@ -7039,7 +7499,7 @@ const STYLE = `
   @keyframes evsc-dot { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.5; transform: scale(0.7); } }
   .hero[class*="hero-state-"] { --hero-accent: var(--evsc-sys-green);
     box-shadow: 0 0 0 2px var(--hero-accent), 0 0 24px 4px color-mix(in srgb, var(--hero-accent) 45%, transparent), var(--evsc-shadow-soft); }
-  .hero-state-stop, .hero-state-force, .hero-state-paused { --hero-accent: var(--evsc-sys-red) !important; }
+  .hero-state-stop, .hero-state-paused { --hero-accent: var(--evsc-sys-red) !important; }
   .hero-state-boost { --hero-accent: var(--evsc-deep-orange) !important; }
   .hero-state-plan { --hero-accent: var(--evsc-sys-indigo) !important; }
   @media (max-width: 720px) {

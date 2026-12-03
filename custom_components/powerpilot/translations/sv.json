@@ -567,6 +567,7 @@
       },
       "house_style": {
         "state": {
+          "iso": "3D-hus",
           "gabled": "Hus med sadeltak",
           "villa": "Villa"
         }

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.71.0"
+VERSION = "0.72.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -425,10 +425,13 @@ def entity_list(value) -> list[str]:
     return []
 
 # The house picture on the PowerPilot page (v0.21.0): the gabled house
-# (default) or a low villa with a hipped roof and a basement floor.
+# or a low villa with a hipped roof and a basement floor; since v0.72.0
+# also a 3D house (default) with a label at each part and the charger's
+# session in the picture.
 HOUSE_STYLE_GABLED = "gabled"
 HOUSE_STYLE_VILLA = "villa"
-HOUSE_STYLES = (HOUSE_STYLE_GABLED, HOUSE_STYLE_VILLA)
+HOUSE_STYLE_ISO = "iso"
+HOUSE_STYLES = (HOUSE_STYLE_ISO, HOUSE_STYLE_GABLED, HOUSE_STYLE_VILLA)
 # The price chart's resolution (v0.65.0): hourly prices or the quarter-hour
 # prices the price sensor gives. Only the page reads it.
 PRICE_RESOLUTION_HOUR = "hour"
