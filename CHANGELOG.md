@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.70.0
+- With the battery strategy "Inverter's own AI" the price chart (Overview
+  and the price card) shows PowerPilot's suggestion again: the plan made in
+  the background with the active inverter profile's strategy, per hour and,
+  on quarter prices, per quarter. It is named "PowerPilot's suggestion" in
+  the legend, the readout and next to "Battery now". Past hours show what
+  the battery really did with the outcome strip and its mismatch marks, as
+  before. The plan sensor keeps no decision (state unknown, reason
+  `inverter_ai`), so there are still no plan notices and nothing is sent to
+  the battery; new attributes `suggestion` and `suggestion_action`. The
+  learning is unchanged.
+
 ## v0.69.0
 - The battery strategy "Inverter's own AI" is Read (was Shadow since
   v0.44.0): no battery plan on the Overview or the price chart, no

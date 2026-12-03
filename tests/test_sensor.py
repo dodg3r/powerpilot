@@ -508,13 +508,21 @@ async def test_main_mode_pauses_the_battery_plan(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
-    # v0.69.0: Read with the inverter's own AI: no plan is shown, PowerPilot
+    # v0.69.0: Read with the inverter's own AI: no decision, PowerPilot
     # plans in the background with the default profile (Profit Max).
+    # v0.70.0: its hours are shown as PowerPilot's suggestion.
     assert hass.states.get("select.powerpilot_battery_mode").state == "read"
     plan = hass.states.get("sensor.powerpilot_battery_plan")
     assert plan.attributes["reason"] == "inverter_ai"
     assert plan.state in ("unknown", None)
-    assert plan.attributes["hours"] == []
+    assert plan.attributes["suggestion"] is True
+    assert plan.attributes["hours"]
+    assert plan.attributes["suggestion_action"] in ("charge", "discharge", "idle", "solar", "sell")
+    assert plan.attributes["saving"] is None
+    # No decision for the notices: nothing about the plan is sent.
+    hub = hass.data["powerpilot"][entry.entry_id]
+    view = hub._battery_view()
+    assert view is not None and view.action is None
     learning = plan.attributes["inverter_learning"]
     assert learning["learning"] is True
     assert learning["profile_name"] == "Profit Max"

@@ -137,7 +137,7 @@ const TEXT = {
     strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
-      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot only reads the battery: no battery plan and no plan notices. In the background it plans the battery with your inverter profile's strategy and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
+      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot only reads the battery: no plan notices and nothing is sent to it. In the background it plans the battery with your inverter profile's strategy, shows that plan in the price chart as PowerPilot's suggestion next to what the battery really did, and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
       self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
       balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
       profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
@@ -146,7 +146,7 @@ const TEXT = {
     // The inverter's own AI (v0.69.0): profiles and what was learnt.
     inv: {
       title: "The inverter's AI runs the battery",
-      intro: "PowerPilot only reads the battery here: no battery plan and no plan notices. Pick the profile for the mode the inverter runs now; PowerPilot learns separately for each profile.",
+      intro: "PowerPilot only reads the battery here: no plan notices and nothing is sent to it. The price chart shows PowerPilot's suggestion with the profile's strategy. Pick the profile for the mode the inverter runs now; PowerPilot learns separately for each profile.",
       profile: "Inverter profile",
       comparedWith: "Compared with PowerPilot's {strategy}.",
       edit: "Change profile",
@@ -494,6 +494,8 @@ const TEXT = {
     noQuarters: "The price sensor only gives hourly prices",
     quarterStrip: "Strip: the plan per quarter",
     batteryNow: "Battery now",
+    suggestion: "PowerPilot's suggestion",
+    suggestionNote: "What PowerPilot would do with the inverter profile's strategy. The inverter's own AI runs the battery; nothing is sent to it.",
     shadow: "Shadow mode",
     shadowNote: "Shadow mode: the plan is only shown; the battery is not controlled.",
     planShort: "Plan",
@@ -771,7 +773,7 @@ const TEXT = {
     strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
-      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot läser bara batteriet: ingen batteriplan och inga plannotiser. I bakgrunden planerar den batteriet med din växelriktarprofils strategi och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
+      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot läser bara batteriet: inga plannotiser och inget skickas till det. I bakgrunden planerar den batteriet med din växelriktarprofils strategi, visar den planen i prisgrafen som PowerPilots förslag bredvid vad batteriet faktiskt gjorde, och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
       self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
       balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
       profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
@@ -780,7 +782,7 @@ const TEXT = {
     // Växelriktarens AI (v0.69.0): profiler och vad som lärts.
     inv: {
       title: "Växelriktarens AI styr batteriet",
-      intro: "PowerPilot läser bara batteriet här: ingen batteriplan och inga plannotiser. Välj profilen för läget växelriktaren kör nu; PowerPilot lär sig för varje profil för sig.",
+      intro: "PowerPilot läser bara batteriet här: inga plannotiser och inget skickas till det. Prisgrafen visar PowerPilots förslag med profilens strategi. Välj profilen för läget växelriktaren kör nu; PowerPilot lär sig för varje profil för sig.",
       profile: "Växelriktarprofil",
       comparedWith: "Jämförs med PowerPilots {strategy}.",
       edit: "Ändra profil",
@@ -1126,6 +1128,8 @@ const TEXT = {
     noQuarters: "Prissensorn ger bara timpriser",
     quarterStrip: "Remsan: planen per kvart",
     batteryNow: "Batteriet nu",
+    suggestion: "PowerPilots förslag",
+    suggestionNote: "Vad PowerPilot hade gjort med växelriktarprofilens strategi. Växelriktarens AI styr batteriet; inget skickas till det.",
     shadow: "Skuggläge",
     shadowNote: "Skuggläge: planen visas bara; batteriet styrs inte.",
     planShort: "Plan",
@@ -3245,6 +3249,8 @@ class PowerPilotPanel extends HTMLElement {
     nowHour.setMinutes(0, 0, 0);
     const now = nowHour.getTime();
     const planHours = plan && Array.isArray(plan.attributes.hours) ? plan.attributes.hours : [];
+    // The inverter's own AI (v0.70.0): the hours are PowerPilot's suggestion.
+    const suggested = !!(plan && plan.attributes.suggestion);
     if (planHours.length) {
       // Every past hour the plan kept (24 h); the chart keeps today's
       // (v0.54.0, was the last 3, or 12 with Details).
@@ -3253,14 +3259,16 @@ class PowerPilotPanel extends HTMLElement {
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
           actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed, lasted: h.lasted_longer,
+          suggested,
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
         reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
         eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh,
         qKwh: Array.isArray(h.quarter_kwh) ? h.quarter_kwh : null,
+        suggested,
       }));
-      return { cols: history.concat(upcoming), planned: true };
+      return { cols: history.concat(upcoming), planned: true, suggested };
     }
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     return {
@@ -3323,12 +3331,13 @@ class PowerPilotPanel extends HTMLElement {
       if (Number(col.exp) > 0) parts.push(`<span>${d2.sold} ${this._num(Number(col.exp), 2)} kWh</span>`);
     }
     if (col.past) {
-      if (col.action) parts.push(`<span class="act a-${col.action}">${t.planShort}: ${t.action[col.action] || col.action}</span>`);
+      if (col.action) parts.push(`<span class="act a-${col.action}">${col.suggested ? t.suggestion : t.planShort}: ${t.action[col.action] || col.action}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
       if (col.followed === true) parts.push(`<span class="followed">✓ ${col.lasted ? t.lastedLonger : t.followed}</span>`);
       if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
-      parts.push(`<span class="act a-${col.action}">${t.action[col.action] || col.action}</span>`);
+      // The inverter's own AI (v0.70.0): PowerPilot's suggestion, named.
+      parts.push(`<span class="act a-${col.action}">${col.suggested ? `${t.suggestion}: ` : ""}${t.action[col.action] || col.action}</span>`);
     }
     // A device plan hour (v0.31.0): what the device does in it.
     if (col.planLabel) {
@@ -3524,6 +3533,7 @@ class PowerPilotPanel extends HTMLElement {
       cols.push({
         start: at.toISOString(), price: buy, sell, quarter: true, hour, level,
         past: ms < nowQ, action, actual: hour.actual, followed: hour.followed, lasted: hour.lasted,
+        suggested: hour.suggested,
       });
     }
     return cols;
@@ -3659,7 +3669,8 @@ class PowerPilotPanel extends HTMLElement {
 
     const a = plan ? plan.attributes : {};
     const legend = planned
-      ? this._actionKeys(cols).map((k) =>
+      ? (live.suggested ? `<span class="suggest-key" title="${t.suggestionNote}"><b>${t.suggestion}:</b></span>` : "")
+        + this._actionKeys(cols).map((k) =>
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + this._laneLegend(t, lanes)
         + (detailed ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
@@ -3678,6 +3689,7 @@ class PowerPilotPanel extends HTMLElement {
           <span class="plan-label">${t.batteryNow}</span>
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
           ${reason && !simple ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
+          ${a.suggestion && t.action[a.suggestion_action] ? `<span class="muted" title="${t.suggestionNote}">· ${t.suggestion}: <b class="act a-${a.suggestion_action}">${t.action[a.suggestion_action]}</b></span>` : ""}
           ${simple ? "" : a.mode === "shadow"
             ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
             : `<span class="shadow">${t.readBadge}</span>`}

@@ -140,6 +140,11 @@ class PlanSnapshot:
     # colder (v0.14.0).
     outdoor_c: float | None = None
     load_slope_kw_per_c: float = 0.0
+    # The inverter's own AI (v0.70.0): the hours are PowerPilot's suggestion
+    # with the active profile's strategy, shown in the price chart; the
+    # decision now is only ``suggestion_action``, so no plan notice follows it.
+    suggestion: bool = False
+    suggestion_action: str | None = None
 
 
 @dataclass
@@ -865,7 +870,8 @@ class BatteryPlanner:
         upcoming = sorted((s, p) for s, p in prices.items() if s >= current_hour)
         soc = house.battery_soc if house else None
         # The inverter's own AI (v0.69.0): planned in the background with
-        # the active profile's strategy, to learn from; nothing is shown.
+        # the active profile's strategy, to learn from; shown only as
+        # PowerPilot's suggestion in the price chart (v0.70.0).
         spec = self.plan_spec
         learns = self.learns
         if self.main_mode == MAIN_MODE_MANUAL:
@@ -996,9 +1002,13 @@ class BatteryPlanner:
         ev_total = sum(h.ev_kwh for h in hours)
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
         if learns:
-            # Read to the user: no decision, no hours, no saving.
+            # Read to the user (v0.69.0): no decision, so no plan notices and
+            # nothing for the battery. The hours stay as PowerPilot's
+            # suggestion for the price chart (v0.70.0).
+            snap.suggestion = True
+            snap.suggestion_action = snap.action
             snap.action, snap.reason = None, REASON_INVERTER
-            snap.hours, snap.saving = [], None
+            snap.saving = None
         self.snapshot = snap
 
 
