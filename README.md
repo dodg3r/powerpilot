@@ -58,7 +58,7 @@ car, heat).
 | Heat pump Eco on the day's most expensive hours (any battery); no run hours with Eco only | 0.41 |
 | Battery strategy: Self-use First / Balanced Energy / Profit Max (selling from the battery, in the plan only) | 0.43 |
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
-| Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
+| Main mode PowerPilot AI / Manual on the Overview (removed in 0.73); strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 | Inverter's own AI is Read; inverter profiles; learning from the inverter's AI with suggested settings | 0.69 |
 | 3D house on the Overview, a card per EV charger with Force charging, no strategy line on the Overview | 0.72 |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
@@ -112,7 +112,10 @@ PowerPilot adds its own page to the sidebar:
   the car's level against its target, charged today (kWh and money at the
   buy price), the next planned charge and Force charging with its current
   and target.
-- **Bought and sold** (0.20): bought and sold now and today (kWh and money:
+- **Bought and sold** (0.20; since 0.73 the tiles on top of Energy
+  statistics: the day's cost, bought less sold, the average price paid and,
+  with a home battery, what it saved; the 3D house's heading shows the buy
+  and sell price now): bought and sold today (money:
   bought at the buy price, sold at the sell price) for the whole house,
   since the meter cannot tell whether the sun or the battery sells
   (`sensor.powerpilot_house`: `grid_today`). Since 0.33 the figures come
@@ -120,7 +123,7 @@ PowerPilot adds its own page to the sidebar:
   bought while Home Assistant was down is still counted the same day);
   otherwise the grid power is integrated. The card says which source today
   comes from.
-- **History per day** (0.24): the arrows on Bought and sold and the price
+- **History per day** (0.24): the arrows on Energy statistics and the price
   chart step back day by day (up to 365 days). A past day shows each hour's
   price and what the battery did, and the day's bought and sold, net cost,
   average price paid and battery saving. PowerPilot keeps a day log from
@@ -166,8 +169,7 @@ everyone else Simple.
   now / normal price now / expensive now" and the next cheap hour (today and
   tomorrow, 60 min), one plain line per device ("Charges from 01:00, ready
   about 05:00", "Running normally · Eco 17–19", "55 % · Discharging") with
-  its automation on / off switch, each charger's card with Force charging
-  and, in Manual, each charger's Stop / Force charging. No device tabs, no details, no explanations; the Settings tab
+  its automation on / off switch, each charger's card with Force charging. No device tabs, no details, no explanations; the Settings tab
   holds only the view.
 - **Advanced**: everything, as before.
 
@@ -399,9 +401,9 @@ How it plans, for every known price hour from now on:
   for 60 days. Clear patterns (it charged when PowerPilot would not, it
   sold, ...) become suggested settings (min price spread, max cycles, wear
   cost, strategy) after 48 hours over 3 days on today's settings; a
-  suggestion changes a PowerPilot setting only when you tap Apply. The strategy is on the Settings tab under PowerPilot AI;
-  the main mode **Manual** (0.44, top of the Overview) pauses the battery
-  plan and keeps the strategy for later. The battery
+  suggestion changes a PowerPilot setting only when you tap Apply. The strategy is on the Settings tab under PowerPilot AI
+  (the main mode PowerPilot AI / Manual of 0.44 was removed in 0.73:
+  PowerPilot always plans). The battery
   is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the
   sell price, 0.40), so it stores solar only when a later hour is dearer
   after losses.

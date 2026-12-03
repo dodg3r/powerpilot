@@ -332,7 +332,6 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
             "min_spread": planner.spec.min_spread if planner else None,
             # The strategy and its settings (v0.43.0).
             "strategy": planner.strategy if planner else None,
-            "main_mode": self.hub.main_mode,
             "reserve_soc": planner.spec.reserve_soc if planner else None,
             "wear_cost": planner.spec.wear_cost if planner else None,
             "discharged_today_kwh": snap.discharged_today_kwh,
