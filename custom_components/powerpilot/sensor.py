@@ -589,7 +589,11 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
         today = dt_util.now().date().isoformat()
         if last is not None and last.attributes.get("date") == today:
             try:
-                self._counter = ChargedToday(today, float(last.state))
+                cost = last.attributes.get("cost")
+                self._counter = ChargedToday(
+                    today, float(last.state),
+                    float(cost) if isinstance(cost, (int, float)) else 0.0,
+                )
             except (TypeError, ValueError):
                 pass
             # The energy meter's last reading (v0.52.0): what was charged
@@ -612,16 +616,20 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
         day = now.date().isoformat()
         snap = self.device.snapshot
         meter = getattr(snap, "energy_kwh", None) if snap is not None else None
+        # What it cost (v0.72.0): at the buy price now.
+        price = self.hub.price_snapshot.current
         if self.device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
             # The charger's energy meter wins over its power (v0.52.0).
             delta = self._meter.step(meter, now.date())
-            self._attr_native_value = self._counter.add_kwh(delta, time.monotonic(), day)
+            self._attr_native_value = self._counter.add_kwh(delta, time.monotonic(), day, price)
         else:
             power = self.device.charger_power_w if self.device.charging else 0.0
-            self._attr_native_value = self._counter.add(power, time.monotonic(), day)
+            self._attr_native_value = self._counter.add(power, time.monotonic(), day, price)
         self._attr_last_reset = _start_of_day(now)
         self._attr_extra_state_attributes = {
             "date": self._counter.day,
+            "cost": round(self._counter.cost, 2),
+            "unit": self.hub.price_unit,
             "meter": self._meter.dump(),
             "source": "meter" if self._meter.last is not None else "power",
         }
@@ -734,16 +742,9 @@ class ChargePlanSensor(DeviceEntity):
             "night_amps": settings.night_amps,
             "keep_weekly": settings.keep_weekly,
             "stop": settings.stop,
-            "force": settings.force,
             "boost": settings.boost,
             "boost_amps": settings.boost_amps,
             "boost_target": settings.boost_target,
-            # v0.48.0
-            "boost_schedule": settings.boost_schedule,
-            "boost_start": settings.boost_start,
-            "boost_end": settings.boost_end,
-            "scheduled_boost": self.device.scheduled_boost,
-            "force_auto_off": settings.force_auto_off,
             "hands_off": self.device.hands_off,
             "solar_max_amps": settings.solar_max_amps,
             "solar_drop_delay": settings.solar_drop_delay,

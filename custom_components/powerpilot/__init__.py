@@ -81,8 +81,11 @@ def _remove_stale_devices(
 # "Energy today" of an EV charger, removed in v0.62.0 ("Charged today"
 # counts the same from the meter or the power).
 # "Cycles today" given to EV chargers by mistake in v0.62.0.
+# The old Force charging, Force off at unplug and the Boost schedule,
+# removed in v0.72.0 (Boost is Force charging now).
 _OLD_EV_KEYS = (
     "target_soc", "ready_by", "solar_charging", "energy_today", "cycles_today",
+    "force", "force_auto_off", "boost_schedule", "boost_start", "boost_end",
 )
 
 

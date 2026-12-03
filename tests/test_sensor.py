@@ -536,11 +536,12 @@ async def test_main_mode_pauses_the_battery_plan(hass):
 
 
 async def test_house_picture_select(hass):
-    """v0.21.0: the house picture, gabled by default, villa on choice."""
+    """v0.21.0: the house picture, villa on choice; since v0.72.0 the 3D
+    house by default."""
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     style = hass.states.get("select.powerpilot_house_style")
-    assert style.state == "gabled"
-    assert style.attributes["options"] == ["gabled", "villa"]
+    assert style.state == "iso"
+    assert style.attributes["options"] == ["iso", "gabled", "villa"]
     await hass.services.async_call(
         "select", "select_option",
         {"entity_id": "select.powerpilot_house_style", "option": "villa"},

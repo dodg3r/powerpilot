@@ -40,7 +40,6 @@ from .device_reader import DeviceReader, DeviceSnapshot
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
-    REASON_FORCE,
     REASON_NO_CAR,
     REASON_PLANNED,
     REASON_READ_MODE,
@@ -50,7 +49,6 @@ from .ev_charge import (
     EvSettings,
     ConnectGrace,
     PROFILE_MANUAL,
-    in_boost_window,
     SunInfo,
     TargetLatch,
     apply_ceiling,
@@ -102,7 +100,7 @@ _LOGGER = logging.getLogger(__name__)
 
 # A plan reason that is not solar's: solar charging starts over after it.
 _SOLAR_RESET_REASONS = frozenset({
-    REASON_READ_MODE, REASON_STOPPED, REASON_NO_CAR, REASON_FORCE,
+    REASON_READ_MODE, REASON_STOPPED, REASON_NO_CAR,
     REASON_BOOST, REASON_BOOST_DONE, REASON_PLANNED,
 })
 
@@ -195,11 +193,9 @@ class Device:
         self._committed_deadline: datetime | None = None
         self._seen_active: bool | None = None
         self._seen_connected: bool | None = None
-        # v0.48.0: the Boost schedule's window used up, the plug edge,
-        # PowerPilot drove the charger (profile manual), the fuse ceiling.
-        self._boost_window_done: datetime | None = None
+        # v0.48.0: the plug edge, PowerPilot drove the charger (profile
+        # manual), the fuse ceiling.
         self._was_plugged: bool | None = None
-        self.scheduled_boost = False
         self.owned = False
         self.hands_off = False
         self.fuse_ceiling_a: int | None = None
@@ -355,11 +351,6 @@ class Device:
         was_active = self.charging or bool(self.ev_plan and self.ev_plan.allowed_a > 0)
         connected = self.connect_grace.update(raw_connected, was_active, mono)
         changed += self._unplug_edge(connected, now)
-        window = (
-            in_boost_window(now, self.settings.boost_start, self.settings.boost_end)
-            if self.settings.boost_schedule else None
-        )
-        self.scheduled_boost = window is not None and window != self._boost_window_done
         # What the car may take of the solar (v0.18.0, EV Smart Charger):
         # what is sold, what the car takes and what the battery charges,
         # unless the battery comes first.
@@ -392,7 +383,6 @@ class Device:
             connected=connected, sun=self.sun, latch=self.latch,
             solar_a=self.solar_decision.amps,
             committed=self.committed, startup_grace=startup_grace,
-            scheduled_boost=self.scheduled_boost,
         )
         plan = self.ev_plan
         if plan.deadline != self._committed_deadline:
@@ -407,27 +397,15 @@ class Device:
         if self.ev_plan.reason == REASON_BOOST_DONE:
             if self.settings.set("boost", False):
                 changed.append("boost")
-            if self.scheduled_boost:
-                # The scheduled Boost reached its target: done for this window.
-                self._boost_window_done = window
-                self.scheduled_boost = False
         return changed
 
     def _unplug_edge(self, connected: bool, now: datetime) -> list[str]:
-        """The car was unplugged (v0.48.0, EV Smart Charger): Boost turns
-        off and the Boost schedule's window is used up; Force turns off
-        with "Force off at unplug". The first reading only records."""
+        """The car was unplugged (v0.48.0, EV Smart Charger): Force charging
+        (the ``boost`` setting) turns off. The first reading only records."""
         changed: list[str] = []
         if self._was_plugged and not connected:
             if self.settings.set("boost", False):
                 changed.append("boost")
-            window = in_boost_window(
-                now, self.settings.boost_start, self.settings.boost_end,
-            ) if self.settings.boost_schedule else None
-            if window is not None:
-                self._boost_window_done = window
-            if self.settings.force_auto_off and self.settings.set("force", False):
-                changed.append("force")
         self._was_plugged = connected
         return changed
 
@@ -451,7 +429,7 @@ class Device:
             slug=self.slug,
             priority=car.priority if car is not None else DEFAULT_PRIORITY,
             included=self.balanced,
-            boost=bool(self.settings.boost or self.settings.force or self.scheduled_boost),
+            boost=bool(self.settings.boost),
             deadline=plan.deadline if plan is not None else None,
             needed_kwh=float(plan.needed_kwh or 0.0) if plan is not None else 0.0,
         )

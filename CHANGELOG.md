@@ -3,6 +3,39 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.72.0
+- Overview: a new house picture, the 3D house (`select.powerpilot_house_style`
+  option `iso`, the default for new installs; the gabled house and the
+  villa stay). An isometric house drawn by PowerPilot (`_isoArt`, `_isoCar`)
+  with the power pole, solar panels, the home battery (its level in five
+  lights), the heat pump's outdoor unit (fan turning while it runs), the
+  charger on the wall and the car while one is plugged in; only what
+  exists is drawn. Each part has a label box (`_isoChip`) instead of text
+  under it; the heat pump's says Off / On / Eco (Eco in green). The
+  charger's label shows its status, power, the car's level, what it
+  charged today and its cost and the next planned charge
+  (`_isoChargerChip`). The card's heading has the price now and its level.
+- Overview: a card per EV charger under the house (`_chargerCard`, also in
+  the Simple view): status (Charging / Waiting with a plan / Fully charged /
+  No car ...), power, the car's level against its target and ready time,
+  charged today with its cost, the next planned charge ("01–04", "now–04")
+  and Force charging with Start / Stop and its current and target. It
+  calls only `switch.turn_on` / `turn_off` and `number.set_value` on the
+  charger's own settings; a charger not in Control says Force charging
+  only charges in Control.
+- Boost is called Force charging. Its keys stay `boost` / `boost_amps` /
+  `boost_target`, so the entity ids and their restored states stay. The
+  old Force charging (the highest current, no target), "Force off at
+  unplug" and the Boost schedule (switch, start, end) are removed, from the
+  code and from Home Assistant's entity registry (`_OLD_EV_KEYS`). Stop and
+  Force charging turn each other off. The charger tab always shows Force
+  charging's current and target.
+- `sensor.powerpilot_<slug>_charged_today` has the attribute `cost`: each
+  part at the buy price when it was charged (no cost while no price is
+  known), kept over a restart (`ChargedToday.cost`).
+- The Overview's main mode card no longer shows the battery strategy line
+  ("Strategy … Change under Settings"); the strategy is on the Settings tab.
+
 ## v0.71.0
 - What the battery did is measured per quarter of an hour
   (`quarter_outcome.py`). Before, an hour's outcome was one word from the

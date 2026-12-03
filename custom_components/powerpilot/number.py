@@ -99,16 +99,16 @@ HEAT_PUMP_SETTINGS = (
 
 
 # An EV charger's own numbers (v0.17.0, like EV Smart Charger): the night
-# current, the solar forecast that makes the night before a reserve, Boost's
-# current and target, and the target level per weekday.
+# current, the solar forecast that makes the night before a reserve, Force
+# charging's current and target (the former Boost's keys), and the target level per weekday.
 EV_SETTINGS = (
     SettingDef("night_amps", "night_amps", "Charge plan current",
                "mdi:current-ac", 6, 32, 1, "A"),
     SettingDef("solar_skip_kwh", "solar_skip_kwh", "Skip night before sunny day",
                "mdi:weather-sunny", 0, 100, 1, "kWh"),
-    SettingDef("boost_amps", "boost_amps", "Boost current",
+    SettingDef("boost_amps", "boost_amps", "Force charging current",
                "mdi:lightning-bolt", 6, 32, 1, "A"),
-    SettingDef("boost_target", "boost_target", "Boost target",
+    SettingDef("boost_target", "boost_target", "Force charging target",
                "mdi:battery-arrow-up", 0, 100, 5, "%"),
 ) + tuple(
     SettingDef(f"{day}_target", f"target_{day}", f"{name} target",

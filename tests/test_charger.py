@@ -112,6 +112,25 @@ def test_charged_today():
     assert kept.add(3600, 10.0, "2026-11-28") == 2.51
 
 
+def test_charged_today_cost():
+    """v0.72.0: each part at the buy price when it was charged."""
+    from custom_components.powerpilot.charger import ChargedToday
+
+    counter = ChargedToday()
+    counter.add_kwh(2.0, 0.0, "2026-12-03", 0.5)
+    counter.add_kwh(1.0, 10.0, "2026-12-03", 2.0)
+    # No price known: the energy counts, the cost does not.
+    counter.add_kwh(1.0, 20.0, "2026-12-03", None)
+    assert counter.kwh == 4.0 and round(counter.cost, 2) == 3.0
+    counter.add(3600, 30.0, "2026-12-03", 1.0)
+    counter.add(3600, 40.0, "2026-12-03", 1.0)
+    assert round(counter.cost, 2) == 3.02
+    # A new day starts both at 0; a restored cost continues.
+    counter.add_kwh(1.0, 50.0, "2026-12-04", 1.0)
+    assert (counter.kwh, counter.cost) == (1.0, 1.0)
+    assert ChargedToday("2026-12-04", 2.0, 1.5).cost == 1.5
+
+
 def _button_state(status="Preparing", power=0.0):
     return ChargerState(start_button="button.start", stop_button="button.stop",
                         current="number.ev_a", current_a=10, status=status, power_w=power)

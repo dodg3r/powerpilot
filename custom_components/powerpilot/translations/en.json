@@ -567,6 +567,7 @@
       },
       "house_style": {
         "state": {
+          "iso": "3D house",
           "gabled": "Gabled house",
           "villa": "Villa"
         }
