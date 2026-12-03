@@ -66,6 +66,13 @@ from .hour_lock import (
     needs_held_plan,
 )
 from .history_wipe import wipe_days, wipe_timed
+from .quarter_outcome import (
+    QuarterMeter,
+    history_fields,
+    learning_parts,
+    quarter_charge,
+    quarter_saving,
+)
 from .inverter_learning import HourFacts, InverterLearning, lesson, stored_value, summarize
 from .load_profile import LoadProfile
 from .weather import temps_ahead
@@ -174,6 +181,16 @@ class _HourAverage:
     # and the power per part (W·s) they replace.
     meter: dict = field(default_factory=dict)
     part_ws: dict = field(default_factory=dict)
+    # The same per quarter, charging and discharging each on its own
+    # (v0.71.0, ``quarter_outcome.py``).
+    quarters: QuarterMeter | None = None
+    # Each quarter's buy and sell price as seen while it ran.
+    qbuy: list = field(default_factory=lambda: [None] * 4)
+    qsell: list = field(default_factory=lambda: [None] * 4)
+
+    def __post_init__(self) -> None:
+        if self.quarters is None:
+            self.quarters = QuarterMeter(self.start)
 
     def add(
         self,
@@ -181,6 +198,7 @@ class _HourAverage:
         seconds: float,
         ev_w: float | None = None,
         temp_c: float | None = None,
+        at: datetime | None = None,
     ) -> None:
         self.seconds += seconds
         if self.soc_start is None and house.battery_soc is not None:
@@ -191,16 +209,19 @@ class _HourAverage:
         if ev_w is not None:
             self.ev += ev_w * seconds
             self.ev_s += seconds
-        for part, w in power_parts(
+        parts = power_parts(
             {
                 "solar": house.solar_w,
                 "battery": house.battery_w,
                 "import": None if house.grid_w is None else max(0.0, house.grid_w),
                 "export": None if house.grid_w is None else max(0.0, -house.grid_w),
             }
-        ).items():
+        )
+        for part, w in parts.items():
             if w is not None:
                 self.part_ws[part] = self.part_ws.get(part, 0.0) + w * seconds
+        if at is not None:
+            self.quarters.add_power(at, seconds, parts, house.battery_soc)
         if house.battery_w is not None:
             self.battery += house.battery_w * seconds
             self.battery_s += seconds
@@ -223,8 +244,10 @@ class _HourAverage:
     def grid_w(self) -> float | None:
         return self._avg(self.grid, self.grid_s)
 
-    def add_kwh(self, meter_kwh: dict | None) -> None:
+    def add_kwh(self, meter_kwh: dict | None, at: datetime | None = None) -> None:
         """Energy meters' increases (kWh per part, v0.52.0)."""
+        if at is not None:
+            self.quarters.add_kwh(at, meter_kwh)
         for part, kwh in (meter_kwh or {}).items():
             if part in METER_PARTS and isinstance(kwh, (int, float)) and not isinstance(kwh, bool):
                 self.meter[part] = self.meter.get(part, 0.0) + max(0.0, float(kwh))
@@ -501,7 +524,7 @@ class BatteryPlanner:
         self._temp_forecast = dict(temp_forecast or {})
         new_hour = self._sample(now, house, current_hour, prices, ev_w)
         if self._hour is not None and meter_kwh:
-            self._hour.add_kwh(meter_kwh)
+            self._hour.add_kwh(meter_kwh, now)
         price_key = hash(
             (
                 tuple(sorted(prices.items())),
@@ -548,6 +571,12 @@ class BatteryPlanner:
         sell = self._sell.get(current_hour)
         if sell is not None:
             self._hour.sell = sell
+        for k in range(4):
+            at = current_hour + timedelta(minutes=15 * k)
+            if self._quarters.get(at) is not None:
+                self._hour.qbuy[k] = self._quarters[at]
+            if self._sell_quarters.get(at) is not None:
+                self._hour.qsell[k] = self._sell_quarters[at]
         if house is not None:
             seconds = 0.0
             if self._last_sample is not None:
@@ -555,7 +584,7 @@ class BatteryPlanner:
                     _MAX_SAMPLE_SECONDS, (now - self._last_sample).total_seconds()
                 )
             # The first reading of an hour counts as one second.
-            self._hour.add(house, max(1.0, seconds), ev_w, self._outdoor_c)
+            self._hour.add(house, max(1.0, seconds), ev_w, self._outdoor_c, now)
         self._last_sample = now
         return new_hour
 
@@ -615,6 +644,25 @@ class BatteryPlanner:
         if hour.soc_start is not None and soc_end is not None and self.spec.capacity_kwh > 0:
             stored_kwh = (float(soc_end) - hour.soc_start) / 100 * self.spec.capacity_kwh
         charge_kwh, charge_cost = charge_split(battery_kwh, grid_kwh, price, sell)
+        # Quarter by quarter (v0.71.0, ``quarter_outcome.py``): a short
+        # charge inside a discharging hour counts at its own quarter's
+        # price, for the saving and the battery's cost.
+        quarters = hour.quarters.kwh()
+        qprices = [
+            (
+                hour.qbuy[k] if hour.qbuy[k] is not None else price,
+                hour.qsell[k] if hour.qsell[k] is not None else sell,
+            )
+            for k in range(4)
+        ]
+        if hour.quarters.full():
+            q_saved = quarter_saving(quarters, qprices)
+            if q_saved is not None:
+                saved = q_saved
+            q_charge = quarter_charge(quarters, qprices)
+            if q_charge is not None:
+                charge_kwh, charge_cost = q_charge
+        quarter_fields = history_fields(actual, quarters, hour.quarters.soc)
         # The running average cost of the energy in the battery (v0.58.0,
         # ``battery_cost.py``): the hour's battery energy is worth what it
         # cost, across days.
@@ -652,6 +700,10 @@ class BatteryPlanner:
                 # The last decision made in the hour, for troubleshooting.
                 "planned_last": self._planned_now,
                 "actual": actual,
+                # Per quarter (v0.71.0): the word per quarter, charged and
+                # discharged kWh, moving the other way in the hour, the
+                # level at each quarter's end.
+                **quarter_fields,
                 "battery_w": None if battery_w is None else round(battery_w),
                 "soc": house.battery_soc if house else None,
                 "planned_soc": start_plan["soc"]
@@ -674,7 +726,10 @@ class BatteryPlanner:
             }
         )
         if self.learns and start_plan is not None:
-            self._learn(hour, start_plan, prices, price, sell, grid_kwh, battery_kwh, soc_end)
+            self._learn(
+                hour, start_plan, prices, price, sell, grid_kwh, battery_kwh, soc_end,
+                learning_parts(quarters, qprices) if hour.quarters.full() else None,
+            )
         cutoff = hour.start - timedelta(hours=PLAN_HISTORY_HOURS - 1)
         self._history = [
             h for h in self._history if _parse(h.get("start")) and _parse(h["start"]) >= cutoff
@@ -683,7 +738,7 @@ class BatteryPlanner:
     def _learn(
         self, hour: _HourAverage, start_plan: dict, prices: dict[datetime, float],
         price: float | None, sell: float | None, grid_kwh: float | None,
-        battery_kwh: float | None, soc_end,
+        battery_kwh: float | None, soc_end, parts: tuple | None = None,
     ) -> None:
         """The finished hour's lesson from the inverter's AI (v0.69.0): what
         it did against PowerPilot's hour-start decision, in kr."""
@@ -714,6 +769,7 @@ class BatteryPlanner:
                 hour.start + timedelta(minutes=15 * k) in self._quarters for k in range(4)
             ),
             seconds=hour.seconds,
+            parts=parts,
         )
         spec = self.plan_spec
         value = stored_value(
@@ -1091,8 +1147,9 @@ class BatteryPlanner:
 
 
 def eco_load(load_kwh: float, cut_kwh: float) -> float:
-    """The house use with heat pump Eco's part taken off, at least zero."""
-    return max(0.0, float(load_kwh) - max(0.0, float(cut_kwh or 0)))
+    """The house use with heat pump Eco's part taken off (a cut below zero,
+    the catch-up after Eco, adds; v0.71.0), at least zero."""
+    return max(0.0, float(load_kwh) - float(cut_kwh or 0))
 
 
 def _clock_hour(start: datetime) -> int:

@@ -50,7 +50,13 @@ HOUR_KEYS = (
     # then and the house use and solar it counted on. ``tools/battery_compare.py``
     # reads them to tell a decision from a forecast that missed.
     *PLAN_BASIS_KEYS,
+    # What the battery did per quarter (v0.71.0, ``quarter_outcome.py``):
+    # the word per quarter, charged and discharged kWh (gross) and moving
+    # the other way inside the hour.
+    *("actual_q", "charged_kwh", "discharged_kwh", "also"),
 )
+# Copied from the battery planner's history entry with the outcome (v0.71.0).
+QUARTER_KEYS = ("actual_q", "charged_kwh", "discharged_kwh", "also")
 TOTAL_KEYS = (
     "import_kwh", "import_cost", "export_kwh", "export_value",
     "solar_kwh", "house_kwh", "saving_planned", "saving_actual",
@@ -300,13 +306,28 @@ def add_plan(record: dict, plan_hour: dict | None) -> dict:
     out = dict(record)
     for key in (
         "planned", "planned_reason", "actual", "saving_planned", "saving_actual",
-        *PLAN_BASIS_KEYS,
+        *PLAN_BASIS_KEYS, *QUARTER_KEYS,
     ):
         if plan_hour.get(key) is not None:
             out[key] = plan_hour[key]
     if out.get("soc") is None and _number(plan_hour.get("soc")) is not None:
         out["soc"] = plan_hour["soc"]
     return out
+
+
+def clean_also(value) -> dict | None:
+    """``quarter_outcome.also_moved``'s value as kept, else None."""
+    if not isinstance(value, dict) or not isinstance(value.get("action"), str):
+        return None
+    kwh = _number(value.get("kwh"))
+    quarters = value.get("quarters")
+    if kwh is None or not isinstance(quarters, list):
+        return None
+    return {
+        "action": value["action"],
+        "kwh": kwh,
+        "quarters": [int(k) for k in quarters if isinstance(k, int) and 0 <= k < 4],
+    }
 
 
 def clean_hour(value) -> dict | None:
@@ -317,6 +338,13 @@ def clean_hour(value) -> dict | None:
         v = value.get(key)
         if key in ("planned", "planned_reason", "actual"):
             out[key] = v if isinstance(v, str) else None
+        elif key == "actual_q":
+            out[key] = (
+                [a if isinstance(a, str) else None for a in v][:4]
+                if isinstance(v, list) else None
+            )
+        elif key == "also":
+            out[key] = clean_also(v)
         else:
             out[key] = _number(v)
     return out

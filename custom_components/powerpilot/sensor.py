@@ -673,7 +673,8 @@ class HeatPumpScheduleSensor(DeviceEntity):
             # Less house use in the battery plan (v0.38.0); counted only in
             # Control, where the Eco is really set.
             "eco_during_kwh": settings.eco_during_kwh,
-            "eco_after_kwh": settings.eco_after_kwh,
+            "eco_rebound_kwh": settings.eco_rebound_kwh,
+            "eco_rebound_hours": settings.eco_rebound_hours,
             "eco_in_battery_plan": bool(self.hub.eco_counts(self.device)),
             "eco_now": bool(eco and eco.now),
             "eco_reason": eco.reason if eco else None,

@@ -3,6 +3,43 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.71.0
+- What the battery did is measured per quarter of an hour
+  (`quarter_outcome.py`). Before, an hour's outcome was one word from the
+  battery's net power over the whole hour, so a ten-minute charge inside an
+  hour that otherwise covered the house vanished. Now the battery planner
+  sums charging and discharging (each on its own), import, export and
+  solar per quarter from the power readings and, where set, the energy
+  meters (`QuarterMeter`). Each past hour in the plan sensor's `history`
+  and the day log gets `actual_q` (the outcome per quarter),
+  `charged_kwh` / `discharged_kwh` (gross) and `also` (the battery also
+  moved the other way in the hour: how much, in which quarters); the plan
+  history also gets `soc_q` (the level at each quarter's end).
+- Price chart: in the 15 min view each past quarter shows its own outcome
+  (the hour's "followed" mark only on the quarters that did what the hour
+  did); in the 60 min view an hour whose quarters differ shows its four
+  quarters side by side in the outcome strip, and the readout says e.g.
+  "Also charged 1.1 kWh 17:30–17:45". The battery level line follows the
+  level per quarter in past hours. The past day view gets the split strip
+  and the readout too.
+- With every quarter measured, an hour's measured saving is summed quarter
+  by quarter at each quarter's own price, and the battery's cost per kWh
+  counts the gross charging per quarter at its quarter's price (a charge
+  inside a discharging hour was not counted as a purchase at all). Cycles
+  per day were already exact (the 5-minute split).
+- Learning from the inverter's AI costs each hour quarter by quarter: the
+  AI on the grid it really used per quarter, PowerPilot's decision spread
+  over the quarters (covering by each quarter's need, solar charging by
+  its surplus, the rest evenly).
+- Heat pump Eco: "Less use the hour after Eco" (`eco_after_kwh`) counted
+  the wrong way round. After Eco the house and the water are cooler and
+  the heat pump runs flat out to catch up, so the battery plan now adds
+  "Extra use after Eco" (`number.powerpilot_<slug>_eco_rebound_kwh`, 0.5
+  kWh in all) spread evenly over "Hours the extra use spreads over"
+  (`number.powerpilot_<slug>_eco_rebound_hours`, 1–6, default 1). An hour
+  that is Eco itself takes no share. The old number entity is removed.
+  `eco_cut_kwh` below zero is more use ("Eco +0.5" in the readout).
+
 ## v0.70.0
 - With the battery strategy "Inverter's own AI" the price chart (Overview
   and the price card) shows PowerPilot's suggestion again: the plan made in

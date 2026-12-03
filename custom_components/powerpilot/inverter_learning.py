@@ -122,6 +122,11 @@ class HourFacts:
     planned_kwh: float | None = None  # the decision's stored kWh
     quarters: bool = False      # the hour had quarter prices
     seconds: float = 3600.0
+    # Per quarter as measured (v0.71.0, ``quarter_outcome.learning_parts``):
+    # (house kWh, solar kWh, grid kWh net, buy, sell). With them both sides
+    # are costed quarter by quarter: the inverter's AI on the grid it really
+    # used, PowerPilot's decision spread over the quarters.
+    parts: tuple | None = None
 
 
 def _eta(spec: BatterySpec) -> float:
@@ -194,6 +199,31 @@ def replay_hour(h: HourFacts, spec: BatterySpec) -> tuple[float, bool] | None:
     return 0.0, False
 
 
+def quarter_costs(
+    parts: tuple, action: str | None, pp_stored: float, eta: float, pp_sells: bool
+) -> tuple[float, float]:
+    """(inverter AI's cost, PowerPilot's cost) of an hour, quarter by quarter
+    (v0.71.0). The AI's is the grid it really used at each quarter's price
+    (a ten-minute charge counts at its own quarter); PowerPilot's decision
+    is spread over the quarters: covering the house by each quarter's need,
+    solar charging by each quarter's surplus, the rest evenly."""
+    if action == "discharge":
+        weights = [max(0.0, house - solar) for house, solar, *_ in parts]
+    elif action == "solar":
+        weights = [max(0.0, solar - house) for house, solar, *_ in parts]
+    else:
+        weights = []
+    total = sum(weights)
+    if total <= 0:
+        weights, total = [1.0] * len(parts), float(len(parts))
+    ai_cost = pp_cost = 0.0
+    for (house, solar, grid, buy, sell), w in zip(parts, weights):
+        ai_cost += max(0.0, grid) * buy - max(0.0, -grid) * sell
+        bought, sold = flows(house, solar, pp_stored * w / total, eta, pp_sells)
+        pp_cost += bought * buy - sold * sell
+    return ai_cost, pp_cost
+
+
 def pattern(pp: str | None, ai: str | None) -> str | None:
     """What the inverter's AI did against PowerPilot, None when the same."""
     if pp is None or ai is None or pp == ai:
@@ -236,10 +266,13 @@ def lesson(h: HourFacts, spec: BatterySpec, stored_value: float) -> dict | None:
     pp = _ACTION_DIRECTION.get(h.action)
     if pp in (UP, DOWN, SELL) and abs(pp_stored) <= MOVE_KWH:
         pp = REST  # full / empty: the decision could not move it
-    ai_bought, ai_sold = flows(h.house_kwh, h.solar_kwh, stored, eta, ai == SELL)
-    pp_bought, pp_sold = flows(h.house_kwh, h.solar_kwh, pp_stored, eta, pp_sells)
-    ai_cost = ai_bought * h.price - ai_sold * h.sell
-    pp_cost = pp_bought * h.price - pp_sold * h.sell
+    if h.parts:
+        ai_cost, pp_cost = quarter_costs(h.parts, h.action, pp_stored, eta, pp_sells)
+    else:
+        ai_bought, ai_sold = flows(h.house_kwh, h.solar_kwh, stored, eta, ai == SELL)
+        pp_bought, pp_sold = flows(h.house_kwh, h.solar_kwh, pp_stored, eta, pp_sells)
+        ai_cost = ai_bought * h.price - ai_sold * h.sell
+        pp_cost = pp_bought * h.price - pp_sold * h.sell
     gain = (pp_cost - ai_cost) + (stored - pp_stored) * stored_value
     return {
         "start": h.start.isoformat(),

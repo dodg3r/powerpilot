@@ -45,7 +45,7 @@ const HP_SETTINGS = [
   ["select", "mode"], ["select", "schedule_mode"], ["select", "control_type"], ["number", "run_hours"],
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
-  ["number", "eco_during_kwh"], ["number", "eco_after_kwh"],
+  ["number", "eco_during_kwh"], ["number", "eco_rebound_kwh"], ["number", "eco_rebound_hours"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
 // An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
@@ -389,8 +389,9 @@ const TEXT = {
       ecoNote: "The heat pump goes to Eco on the day's most expensive hours, so less power is bought at the highest prices. With 6 Eco hours per day, the 6 most expensive hours of each day get Eco, whatever the home battery does.",
       ecoMax: "At most Eco hours per day",
       ecoDuring: "Less use during Eco (kWh per hour)",
-      ecoAfter: "Less use the hour after Eco (kWh)",
-      ecoLoadNote: "Eco is a saving mode, not off: the heat pump runs in shorter intervals and lowers its setpoint. The battery plan counts on a little less house use during Eco and clearly less the hour after.",
+      ecoRebound: "Extra use after Eco (kWh in all)",
+      ecoReboundHours: "Spread over (hours after Eco)",
+      ecoLoadNote: "Eco is a saving mode, not off: the heat pump runs in shorter intervals and lowers its setpoint. The battery plan counts on a little less house use during Eco and more after it, when the heat pump runs flat out to catch up, spread over the hours you pick.",
       ecoLoadControlOnly: "Counted in Control, where Eco is really set.",
       ecoRunning: "runs in shorter intervals, as it should in Eco",
       ecoEntityMissing: "Pick the Eco entity under Configure → Devices → this heat pump → Eco control, so that Control can switch it.",
@@ -500,6 +501,12 @@ const TEXT = {
     shadowNote: "Shadow mode: the plan is only shown; the battery is not controlled.",
     planShort: "Plan",
     outcome: "Outcome",
+    // The battery also moved the other way inside the hour (v0.71.0).
+    alsoMoved: {
+      charge: "Also charged {kwh} kWh {when}",
+      solar: "Also charged from solar {kwh} kWh {when}",
+      discharge: "Also discharged {kwh} kWh {when}",
+    },
     stripLegend: "Bar: the plan when the hour began · strip above: what the battery did",
     laneEco: "{name}: Eco",
     laneEv: "{name}: charging",
@@ -520,6 +527,7 @@ const TEXT = {
     solarForecast: "Solar in the plan",
     loadHour: "House",
     ecoCut: "Eco −{kwh}",
+    ecoExtra: "Eco +{kwh}",
     evHour: "Car",
     evCharging: "Car charging (charge plan)",
     priceUnknown: "Price not known yet",
@@ -1025,8 +1033,9 @@ const TEXT = {
       ecoNote: "Värmepumpen går på Eco under dygnets dyraste timmar, så att mindre el köps till de högsta priserna. Med 6 Eco-timmar per dygn får dygnets 6 dyraste timmar Eco, oavsett vad hemmabatteriet gör.",
       ecoMax: "Högst Eco-timmar per dygn",
       ecoDuring: "Mindre förbrukning under Eco (kWh per timme)",
-      ecoAfter: "Mindre förbrukning timmen efter Eco (kWh)",
-      ecoLoadNote: "Eco är ett sparläge, inte av: värmepumpen går i kortare intervaller och sänker börvärdet. Batteriplanen räknar med lite lägre förbrukning under Eco och tydligt lägre timmen efter.",
+      ecoRebound: "Extra förbrukning efter Eco (kWh totalt)",
+      ecoReboundHours: "Sprids över (timmar efter Eco)",
+      ecoLoadNote: "Eco är ett sparläge, inte av: värmepumpen går i kortare intervaller och sänker börvärdet. Batteriplanen räknar med lite lägre förbrukning under Eco och högre efteråt, när värmepumpen går för fullt för att hämta igen, spritt över de timmar du väljer.",
       ecoLoadControlOnly: "Räknas i Styra, där Eco verkligen sätts.",
       ecoRunning: "går i kortare intervaller, som den ska i Eco",
       ecoEntityMissing: "Välj Eco-entiteten under Konfigurera → Enheter → den här värmepumpen → Eco-styrning, så att Styra kan ställa om den.",
@@ -1134,6 +1143,11 @@ const TEXT = {
     shadowNote: "Skuggläge: planen visas bara; batteriet styrs inte.",
     planShort: "Plan",
     outcome: "Utfall",
+    alsoMoved: {
+      charge: "Laddade även {kwh} kWh {when}",
+      solar: "Laddade även från sol {kwh} kWh {when}",
+      discharge: "Laddade även ur {kwh} kWh {when}",
+    },
     stripLegend: "Stapel: planen när timmen började · remsan ovanför: det batteriet gjorde",
     laneEco: "{name}: Eco",
     laneEv: "{name}: laddar",
@@ -1154,6 +1168,7 @@ const TEXT = {
     solarForecast: "Sol i planen",
     loadHour: "Huset",
     ecoCut: "Eco −{kwh}",
+    ecoExtra: "Eco +{kwh}",
     evHour: "Bilen",
     evCharging: "Bilen laddar (laddplan)",
     priceUnknown: "Pris inte känt än",
@@ -3259,6 +3274,8 @@ class PowerPilotPanel extends HTMLElement {
         .map((h) => ({
           start: h.start, price: h.price, past: true, action: h.planned,
           actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed, lasted: h.lasted_longer,
+          actualQ: Array.isArray(h.actual_q) ? h.actual_q : null, also: h.also || null,
+          socQ: Array.isArray(h.soc_q) ? h.soc_q : null,
           suggested,
         }));
       const upcoming = planHours.map((h) => ({
@@ -3333,6 +3350,8 @@ class PowerPilotPanel extends HTMLElement {
     if (col.past) {
       if (col.action) parts.push(`<span class="act a-${col.action}">${col.suggested ? t.suggestion : t.planShort}: ${t.action[col.action] || col.action}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
+      const also = this._alsoText(t, col);
+      if (also) parts.push(`<span class="act a-${col.also.action}">${also}</span>`);
       if (col.followed === true) parts.push(`<span class="followed">✓ ${col.lasted ? t.lastedLonger : t.followed}</span>`);
       if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
@@ -3356,7 +3375,10 @@ class PowerPilotPanel extends HTMLElement {
     if (this._details && !col.past) {
       if (this._hasPrice(col.load)) {
         // Heat pump Eco's part, taken off (v0.38.0).
-        const cut = Number(col.ecoCut) > 0 ? ` (${t.ecoCut.replace("{kwh}", this._num(Number(col.ecoCut), 1))})` : "";
+        // v0.71.0: below zero is the catch-up after Eco (more use).
+        const cutKwh = Number(col.ecoCut) || 0;
+        const cut = Math.abs(cutKwh) >= 0.05
+          ? ` (${(cutKwh > 0 ? t.ecoCut : t.ecoExtra).replace("{kwh}", this._num(Math.abs(cutKwh), 1))})` : "";
         parts.push(`<span class="muted">${t.loadHour} ${this._num(Number(col.load), 1)} kWh${cut}</span>`);
       }
       if (this._hasPrice(col.temp)) parts.push(`<span class="muted">${t.tempHour} ${this._num(Number(col.temp), 0)} °C</span>`);
@@ -3406,11 +3428,28 @@ class PowerPilotPanel extends HTMLElement {
 
   // The thin strip above a past bar (under it v0.30.0-v0.49.0): what the
   // battery really did, with a red edge when that did not follow the plan.
+  // v0.71.0: an hour whose quarters did different things (a short charge
+  // in a discharging hour) shows its four quarters side by side.
   _outcomeStrip(t, c) {
-    const cls = ["np-outcome", c.actual ? `a-${c.actual}` : "", c.followed === false ? "miss" : ""]
+    const qs = Array.isArray(c.actualQ) ? c.actualQ : null;
+    const split = qs && qs.length === 4 && qs.some((a) => a && a !== c.actual);
+    const cls = ["np-outcome", split ? "split" : c.actual ? `a-${c.actual}` : "", c.followed === false ? "miss" : ""]
       .filter(Boolean).join(" ");
     const title = c.followed === false ? ` title="${t.missed}"` : c.followed === true ? ` title="${t.followed}"` : "";
-    return `<i class="${cls}"${title}></i>`;
+    const inner = split ? qs.map((a) => `<b class="${a ? `a-${a}` : ""}"></b>`).join("") : "";
+    return `<i class="${cls}"${title}>${inner}</i>`;
+  }
+
+  // "Also charged 1.1 kWh 17:30–17:45" (v0.71.0) for an hour column.
+  _alsoText(t, col) {
+    const also = col.also;
+    if (col.quarter || !also || !t.alsoMoved[also.action] || !Array.isArray(also.quarters) || !also.quarters.length) return "";
+    const hour = new Date(col.start);
+    const from = new Date(hour.getTime() + Math.min(...also.quarters) * 900000);
+    const to = new Date(hour.getTime() + (Math.max(...also.quarters) + 1) * 900000);
+    return t.alsoMoved[also.action]
+      .replace("{kwh}", this._num(Number(also.kwh), 1))
+      .replace("{when}", `${this._clock(from)}–${this._clock(to)}`);
   }
 
   // Legend for hours whose price is not published yet (v0.32.0).
@@ -3530,9 +3569,14 @@ class PowerPilotPanel extends HTMLElement {
         if (!(Math.abs(Number(hour.qKwh[k]) || 0) > 0.0125)) action = "idle";
       }
       const level = lowMax !== null && ms >= nowQ && this._hasPrice(buy) && Number(buy) <= lowMax ? "low" : undefined;
+      // What the battery did in this very quarter (v0.71.0), else the hour's.
+      const k = Math.floor(at.getMinutes() / 15);
+      const actual = Array.isArray(hour.actualQ) && hour.actualQ[k] ? hour.actualQ[k] : hour.actual;
       cols.push({
         start: at.toISOString(), price: buy, sell, quarter: true, hour, level,
-        past: ms < nowQ, action, actual: hour.actual, followed: hour.followed, lasted: hour.lasted,
+        past: ms < nowQ, action, actual,
+        // The hour's verdict, only on the quarters that did what the hour did.
+        followed: actual === hour.actual ? hour.followed : undefined, lasted: hour.lasted,
         suggested: hour.suggested,
       });
     }
@@ -3619,7 +3663,7 @@ class PowerPilotPanel extends HTMLElement {
       // column keeps its tap target, the plan's strip and the device rows.
       const cls = ["np-qstrip", planned && c.action ? `a-${c.action}` : "", c.past ? "past" : ""]
         .filter(Boolean).join(" ");
-      return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c.hour) : ""}</span>` : ""}
+      return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, { actual: c.actual, followed: c.followed }) : ""}</span>` : ""}
           <div class="np-barbox"></div>
           ${planned ? `<i class="${cls}"></i>` : ""}
           ${this._laneMarks(lanes, c.hour)}`;
@@ -3657,6 +3701,13 @@ class PowerPilotPanel extends HTMLElement {
         if (!this._hasPrice(c.soc)) return;
         const before = i > 0 && this._hasPrice(hourCols[i - 1].soc) ? hourCols[i - 1].soc : c.socStart;
         if (!points.length && this._hasPrice(before)) points.push(`${i},${y(before)}`);
+        // A past hour's level at the end of each quarter (v0.71.0), so a
+        // short charge inside the hour shows.
+        if (c.past && Array.isArray(c.socQ)) {
+          c.socQ.slice(0, 3).forEach((v, k) => {
+            if (this._hasPrice(v)) points.push(`${(i + (k + 1) / 4).toFixed(2)},${y(v)}`);
+          });
+        }
         points.push(`${i + 1},${y(c.soc)}`);
       });
       if (points.length > 1) {
@@ -3875,6 +3926,7 @@ class PowerPilotPanel extends HTMLElement {
     const cols = (data.hours || []).map((h) => ({
       start: h.start, price: h.price, level: h.level, past: true, day: true,
       action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
+      actualQ: Array.isArray(h.actual_q) ? h.actual_q : null, also: h.also || null,
       imp: h.import_kwh, exp: h.export_kwh, sell: h.sell,
     }));
     const scale = this._priceScale(cols);
@@ -5015,8 +5067,12 @@ class PowerPilotPanel extends HTMLElement {
           ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
         </div>
         <div class="setting">
-          <span class="setting-name">${this._eco(h.ecoAfter)}</span>
-          ${this._stepper(t, this._hpId(d, "number", "eco_after_kwh"), 1)}
+          <span class="setting-name">${this._eco(h.ecoRebound)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_kwh"), 1)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoReboundHours)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_hours"), 0)}
         </div>
         <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
         ${entityNote}`;
@@ -6629,6 +6685,13 @@ const STYLE = `
   .np-outcome.a-sell { background: var(--pp-sell); }
   .np-outcome.a-idle { background: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
   .np-outcome.miss { height: 6px; margin-top: 2px; box-shadow: 0 0 0 1.5px var(--pp-miss); }
+  .np-outcome.split { display: flex; gap: 1px; overflow: hidden; }
+  .np-outcome.split b { flex: 1; height: 100%; }
+  .np-outcome.split b.a-charge { background: var(--pp-purple); }
+  .np-outcome.split b.a-solar { background: var(--pp-solar); }
+  .np-outcome.split b.a-discharge { background: var(--pp-green); }
+  .np-outcome.split b.a-sell { background: var(--pp-sell); }
+  .np-outcome.split b.a-idle { background: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
   .np-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .np-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 10px;
