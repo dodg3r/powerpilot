@@ -9,8 +9,10 @@ from homeassistant.util import dt as dt_util
 from custom_components.powerpilot.const import CONF_BATTERY_CAPACITY, CONF_BATTERY_MAX_POWER
 from custom_components.powerpilot.hour_lock import (
     HourLock,
+    as_locked,
     current_lock,
     direction,
+    fits_no_step,
     keep_locked,
     needs_held_plan,
 )
@@ -18,7 +20,9 @@ from custom_components.powerpilot.house import HouseSnapshot
 from custom_components.powerpilot.planner import (
     BatterySpec,
     PlanHour,
+    PlannedHour,
     plan_battery,
+    quarter_windows,
     remaining_hour,
 )
 
@@ -172,3 +176,68 @@ def test_a_step_rounding_is_no_gain_for_breaking_the_lock():
     new_gain = fresh_saving - held_saving
     assert new_gain < old_gain
     assert new_gain < 1.0
+
+
+def test_full_and_empty_break_the_lock_only_at_the_real_level():
+    """v0.67.0: 98 % rounds to the top step and reads "battery full"; that
+    breaks neither a discharge nor a charge lock."""
+    charge = HourLock(T0, "charge", "cheap_hour", 1.0, ())
+    discharge = HourLock(T0, "discharge", "expensive_hour", 3.0, ())
+    assert needs_held_plan(charge, "idle", "battery_full", 98.0, SPEC)
+    assert not needs_held_plan(charge, "idle", "battery_full", 99.8, SPEC)
+    assert needs_held_plan(discharge, "idle", "battery_full", 98.0, SPEC)
+    assert needs_held_plan(discharge, "idle", "battery_full", 100.0, SPEC)  # full: may still discharge
+    assert needs_held_plan(discharge, "idle", "battery_low", 13.0, SPEC)
+    assert not needs_held_plan(discharge, "idle", "battery_low", 10.2, SPEC)
+    assert needs_held_plan(charge, "idle", "battery_low", 10.0, SPEC)       # empty: may still charge
+
+
+def test_a_charge_with_no_step_left_in_the_hour_stands():
+    lock = HourLock(T0, "charge", "cheap_hour", 1.0, ())
+    rest = PlannedHour(start=T0, action="idle", reason="hold", soc_start=50, soc_end=50,
+                       grid_kwh=0.1, battery_kwh=0.0, quarter_kwh=(0, 0, 0, 0))
+    assert fits_no_step(lock, [rest], 50.0, SPEC)
+    assert not fits_no_step(lock, [rest], 99.9, SPEC)                       # really full
+    assert not fits_no_step(HourLock(T0, "discharge", None, 1.0, ()), [rest], 50.0, SPEC)
+    kept = as_locked(rest, lock)
+    assert (kept.action, kept.reason, kept.quarter_kwh) == ("charge", "cheap_hour", ())
+
+
+def test_quarter_windows():
+    q = (0.0, 0.0, 0.0, 1.5)
+    assert quarter_windows(T0, q) == [(T0 + timedelta(minutes=45), T0 + timedelta(hours=1))]
+    assert quarter_windows(T0, (1.5, 0.0, 1.5, 1.5)) == [
+        (T0, T0 + timedelta(minutes=15)), (T0 + timedelta(minutes=30), T0 + timedelta(hours=1)),
+    ]
+    assert quarter_windows(T0, (1.5, 1.5, 1.5, 1.5)) == []                 # the whole hour
+    assert quarter_windows(T0, (1.5, 0.0, 1.5, 1.5), 2) == []              # the rest of it
+    assert quarter_windows(T0, ()) == []
+
+
+async def test_the_last_minutes_of_a_charging_hour_keep_charging(hass):
+    """The case from 2026-12-02 22:59 and 23:57: the minutes left can not
+    fit a level step, the plan said rest between two charging hours."""
+    planner = await _planner(hass)
+    h22 = dt_util.as_local(dt_util.parse_datetime("2026-12-02T22:00:00+01:00"))
+    prices = {h22: 0.9, h22 + timedelta(hours=1): 1.0, h22 + timedelta(hours=2): 5.0}
+    house = HouseSnapshot(grid_w=6000, solar_w=0, battery_w=5000, battery_soc=20, house_w=1000)
+    planner._plan(h22 + timedelta(seconds=5), house, prices, h22)
+    assert planner.snapshot.action == "charge"
+    house = HouseSnapshot(grid_w=6000, solar_w=0, battery_w=5000, battery_soc=60, house_w=1000)
+    planner._plan(h22 + timedelta(minutes=59, seconds=50), house, prices, h22)
+    assert planner.snapshot.action == "charge"
+
+
+async def test_a_rounded_full_battery_keeps_its_discharge(hass):
+    """The case from 2026-12-03 06:52: 98 % rounded to the top step of a
+    plan with a cycle limit and read "battery full" in a discharging hour."""
+    planner = await _planner(hass)
+    planner.set_setting("battery_max_cycles", 2.0)
+    h6 = dt_util.as_local(dt_util.parse_datetime("2026-12-03T06:00:00+01:00"))
+    prices = {h6: 5.0, h6 + timedelta(hours=1): 5.0, h6 + timedelta(hours=2): 1.0}
+    house = HouseSnapshot(grid_w=0, solar_w=0, battery_w=-1000, battery_soc=100, house_w=1000)
+    planner._plan(h6 + timedelta(seconds=5), house, prices, h6)
+    assert planner.snapshot.action == "discharge"
+    house = HouseSnapshot(grid_w=0, solar_w=0, battery_w=-1000, battery_soc=98, house_w=1000)
+    planner._plan(h6 + timedelta(minutes=56), house, prices, h6)
+    assert planner.snapshot.action == "discharge"

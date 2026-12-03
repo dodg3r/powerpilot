@@ -80,6 +80,7 @@ from .history import load as load_history
 from .notices import EVENTS as NOTIFY_EVENTS
 from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
 from .notices import BatteryView, ChargerView, HouseView, Notifier, RecentNotices
+from .planner import quarter_windows
 from .cars import CarAutoSelect
 from .fuse_math import FuseLimit
 from .charger_priority import (
@@ -1260,10 +1261,10 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             hard_limit_a=self.hard_limit_a if limit else None,
             has_price_sensor=bool(self.price_entity),
             tomorrow_prices=any(dt_util.as_local(s).date() == tomorrow for s in self._raw_prices),
-            battery=self._battery_view(),
+            battery=self._battery_view(now),
         )
 
-    def _battery_view(self) -> BatteryView | None:
+    def _battery_view(self, now: datetime | None = None) -> BatteryView | None:
         """The home battery for the notifications (v0.26.0)."""
         if self.battery is None:
             return None
@@ -1275,10 +1276,26 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         snap = self.planner.snapshot if self.planner is not None else None
         if snap is None or not snap.action or not snap.hours:
             return view
-        view.action, view.reason = snap.action, snap.reason
-        view.price = _number(snap.hours[0].get("price"))
+        first = snap.hours[0]
+        # v0.67.0: the notices follow the hour's decision; an hour planned on
+        # quarter prices names the quarters it moves in, and resting in the
+        # others is not "not following the plan".
+        view.action = first.get("action") or snap.action
+        view.reason = first.get("reason") or snap.reason
+        view.quarter_action = snap.action
+        view.price = _number(first.get("price"))
+        try:
+            start = dt_util.as_local(datetime.fromisoformat(first.get("start")))
+        except (TypeError, ValueError):
+            start = None
+        if start is not None:
+            now = now or dt_util.now()
+            view.windows = quarter_windows(
+                start, first.get("quarter_kwh"),
+                int(max(0.0, (now - start).total_seconds()) // 900),
+            )
         for hour in snap.hours[1:]:
-            if hour.get("action") != snap.action:
+            if hour.get("action") != view.action:
                 try:
                     view.next_at = dt_util.as_local(datetime.fromisoformat(hour.get("start")))
                 except (TypeError, ValueError):

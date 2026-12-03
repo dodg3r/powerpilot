@@ -149,6 +149,7 @@ TEXTS = {
         "match": "That matches.",
         "nomatch": "Check that it follows the plan.",
         "next": " Next change at {at}: {action}.",
+        "windows": " It does so {windows}.",
         "price": ", {price} kr/kWh",
     },
     "sv": {
@@ -181,6 +182,7 @@ TEXTS = {
         "match": "Det stämmer.",
         "nomatch": "Kontrollera att batteriet följer planen.",
         "next": " Nästa ändring kl. {at}: {action}.",
+        "windows": " Det sker kl. {windows}.",
         "price": ", {price} kr/kWh",
     },
 }
@@ -216,6 +218,11 @@ class BatteryView:
     price: float | None = None             # this hour's total price
     next_action: str | None = None         # the plan's next different decision
     next_at: datetime | None = None        # local
+    # v0.67.0: ``action`` is the hour's decision; an hour planned on quarter
+    # prices moves only in some quarters (``windows``, local) and rests in
+    # the others (``quarter_action`` is the decision for the quarter now).
+    quarter_action: str | None = None
+    windows: list = field(default_factory=list)
 
 
 def battery_state(power_w: float | None) -> str | None:
@@ -441,18 +448,26 @@ class Notifier:
                 nxt = self.texts["next"].format(at=b.next_at.strftime("%H:%M"),
                                                 action=actions[b.next_action])
             price = self.texts["price"].format(price=f"{b.price:.2f}") if b.price is not None else ""
+            when = ""
+            if b.windows and action != "idle":
+                when = self.texts["windows"].format(windows=", ".join(
+                    f"{a.strftime('%H:%M')}–{z.strftime('%H:%M')}" for a, z in b.windows
+                ))
             out.append(self._notice(
                 EVENT_BATTERY_PLAN, EVENT_BATTERY_PLAN, action=actions[action],
                 reason=REASONS[self.lang].get(b.reason or "", b.reason or "–"), price=price,
                 now=self.texts["now"].format(state=state_text, power=power, soc=soc),
-                check=self.texts["match"] if ok else (self.texts["nomatch"] if ok is False else ""),
+                check=((self.texts["match"] if ok else (self.texts["nomatch"] if ok is False else "")) + when).strip(),
                 next=nxt,
             ))
         # Not following the plan for 10 min: once per plan decision.
         if action != self._mismatch_action:
             self._mismatch_action, self._mismatch_told = action, False
             self._mismatch_since, self._mismatch_at = None, None
-        if follows_plan(action, state) is False:
+        # v0.67.0: resting in a quarter the hour does not use is following
+        # the plan too, and so is moving the hour's way in it.
+        quarter = b.quarter_action if b.quarter_action in _PLAN_OK else None
+        if follows_plan(action, state) is False and follows_plan(quarter, state) is not True:
             if self._mismatch_since is None:
                 self._mismatch_since, self._mismatch_at = view.mono, view.now
             elif not self._mismatch_told and view.mono - self._mismatch_since >= MISMATCH_S:

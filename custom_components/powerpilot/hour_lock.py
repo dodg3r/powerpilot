@@ -23,6 +23,16 @@ the minutes left the battery delivers exactly what the house needs then
 20th of the battery), whose part beyond the house's need vanished from the
 cost and made breaking the lock look like a gain (1.29 kr at 10:45 on
 1 December 2026 for a quarter of an hour).
+
+Since v0.67.0 the lock also holds where the planner rests only because its
+levels are coarse: in the last minutes of an hour the battery can not move a
+whole level step (a 20th of a 15 kWh battery takes some 6 minutes at 7 kW),
+and a level such as 98 % rounds to the top step and reads "battery full".
+Full and empty break the lock only in the locked direction and only at the
+battery's real level (``LIMIT_MARGIN``); a locked charge the held plan can
+not fit a step for is kept as it is (``fits_no_step``). Before, the plan
+said "rest" at 22:59 and 23:57 between two charging hours on 2 December
+2026, and "battery full" at 98 % at 06:52 in a discharging hour.
 """
 from __future__ import annotations
 
@@ -52,6 +62,10 @@ from .planner import (
 
 # What a new decision must save over the locked one to replace it (kr).
 LOCK_MIN_GAIN = 1.0
+
+# The battery counts as really full / empty this close (percent) to its
+# highest / lowest level (v0.67.0).
+LIMIT_MARGIN = 0.5
 
 _BREAK_REASONS = (REASON_FULL, REASON_EMPTY)
 
@@ -96,14 +110,66 @@ def current_lock(
     return lock
 
 
-def needs_held_plan(lock: HourLock | None, fresh_action: str | None, fresh_reason: str | None) -> bool:
+def really_full(soc: float | None, spec: BatterySpec) -> bool:
+    """Is the battery at its highest level, not only rounded to the top step?"""
+    return soc is not None and float(soc) >= spec.max_soc - LIMIT_MARGIN
+
+
+def really_empty(soc: float | None, spec: BatterySpec) -> bool:
+    """Is the battery at its lowest level, not only rounded to the bottom step?"""
+    return soc is not None and float(soc) <= spec.min_soc + LIMIT_MARGIN
+
+
+def needs_held_plan(
+    lock: HourLock | None,
+    fresh_action: str | None,
+    fresh_reason: str | None,
+    soc: float | None = None,
+    spec: BatterySpec | None = None,
+) -> bool:
     """Does the new plan leave the locked direction, so a plan held to it is
-    needed to compare?"""
+    needed to compare?
+
+    "Full" / "empty" accept the new plan at once. With ``soc`` and ``spec``
+    (v0.67.0) only where they stop the locked direction at the battery's
+    real level: full stops charging, empty stops discharging; a level that
+    only rounds to the top or bottom step is compared like any other."""
     if lock is None or fresh_action is None:
         return False
     if fresh_reason in _BREAK_REASONS:
-        return False
+        if soc is None or spec is None:
+            return False
+        locked = direction(lock.action) or 0
+        if fresh_reason == REASON_FULL and locked > 0 and really_full(soc, spec):
+            return False
+        if fresh_reason == REASON_EMPTY and locked < 0 and really_empty(soc, spec):
+            return False
     return direction(fresh_action) != direction(lock.action)
+
+
+def fits_no_step(
+    lock: HourLock,
+    held: list[PlannedHour],
+    soc: float | None,
+    spec: BatterySpec,
+) -> bool:
+    """Keep a locked charge the held plan rests in (v0.67.0)?
+
+    The plan held to charging rests in the hour now only where no whole level
+    step fits: too few minutes left for the battery's power, or a level that
+    rounds to the top step. While the battery is not really full the locked
+    charge stands then, unchanged."""
+    if not held or direction(lock.action) != 1:
+        return False
+    if direction(held[0].action) != 0:
+        return False
+    return soc is not None and not really_full(soc, spec)
+
+
+def as_locked(planned: PlannedHour, lock: HourLock) -> PlannedHour:
+    """The hour now with the locked decision (v0.67.0): the whole hour, so
+    its last minutes do not rest per quarter."""
+    return replace(planned, action=lock.action, reason=lock.reason or planned.reason, quarter_kwh=())
 
 
 def keep_locked(

@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.67.0
+- Battery plan: the hour's lock holds in the last minutes of an hour. With
+  a cycle limit the planner moves the battery in 20 level steps (some
+  0.76 kWh on a 15 kWh battery); the minutes left of an hour could not fit
+  a step, so the plan rested and the lock broke (22:59 and 23:57 between
+  two charging hours on 2 December 2026). A locked charge the held plan can
+  not fit a step for now stands while the battery is not really full
+  (`hour_lock.fits_no_step`, `as_locked`).
+- "Battery full" / "empty" break the lock only in the locked direction and
+  only at the battery's real level (`LIMIT_MARGIN` 0.5 %,
+  `really_full` / `really_empty`, `needs_held_plan(soc=, spec=)`): 98 %
+  rounded to the top step no longer stops a discharging hour (06:52 on
+  3 December 2026); it is compared with covering the house as usual.
+- Battery notices follow the hour's decision, not the quarter's. An hour
+  planned on quarter prices charges only in its cheapest quarters; the
+  plan notice now says when (`planner.quarter_windows`, "It does so
+  22:45–23:00."), "Next change at" counts hours with the hour's decision,
+  and resting (or moving the hour's way) in a quarter the hour does not use
+  is not "not following the plan" (`BatteryView.quarter_action`,
+  `windows`). The plan sensor's state stays the quarter's.
+
 ## v0.66.0
 - Simple and Advanced view. Settings → View (`_viewCard`) picks Simple or
   Advanced per Home Assistant user, kept in the frontend's user data
