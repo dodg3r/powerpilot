@@ -68,7 +68,8 @@ NAMES_SV = {
     "Eco on expensive hours": "Eco vid dyra timmar",
     "Max Eco hours per day": "Högst Eco-timmar per dygn",
     "Less use during Eco": "Mindre förbrukning under Eco",
-    "Less use the hour after Eco": "Mindre förbrukning timmen efter Eco",
+    "Extra use after Eco": "Extra förbrukning efter Eco",
+    "Hours the extra use spreads over": "Timmar den extra förbrukningen sprids över",
     "start": "start",
     "stop": "stopp",
     # EV chargers

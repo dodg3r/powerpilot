@@ -532,7 +532,8 @@ page, below the schedule (also entities, kept over restarts):
 | Eco on expensive hours (on) | `switch.powerpilot_<slug>_eco_expensive` |
 | At most Eco hours per day (3) | `number.powerpilot_<slug>_eco_max_hours` |
 | Less use during Eco (0.2 kWh per hour) | `number.powerpilot_<slug>_eco_during_kwh` |
-| Less use the hour after Eco (0.5 kWh) | `number.powerpilot_<slug>_eco_after_kwh` |
+| Extra use after Eco (0.5 kWh in all) | `number.powerpilot_<slug>_eco_rebound_kwh` |
+| Hours the extra use spreads over (1) | `number.powerpilot_<slug>_eco_rebound_hours` |
 
 A stop before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
@@ -603,14 +604,17 @@ Eco is a saving mode, not off: the heat pump runs in shorter intervals and
 lowers its setpoint, so running during Eco is expected and the heat pump's
 tab says so instead of "Would not run now". The battery plan counts on a
 little less house use during each Eco hour (`eco_during_kwh`, 0.2 kWh)
-and clearly less in the hour after an Eco period (`eco_after_kwh`, 0.5
-kWh), while the house sits at the lowered setpoint; never below zero. This
+and more after an Eco period, when the house and the water are cooler and
+the heat pump runs flat out to catch up (`eco_rebound_kwh`, 0.5 kWh in
+all, spread evenly over `eco_rebound_hours` hours, 1 by default; v0.71.0,
+before it counted less the hour after); never below zero. This
 counts only in Control with an Eco control entity, where the Eco is really
 set, and not for the hour now when the Eco was not followed or was turned
 off by hand. Whether an hour is covered is still judged on the house use
 before Eco, so Eco's own saving does not undo its hours. Each battery plan
-hour has `eco_cut_kwh`; the schedule sensor has `eco_during_kwh`,
-`eco_after_kwh` and `eco_in_battery_plan`.
+hour has `eco_cut_kwh` (below zero = more use); the schedule sensor has
+`eco_during_kwh`, `eco_rebound_kwh`, `eco_rebound_hours` and
+`eco_in_battery_plan`.
 
 ### EV charger
 

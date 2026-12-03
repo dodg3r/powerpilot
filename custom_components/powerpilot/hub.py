@@ -254,8 +254,9 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
 
     def eco_load_cuts(self, current_hour: datetime) -> dict[datetime, float]:
         """kWh less house use per hour from the heat pumps' Eco hours
-        (v0.38.0): a little during Eco, clearly less the hour after. Uses
-        the Eco hours of the round before (they follow from the plan)."""
+        (v0.38.0): a little less during Eco, more in the hours after
+        (v0.71.0, below zero). Uses the Eco hours of the round before (they
+        follow from the plan)."""
         cuts = []
         for device in self.heat_pumps:
             eco = device.eco_plan
@@ -267,7 +268,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
                 hours.discard(current_hour)
             cuts.append(eco_load_cut(
                 (h for h in hours if h >= current_hour),
-                device.settings.eco_during_kwh, device.settings.eco_after_kwh,
+                device.settings.eco_during_kwh, device.settings.eco_rebound_kwh,
+                device.settings.eco_rebound_hours,
             ))
         return {s: v for s, v in add_cuts(*cuts).items() if s >= current_hour}
 

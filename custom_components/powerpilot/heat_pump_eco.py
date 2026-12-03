@@ -27,10 +27,15 @@ _NEED_KWH = 0.05
 DEFAULT_ECO_MAX_HOURS = 3.0
 # v0.38.0: what Eco takes off the house use in the battery plan (kWh per
 # hour). Eco is a saving mode (shorter run intervals, a lower setpoint), not
-# off: a little less during Eco, clearly less the hour after, while the
-# house sits at the lowered setpoint.
+# off: a little less during Eco.
 DEFAULT_ECO_DURING_KWH = 0.2
-DEFAULT_ECO_AFTER_KWH = 0.5
+# v0.71.0: after Eco the house and the water are cooler and the heat pump
+# runs flat out to catch up, so the hours after an Eco period use MORE
+# (v0.38.0-v0.70.0 counted less the hour after, the wrong way round). The
+# extra kWh in all, spread evenly over this many hours.
+DEFAULT_ECO_REBOUND_KWH = 0.5
+DEFAULT_ECO_REBOUND_HOURS = 1.0
+MAX_ECO_REBOUND_HOURS = 6
 # At least this long between two Eco periods (the battery plan may change
 # its mind within an hour; v0.32.0 decided mid-hour re-planning is right).
 MIN_SWITCH_SECONDS = 600.0
@@ -134,25 +139,34 @@ def plan_eco(
 
 
 def eco_load_cut(
-    eco_hours: Iterable[datetime], during_kwh: float, after_kwh: float
+    eco_hours: Iterable[datetime],
+    during_kwh: float,
+    rebound_kwh: float = 0.0,
+    rebound_hours: float = DEFAULT_ECO_REBOUND_HOURS,
 ) -> dict[datetime, float]:
-    """kWh less house use per hour start that Eco gives (v0.38.0).
+    """kWh less house use per hour start that Eco gives (v0.38.0); below
+    zero = more use.
 
-    ``during_kwh`` on every Eco hour, ``after_kwh`` on the hour after each
-    Eco period (an hour that is not Eco itself). Values below zero count as
-    zero.
+    ``during_kwh`` less on every Eco hour. ``rebound_kwh`` (v0.71.0) more
+    after each Eco period, spread evenly over the ``rebound_hours`` hours
+    after it (an hour that is Eco itself takes no share). Values below zero
+    count as zero; at least one hour, at most ``MAX_ECO_REBOUND_HOURS``.
     """
     during = max(0.0, float(during_kwh or 0))
-    after = max(0.0, float(after_kwh or 0))
+    rebound = max(0.0, float(rebound_kwh or 0))
+    spread = int(max(1, min(MAX_ECO_REBOUND_HOURS, round(float(rebound_hours or 1)))))
     starts = set(eco_hours)
     cut: dict[datetime, float] = {}
     for start in starts:
         if during:
             cut[start] = cut.get(start, 0.0) + during
-        nxt = start + timedelta(hours=1)
-        if after and nxt not in starts:
-            cut[nxt] = cut.get(nxt, 0.0) + after
-    return {s: round(v, 3) for s, v in cut.items() if v > 0}
+        if rebound and start + timedelta(hours=1) not in starts:
+            # The last hour of an Eco period: the catch-up follows it.
+            for k in range(1, spread + 1):
+                at = start + timedelta(hours=k)
+                if at not in starts:
+                    cut[at] = cut.get(at, 0.0) - rebound / spread
+    return {s: round(v, 3) for s, v in cut.items() if abs(v) > 1e-9}
 
 
 def add_cuts(*cuts: dict) -> dict:

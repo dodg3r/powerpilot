@@ -18,6 +18,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import (
     CARDS_FILENAME,
     DEVICE_TYPE_EV_CHARGER,
+    DEVICE_TYPE_HEAT_PUMP,
     DOMAIN,
     FRONTEND_URL_BASE,
     PANEL_COMPONENT,
@@ -85,6 +86,11 @@ _OLD_EV_KEYS = (
 )
 
 
+# A heat pump's "Less use the hour after Eco", replaced in v0.71.0 by
+# "Extra use after Eco" (the other way round) and its hours.
+_OLD_HEAT_PUMP_KEYS = ("eco_after_kwh",)
+
+
 def _remove_old_ev_entities(
     hass: HomeAssistant, entry: ConfigEntry, hub: PowerPilotHub
 ) -> None:
@@ -94,6 +100,11 @@ def _remove_old_ev_entities(
         for d in hub.devices
         if d.type == DEVICE_TYPE_EV_CHARGER
         for key in _OLD_EV_KEYS
+    } | {
+        f"{entry.entry_id}_{d.slug}_{key}"
+        for d in hub.devices
+        if d.type == DEVICE_TYPE_HEAT_PUMP
+        for key in _OLD_HEAT_PUMP_KEYS
     }
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.unique_id in old:

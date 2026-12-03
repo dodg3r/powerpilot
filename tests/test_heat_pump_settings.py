@@ -58,9 +58,12 @@ async def test_settings_entities_and_read_mode(hass):
     assert mode.attributes["options"] == ["read", "shadow", "control"]
     assert hass.states.get("switch.powerpilot_heat_pump_eco_expensive").state == "on"
     assert float(hass.states.get("number.powerpilot_heat_pump_eco_max_hours").state) == 3
-    # Less house use in the battery plan during / after Eco (v0.38.0).
+    # Less house use in the battery plan during Eco (v0.38.0), more after it
+    # (v0.71.0, replaces "Less use the hour after Eco").
     assert float(hass.states.get("number.powerpilot_heat_pump_eco_during_kwh").state) == 0.2
-    assert float(hass.states.get("number.powerpilot_heat_pump_eco_after_kwh").state) == 0.5
+    assert float(hass.states.get("number.powerpilot_heat_pump_eco_rebound_kwh").state) == 0.5
+    assert float(hass.states.get("number.powerpilot_heat_pump_eco_rebound_hours").state) == 1
+    assert hass.states.get("number.powerpilot_heat_pump_eco_after_kwh") is None
     assert hass.states.get("select.powerpilot_heat_pump_schedule_mode").state == "auto"
     assert float(hass.states.get("number.powerpilot_heat_pump_run_hours").state) == 8
     assert float(hass.states.get("number.powerpilot_heat_pump_max_outdoor_temp").state) == 5

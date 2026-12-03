@@ -386,14 +386,29 @@ def test_eco_wanted_again_while_giving_back_keeps_it():
     assert c.owned and c.claimed and c.state == "owned"
 
 
-def test_eco_load_cut_during_and_the_hour_after():
-    """v0.38.0: a little less during Eco, clearly less the hour after."""
-    h = [NOW + timedelta(hours=i) for i in range(6)]
+def test_eco_load_cut_during_and_the_catch_up_after():
+    """v0.38.0: a little less during Eco. v0.71.0: more after it (the heat
+    pump catches up), spread over the hours picked; below zero = more."""
+    h = [NOW + timedelta(hours=i) for i in range(8)]
     cut = eco_load_cut([h[1], h[2], h[4]], 0.2, 0.5)
-    assert cut == {h[1]: 0.2, h[2]: 0.2, h[3]: 0.5, h[4]: 0.2, h[5]: 0.5}
-    assert eco_load_cut([h[1]], 0, 0.5) == {h[2]: 0.5}
+    assert cut == {h[1]: 0.2, h[2]: 0.2, h[3]: -0.5, h[4]: 0.2, h[5]: -0.5}
+    assert eco_load_cut([h[1]], 0, 0.5) == {h[2]: -0.5}
     assert eco_load_cut([h[1]], -1, 0) == {}
     assert eco_load_cut([], 0.2, 0.5) == {}
+    # Spread over two hours; an Eco hour takes no share.
+    assert eco_load_cut([h[1]], 0, 1.0, 2) == {h[2]: -0.5, h[3]: -0.5}
+    assert eco_load_cut([h[1], h[3]], 0, 1.0, 2) == {h[2]: -0.5, h[4]: -0.5, h[5]: -0.5}
+    # At least one hour, at most six.
+    assert eco_load_cut([h[1]], 0, 0.6, 0) == {h[2]: -0.6}
+    assert len(eco_load_cut([h[0]], 0, 1.2, 20)) == 6
+
+
+def test_the_battery_plan_adds_the_catch_up():
+    from custom_components.powerpilot.battery_plan import eco_load
+
+    assert eco_load(2.0, 0.5) == 1.5
+    assert eco_load(2.0, -0.5) == 2.5
+    assert eco_load(0.2, 0.5) == 0.0
 
 
 def test_cuts_of_two_heat_pumps_add_up():

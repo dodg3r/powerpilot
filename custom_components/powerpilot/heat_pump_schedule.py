@@ -24,7 +24,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 from .heat_pump_eco import (
-    DEFAULT_ECO_AFTER_KWH,
+    DEFAULT_ECO_REBOUND_HOURS,
+    DEFAULT_ECO_REBOUND_KWH,
     DEFAULT_ECO_DURING_KWH,
     DEFAULT_ECO_MAX_HOURS,
 )
@@ -93,9 +94,11 @@ class ScheduleSettings:
     # Eco on expensive hours the home battery can not cover (v0.35.0).
     eco_expensive: bool = True
     eco_max_hours: float = DEFAULT_ECO_MAX_HOURS
-    # Less house use in the battery plan during Eco / the hour after (v0.38.0).
+    # Less house use in the battery plan during Eco (v0.38.0) and more after
+    # it, spread over some hours (v0.71.0; was less the hour after).
     eco_during_kwh: float = DEFAULT_ECO_DURING_KWH
-    eco_after_kwh: float = DEFAULT_ECO_AFTER_KWH
+    eco_rebound_kwh: float = DEFAULT_ECO_REBOUND_KWH
+    eco_rebound_hours: float = DEFAULT_ECO_REBOUND_HOURS
     # What Control controls (v0.39.0): Eco only (default), on / off only or
     # both (``heat_pump_power.py``).
     control_type: str = DEFAULT_CONTROL_TYPE
@@ -112,7 +115,8 @@ class ScheduleSettings:
         """Change one setting; True when it changed.
 
         Keys: mode, schedule_mode, run_hours, outdoor_limit, max_outdoor_c,
-        eco_expensive, eco_max_hours, eco_during_kwh, eco_after_kwh, control_type,
+        eco_expensive, eco_max_hours, eco_during_kwh, eco_rebound_kwh,
+        eco_rebound_hours, control_type,
         <day>_enabled, <day>_start, <day>_stop.
         """
         day, _, part = key.partition("_")
@@ -129,7 +133,8 @@ class ScheduleSettings:
             self.days[day] = new
             return True
         if key in (
-            "run_hours", "max_outdoor_c", "eco_max_hours", "eco_during_kwh", "eco_after_kwh",
+            "run_hours", "max_outdoor_c", "eco_max_hours", "eco_during_kwh",
+            "eco_rebound_kwh", "eco_rebound_hours",
         ):
             value = float(value)
         elif key in ("outdoor_limit", "eco_expensive"):

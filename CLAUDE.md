@@ -214,6 +214,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `day_view.py`; the page's `_inverterCard` (form state in
   `this._profileEdit`, holds redraws while open) and `_learningCard`
   (Apply → `number.set_value` / strategy select / profile strategy)
+- `quarter_outcome.py` — pure (v0.71.0): what the battery did per
+  quarter. `QuarterMeter` (on `battery_plan._HourAverage.quarters`) sums
+  charge / discharge (each on its own), import / export / solar per quarter
+  from the power and the meters; `quarter_actions`, `also_moved`,
+  `quarter_saving` / `quarter_charge` (the hour's saving and the battery
+  cost's charging per quarter price, only when every quarter is measured,
+  `full`), `learning_parts` (→ `inverter_learning.quarter_costs`),
+  `history_fields` (history / day log keys `actual_q`, `charged_kwh`,
+  `discharged_kwh`, `also`, plan history `soc_q`). The page: per quarter
+  outcome in the 15 min view, split strip + "Also charged" readout
+  (`_alsoText`) in the 60 min view, level line per quarter
 - `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
@@ -323,8 +334,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `CONTROL_STARTUP_GRACE_SECONDS` (30) after setup before heat pump
   Control acts. The hub runs it after the battery plan (`_update_eco`).
   `eco_load_cut` / `add_cuts`: Eco hours take `eco_during_kwh` (0.2) off
-  the house use in the battery plan and the hour after each Eco period
-  `eco_after_kwh` (0.5); the hub feeds the round before's Eco hours of heat
+  the house use in the battery plan, and the hours after each Eco period
+  get more (v0.71.0: `eco_rebound_kwh`, 0.5 in all, spread over
+  `eco_rebound_hours`, a cut below zero; was less the hour after, `eco_after_kwh`); the hub feeds the round before's Eco hours of heat
   pumps in Control (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`),
   `covered` is judged on the use before the cut
 - `heat_pump_power.py` — pure: what heat pump Control controls
