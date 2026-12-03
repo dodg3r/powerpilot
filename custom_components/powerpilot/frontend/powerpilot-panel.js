@@ -92,6 +92,8 @@ const EXPLAIN_KEY = "powerpilot-explain";
 const AUTO_MODE_KEY = "powerpilot-auto-mode-";
 const COVERS_EV = "switch.powerpilot_battery_covers_ev";
 const DEBUG_LOG = "switch.powerpilot_debug_log";
+// What "Delete history" can delete (v0.68.0, history_wipe.CATEGORIES).
+const WIPE_CATEGORIES = ["plan", "measured", "battery_cost", "load_profile", "notices"];
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
@@ -392,6 +394,36 @@ const TEXT = {
     debugTitle: "Troubleshooting",
     debugLog: "Debug log to file",
     debugNote: "Writes everything PowerPilot logs to custom_components/powerpilot/logs/, one file per day. The last 14 days are kept.",
+    wipe: {
+      title: "Delete history",
+      intro: "Deletes PowerPilot's own plans and what was worked out from them, for a fresh start. Settings, devices and Home Assistant's statistics are kept.",
+      open: "Delete history…",
+      cats: {
+        plan: "Plan against outcome and savings",
+        measured: "Measured hours and battery cycles",
+        battery_cost: "Battery cost per kWh",
+        load_profile: "House use per hour (learnt profile)",
+        notices: "Recent notices",
+      },
+      catNotes: {
+        plan: "The plan per hour and the saving per day. The measured outcome stays.",
+        measured: "Past days are shown again from Home Assistant's statistics, without a plan.",
+        battery_cost: "Starts again with the next charge. Not by date.",
+        load_profile: "Learnt again from now on. Not by date.",
+        notices: "The list on this tab. Nothing is sent.",
+      },
+      before: "Only before",
+      beforeNote: "Empty deletes everything. With a date, that day and later are kept.",
+      warning: "This can not be undone.",
+      confirm: "Type {word} to confirm",
+      word: "delete",
+      cancel: "Cancel",
+      go: "Delete",
+      busy: "Deleting…",
+      done: "History deleted.",
+      failed: "Deleting failed: {error}",
+      note: "Use it when old days carry mistakes from earlier versions. Hours that Home Assistant's energy statistics cover come back as outcome only; how the plan looked on those days can not be recreated.",
+    },
     noGrid: "Pick a grid meter under Configure to see the house.",
     planHint: "Enter the battery's size, both powers and its level (Configure → Devices) and pick a price sensor to see the battery plan here.",
     tapHint: "Tap a bar",
@@ -941,6 +973,36 @@ const TEXT = {
     debugTitle: "Felsökning",
     debugLog: "Felsökningslogg till fil",
     debugNote: "Skriver allt som PowerPilot loggar till custom_components/powerpilot/logs/, en fil per dag. De senaste 14 dagarna sparas.",
+    wipe: {
+      title: "Radera historik",
+      intro: "Raderar PowerPilots egna planer och det som räknats fram ur dem, för att börja om. Inställningar, enheter och Home Assistants statistik behålls.",
+      open: "Radera historik…",
+      cats: {
+        plan: "Plan mot utfall och besparing",
+        measured: "Mätta timmar och batteriets cykler",
+        battery_cost: "Batteriets kostnad per kWh",
+        load_profile: "Förbrukning per timme (inlärd profil)",
+        notices: "Senaste notiser",
+      },
+      catNotes: {
+        plan: "Planen per timme och besparingen per dag. Det mätta utfallet finns kvar.",
+        measured: "Tidigare dagar visas igen från Home Assistants statistik, utan plan.",
+        battery_cost: "Börjar om vid nästa laddning. Inte per datum.",
+        load_profile: "Lärs in igen från och med nu. Inte per datum.",
+        notices: "Listan på den här fliken. Inget skickas.",
+      },
+      before: "Bara före",
+      beforeNote: "Tomt raderar allt. Med ett datum behålls den dagen och senare.",
+      warning: "Det här går inte att ångra.",
+      confirm: "Skriv {word} för att bekräfta",
+      word: "radera",
+      cancel: "Avbryt",
+      go: "Radera",
+      busy: "Raderar…",
+      done: "Historiken är raderad.",
+      failed: "Raderingen misslyckades: {error}",
+      note: "Använd den när gamla dagar bär på fel från tidigare versioner. Timmar som Home Assistants energistatistik täcker kommer tillbaka som bara utfall; hur planen såg ut de dagarna går inte att återskapa.",
+    },
     noGrid: "Välj en nätmätare under Konfigurera för att se huset.",
     planHint: "Ange batteriets storlek, båda effekterna och nivån (Konfigurera → Enheter) och välj en prissensor för att se batteriplanen här.",
     tapHint: "Tryck på en stapel",
@@ -1547,6 +1609,11 @@ class PowerPilotPanel extends HTMLElement {
       + `#${hass.language}#${this._dark(hass)}#${this._simple()}#${this._details}#${this._tab}#${this._device}#${house ? 1 : 0}`;
     const live = this._stateKey(hass, this._liveIds(hass, devices));
     if (key === this._key && live === this._liveKey) return;
+    // The delete history form keeps what was typed (v0.68.0).
+    if (this._wipe && this._wipe.open && this._tab === "settings") {
+      this._pending = true;
+      return;
+    }
     if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
       || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) {
       this._pending = true;
@@ -2236,6 +2303,7 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-tomorrow]").forEach((node) => {
       node.addEventListener("click", () => this._showTomorrow(node.dataset.tomorrow === "1"));
     });
+    this._wireWipe();
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
       toggle.addEventListener("click", () => {
@@ -3930,7 +3998,7 @@ class PowerPilotPanel extends HTMLElement {
       </div>` : "";
     // Simple (v0.66.0): only the view.
     if (this._simple()) return this._viewCard(t);
-    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}`;
+    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -4027,6 +4095,120 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small xp">${t.debugNote}</p>
       </div>`;
+  }
+
+  /* ---------- delete history (v0.68.0) ---------- */
+
+  // Administrators only: PowerPilot's own history, after a warning and the
+  // typed word. The form's state lives in this._wipe so a redraw keeps it;
+  // while the form is open, state changes do not draw the page.
+  _wipeCard(t) {
+    if (!this._admin()) return "";
+    const w = t.wipe;
+    const st = this._wipe;
+    const result = st && st.result
+      ? `<p class="wipe-result${st.error ? " err" : ""}">${this._esc(st.result)}</p>` : "";
+    if (!st || !st.open) {
+      return `
+      <div class="card">
+        <h2>${w.title}</h2>
+        <p class="muted small">${w.intro}</p>
+        ${result}
+        <div class="wipe-actions"><button class="wipe-btn" data-wipe="open">${w.open}</button></div>
+        <p class="muted small xp">${w.note}</p>
+      </div>`;
+    }
+    const off = st.busy ? " disabled" : "";
+    const cats = WIPE_CATEGORIES.map((c) => `
+        <label class="wipe-cat">
+          <input type="checkbox" data-wipe-cat="${c}"${st.cats.has(c) ? " checked" : ""}${off}>
+          <span><b>${w.cats[c]}</b><small>${w.catNotes[c]}</small></span>
+        </label>`).join("");
+    return `
+      <div class="card wipe-open">
+        <h2>${w.title}</h2>
+        <div class="wipe-cats">${cats}</div>
+        <label class="wipe-field">
+          <span>${w.before}</span>
+          <input type="date" data-wipe-before value="${this._esc(st.before)}" max="${this._isoDay(new Date())}"${off}>
+        </label>
+        <p class="muted small">${w.beforeNote}</p>
+        <p class="wipe-warn">${w.warning}</p>
+        <label class="wipe-field">
+          <span>${w.confirm.replace("{word}", `<b>${w.word}</b>`)}</span>
+          <input type="text" data-wipe-word autocomplete="off" autocapitalize="off" spellcheck="false" value="${this._esc(st.typed)}"${off}>
+        </label>
+        ${result}
+        <div class="wipe-actions">
+          <button class="wipe-cancel" data-wipe="cancel"${off}>${w.cancel}</button>
+          <button class="wipe-btn danger" data-wipe="go"${this._wipeReady(t) ? "" : " disabled"}>${st.busy ? w.busy : w.go}</button>
+        </div>
+      </div>`;
+  }
+
+  _wipeReady(t) {
+    const st = this._wipe;
+    return Boolean(st && st.open && !st.busy && st.cats.size
+      && st.typed.trim().toLowerCase() === t.wipe.word.toLowerCase());
+  }
+
+  _wireWipe() {
+    const root = this.shadowRoot;
+    const t = this._t();
+    const sync = () => {
+      const go = root.querySelector('[data-wipe="go"]');
+      if (go) go.disabled = !this._wipeReady(t);
+    };
+    root.querySelectorAll("[data-wipe]").forEach((node) => {
+      node.addEventListener("click", () => this._wipeAction(node.dataset.wipe));
+    });
+    root.querySelectorAll("[data-wipe-cat]").forEach((node) => {
+      node.addEventListener("change", () => {
+        if (node.checked) this._wipe.cats.add(node.dataset.wipeCat);
+        else this._wipe.cats.delete(node.dataset.wipeCat);
+        sync();
+      });
+    });
+    const before = root.querySelector("[data-wipe-before]");
+    if (before) before.addEventListener("input", () => { this._wipe.before = before.value || ""; });
+    const word = root.querySelector("[data-wipe-word]");
+    if (word) word.addEventListener("input", () => { this._wipe.typed = word.value; sync(); });
+  }
+
+  async _wipeAction(action) {
+    const t = this._t();
+    const redraw = () => { this._key = ""; this._render(); };
+    if (action === "open") {
+      this._wipe = { open: true, cats: new Set(WIPE_CATEGORIES), before: "", typed: "", busy: false, result: "" };
+      redraw();
+      return;
+    }
+    if (action === "cancel") {
+      this._wipe = null;
+      redraw();
+      return;
+    }
+    if (action !== "go" || !this._wipeReady(t)) return;
+    const st = this._wipe;
+    st.busy = true;
+    st.result = "";
+    redraw();
+    try {
+      await this._hass.callWS({
+        type: "powerpilot/delete_history",
+        categories: [...st.cats],
+        before: st.before || null,
+      });
+      this._wipe = { open: false, result: t.wipe.done, error: false };
+      // What the page keeps of past days and notices is read again.
+      this._days = {};
+      this._notices = null;
+    } catch (err) {
+      st.busy = false;
+      st.error = true;
+      st.result = t.wipe.failed.replace("{error}", (err && (err.message || err.code)) || "?");
+    }
+    redraw();
   }
 
   _modeCard(t) {
@@ -6182,6 +6364,29 @@ const STYLE = `
   .segmented button.on .eco-text { color: inherit; }
   .eco-now b { color: #2fbf71; }
   .warn-text { color: var(--warning-color, #f0a020); }
+  .wipe-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
+  .wipe-btn, .wipe-cancel { appearance: none; cursor: pointer; padding: 9px 16px; border-radius: 999px;
+    font: inherit; font-size: 0.92rem; font-weight: 600; color: var(--evsc-fg);
+    border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong);
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+  .wipe-btn { color: var(--evsc-sys-red); border-color: color-mix(in srgb, var(--evsc-sys-red) 45%, transparent); }
+  .wipe-btn.danger { background: var(--evsc-sys-red); color: #fff; border-color: var(--evsc-sys-red); }
+  .wipe-btn:disabled, .wipe-cancel:disabled { opacity: 0.45; cursor: default; }
+  .wipe-cats { display: grid; gap: 10px; margin: 4px 0 14px; }
+  .wipe-cat { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+  .wipe-cat input { width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--evsc-sys-red); flex: none; }
+  .wipe-cat span { display: grid; gap: 2px; font-size: 14px; }
+  .wipe-cat b { font-weight: 600; }
+  .wipe-cat small { color: var(--evsc-fg-mid, var(--secondary-text-color)); font-size: 12px; }
+  .wipe-field { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; margin: 10px 0 4px; font-size: 14px; }
+  .wipe-field input { font: inherit; font-size: 14px; padding: 7px 10px; border-radius: 10px;
+    border: 1px solid var(--evsc-stroke); background: var(--evsc-surface-strong); color: var(--evsc-fg);
+    min-width: 0; max-width: 100%; }
+  .wipe-field input[type="text"] { width: 140px; }
+  .wipe-warn { color: var(--evsc-sys-red); font-weight: 600; font-size: 14px; margin: 12px 0 0; }
+  .wipe-result { font-size: 14px; margin: 10px 0 0; color: var(--evsc-sys-green); }
+  .wipe-result.err { color: var(--evsc-sys-red); }
   .dot.ev { background: #58a6ff; height: 3px; vertical-align: 2px; }
 
   /* ---------- EV Smart Charger components (v0.25.0) ---------- */

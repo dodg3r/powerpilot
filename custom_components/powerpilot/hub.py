@@ -7,7 +7,7 @@ backstop), builds snapshots and calls its listeners. The battery planner
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import logging
 import time
 
@@ -77,6 +77,7 @@ from .battery_cycles import DAYS_SHOWN, average_cycles, cycle_days
 from .history import HISTORY_VERSION, HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
+from .history_wipe import wipe_day_log, wipe_timed
 from .notices import EVENTS as NOTIFY_EVENTS
 from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
 from .notices import BatteryView, ChargerView, HouseView, Notifier, RecentNotices
@@ -1208,6 +1209,39 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             self._day_store.async_delay_save(self.day_log.dump, 5)
             self.refresh()
         return changed
+
+    # ---------- Delete history (v0.68.0) ----------
+
+    def delete_history(self, categories: set[str], cut: date | None) -> dict[str, int]:
+        """Delete PowerPilot's own history (``history_wipe.py``): the
+        categories asked for, before the local day ``cut`` (all without it).
+        Settings, devices and Home Assistant's statistics stay. Returns how
+        much went per part."""
+        out: dict[str, int] = {}
+        if categories & {"plan", "measured"}:
+            self.day_log.days, out["day_log_hours"] = wipe_day_log(
+                self.day_log.days, cut,
+                measured="measured" in categories, plan="plan" in categories,
+            )
+            self._day_store.async_delay_save(self.day_log.dump, 1)
+        if self.planner is not None:
+            out.update(self.planner.wipe(categories, cut))
+        if "load_profile" in categories:
+            # The profile learnt without a battery planner; the hour in
+            # progress starts over too.
+            self._hourly_load = HourlyLoad()
+            out["load_profile"] = 1
+        if "notices" in categories:
+            self.recent_notices.items, out["notices"] = wipe_timed(
+                self.recent_notices.items, cut, "time", dt_util.as_local
+            )
+        self._store.async_delay_save(self._history_data, 1)
+        _LOGGER.info(
+            "History deleted (%s, before %s): %s",
+            ", ".join(sorted(categories)), cut.isoformat() if cut else "all", out,
+        )
+        self.refresh()
+        return out
 
     async def _async_restore_day_log(self) -> None:
         try:
