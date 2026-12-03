@@ -43,7 +43,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   charger's Stop / Boost / Force (v0.44.0, the user's exception). The
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
   tab holds only what spans devices (view, battery strategy, house picture,
-  battery covers EV, notifications, debug log).
+  battery covers EV, notifications, debug log, delete history (v0.68.0,
+  administrators only)).
 - Simple / Advanced view (v0.66.0): per Home Assistant user (frontend user
   data `powerpilot_view`; no choice = Advanced for admins, Simple else).
   Simple: house, price chart (60 min, cheap / expensive now in words), one
@@ -181,6 +182,15 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `hour_flows` / `day_flows` (an hour without its own split is split on
   its hourly amounts). Today: `sensor.powerpilot_house` `flows_today`; a
   past day: the day view's `flows`
+- `history_wipe.py` — pure (v0.68.0): delete PowerPilot's own
+  history, all or before a local day (`clean_request`, `wipe_day_log`:
+  the logged hours (`measured`) or only their plan keys (`plan`),
+  `wipe_days`, `wipe_timed`). Categories `plan`, `measured`,
+  `battery_cost`, `load_profile`, `notices`; never settings, devices or
+  HA's statistics (past days rebuild from them, outcome without plan).
+  `BatteryPlanner.wipe`, `hub.delete_history`, websocket
+  `powerpilot/delete_history` (`require_admin`, in `day_view.py`); the
+  page's `_wipeCard` asks for the typed word and holds redraws while open
 - `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored

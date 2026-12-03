@@ -3,6 +3,24 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.68.0
+- Delete history (Settings, administrators only, `_wipeCard`): deletes
+  PowerPilot's own history for a fresh start after a warning and the typed
+  word ("delete" / "radera"). Pick what goes, all preselected: plan against
+  outcome and savings (the savings per day, the planner's hour history and
+  each logged hour's plan, its basis and saving; the measured hour stays),
+  measured hours and battery cycles (the day log's hours; a past day is
+  then built from Home Assistant's long-term statistics, outcome without a
+  plan, and the last 24 hours are refilled from the energy meters'
+  statistics as before), the battery's cost per kWh, the learnt house use
+  per hour and the recent notices. "Only before" a date keeps that day and
+  later; the cost and the profile go as a whole. Settings, devices and Home
+  Assistant's statistics are never touched. Pure `history_wipe.py`
+  (`clean_request`, `wipe_day_log`, `wipe_days`, `wipe_timed`),
+  `BatteryPlanner.wipe`, `hub.delete_history` and the websocket command
+  `powerpilot/delete_history` (`require_admin`). While the form is open the
+  page does not redraw on state changes, so what was typed stays.
+
 ## v0.67.0
 - Battery plan: the hour's lock holds in the last minutes of an hour. With
   a cycle limit the planner moves the battery in 20 level steps (some

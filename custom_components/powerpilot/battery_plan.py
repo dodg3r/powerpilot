@@ -65,6 +65,7 @@ from .hour_lock import (
     keep_locked,
     needs_held_plan,
 )
+from .history_wipe import wipe_days, wipe_timed
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
@@ -684,6 +685,34 @@ class BatteryPlanner:
             self.snapshot.history = list(self._history)
             self.snapshot.days = list(self._days)
         return dict(entry)
+
+    def wipe(self, categories: set[str], cut: date | None) -> dict[str, int]:
+        """Delete the planner's own history (v0.68.0, ``history_wipe.py``):
+        plan against outcome and the hour history before ``cut`` (all
+        without it), the battery's cost per kWh, the house-use profile.
+        Returns how much went per category."""
+        out: dict[str, int] = {}
+        if "plan" in categories:
+            self._days, days = wipe_days(self._days, cut)
+            self._history, hours = wipe_timed(
+                self._history, cut, "start", dt_util.as_local
+            )
+            out["plan_days"] = days
+            out["plan_hours"] = hours
+        if "battery_cost" in categories:
+            out["battery_cost"] = int(self._cost_avg is not None)
+            self._cost_avg = None
+        if "load_profile" in categories:
+            self.load = LoadProfile(
+                average_kw=DEFAULT_HOUSE_LOAD_KW, min_weight=LOAD_AVERAGE_WEIGHT
+            )
+            out["load_profile"] = 1
+        self.snapshot.days = list(self._days)
+        self.snapshot.history = list(self._history)
+        self.snapshot.load_profile = self.load.as_dict()
+        self.snapshot.load_average_kw = round(self.load.average_kw, 2)
+        self._last_plan = None
+        return out
 
     def soc_stored_kwh(self, start: datetime) -> float | None:
         """The energy the battery gained (+) or lost (-) in the finished hour

@@ -5,6 +5,9 @@ day log and Home Assistant's long-term statistics (``day_history`` does the
 math). Read only: nothing is written and no device is touched.
 
 Since v0.27.0 also ``powerpilot/notices``: the latest notices, newest first.
+Since v0.68.0 ``powerpilot/delete_history`` (administrators only): deletes
+PowerPilot's own history (``history_wipe.py``), never a setting, a device
+or Home Assistant's statistics.
 """
 from __future__ import annotations
 
@@ -32,12 +35,14 @@ from .const import (
 from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
 from .devices import entity_list
 from .grid_energy import energy_changes
+from .history_wipe import clean_request
 from .live_view import ws_live
 from .planner import with_followed
 
 _LOGGER = logging.getLogger(__name__)
 WS_DAY = f"{DOMAIN}/day"
 WS_NOTICES = f"{DOMAIN}/notices"
+WS_DELETE_HISTORY = f"{DOMAIN}/delete_history"
 
 
 @callback
@@ -48,6 +53,7 @@ def async_register(hass: HomeAssistant) -> None:
         return
     websocket_api.async_register_command(hass, ws_day)
     websocket_api.async_register_command(hass, ws_notices)
+    websocket_api.async_register_command(hass, ws_delete_history)
     websocket_api.async_register_command(hass, ws_live)
     data["_ws_registered"] = True
 
@@ -198,4 +204,37 @@ def ws_notices(hass: HomeAssistant, connection, msg: dict) -> None:
     connection.send_result(msg["id"], {
         "notices": hub.recent_notices.dump(),
         "phones": len(hub.notify_services),
+    })
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_DELETE_HISTORY,
+        vol.Required("categories"): [str],
+        vol.Optional("before"): vol.Any(str, None),
+        vol.Optional("entry_id"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_delete_history(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Delete PowerPilot's own history (v0.68.0); the page asks first."""
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    hub = hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    try:
+        categories, cut = clean_request(msg.get("categories"), msg.get("before"))
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", "before must be YYYY-MM-DD")
+        return
+    if not categories:
+        connection.send_error(msg["id"], "invalid_format", "nothing to delete")
+        return
+    deleted = hub.delete_history(categories, cut)
+    connection.send_result(msg["id"], {
+        "deleted": deleted,
+        "categories": sorted(categories),
+        "before": cut.isoformat() if cut else None,
     })
