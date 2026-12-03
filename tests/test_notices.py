@@ -264,3 +264,28 @@ def test_heat_pump_give_back_failed_notices():
     en = _N("en").power_back_failed("Heat pump", "climate.hp", 4)
     assert en.event == EVENT_HEAT_PUMP_POWER
     assert en.title == "Heat pump: could not be turned on"
+
+
+def test_battery_plan_follows_the_hour_and_names_its_quarters():
+    """v0.67.0: an hour planned on quarter prices charges only in its
+    cheapest quarter; the notice follows the hour's decision, names that
+    quarter, and resting in the other quarters is not a mismatch."""
+    n = Notifier("en")
+    windows = [(NOW.replace(minute=45), NOW.replace(hour=13, minute=0))]
+    args = dict(action="charge", reason="cheap_hour", quarter_action="idle", windows=windows)
+    n.check(_bview(0))
+    n.check(_bview(10, **args))
+    out = n.check(_bview(140, **args))
+    assert _events(out) == [EVENT_BATTERY_PLAN]
+    assert "Check that it follows the plan. It does so 12:45–13:00." in out[0].message
+    # Resting in a quarter the hour does not use: no mismatch.
+    assert _events(n.check(_bview(800, **args))) == []
+    # Charging in that quarter matches too; discharging does not.
+    assert _events(n.check(_bview(900, power_w=3000, **args))) == []
+    n.check(_bview(1000, power_w=-2000, **args))
+    assert _events(n.check(_bview(1700, power_w=-2000, **args))) == [EVENT_BATTERY_MISMATCH]
+    sv = Notifier("sv")
+    sv.check(_bview(0))
+    sv.check(_bview(10, **args))
+    out = sv.check(_bview(140, **args))
+    assert "Det sker kl. 12:45–13:00." in out[0].message

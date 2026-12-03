@@ -664,6 +664,34 @@ def quarter_action(planned: PlannedHour, index: int) -> tuple[str, str]:
     return ACTION_IDLE, REASON_HOLD
 
 
+def quarter_windows(
+    start: datetime, quarter_kwh, from_index: int = 0
+) -> list[tuple[datetime, datetime]]:
+    """When the battery moves in an hour planned on quarter prices (v0.67.0):
+    the runs of quarters from ``from_index`` on that move, as (start, end).
+    ``[]`` without quarters or where every quarter left moves (the whole
+    rest of the hour needs no times)."""
+    values = list(quarter_kwh or ())
+    n = len(values)
+    if not n:
+        return []
+    size = timedelta(minutes=60 // n)
+    first = max(0, min(n, int(from_index)))
+    moves = [abs(values[k]) > _IDLE_KWH / 4 for k in range(first, n)]
+    if not any(moves) or all(moves):
+        return []
+    out: list[tuple[datetime, datetime]] = []
+    for k in range(first, n):
+        if not moves[k - first]:
+            continue
+        begin, end = start + size * k, start + size * (k + 1)
+        if out and out[-1][1] == begin:
+            out[-1] = (out[-1][0], end)
+        else:
+            out.append((begin, end))
+    return out
+
+
 def _label(
     delta: float,
     drawn: float,

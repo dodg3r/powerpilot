@@ -56,7 +56,15 @@ from .battery_cost import (
     seed_from_days,
     soc_energy,
 )
-from .hour_lock import HourLock, cover_first_hour, current_lock, keep_locked, needs_held_plan
+from .hour_lock import (
+    HourLock,
+    as_locked,
+    cover_first_hour,
+    current_lock,
+    fits_no_step,
+    keep_locked,
+    needs_held_plan,
+)
 from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
@@ -917,7 +925,7 @@ class BatteryPlanner:
             if self._lock is None and kept and kept.get("start") == current_hour.isoformat():
                 self._lock = HourLock(current_hour, kept["action"], kept.get("reason"), price, settings)
         lock = current_lock(self._lock, current_hour, price, settings)
-        if needs_held_plan(lock, plan[0].action, plan[0].reason):
+        if needs_held_plan(lock, plan[0].action, plan[0].reason, soc, self.spec):
             if lock.action == ACTION_DISCHARGE:
                 # v0.57.0: covering the house as it really runs, not a
                 # whole level step whose excess vanished from the cost.
@@ -939,6 +947,10 @@ class BatteryPlanner:
             )
             if held and keep_locked(lock, held[0].action, gain):
                 return held
+            if fits_no_step(lock, held, soc, self.spec):
+                # v0.67.0: no whole level step fits in the minutes left (or
+                # the level rounds to the top step): the charge stands.
+                return [as_locked(held[0], lock)] + held[1:]
             _LOGGER.debug(
                 "Battery plan: hour lock %s broken by %s (gain %s)",
                 lock.action, plan[0].action, gain,

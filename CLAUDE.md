@@ -166,7 +166,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends
   them to the `notify.mobile_app_*` services picked under Configure →
   Notifications (`CONF_NOTIFY_SERVICES`), each kind behind
-  `switch.powerpilot_notify_<event>`. `RecentNotices` keeps
+  `switch.powerpilot_notify_<event>`. The battery notices follow the hour's decision (v0.67.0; the quarters
+  it moves in, `planner.quarter_windows`, are named; resting in the
+  others is no mismatch). `RecentNotices` keeps
   the latest 30 notices of the kinds that are on (in the history store),
   the hub also writes them to the logbook and `day_view.py` serves them as
   `powerpilot/notices` for the Settings tab
@@ -201,7 +203,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   a plan held to it (`plan_battery(first_action=)`).
   `BatteryPlanner._locked` applies it, so the notices follow it. A locked discharge is compared with `cover_first_hour` (the
   battery delivers exactly the house's need in the minutes left, then the
-  rest planned from that level), not a whole level step
+  rest planned from that level), not a whole level step. v0.67.0: full / empty
+  break the lock only in the locked direction at the real level
+  (`LIMIT_MARGIN`); a locked charge with no level step left in the minutes
+  left stands (`fits_no_step`, `as_locked`)
 - `live.py` — pure: `live_values` (house powers, battery level,
   each device's power), `LIVE_SECONDS` (1). `live_view.py` — websocket
   subscription `powerpilot/live`: on every change of `hub.live_entities()`,
