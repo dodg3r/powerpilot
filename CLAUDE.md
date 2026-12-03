@@ -24,12 +24,16 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   default is Eco only, since a heat pump cannot be turned off in winter).
   Control code lives behind a per device mode (Read / Shadow /
   Control) that defaults to Read. The home battery never offers Control.
-  Reason: the battery's warranty.
+  Reason: the battery's warranty. The battery strategy "Inverter's own AI"
+  is Read (v0.69.0): no plan shown, no plan notices; PowerPilot plans in the
+  background with the inverter profile's strategy and learns from it.
 - PowerPilot's own settings (planner and heat pump number entities,
   `number.py`; mode / schedule / time selects, `select.py`; a heat pump's
   switches, `switch.powerpilot_battery_covers_ev` and
   `switch.powerpilot_debug_log`, `switch.powerpilot_notify_<event>`,
-  `switch.powerpilot_simple_view_lock`, `switch.py`) are not
+  `switch.powerpilot_simple_view_lock`, `switch.py`; the inverter
+  profiles, `select.powerpilot_inverter_profile` and the websocket
+  `powerpilot/inverter_profiles`, v0.69.0) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -191,6 +195,22 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `BatteryPlanner.wipe`, `hub.delete_history`, websocket
   `powerpilot/delete_history` (`require_admin`, in `day_view.py`); the
   page's `_wipeCard` asks for the typed word and holds redraws while open
+- `inverter_learning.py` — pure (v0.69.0): learning from the inverter's
+  own AI. `InverterLearning`: the user's profiles (free name + compared
+  strategy, `PROFILE_STRATEGIES`, at most 8, default "Profit Max"), the
+  active one and each profile's lessons (60 days), kept in the history
+  store (`inverter`). `lesson(HourFacts, spec, stored_value)`: the
+  hour-start decision replayed from the real start level on the real hour
+  (`replay_hour`) against what the AI did (`ai_stored`, `ai_direction`),
+  `gain` in money (AI better = +). `patterns_of`, `suggest` (min spread,
+  max cycles, wear cost, strategy; `SUGGEST_*`), `summarize` (plan sensor
+  attribute `inverter_learning`; `needs_data` until `MIN_HOURS` /
+  `MIN_DAYS` on today's settings). `BatteryPlanner.learns` / `plan_spec` /
+  `_learn` (at hour close), `hub.inverter_profiles`, select
+  `select.powerpilot_inverter_profile` (options = names), websocket in
+  `day_view.py`; the page's `_inverterCard` (form state in
+  `this._profileEdit`, holds redraws while open) and `_learningCard`
+  (Apply → `number.set_value` / strategy select / profile strategy)
 - `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored

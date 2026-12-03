@@ -59,6 +59,7 @@ car, heat).
 | Battery strategy: Self-use First / Balanced Energy / Profit Max (selling from the battery, in the plan only) | 0.43 |
 | Notification switches only turn off the phones; Recent notifications shows every notice | 0.43 |
 | Main mode PowerPilot AI / Manual on the Overview; strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
+| Inverter's own AI is Read; inverter profiles; learning from the inverter's AI with suggested settings | 0.69 |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
 | Energy statistics: Sankey of where the day's energy came from and went (solar / battery / grid), split per 5 minutes, tap a box to follow it | 0.46 |
 | EV charging details from EV Smart Charger: no repeated commands, frozen OCPP current ignored, 60 s grace for a status blink, a started planned hour kept, a plan without prices at sunset, solar waits for the charger | 0.47 |
@@ -378,9 +379,19 @@ How it plans, for every known price hour from now on:
   but never below the reserve for own use
   (`number.powerpilot_battery_reserve_level`, 50 %). **Profit Max** sells
   down to the lowest level and only goes for the most money. **Inverter's
-  own AI** (0.44) leaves the battery to its manufacturer's AI; the battery
-  is then always in Shadow so PowerPilot's own plan (Self-use First) can
-  be compared with what the inverter's AI does. The strategy is on the Settings tab under PowerPilot AI;
+  own AI** (0.44) leaves the battery to its manufacturer's AI. Since 0.69
+  PowerPilot only reads the battery then (no battery plan, no plan
+  notices). You make **inverter profiles** on the battery's tab: a name of
+  your own for the mode the inverter runs (inverters name their modes
+  differently, e.g. "Profit Max" or "Self-consumption") and the PowerPilot
+  strategy it is compared with; `select.powerpilot_inverter_profile` picks
+  the one in use. In the background PowerPilot plans with that strategy
+  and, per hour, replays its decision on what really happened and counts
+  in money what the inverter's AI did better or worse, kept per profile
+  for 60 days. Clear patterns (it charged when PowerPilot would not, it
+  sold, ...) become suggested settings (min price spread, max cycles, wear
+  cost, strategy) after 48 hours over 3 days on today's settings; a
+  suggestion changes a PowerPilot setting only when you tap Apply. The strategy is on the Settings tab under PowerPilot AI;
   the main mode **Manual** (0.44, top of the Overview) pauses the battery
   plan and keeps the strategy for later. The battery
   is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the

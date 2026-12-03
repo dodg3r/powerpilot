@@ -85,6 +85,16 @@ const MODE = "select.powerpilot_battery_mode";
 const STRATEGY = "select.powerpilot_battery_strategy";
 // The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
 const MAIN_MODE = "select.powerpilot_main_mode";
+// The inverter profile in use (v0.69.0): the user's own name for the mode
+// the inverter's AI runs, and the PowerPilot strategy it is compared with.
+const PROFILE = "select.powerpilot_inverter_profile";
+const PROFILE_STRATEGIES = ["self_use", "balanced", "profit"];
+// The settings a suggestion from the inverter's AI changes (v0.69.0).
+const LEARN_SETTINGS = {
+  min_spread: "number.powerpilot_min_price_spread",
+  max_cycles: "number.powerpilot_max_battery_cycles",
+  wear_cost: "number.powerpilot_battery_wear_cost",
+};
 const TAB_KEY = "powerpilot-tab";
 // Which cards show their explanations (v0.45.0), per browser.
 const EXPLAIN_KEY = "powerpilot-explain";
@@ -127,12 +137,68 @@ const TEXT = {
     strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
-      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. The battery is always in Shadow: PowerPilot makes its own plan (Self-use First) to compare with what the inverter's AI does, and plans everything else (EV charging, heat pumps) as before.",
+      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot only reads the battery: no battery plan and no plan notices. In the background it plans the battery with your inverter profile's strategy and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
       self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
       balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
       profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
     },
     strategyRead: "The strategy only changes the plan. PowerPilot never controls the battery.",
+    // The inverter's own AI (v0.69.0): profiles and what was learnt.
+    inv: {
+      title: "The inverter's AI runs the battery",
+      intro: "PowerPilot only reads the battery here: no battery plan and no plan notices. Pick the profile for the mode the inverter runs now; PowerPilot learns separately for each profile.",
+      profile: "Inverter profile",
+      comparedWith: "Compared with PowerPilot's {strategy}.",
+      edit: "Change profile",
+      add: "New profile",
+      addTitle: "New profile",
+      editTitle: "Change profile",
+      name: "Name",
+      namePlaceholder: "for example Self-consumption",
+      nameNote: "Use the mode's name in the inverter's app; inverters name their modes differently.",
+      compareWith: "Compare with",
+      save: "Save",
+      cancel: "Cancel",
+      remove: "Remove",
+      removeSure: "Remove for good",
+      removeNote: "Removing a profile also removes what was learnt with it.",
+      note: "When you change the mode in the inverter's app, pick its profile here (or with select.powerpilot_inverter_profile in an automation).",
+      errors: { name: "Give the profile a name.", name_taken: "A profile with that name already exists.", too_many: "At most 8 profiles.", last: "The last profile can not be removed.", failed: "Could not save the profile." },
+      learnTitle: "Learnt from the inverter's AI",
+      fromProfile: "Learnt while the inverter's AI ran the profile {name}.",
+      noLessons: "Shows up after the first full hours with the inverter's AI.",
+      todayBetter: "Today the inverter's AI did {amount} better than PowerPilot's plan ({hours} hours).",
+      todayWorse: "Today the inverter's AI did {amount} worse than PowerPilot's plan ({hours} hours).",
+      todaySame: "Today the inverter's AI and PowerPilot's plan came out the same ({hours} hours).",
+      totalBetter: "In all, the inverter's AI did {amount} better ({days} days, {hours} hours).",
+      totalWorse: "In all, the inverter's AI did {amount} worse ({days} days, {hours} hours).",
+      totalSame: "In all, the inverter's AI and PowerPilot came out the same ({days} days, {hours} hours).",
+      same: "Same decision as PowerPilot in {share} % of the hours.",
+      patterns: {
+        sold: "The AI sold, PowerPilot would not",
+        skipped_sell: "PowerPilot would sell, the AI did not",
+        charged: "The AI charged, PowerPilot would not",
+        skipped_charge: "PowerPilot would charge, the AI did not",
+        discharged: "The AI covered the house, PowerPilot would hold",
+        held: "The AI held, PowerPilot would cover the house",
+      },
+      patternHours: "{hours} hours, mostly at {clock}",
+      quarterHours: "{n} with quarter prices",
+      needData: "Suggestions need more hours on today's settings: {hours} of {need} hours, {days} of {needDays} days.",
+      noSuggestions: "No setting to suggest: no clear pattern where the inverter's AI does better.",
+      suggestTitle: "Suggested settings",
+      suggest: { min_spread: "Min price spread", max_cycles: "Max cycles per day", wear_cost: "Wear cost per sold kWh", strategy: "Strategy" },
+      why: {
+        sold: "The AI's selling gave {amount} more in {hours} hours.",
+        skipped_sell: "Not selling gave the AI {amount} more in {hours} hours.",
+        charged: "The AI's extra charging gave {amount} more in {hours} hours.",
+        skipped_charge: "Skipping those charges gave the AI {amount} more in {hours} hours.",
+      },
+      apply: "Apply",
+      learnNote: "Per hour: what the inverter's AI did against PowerPilot's decision from the start of the hour, replayed from the same battery level on the same house use, solar and prices. Energy left in the battery counts at the day's median price. Nothing changes by itself: a suggestion changes a PowerPilot setting only when you apply it.",
+      historyTitle: "What the battery earned",
+      historyNote: "What the inverter's AI saved per day against no battery, measured.",
+    },
     aiTitle: "PowerPilot AI",
     aiNote: "How PowerPilot AI plans the home battery. It applies to the whole system, since the inverter usually runs both the solar panels and the battery.",
     strategyNow: "Strategy",
@@ -146,9 +212,6 @@ const TEXT = {
     manualTitle: "Manual controls",
     manualNone: "No EV chargers to steer. Turn devices' automation on or off below.",
     manualBattery: "Manual: no battery plan.",
-    compareTitle: "PowerPilot against the inverter's AI",
-    compareNote: "Always Shadow with the inverter's own AI. In the price chart a past bar is PowerPilot's plan, the strip above it what the inverter's AI made the battery do, and a red edge marks an hour where they differ.",
-    compareToday: "Today the battery did what PowerPilot planned in {same} of {total} hours.",
     batterySold: "Battery sells {kwh} kWh",
     house: "House",
     solar: "Solar",
@@ -406,7 +469,7 @@ const TEXT = {
         notices: "Recent notices",
       },
       catNotes: {
-        plan: "The plan per hour and the saving per day. The measured outcome stays.",
+        plan: "The plan per hour, the saving per day and what was learnt from the inverter's AI. The measured outcome stays.",
         measured: "Past days are shown again from Home Assistant's statistics, without a plan.",
         battery_cost: "Starts again with the next charge. Not by date.",
         load_profile: "Learnt again from now on. Not by date.",
@@ -708,12 +771,68 @@ const TEXT = {
     strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
-      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. Batteriet är alltid i Skugga: PowerPilot gör en egen plan (Self-use First) att jämföra med vad växelriktarens AI gör, och planerar allt annat (elbilsladdning, värmepumpar) som förut.",
+      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot läser bara batteriet: ingen batteriplan och inga plannotiser. I bakgrunden planerar den batteriet med din växelriktarprofils strategi och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
       self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
       balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
       profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
     },
     strategyRead: "Strategin ändrar bara planen. PowerPilot styr aldrig batteriet.",
+    // Växelriktarens AI (v0.69.0): profiler och vad som lärts.
+    inv: {
+      title: "Växelriktarens AI styr batteriet",
+      intro: "PowerPilot läser bara batteriet här: ingen batteriplan och inga plannotiser. Välj profilen för läget växelriktaren kör nu; PowerPilot lär sig för varje profil för sig.",
+      profile: "Växelriktarprofil",
+      comparedWith: "Jämförs med PowerPilots {strategy}.",
+      edit: "Ändra profil",
+      add: "Ny profil",
+      addTitle: "Ny profil",
+      editTitle: "Ändra profil",
+      name: "Namn",
+      namePlaceholder: "till exempel Egen förbrukning",
+      nameNote: "Använd lägets namn i växelriktarens app; olika växelriktare kallar lägena olika.",
+      compareWith: "Jämför med",
+      save: "Spara",
+      cancel: "Avbryt",
+      remove: "Ta bort",
+      removeSure: "Ta bort för gott",
+      removeNote: "Tar du bort en profil försvinner också det som lärts med den.",
+      note: "När du byter läge i växelriktarens app, välj dess profil här (eller med select.powerpilot_inverter_profile i en automation).",
+      errors: { name: "Ge profilen ett namn.", name_taken: "Det finns redan en profil med det namnet.", too_many: "Högst 8 profiler.", last: "Den sista profilen kan inte tas bort.", failed: "Profilen kunde inte sparas." },
+      learnTitle: "Lärt av växelriktarens AI",
+      fromProfile: "Lärt medan växelriktarens AI körde profilen {name}.",
+      noLessons: "Visas efter de första hela timmarna med växelriktarens AI.",
+      todayBetter: "I dag gjorde växelriktarens AI {amount} bättre än PowerPilots plan ({hours} timmar).",
+      todayWorse: "I dag gjorde växelriktarens AI {amount} sämre än PowerPilots plan ({hours} timmar).",
+      todaySame: "I dag gav växelriktarens AI och PowerPilots plan lika ({hours} timmar).",
+      totalBetter: "Totalt gjorde växelriktarens AI {amount} bättre ({days} dagar, {hours} timmar).",
+      totalWorse: "Totalt gjorde växelriktarens AI {amount} sämre ({days} dagar, {hours} timmar).",
+      totalSame: "Totalt gav växelriktarens AI och PowerPilot lika ({days} dagar, {hours} timmar).",
+      same: "Samma beslut som PowerPilot {share} % av timmarna.",
+      patterns: {
+        sold: "AI:n sålde, PowerPilot skulle inte",
+        skipped_sell: "PowerPilot skulle sälja, AI:n gjorde det inte",
+        charged: "AI:n laddade, PowerPilot skulle inte",
+        skipped_charge: "PowerPilot skulle ladda, AI:n gjorde det inte",
+        discharged: "AI:n täckte huset, PowerPilot skulle spara",
+        held: "AI:n sparade, PowerPilot skulle täcka huset",
+      },
+      patternHours: "{hours} timmar, mest kl {clock}",
+      quarterHours: "{n} med kvartspriser",
+      needData: "Förslag behöver fler timmar på nuvarande inställningar: {hours} av {need} timmar, {days} av {needDays} dagar.",
+      noSuggestions: "Ingen inställning att föreslå: inget tydligt mönster där växelriktarens AI gör bättre.",
+      suggestTitle: "Föreslagna inställningar",
+      suggest: { min_spread: "Minsta prisskillnad", max_cycles: "Max cykler per dygn", wear_cost: "Slitage per såld kWh", strategy: "Strategi" },
+      why: {
+        sold: "AI:ns försäljning gav {amount} mer på {hours} timmar.",
+        skipped_sell: "Att inte sälja gav AI:n {amount} mer på {hours} timmar.",
+        charged: "AI:ns extra laddning gav {amount} mer på {hours} timmar.",
+        skipped_charge: "Att hoppa över de laddningarna gav AI:n {amount} mer på {hours} timmar.",
+      },
+      apply: "Använd",
+      learnNote: "Per timme: vad växelriktarens AI gjorde mot PowerPilots beslut från timmens början, spelat om från samma batterinivå på samma förbrukning, sol och priser. Energi kvar i batteriet räknas till dagens medianpris. Inget ändras av sig självt: ett förslag ändrar en PowerPilot-inställning först när du använder det.",
+      historyTitle: "Vad batteriet gav",
+      historyNote: "Vad växelriktarens AI sparade per dag mot inget batteri, mätt.",
+    },
     aiTitle: "PowerPilot AI",
     aiNote: "Hur PowerPilot AI planerar hemmabatteriet. Det gäller hela systemet, eftersom växelriktaren oftast sköter både solpanelerna och batteriet.",
     strategyNow: "Strategi",
@@ -727,9 +846,6 @@ const TEXT = {
     manualTitle: "Manuell styrning",
     manualNone: "Inga elbilsladdare att styra. Slå på eller av enheternas automation nedan.",
     manualBattery: "Manuell: ingen batteriplan.",
-    compareTitle: "PowerPilot mot växelriktarens AI",
-    compareNote: "Alltid Skugga med växelriktarens AI. I priskurvan är en passerad stapel PowerPilots plan, remsan ovanför den vad växelriktarens AI fick batteriet att göra, och en röd kant markerar en timme där de skiljer sig.",
-    compareToday: "I dag gjorde batteriet som PowerPilot planerade {same} av {total} timmar.",
     batterySold: "Batteriet säljer {kwh} kWh",
     house: "Hus",
     solar: "Sol",
@@ -985,7 +1101,7 @@ const TEXT = {
         notices: "Senaste notiser",
       },
       catNotes: {
-        plan: "Planen per timme och besparingen per dag. Det mätta utfallet finns kvar.",
+        plan: "Planen per timme, besparingen per dag och det som lärts av växelriktarens AI. Det mätta utfallet finns kvar.",
         measured: "Tidigare dagar visas igen från Home Assistants statistik, utan plan.",
         battery_cost: "Börjar om vid nästa laddning. Inte per datum.",
         load_profile: "Lärs in igen från och med nu. Inte per datum.",
@@ -1305,7 +1421,7 @@ const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
 // PowerPilot's own selects the page may set (besides each device's).
-const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE];
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, MAIN_MODE, PROFILE];
 // Simple / Advanced view (v0.66.0): kept per Home Assistant user in the
 // frontend's user data (frontend/set_user_data), with a copy per user in
 // the browser so the first draw is right. Without a choice, administrators
@@ -1448,7 +1564,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, MAIN_MODE, STRATEGY, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
+      MODE, MAIN_MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -1611,6 +1727,11 @@ class PowerPilotPanel extends HTMLElement {
     if (key === this._key && live === this._liveKey) return;
     // The delete history form keeps what was typed (v0.68.0).
     if (this._wipe && this._wipe.open && this._tab === "settings") {
+      this._pending = true;
+      return;
+    }
+    // ... and so does the inverter profile form (v0.69.0).
+    if (this._profileEdit && this._tab !== "overview" && this._tab !== "settings") {
       this._pending = true;
       return;
     }
@@ -2270,6 +2391,9 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-select-entity]").forEach((node) => {
       node.addEventListener("click", () => this._selectOption(node.dataset.selectEntity, node.dataset.option));
     });
+    this.shadowRoot.querySelectorAll("[data-learn-apply]").forEach((node) => {
+      node.addEventListener("click", () => this._applySuggestion(Number(node.dataset.learnApply)));
+    });
     this.shadowRoot.querySelectorAll("[data-time-entity]").forEach((node) => {
       node.addEventListener("change", () => this._selectOption(node.dataset.timeEntity, node.value));
     });
@@ -2304,6 +2428,7 @@ class PowerPilotPanel extends HTMLElement {
       node.addEventListener("click", () => this._showTomorrow(node.dataset.tomorrow === "1"));
     });
     this._wireWipe();
+    this._wireProfiles();
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
       toggle.addEventListener("click", () => {
@@ -4214,9 +4339,8 @@ class PowerPilotPanel extends HTMLElement {
   _modeCard(t) {
     const st = this._hass.states[MODE];
     if (!st) return "";
-    // The inverter's own AI (v0.44.0): always Shadow, compared with the plan.
-    const strat = this._hass.states[STRATEGY];
-    if (strat && strat.state === "inverter" && !this._manual()) return this._compareCard(t);
+    // The inverter's own AI (v0.69.0): Read, with the user's profiles.
+    if (this._inverter()) return this._inverterCard(t);
     const options = (st.attributes.options || []).filter((o) => t.modes[o]);
     return `
       <div class="card">
@@ -4257,22 +4381,242 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
-  // PowerPilot's plan against what the inverter's AI did (v0.44.0): the
-  // past hours of today that followed the plan.
-  _compareCard(t) {
+  // The inverter's own AI runs the battery (v0.69.0, was Shadow since
+  // v0.44.0)?
+  _inverter() {
+    const strat = this._hass && this._hass.states[STRATEGY];
+    return !!strat && strat.state === "inverter" && !this._manual();
+  }
+
+  _learning() {
+    const plan = this._hass && this._hass.states[PLAN];
+    const l = plan && plan.attributes.inverter_learning;
+    return l && typeof l === "object" ? l : null;
+  }
+
+  // Money: "kr" in Swedish for SEK, as plan against outcome.
+  _money(t) {
     const plan = this._hass.states[PLAN];
-    const today = this._isoDay(new Date());
-    const hist = plan && Array.isArray(plan.attributes.history) ? plan.attributes.history : [];
-    const judged = hist.filter((h) => this._isoDay(new Date(h.start)) === today && (h.followed === true || h.followed === false));
-    const same = judged.filter((h) => h.followed === true).length;
-    const line = judged.length
-      ? `<p><b>${t.compareToday.replace("{same}", same).replace("{total}", judged.length)}</b></p>` : "";
+    const raw = ((plan && plan.attributes.unit) || "").split("/")[0];
+    return raw === "SEK" && t === TEXT.sv ? "kr" : raw;
+  }
+
+  // The inverter's own AI (v0.69.0): PowerPilot only reads the battery.
+  // The user's profiles name the inverter's modes (inverters name them
+  // differently) and pick the strategy each is compared with; the
+  // profile in use is a select entity, the rest goes over the websocket
+  // (PowerPilot's own settings). The form's state lives in
+  // this._profileEdit, and while it is open nothing redraws the page.
+  _inverterCard(t) {
+    const v = t.inv;
+    const l = this._learning();
+    const profiles = l && Array.isArray(l.profiles) ? l.profiles : [];
+    const current = profiles.find((p) => p.id === (l && l.profile));
+    const ed = this._profileEdit;
+    let tools = `
+        <div class="wipe-actions start">
+          ${current ? `<button class="link-btn" data-prof="edit">${v.edit}</button>` : ""}
+          <button class="link-btn" data-prof="new">${v.add}</button>
+        </div>`;
+    if (ed) {
+      const off = ed.busy ? " disabled" : "";
+      tools = `
+        <div class="prof-edit">
+          <h3>${ed.id ? v.editTitle : v.addTitle}</h3>
+          <label class="wipe-field">
+            <span>${v.name}</span>
+            <input type="text" data-prof-name maxlength="40" autocomplete="off" value="${this._esc(ed.name)}" placeholder="${this._esc(v.namePlaceholder)}"${off}>
+          </label>
+          <p class="muted small">${v.nameNote}</p>
+          <span class="setting-name block">${v.compareWith}</span>
+          <div class="segmented">
+            ${PROFILE_STRATEGIES.map((o) => `
+              <button data-prof-strategy="${o}" class="${ed.strategy === o ? "on" : ""}"${off}>${t.strategies[o]}</button>`).join("")}
+          </div>
+          ${ed.error ? `<p class="wipe-result err">${this._esc(ed.error)}</p>` : ""}
+          <div class="wipe-actions">
+            ${ed.id && profiles.length > 1 ? `<button class="wipe-cancel" data-prof="remove"${off}>${ed.sure ? v.removeSure : v.remove}</button>` : ""}
+            <button class="wipe-cancel" data-prof="cancel"${off}>${v.cancel}</button>
+            <button class="wipe-btn primary" data-prof="save"${off}>${v.save}</button>
+          </div>
+          ${ed.id && profiles.length > 1 ? `<p class="muted small">${v.removeNote}</p>` : ""}
+        </div>`;
+    }
+    // The settings the compared strategy uses (wear cost, reserve).
+    const rows = current
+      ? SETTINGS.filter((def) => def.strategies && def.strategies.includes(current.strategy))
+        .map((def) => this._settingRow(t, def)).join("")
+      : "";
     return `
       <div class="card">
-        <h2>${t.compareTitle}</h2>
-        ${line}
-        <p class="muted small xp">${t.compareNote}</p>
+        <h2>${v.title}</h2>
+        <p class="muted small">${v.intro}</p>
+        <span class="setting-name block">${v.profile}</span>
+        <div class="segmented">
+          ${profiles.map((p) => `
+            <button data-select-entity="${PROFILE}" data-option="${this._esc(p.name)}" class="${p.id === (l && l.profile) ? "on" : ""}">${this._esc(p.name)}</button>`).join("")}
+        </div>
+        ${current ? `<p class="muted small">${v.comparedWith.replace("{strategy}", `<b>${t.strategies[current.strategy] || current.strategy}</b>`)}</p>` : ""}
+        ${tools}
+        ${rows}
+        <p class="muted small xp">${v.note}</p>
       </div>`;
+  }
+
+  _wireProfiles() {
+    const root = this.shadowRoot;
+    root.querySelectorAll("[data-prof]").forEach((node) => {
+      node.addEventListener("click", () => this._profileAction(node.dataset.prof));
+    });
+    root.querySelectorAll("[data-prof-strategy]").forEach((node) => {
+      node.addEventListener("click", () => {
+        if (!this._profileEdit) return;
+        this._profileEdit.strategy = node.dataset.profStrategy;
+        root.querySelectorAll("[data-prof-strategy]").forEach((b) => b.classList.toggle("on", b === node));
+      });
+    });
+    const name = root.querySelector("[data-prof-name]");
+    if (name) name.addEventListener("input", () => { if (this._profileEdit) this._profileEdit.name = name.value; });
+  }
+
+  async _profileAction(action) {
+    const t = this._t();
+    const v = t.inv;
+    const l = this._learning();
+    const profiles = l && Array.isArray(l.profiles) ? l.profiles : [];
+    const current = profiles.find((p) => p.id === (l && l.profile));
+    const redraw = () => { this._key = ""; this._render(); };
+    if (action === "new") {
+      this._profileEdit = { id: null, name: "", strategy: "profit", busy: false, error: "" };
+      return redraw();
+    }
+    if (action === "edit" && current) {
+      this._profileEdit = { id: current.id, name: current.name, strategy: current.strategy, busy: false, error: "" };
+      return redraw();
+    }
+    if (action === "cancel") {
+      this._profileEdit = null;
+      return redraw();
+    }
+    const ed = this._profileEdit;
+    if (!ed) return;
+    let msg;
+    if (action === "remove") {
+      if (!ed.sure) {
+        ed.sure = true;
+        return redraw();
+      }
+      msg = { action: "remove", profile: ed.id };
+    } else if (action === "save") {
+      if (!ed.name.trim()) {
+        ed.error = v.errors.name;
+        return redraw();
+      }
+      msg = ed.id
+        ? { action: "update", profile: ed.id, name: ed.name, strategy: ed.strategy }
+        : { action: "add", name: ed.name, strategy: ed.strategy };
+    } else {
+      return;
+    }
+    ed.busy = true;
+    ed.error = "";
+    redraw();
+    try {
+      const res = await this._hass.callWS({ type: "powerpilot/inverter_profiles", ...msg });
+      // A new profile is the one in use: it was made for the mode the
+      // inverter runs now.
+      if (msg.action === "add" && res && res.profile) {
+        await this._hass.callWS({ type: "powerpilot/inverter_profiles", action: "select", profile: res.profile.id });
+      }
+      this._profileEdit = null;
+    } catch (err) {
+      ed.busy = false;
+      ed.error = v.errors[err && err.message] || v.errors.failed;
+    }
+    redraw();
+  }
+
+  // What PowerPilot learnt from the inverter's AI (v0.69.0): per hour what
+  // it did against PowerPilot's own decision, in money, and suggested
+  // settings once there are enough hours. Also shown with PowerPilot's own
+  // strategy, from the lessons kept.
+  _learningCard(t) {
+    const l = this._learning();
+    const inverter = this._inverter();
+    if (!l || (!inverter && !l.hours)) return "";
+    const v = t.inv;
+    const money = this._money(t);
+    const amount = (n) => `${this._num(Math.abs(Number(n) || 0), 2)} ${money}`;
+    const signed = (n) => `${Number(n) < 0 ? "−" : "+"}${amount(n)}`;
+    const lines = [];
+    if (!l.hours) {
+      lines.push(`<p class="muted">${v.noLessons}</p>`);
+    } else {
+      if (l.today_hours) {
+        const key = l.today_gain_kr >= 0.005 ? "todayBetter" : (l.today_gain_kr <= -0.005 ? "todayWorse" : "todaySame");
+        lines.push(`<p>${v[key].replace("{amount}", `<b>${amount(l.today_gain_kr)}</b>`).replace("{hours}", l.today_hours)}</p>`);
+      }
+      const key = l.gain_kr >= 0.005 ? "totalBetter" : (l.gain_kr <= -0.005 ? "totalWorse" : "totalSame");
+      lines.push(`<p>${v[key].replace("{amount}", `<b>${amount(l.gain_kr)}</b>`)
+        .replace("{days}", l.days).replace("{hours}", l.hours)}</p>`);
+      if (l.same_share !== null && l.same_share !== undefined) {
+        lines.push(`<p class="muted small">${v.same.replace("{share}", this._num(Math.round(l.same_share * 100), 0))}</p>`);
+      }
+    }
+    const clock = (hours) => (hours || []).map((h) => String(h).padStart(2, "0")).join(", ");
+    const patterns = (l.patterns || []).slice(0, 5).map((p) => `
+        <div class="learn-row">
+          <div>
+            <b>${v.patterns[p.pattern] || p.pattern}</b>
+            <small>${v.patternHours.replace("{hours}", p.hours).replace("{clock}", clock(p.clock_hours))}${p.quarter_hours ? ` · ${v.quarterHours.replace("{n}", p.quarter_hours)}` : ""}</small>
+          </div>
+          <b class="${p.kr < 0 ? "loss" : "gain"}">${signed(p.kr)}</b>
+        </div>`).join("");
+    let state = "";
+    if (l.state !== "ready" && l.hours) {
+      state = `<p class="muted small">${v.needData.replace("{hours}", l.current_hours).replace("{need}", l.need_hours)
+        .replace("{days}", l.current_days).replace("{needDays}", l.need_days)}</p>`;
+    } else if (l.state === "ready" && !(l.suggestions || []).length) {
+      state = `<p class="muted small">${v.noSuggestions}</p>`;
+    }
+    const value = (s, x) => (s.setting === "strategy" ? (t.strategies[x] || x) : this._num(Number(x), s.setting === "max_cycles" ? 1 : 2));
+    const suggestions = (l.suggestions || []).map((s, i) => `
+        <div class="learn-row suggest">
+          <div>
+            <b>${v.suggest[s.setting] || s.setting}: ${value(s, s.current)} → ${value(s, s.value)}</b>
+            <small>${(v.why[s.pattern] || "").replace("{amount}", amount(s.kr)).replace("{hours}", s.hours)}</small>
+          </div>
+          <button class="wipe-btn primary" data-learn-apply="${i}">${v.apply}</button>
+        </div>`).join("");
+    return `
+      <div class="card">
+        <h2>${v.learnTitle}</h2>
+        ${!inverter && l.profile_name ? `<p class="muted small">${v.fromProfile.replace("{name}", `<b>${this._esc(l.profile_name)}</b>`)}</p>` : ""}
+        ${lines.join("")}
+        ${patterns ? `<div class="learn-list">${patterns}</div>` : ""}
+        ${suggestions ? `<h3>${v.suggestTitle}</h3><div class="learn-list">${suggestions}</div>` : ""}
+        ${state}
+        <p class="muted small xp">${v.learnNote}</p>
+      </div>`;
+  }
+
+  // A suggestion is applied only when the user taps it (v0.69.0): one of
+  // PowerPilot's own settings, never the battery.
+  async _applySuggestion(index) {
+    const l = this._learning();
+    const s = l && (l.suggestions || [])[index];
+    if (!s || !this._hass) return;
+    if (s.setting === "strategy") {
+      if (this._inverter() && l.profile) {
+        await this._hass.callWS({ type: "powerpilot/inverter_profiles", action: "update", profile: l.profile, strategy: s.value });
+      } else {
+        await this._selectOption(STRATEGY, s.value);
+      }
+      return;
+    }
+    const entityId = LEARN_SETTINGS[s.setting];
+    if (!entityId || !this._hass.states[entityId]) return;
+    await this._hass.callService("number", "set_value", { entity_id: entityId, value: s.value });
   }
 
   // The battery's tab names the strategy (v0.44.0) and links to Settings.
@@ -4346,17 +4690,20 @@ class PowerPilotPanel extends HTMLElement {
 
   /* ---------- plan against outcome ---------- */
 
-  _historyCard(t, plan) {
+  // ``onlyActual`` (v0.69.0, the inverter's own AI): what the battery
+  // earned, without PowerPilot's plan.
+  _historyCard(t, plan, onlyActual = false) {
     // Energy left in the battery at the end of a day counts at what it cost
     // to charge (v0.49.0; since v0.58.0 a running average across days,
     // ``stored_value`` / ``stored_value_plan``);
     // days from before v0.49.0 have neither and show their bare sums.
     const carry = (v, extra) => (this._hasPrice(v) && this._hasPrice(extra) ? Number(v) + Number(extra) : v);
     const days = (Array.isArray(plan.attributes.days) ? plan.attributes.days : []).slice(-14)
-      .map((d) => ({ ...d, planned: carry(d.planned, d.stored_value_plan), actual: carry(d.actual, d.stored_value) }));
+      .map((d) => ({ ...d, planned: onlyActual ? null : carry(d.planned, d.stored_value_plan), actual: carry(d.actual, d.stored_value) }));
     const h = t.hist;
+    const title = onlyActual ? t.inv.historyTitle : t.history;
     if (!days.length) {
-      return `<div class="card"><h2>${t.history}</h2><p class="muted">${t.historyEmpty}</p></div>`;
+      return `<div class="card"><h2>${title}</h2><p class="muted">${t.historyEmpty}</p></div>`;
     }
     // Money: "kr" in Swedish for SEK (v0.45.0, the maintainer's wish).
     const raw = (plan.attributes.unit || "").split("/")[0];
@@ -4431,19 +4778,19 @@ class PowerPilotPanel extends HTMLElement {
     const period = h.days.replace("{n}", days.length);
     return `
       <div class="card">
-        <h2>${t.history}</h2>
+        <h2>${title}</h2>
         <div class="hchart${many ? " many" : ""}${negTop > 0 ? " split" : ""}">${cols}</div>
         <div class="np-legend xp">
-          <span><i class="dot hplan"></i>${t.planned}</span>
+          ${onlyActual ? "" : `<span><i class="dot hplan"></i>${t.planned}</span>`}
           <span><i class="dot hout"></i>${t.actualSaving}</span>
           ${negTop > 0 ? `<span><i class="dot hneg-dot"></i>${h.below}</span>` : ""}
         </div>
         <div class="stats hstats">
-          <div><span>${t.planned} · ${period}</span>${total("planned")}</div>
+          ${onlyActual ? "" : `<div><span>${t.planned} · ${period}</span>${total("planned")}</div>`}
           <div><span>${t.actualSaving} · ${period}</span>${total("actual")}</div>
-          <div><span>${h.versus}</span>${versus}</div>
+          ${onlyActual ? "" : `<div><span>${h.versus}</span>${versus}</div>`}
         </div>
-        <p class="muted small xp">${t.historyNote}</p>
+        <p class="muted small xp">${onlyActual ? t.inv.historyNote : t.historyNote}</p>
       </div>`;
   }
 
@@ -5321,7 +5668,12 @@ class PowerPilotPanel extends HTMLElement {
       if (this._manual()) return { text: t.manualBattery };
       const name = strat && t.strategies[strat.state] ? t.strategies[strat.state] : "";
       if (plan && t.action[plan.state]) return { text: `${t.planNow}: ${t.action[plan.state]}${name ? ` · ${name}` : ""}` };
-      return strat && strat.state === "inverter" ? { text: name } : null;
+      // v0.69.0: the inverter's AI with the profile in use.
+      const profile = this._hass.states[PROFILE];
+      if (strat && strat.state === "inverter") {
+        return { text: profile && profile.state && !["unknown", "unavailable"].includes(profile.state) ? `${name} · ${profile.state}` : name };
+      }
+      return null;
     }
     if (d.type === "solar") {
       const st = this._hass.states[this._statusId(d)];
@@ -5693,7 +6045,7 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._modeCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan)}`
+        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._modeCard(t)}${this._learningCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan, this._inverter())}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
@@ -6174,6 +6526,18 @@ const STYLE = `
   .dot.qstrip { height: 4px; width: 14px; vertical-align: 1px; background: linear-gradient(90deg, var(--pp-purple) 0 33%, var(--pp-solar) 33% 66%, var(--pp-green) 66%); }
   .price-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
   .segmented.res { gap: 4px; }
+  .wipe-btn.primary { background: var(--evsc-sys-blue); color: #fff; border-color: var(--evsc-sys-blue); }
+  .setting-name.block { display: block; margin: 10px 0 6px; }
+  .prof-edit { margin-top: 12px; display: grid; gap: 8px; }
+  .prof-edit h3, .card h3 { margin: 8px 0 4px; font-size: 15px; }
+  .wipe-actions.start { justify-content: flex-start; gap: 16px; }
+  .learn-list { display: grid; gap: 6px; margin: 8px 0; }
+  .learn-row { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 8px 10px; border-radius: 12px; background: var(--evsc-fill, rgba(127,127,127,0.08)); }
+  .learn-row > div { display: grid; gap: 2px; min-width: 0; }
+  .learn-row small { color: var(--secondary-text-color); font-size: 12px; }
+  .learn-row .gain { color: var(--evsc-sys-green, #2e7d32); white-space: nowrap; }
+  .learn-row .loss { color: var(--evsc-sys-red); white-space: nowrap; }
   .segmented.res button { padding: 4px 10px; font-size: 12px; }
   .segmented.res.off { opacity: 0.45; }
   .np-grid { position: absolute; top: 8px; bottom: 18px; left: 6px; right: 40px; pointer-events: none; }

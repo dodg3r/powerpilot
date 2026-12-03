@@ -667,6 +667,46 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         if self.planner is not None and self.planner.set_strategy(strategy):
             self.refresh()
 
+    # ---------- Inverter profiles (v0.69.0) ----------
+
+    def inverter_profiles(self, action: str, profile_id: str | None = None,
+                          name: str | None = None, strategy: str | None = None) -> dict:
+        """Add / change / remove / pick an inverter profile (the page's
+        websocket ``powerpilot/inverter_profiles``). Raises ValueError with
+        a code when the request is not valid."""
+        if self.planner is None:
+            raise ValueError("no_battery")
+        learning = self.planner.learning
+        if action == "add":
+            profile = learning.add_profile(name, strategy or "profit")
+        elif action == "update":
+            profile = learning.update_profile(profile_id, name=name, strategy=strategy)
+        elif action == "remove":
+            learning.remove_profile(profile_id)
+            profile = None
+        elif action == "select":
+            if learning.profile(profile_id) is None:
+                raise ValueError("not_found")
+            learning.select(profile_id)
+            profile = learning.profile(profile_id)
+        else:
+            raise ValueError("action")
+        self.changed_inverter_profiles()
+        return {"profile": profile, "profiles": learning.profiles, "active": learning.active}
+
+    @callback
+    def select_inverter_profile(self, name: str) -> None:
+        """The inverter profile select entity picked a profile by name."""
+        if self.planner is not None and self.planner.learning.select_name(name):
+            self.changed_inverter_profiles()
+
+    def changed_inverter_profiles(self) -> None:
+        if self.planner is None:
+            return
+        self.planner.changed_learning()
+        self._store.async_delay_save(self._history_data, 1)
+        self.refresh()
+
     @callback
     def set_covers_ev(self, value: bool) -> None:
         """The battery may / may not cover EV charging: plan again at once."""
@@ -977,6 +1017,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             notices=self.recent_notices,
             meters=self.grid_meters,
             energy_meters=self.energy_meters,
+            inverter=self.planner.learning if self.planner is not None else None,
         )
 
     def _history_data(self) -> dict:

@@ -505,14 +505,16 @@ from custom_components.powerpilot.planner import (  # noqa: E402
 def test_no_plan_reason():
     assert no_plan_reason(MAIN_MODE_AI, STRATEGY_SELF_USE) is None
     assert no_plan_reason(MAIN_MODE_AI, STRATEGY_PROFIT) is None
-    # The inverter's own AI is still planned, to compare with.
-    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) is None
+    # v0.69.0: the inverter's own AI shows no plan (one is made in the
+    # background to learn from).
+    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) == "inverter_ai"
     assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_PROFIT) == REASON_MANUAL
     assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_INVERTER) == REASON_MANUAL
 
 
-def test_inverter_strategy_is_always_shadow():
-    assert battery_mode("read", STRATEGY_INVERTER) == "shadow"
+def test_inverter_strategy_is_always_read():
+    # v0.69.0: Read (Shadow from v0.44.0).
+    assert battery_mode("shadow", STRATEGY_INVERTER) == "read"
     assert battery_mode("read", STRATEGY_PROFIT) == "read"
     assert battery_mode("shadow", STRATEGY_SELF_USE) == "shadow"
 

@@ -471,7 +471,7 @@ async def test_battery_strategy_select(hass):
 
 async def test_main_mode_pauses_the_battery_plan(hass):
     """v0.44.0: PowerPilot AI by default; Manual gives no battery plan and
-    keeps the strategy; the inverter's own AI is always in Shadow."""
+    keeps the strategy; the inverter's own AI is Read since v0.69.0."""
     entry = await _setup_planner(hass)
     await _shadow(hass)
     main = hass.states.get("select.powerpilot_main_mode")
@@ -508,18 +508,23 @@ async def test_main_mode_pauses_the_battery_plan(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
-    # Always Shadow with the inverter's own AI, planned to compare with.
-    await hass.services.async_call(
-        "select", "select_option",
-        {"entity_id": "select.powerpilot_battery_mode", "option": "read"},
-        blocking=True,
-    )
-    await hass.async_block_till_done()
-    assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
+    # v0.69.0: Read with the inverter's own AI: no plan is shown, PowerPilot
+    # plans in the background with the default profile (Profit Max).
+    assert hass.states.get("select.powerpilot_battery_mode").state == "read"
     plan = hass.states.get("sensor.powerpilot_battery_plan")
-    assert plan.attributes["reason"] != "read_mode"
-    assert plan.attributes["hours"]
-    assert all(h["battery_export_kwh"] == 0 for h in plan.attributes["hours"])
+    assert plan.attributes["reason"] == "inverter_ai"
+    assert plan.state in ("unknown", None)
+    assert plan.attributes["hours"] == []
+    learning = plan.attributes["inverter_learning"]
+    assert learning["learning"] is True
+    assert learning["profile_name"] == "Profit Max"
+    assert learning["strategy"] == "profit"
+    assert learning["state"] == "needs_data"
+    profile = hass.states.get("select.powerpilot_inverter_profile")
+    assert profile.state == "Profit Max"
+    assert profile.attributes["options"] == ["Profit Max"]
+    planner = hass.data["powerpilot"][entry.entry_id].planner
+    assert planner._hour_plan is not None  # planned in the background
 
 
 async def test_house_picture_select(hass):
@@ -850,3 +855,80 @@ async def test_eco_lowers_the_house_use_in_the_plan(hass):
     # Never below zero.
     planner.update(now, hub.house_snapshot, prices, first, eco_cut={second: 50})
     assert planner.snapshot.hours[1]["load_kwh"] == 0
+
+
+async def test_inverter_ai_hour_teaches_a_lesson(hass):
+    """v0.69.0: with the inverter's own AI a finished hour is compared with
+    PowerPilot's background decision for it, per inverter profile."""
+    from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
+    from custom_components.powerpilot.house import HouseSnapshot
+
+    planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
+    planner.set_strategy("inverter")
+    assert planner.effective_mode == "read"
+    assert planner.plan_spec.strategy == "profit"
+    start = dt_util.as_local(dt_util.parse_datetime("2026-11-26T03:00:00+01:00"))
+    hour = _HourAverage(start)
+    # The AI charged 2 kWh (40 -> 60 %) on a cheap hour, PowerPilot rested.
+    hour.add(HouseSnapshot(grid_w=3000, solar_w=None, battery_w=2000, battery_soc=40, house_w=1000), 3600)
+    planner._hour_plan = {"start": start.isoformat(), "action": "idle", "reason": "hold",
+                          "soc": 40, "saving": 0.0, "battery_kwh": 0.0}
+    prices = {start + timedelta(hours=i): (0.5 if i == 0 else 2.0) for i in range(5)}
+    planner._close_hour(hour, HouseSnapshot(grid_w=0, solar_w=None, battery_w=0, battery_soc=60, house_w=1000), prices)
+    items = planner.learning.items()
+    assert len(items) == 1
+    assert items[0]["ai"] == "up" and items[0]["pp"] == "rest"
+    assert items[0]["gain"] > 0
+    summary = planner.learning_summary()
+    assert summary["patterns"][0]["pattern"] == "charged"
+    # Not learnt with PowerPilot's own strategy.
+    planner.set_strategy("profit")
+    assert planner.learning_summary()["learning"] is False
+
+
+async def test_inverter_profiles_over_the_websocket(hass, hass_ws_client):
+    """v0.69.0: the page adds, renames and picks inverter profiles; the
+    select entity follows and the profiles survive in the history."""
+    from custom_components.powerpilot.history import HistoryParts, dump, load
+    from custom_components.powerpilot.inverter_learning import InverterLearning
+
+    entry = await _setup_planner(hass)
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_battery_strategy", "option": "inverter"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "powerpilot/inverter_profiles", "action": "add",
+                            "name": "Egen förbrukning", "strategy": "self_use"})
+    res = await client.receive_json()
+    assert res["success"], res
+    new_id = res["result"]["profile"]["id"]
+    await client.send_json({"id": 2, "type": "powerpilot/inverter_profiles", "action": "add",
+                            "name": "egen FÖRBRUKNING"})
+    assert not (await client.receive_json())["success"]
+    await client.send_json({"id": 3, "type": "powerpilot/inverter_profiles", "action": "select",
+                            "profile": new_id})
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    sel = hass.states.get("select.powerpilot_inverter_profile")
+    assert sel.state == "Egen förbrukning"
+    assert sel.attributes["options"] == ["Profit Max", "Egen förbrukning"]
+    plan = hass.states.get("sensor.powerpilot_battery_plan")
+    assert plan.attributes["inverter_learning"]["strategy"] == "self_use"
+    # The select entity picks by name.
+    await hass.services.async_call(
+        "select", "select_option",
+        {"entity_id": "select.powerpilot_inverter_profile", "option": "Profit Max"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    hub = hass.data["powerpilot"][entry.entry_id]
+    assert hub.planner.learning.active_profile["name"] == "Profit Max"
+    # Kept in the history store.
+    data = dump(hub._history_parts())
+    again = InverterLearning()
+    load(HistoryParts(hourly_load=hub._hourly_load, days={}, inverter=again), data,
+         dt_util.now().date())
+    assert again.names == ["Profit Max", "Egen förbrukning"]

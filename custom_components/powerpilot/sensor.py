@@ -360,6 +360,12 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
                 None if planner is None or planner.cost_avg is None
                 else round(planner.cost_avg, 4)
             ),
+            # The inverter's own AI (v0.69.0): the profiles and what was
+            # learnt from the active one, with suggested settings.
+            "inverter_learning": (
+                planner.learning_summary(dt_util.now().date().isoformat())
+                if planner is not None else None
+            ),
         }
 
 
