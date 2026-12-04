@@ -3,6 +3,23 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.74.0
+- 3D house: the home battery's box shows its power as the big value, like
+  the other boxes, and "Battery · discharging · 97 %" (SV "Batteri · laddar
+  ur · 97 %") on the line under it.
+- Automation card on a phone (up to 600 px wide): the mode badge sits on its
+  own line under the device's name and the state on its own line under it,
+  so nothing wraps into or overlaps the state any more.
+- EV charger line in the Automation card and the Simple view's Devices card:
+  only what happens, without "Planned charging: …". "EX90 · not connected",
+  "EX90 · waiting" (plugged in, nothing planned), "Charging 01–04" (planned),
+  "Charging now · 7.2 kW · 3.1 kWh" (charging; kWh charged today). The car
+  is the charger's chosen car by its own name.
+- Settings: "Battery covers EV charging" and its "Whole system" card show
+  only when PowerPilot plans the home battery (battery mode not Read,
+  strategy not the inverter's own AI) and both a home battery and an EV
+  charger are set up. Hidden, the switch keeps its value.
+
 ## v0.73.0
 - The main mode PowerPilot AI / Manual is removed (`select.powerpilot_main_mode`,
   its Overview card and Manual's card with each charger's Stop / Force
