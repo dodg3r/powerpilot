@@ -158,7 +158,9 @@ async def test_delete_before_today_over_the_websocket(hass, hass_ws_client):
     assert [d["date"] for d in hub.planner._days] == [today.isoformat()]
     assert hub.planner._history == []
     assert hub.planner.cost_avg is None
-    assert [n["title"] for n in hub.recent_notices.items] == ["New"]
+    # Only the battery notices this test added: from 15:00 local time the
+    # hub adds its own "Prices missing" notice (no tomorrow prices here).
+    assert [n["title"] for n in hub.recent_notices.items if n["event"] == "battery_plan"] == ["New"]
     # The plan sensor's kept attributes follow.
     await hass.async_block_till_done()
     plan = hass.states.get("sensor.powerpilot_battery_plan")

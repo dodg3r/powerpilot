@@ -550,7 +550,6 @@ const TEXT = {
     sellHour: "Sell {price}",
     coversEv: "Battery covers EV charging",
     coversEvNote: "Off: the battery does not discharge into the car during the charge plan's hours.",
-    plannedCharging: "Planned charging",
     solarHour: "Solar",
     action: {
       charge: "Charge from the grid",
@@ -593,8 +592,9 @@ const TEXT = {
       hpOff: "Off now · starts {time}",
       hpOffNow: "Off now",
       evCharging: "Charging now",
-      evReady: "ready about {time}",
-      evPlanned: "Charges from {start}, ready about {time}",
+      evAt: "Charging {when}",
+      evNoCar: "not connected",
+      evWaiting: "waiting",
       solarToday: "{kwh} kWh forecast today",
     },
     modeTitle: "Battery mode",
@@ -1201,7 +1201,6 @@ const TEXT = {
     sellHour: "Sälj {price}",
     coversEv: "Batteriet täcker billaddning",
     coversEvNote: "Av: batteriet laddar inte ur till bilen under laddplanens timmar.",
-    plannedCharging: "Planerad laddning",
     solarHour: "Sol",
     action: {
       charge: "Laddar från nätet",
@@ -1244,8 +1243,9 @@ const TEXT = {
       hpOff: "Avstängd nu · startar {time}",
       hpOffNow: "Avstängd nu",
       evCharging: "Laddar nu",
-      evReady: "klar ca {time}",
-      evPlanned: "Laddar från {start}, klar ca {time}",
+      evAt: "Laddar {when}",
+      evNoCar: "ej ansluten",
+      evWaiting: "väntar",
       solarToday: "Prognos i dag {kwh} kWh",
     },
     modeTitle: "Batteriets läge",
@@ -2126,19 +2126,7 @@ class PowerPilotPanel extends HTMLElement {
       const ranges = this._ecoRanges(a.eco_hours);
       return ranges ? p.hpEcoLater.replace("{hours}", ranges) : p.hpNormal;
     }
-    if (d.type === "ev_charger") {
-      const own = this._hass.states[this._chargePlanId(d)];
-      const list = own && own.attributes.mode !== "read" && Array.isArray(own.attributes.planned_hours)
-        ? own.attributes.planned_hours : [];
-      const now = Date.now();
-      const ahead = list.map((x) => new Date(x).getTime()).filter((ms) => ms + 3600e3 > now).sort((x, y) => x - y);
-      const ready = ahead.length ? time(ahead[ahead.length - 1] + 3600e3) : "";
-      if (d.status === "charging") return ready ? `${p.evCharging}, ${p.evReady.replace("{time}", ready)}` : p.evCharging;
-      if (ready && !["no_car", "complete", "offline"].includes(d.status)) {
-        return p.evPlanned.replace("{start}", time(Math.max(ahead[0], now))).replace("{time}", ready);
-      }
-      return state;
-    }
+    if (d.type === "ev_charger") return this._chargerLine(t, d);
     if (d.type === "battery") {
       const st = this._hass.states[this._statusId(d)];
       const level = st ? st.attributes.level : null;
@@ -2154,6 +2142,31 @@ class PowerPilotPanel extends HTMLElement {
       return run ? run.text : state;
     }
     return state;
+  }
+
+  // An EV charger's line in the automation and device cards (v0.74.0):
+  // what happens, nothing more. "EX90 · not connected", "EX90 · waiting",
+  // "Charging 01–04", "Charging now · 7.2 kW · 3.1 kWh". Plain text (the
+  // caller escapes it).
+  _chargerLine(t, d) {
+    const p = t.plain;
+    const own = this._hass.states[this._chargePlanId(d)];
+    const pa = own ? own.attributes : {};
+    const plans = pa.mode !== undefined && pa.mode !== "read";
+    const status = d.status;
+    if (status === "charging") {
+      const today = this._hass.states[this._hpId(d, "sensor", "charged_today")];
+      const kwh = today && this._hasPrice(today.state) ? Number(today.state) : null;
+      return [p.evCharging, this._power(d.power_w), kwh === null ? "" : `${this._num(kwh, 1)} kWh`]
+        .filter(Boolean).join(" · ");
+    }
+    const next = plans ? this._nextCharge(t, pa.planned_hours) : null;
+    if (next && !["no_car", "complete", "offline"].includes(status)) return p.evAt.replace("{when}", next.when);
+    const word = status === "no_car" ? p.evNoCar
+      : status === "connected" && plans ? p.evWaiting
+        : this._deviceStateText(t, d.type, status).replace(/^./, (c) => c.toLowerCase());
+    const car = pa.car ? this._carName(t, pa.car) : "";
+    return car ? `${car} · ${word}` : word.replace(/^./, (c) => c.toUpperCase());
   }
 
   // The Simple view's device card: a plain line per device and, unless the
@@ -2655,8 +2668,10 @@ class PowerPilotPanel extends HTMLElement {
       flow(L.paths.battery, COLORS.battery, battery, dir, "battery");
       s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
       if (L.iso && s.soc !== null) {
-        label(L.labels.battery, t.battery, `${this._num(s.soc, 0)} %`,
-          dir !== 0 ? `${dir > 0 ? t.iso.in : t.iso.out} ${this._power(battery)}` : t.idle,
+        // The power big, like the other boxes; what it does and the level
+        // on the line under it (v0.74.0).
+        label(L.labels.battery, t.battery, this._power(battery),
+          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()} · ${this._num(s.soc, 0)} %`,
           COLORS.battery, true);
       } else {
         label(L.labels.battery, t.battery, this._power(battery),
@@ -4633,7 +4648,14 @@ class PowerPilotPanel extends HTMLElement {
   // System-wide settings only; a device's own settings are on its tab.
   // Only what spans devices (v0.13.0): battery covers EV, the debug log.
   _settingsTab(t) {
-    const covers = this._hass.states[COVERS_EV] ? `
+    // Battery covers EV only where it means something (v0.74.0): a home
+    // battery that PowerPilot plans (not Read, not the inverter's own AI)
+    // and an EV charger. Hidden, the switch keeps its value.
+    const types = this._devices().map((d) => d.type);
+    const mode = this._hass.states[MODE];
+    const planned = !!mode && mode.state !== "read" && !this._inverter();
+    const covers = this._hass.states[COVERS_EV] && planned
+      && types.includes("battery") && types.includes("ev_charger") ? `
       <div class="card">
         <h2>${t.systemTitle}</h2>
         <div class="setting">
@@ -6145,16 +6167,14 @@ class PowerPilotPanel extends HTMLElement {
       return { text, strip: this._miniStrip(a.hours.map((x) => [x.start, Number(x.run) || 0])) };
     }
     if (d.type === "ev_charger") {
+      // What happens, in a few words (v0.74.0), and the planned hours.
       const own = this._hass.states[this._chargePlanId(d)];
-      const st = own && own.attributes.mode !== "read" ? own : null;
-      const planned = st && Array.isArray(st.attributes.planned_hours) ? st.attributes.planned_hours : null;
-      if (!planned) return null;
-      // The car on the charger (v0.17.0).
-      const car = own && own.attributes.car ? ` · ${this._esc(this._carName(t, own.attributes.car))}` : "";
+      const planned = own && own.attributes.mode !== "read" && Array.isArray(own.attributes.planned_hours)
+        ? own.attributes.planned_hours : [];
       const now = Date.now();
       const ahead = planned.filter((x) => new Date(x).getTime() + 3600e3 > now);
-      if (!ahead.length) return { text: `${t.plannedCharging}: ${h.notPlanned}${car}` };
-      const text = `${t.plannedCharging}: ${ahead.length} h · ${h.next.replace("{time}", `${this._hourLabel(ahead[0])}:00`)}${car}`;
+      const text = this._esc(this._chargerLine(t, d));
+      if (!ahead.length) return { text };
       const set = new Set(ahead.map((x) => Math.floor(new Date(x).getTime() / 3600e3)));
       const start = new Date(); start.setMinutes(0, 0, 0);
       const last = Math.max(...set);
@@ -6248,6 +6268,8 @@ class PowerPilotPanel extends HTMLElement {
       const label = labelOf(d);
       const on = modeOf(d) !== "read";
       const run = label ? this._plannedRun(t, d) : null;
+      // On a phone the state goes under the name (v0.74.0, CSS).
+      const state = this._eco(this._deviceStateText(t, d.type, d.status, d.eco));
       let solar = "";
       const solarOf = d.type === "heat_pump" ? this._scheduleId(d) : d.type === "ev_charger" ? this._chargePlanId(d) : null;
       if (label && solarOf) {
@@ -6262,9 +6284,10 @@ class PowerPilotPanel extends HTMLElement {
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
             <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
+              <small class="state-line">${state}</small>
               <small>${run ? this._eco(run.text) : ""}${solar}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, d.eco))}</span>
+            <span class="device-state">${state}</span>
             <b>${this._power(d.power_w)}</b>
           </button>
           <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
@@ -7143,6 +7166,14 @@ const STYLE = `
   .device-name { flex: 1; min-width: 0; }
   .device-name small { display: block; font-size: 11px; color: var(--secondary-text-color); }
   .device-state { font-size: 12px; color: var(--secondary-text-color); }
+  .device-name small.state-line { display: none; }
+  /* A phone (v0.74.0): in the automation card the mode badge on its own
+     line under the name, the state on its own line, nothing beside them. */
+  @media (max-width: 600px) {
+    .auto-row .device-name .shadow { display: table; margin: 4px 0 2px; }
+    .auto-row .device-name small.state-line { display: block; }
+    .auto-row .device-row > .device-state { display: none; }
+  }
   .device-select { width: 100%; padding: 8px; border-radius: 8px; font-size: 14px;
     background: var(--card-background-color, #fff); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); }

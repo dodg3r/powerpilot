@@ -56,3 +56,34 @@ def test_charger_card_has_a_mode_badge():
     for key in ("b.stopped", "b.read", "b.force", "b.solar", "b.byPlan", "b.plan", "b.prices", "b.off"):
         assert key in badge
     assert 'off: "Laddning: Av"' in PANEL
+
+
+def test_3d_battery_box_shows_power_big():
+    """v0.74.0: power as the value, what it does and the level under it."""
+    house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
+    assert "label(L.labels.battery, t.battery, this._power(battery)," in house
+    assert "`${this._num(s.soc, 0)} %`," not in house
+
+
+def test_automation_card_stacks_on_a_phone():
+    card = PANEL[PANEL.index("  _autoCard(t, devices) {"):PANEL.index("  _solarValueCard(t) {")]
+    assert '<small class="state-line">${state}</small>' in card
+    assert ".auto-row .device-name .shadow { display: table;" in PANEL
+    assert ".auto-row .device-row > .device-state { display: none; }" in PANEL
+
+
+def test_charger_line_says_what_happens():
+    assert "plannedCharging" not in PANEL and "evPlanned" not in PANEL
+    line = PANEL[PANEL.index("  _chargerLine(t, d) {"):PANEL.index("  _simpleDevicesCard(t, devices) {")]
+    for key in ("p.evCharging", "p.evAt", "p.evNoCar", "p.evWaiting", "this._carName(t, pa.car)", "charged_today"):
+        assert key in line
+    assert 'evNoCar: "ej ansluten"' in PANEL and 'evWaiting: "väntar"' in PANEL and 'evAt: "Laddar {when}"' in PANEL
+    run = PANEL[PANEL.index("  _plannedRun(t, d) {"):PANEL.index("  _autoModeEntity(d) {")]
+    assert "this._chargerLine(t, d)" in run
+    assert 'if (d.type === "ev_charger") return this._chargerLine(t, d);' in PANEL
+
+
+def test_battery_covers_ev_only_when_it_applies():
+    tab = PANEL[PANEL.index("  _settingsTab(t) {"):PANEL.index("  _notifyCard(t) {")]
+    assert 'mode.state !== "read" && !this._inverter()' in tab
+    assert 'types.includes("battery") && types.includes("ev_charger")' in tab
