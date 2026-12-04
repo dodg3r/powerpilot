@@ -87,3 +87,17 @@ def test_battery_covers_ev_only_when_it_applies():
     tab = PANEL[PANEL.index("  _settingsTab(t) {"):PANEL.index("  _notifyCard(t) {")]
     assert 'mode.state !== "read" && !this._inverter()' in tab
     assert 'types.includes("battery") && types.includes("ev_charger")' in tab
+
+
+def test_3d_battery_level_always_shown():
+    """v0.74.1: the level also while resting, with the device's as fallback."""
+    house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
+    assert "if (L.iso) {" in house and "L.iso && s.soc !== null" not in house
+    assert "st.attributes.level" in house
+
+
+def test_house_heading_price_coloured_without_words():
+    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
+    assert "iso-cheap" in body and "iso-dear" in body
+    assert "priceNow" not in body
+    assert ".iso-price b.iso-cheap" in PANEL and ".iso-price b.iso-dear" in PANEL

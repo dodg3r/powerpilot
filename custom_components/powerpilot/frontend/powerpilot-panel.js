@@ -2666,12 +2666,20 @@ class PowerPilotPanel extends HTMLElement {
     if (a.has_battery) {
       const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
       flow(L.paths.battery, COLORS.battery, battery, dir, "battery");
-      s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
-      if (L.iso && s.soc !== null) {
+      // The level: the house's, else the battery device's own (v0.74.1:
+      // the house reading can miss it for a moment).
+      let soc = a.battery_soc;
+      if (!this._hasPrice(soc)) {
+        const dev = list.find((d) => d.type === "battery");
+        const st = dev && this._hass.states[this._statusId(dev)];
+        soc = st ? st.attributes.level : null;
+      }
+      s.soc = this._hasPrice(soc) ? Math.max(0, Math.min(100, Number(soc))) : null;
+      if (L.iso) {
         // The power big, like the other boxes; what it does and the level
-        // on the line under it (v0.74.0).
+        // on the line under it (v0.74.0), also while it rests (v0.74.1).
         label(L.labels.battery, t.battery, this._power(battery),
-          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()} · ${this._num(s.soc, 0)} %`,
+          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()}${s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`}`,
           COLORS.battery, true);
       } else {
         label(L.labels.battery, t.battery, this._power(battery),
@@ -2792,7 +2800,14 @@ class PowerPilotPanel extends HTMLElement {
     const unit = this._esc(price.attributes.unit_of_measurement || "");
     const house = this._hass.states[HOUSE];
     const sell = house && house.attributes.export_price;
-    return `<span>${t.price} <b>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
+    // The buy price green when cheap, red when expensive (v0.74.1): the
+    // hour's level (cheapest / priciest third of the day), no word.
+    const hours = Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
+    const hour = new Date();
+    hour.setMinutes(0, 0, 0);
+    const now = hours.find((h) => new Date(h.start).getTime() === hour.getTime());
+    const tone = now && now.level === "low" ? " class=\"iso-cheap\"" : now && now.level === "high" ? " class=\"iso-dear\"" : "";
+    return `<span>${t.price} <b${tone}>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
       this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}`;
   }
 
@@ -6845,6 +6860,8 @@ const STYLE = `
   .iso-head h2 { margin: 0; }
   .iso-price { font-size: 12px; color: var(--evsc-fg-mid); display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   .iso-price b { color: var(--evsc-fg); }
+  .iso-price b.iso-cheap { color: var(--pp-green); }
+  .iso-price b.iso-dear { color: var(--evsc-sys-red); }
   .scene.iso { max-height: 520px; margin: 4px auto 0; }
   .iso-chip rect { fill: var(--evsc-solid); fill-opacity: 0.9; stroke: var(--evsc-stroke-strong); stroke-width: 1; }
   .iso-chip rect.iso-pill { fill-opacity: 0.14; stroke-opacity: 0.4; }

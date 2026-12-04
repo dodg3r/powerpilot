@@ -3,6 +3,16 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.74.1
+- 3D house: the home battery's box always shows its level on the small line,
+  also while it rests ("Battery · idle · 97 %"). When the house reading has no
+  level for a moment, the battery device's own level is used; before, the box
+  fell back to "Battery · Idle" without the level.
+- 3D house heading: the electricity price number is green in the day's
+  cheapest hours and red in its most expensive ones (the price sensor's hour
+  level), neutral in between. Colour only, no word; the sell price stays
+  neutral.
+
 ## v0.74.0
 - 3D house: the home battery's box shows its power as the big value, like
   the other boxes, and "Battery · discharging · 97 %" (SV "Batteri · laddar
