@@ -12,6 +12,9 @@ from these entries (in English).
   cheapest hours and red in its most expensive ones (the price sensor's hour
   level), neutral in between. Colour only, no word; the sell price stays
   neutral.
+- Price card: the price now has the same green / red colour, and the Simple
+  view's "Cheap now" / "Expensive now" line and "Next cheap hour" are removed
+  (cheap is a matter of opinion; colour only).
 
 ## v0.74.0
 - 3D house: the home battery's box shows its power as the big value, like

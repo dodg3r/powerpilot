@@ -98,6 +98,14 @@ def test_3d_battery_level_always_shown():
 
 def test_house_heading_price_coloured_without_words():
     body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
-    assert "iso-cheap" in body and "iso-dear" in body
-    assert "priceNow" not in body
-    assert ".iso-price b.iso-cheap" in PANEL and ".iso-price b.iso-dear" in PANEL
+    assert "this._priceTone(price)" in body and "priceNow" not in body
+    tone = PANEL[PANEL.index("  _priceTone(price) {"):]
+    assert '"p-cheap"' in tone[:600] and '"p-dear"' in tone[:600]
+    assert ".iso-price b.p-cheap, .price-now b.p-cheap" in PANEL
+
+
+def test_no_cheap_words_with_the_price():
+    """v0.74.1: cheap is a matter of opinion; colour only, also in Simple."""
+    for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
+        assert gone not in PANEL
+    assert '<b class="${this._priceTone(price)}">${current}</b>' in PANEL
