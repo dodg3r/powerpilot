@@ -57,8 +57,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   administrators only)).
 - Simple / Advanced view (v0.66.0): per Home Assistant user (frontend user
   data `powerpilot_view`; no choice = Advanced for admins, Simple else).
-  Simple: house, each EV charger's card, price chart (60 min, cheap /
-  expensive now in words), one plain line per device with its automation
+  Simple: house, each EV charger's card, price chart (60 min; the price now
+  green / red by its level, no words, v0.74.1), one plain line per device with its automation
   on / off; Settings holds only the view. `switch.powerpilot_simple_view_lock`
   holds non-admins on Simple without on / off switches. A new page part
   belongs to Advanced unless it is plain enough for the family.

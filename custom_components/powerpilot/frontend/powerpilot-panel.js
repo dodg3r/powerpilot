@@ -583,8 +583,6 @@ const TEXT = {
       lock: "Simple view for users who are not administrators",
       lockNote: "On: users who are not administrators always see the Simple view, without the on / off switches and the Settings tab.",
     },
-    priceNow: { low: "Cheap now", normal: "Normal price now", high: "Expensive now" },
-    nextCheap: "Next cheap hour {time}",
     plain: {
       hpNormal: "Running normally",
       hpEcoNow: "Eco now, until {time}",
@@ -1234,8 +1232,6 @@ const TEXT = {
       lock: "Enkelt läge för användare utan admin",
       lockNote: "På: användare som inte är administratörer ser alltid Enkelt läge, utan på / av-knapparna och fliken Inställningar.",
     },
-    priceNow: { low: "Billigt nu", normal: "Normalpris nu", high: "Dyrt nu" },
-    nextCheap: "Nästa billiga timme {time}",
     plain: {
       hpNormal: "Kör normalt",
       hpEcoNow: "Eco nu, till {time}",
@@ -2198,20 +2194,17 @@ class PowerPilotPanel extends HTMLElement {
     return `<div class="card"><h2>${t.devices}</h2>${rows}</div>`;
   }
 
-  // Cheap / normal / expensive now in words, and the next cheap hour.
-  _priceLevelLine(t, price) {
+  // The price now green in the day's cheapest hours, red in its most
+  // expensive ones (the hour's level), neutral else; no word, since cheap
+  // is a matter of opinion (v0.74.1).
+  _priceTone(price) {
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     const hour = new Date();
     hour.setMinutes(0, 0, 0);
-    const nowMs = hour.getTime();
-    const now = hours.find((h) => new Date(h.start).getTime() === nowMs);
-    if (!now || !t.priceNow[now.level]) return "";
-    const next = now.level === "low" ? null
-      : hours.find((h) => new Date(h.start).getTime() > nowMs && h.level === "low");
-    return `<div class="price-level"><b class="lvl-${now.level}">${t.priceNow[now.level]}</b>${next
-      ? `<span class="muted">· ${t.nextCheap.replace("{time}", this._isoDay(new Date(next.start)) === this._isoDay(new Date())
-        ? this._clock(new Date(next.start)) : this._untilLabel(next.start))}</span>` : ""}</div>`;
+    const now = hours.find((h) => new Date(h.start).getTime() === hour.getTime());
+    return now && now.level === "low" ? "p-cheap" : now && now.level === "high" ? "p-dear" : "";
   }
+
 
   // Tabs: overview, one per device (or one "devices" tab), settings.
   // Simple: the overview and, unless locked, the settings (the view only).
@@ -2666,12 +2659,20 @@ class PowerPilotPanel extends HTMLElement {
     if (a.has_battery) {
       const dir = battery > IDLE_W ? 1 : battery < -IDLE_W ? -1 : 0;
       flow(L.paths.battery, COLORS.battery, battery, dir, "battery");
-      s.soc = this._hasPrice(a.battery_soc) ? Math.max(0, Math.min(100, Number(a.battery_soc))) : null;
-      if (L.iso && s.soc !== null) {
+      // The level: the house's, else the battery device's own (v0.74.1:
+      // the house reading can miss it for a moment).
+      let soc = a.battery_soc;
+      if (!this._hasPrice(soc)) {
+        const dev = list.find((d) => d.type === "battery");
+        const st = dev && this._hass.states[this._statusId(dev)];
+        soc = st ? st.attributes.level : null;
+      }
+      s.soc = this._hasPrice(soc) ? Math.max(0, Math.min(100, Number(soc))) : null;
+      if (L.iso) {
         // The power big, like the other boxes; what it does and the level
-        // on the line under it (v0.74.0).
+        // on the line under it (v0.74.0), also while it rests (v0.74.1).
         label(L.labels.battery, t.battery, this._power(battery),
-          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()} · ${this._num(s.soc, 0)} %`,
+          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()}${s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`}`,
           COLORS.battery, true);
       } else {
         label(L.labels.battery, t.battery, this._power(battery),
@@ -2792,7 +2793,9 @@ class PowerPilotPanel extends HTMLElement {
     const unit = this._esc(price.attributes.unit_of_measurement || "");
     const house = this._hass.states[HOUSE];
     const sell = house && house.attributes.export_price;
-    return `<span>${t.price} <b>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
+    // Green when cheap, red when expensive (v0.74.1).
+    const tone = this._priceTone(price);
+    return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
       this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}`;
   }
 
@@ -4227,10 +4230,10 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <div class="price-head">
           <h2>${t.price}</h2>
-          <div class="price-now"><b>${current}</b> ${unit}</div>
+          <div class="price-now"><b class="${this._priceTone(price)}">${current}</b> ${unit}</div>
         </div>
         ${simple
-          ? `${this._priceLevelLine(t, price)}${this._tomorrowOk ? `<div class="price-tools">${this._simpleDayNav(t)}</div>` : ""}`
+          ? `${this._tomorrowOk ? `<div class="price-tools">${this._simpleDayNav(t)}</div>` : ""}`
           : `<div class="price-tools">${this._dayNav(t, true)}${this._resolutionToggle(t, price)}</div>`}
         ${summary}
         ${this._priceChart(t, cols, unit, selIdx, scale, {
@@ -6735,10 +6738,6 @@ const STYLE = `
   .tabs-wrap { display: flex; justify-content: center; padding: 4px 16px 0; }
   .tabs-wrap[hidden] { display: none !important; }
   /* The Simple view (v0.66.0). */
-  .price-level { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 2px 0 6px; font-size: 14px; }
-  .price-level b { font-size: 16px; }
-  .price-level .lvl-low { color: var(--pp-purple); }
-  .price-level .lvl-high { color: var(--pp-miss); }
   .device-row.plain { cursor: default; }
   .view-lock { margin-top: 12px; }
   .tabs { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 4px; max-width: 100%;
@@ -6845,6 +6844,8 @@ const STYLE = `
   .iso-head h2 { margin: 0; }
   .iso-price { font-size: 12px; color: var(--evsc-fg-mid); display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   .iso-price b { color: var(--evsc-fg); }
+  .iso-price b.p-cheap, .price-now b.p-cheap { color: var(--pp-green); }
+  .iso-price b.p-dear, .price-now b.p-dear { color: var(--evsc-sys-red); }
   .scene.iso { max-height: 520px; margin: 4px auto 0; }
   .iso-chip rect { fill: var(--evsc-solid); fill-opacity: 0.9; stroke: var(--evsc-stroke-strong); stroke-width: 1; }
   .iso-chip rect.iso-pill { fill-opacity: 0.14; stroke-opacity: 0.4; }

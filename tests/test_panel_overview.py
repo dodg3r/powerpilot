@@ -87,3 +87,25 @@ def test_battery_covers_ev_only_when_it_applies():
     tab = PANEL[PANEL.index("  _settingsTab(t) {"):PANEL.index("  _notifyCard(t) {")]
     assert 'mode.state !== "read" && !this._inverter()' in tab
     assert 'types.includes("battery") && types.includes("ev_charger")' in tab
+
+
+def test_3d_battery_level_always_shown():
+    """v0.74.1: the level also while resting, with the device's as fallback."""
+    house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
+    assert "if (L.iso) {" in house and "L.iso && s.soc !== null" not in house
+    assert "st.attributes.level" in house
+
+
+def test_house_heading_price_coloured_without_words():
+    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
+    assert "this._priceTone(price)" in body and "priceNow" not in body
+    tone = PANEL[PANEL.index("  _priceTone(price) {"):]
+    assert '"p-cheap"' in tone[:600] and '"p-dear"' in tone[:600]
+    assert ".iso-price b.p-cheap, .price-now b.p-cheap" in PANEL
+
+
+def test_no_cheap_words_with_the_price():
+    """v0.74.1: cheap is a matter of opinion; colour only, also in Simple."""
+    for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
+        assert gone not in PANEL
+    assert '<b class="${this._priceTone(price)}">${current}</b>' in PANEL
