@@ -2361,6 +2361,12 @@ class PowerPilotPanel extends HTMLElement {
     const types = new Set(controlledList.map((d) => d.type));
     const controlText = types.size > 1 ? t.controlsDevices : types.has("heat_pump") ? t.controlsHp : t.controlsEv;
     this._drawnAt = Date.now();
+    // A list that scrolls on its own (the recent notices) keeps where the
+    // user scrolled to over a redraw (v0.74.2).
+    const scrolled = {};
+    this.shadowRoot.querySelectorAll("[data-keep-scroll]").forEach((el) => {
+      scrolled[el.dataset.keepScroll] = el.scrollTop;
+    });
     this.shadowRoot.innerHTML = `
       <style>${STYLE}</style>
       <div class="shell${this._dark() ? " dark" : ""}">
@@ -2379,6 +2385,10 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <div class="content">${body}</div>
       </div>`;
+    this.shadowRoot.querySelectorAll("[data-keep-scroll]").forEach((el) => {
+      const top = scrolled[el.dataset.keepScroll];
+      if (top) el.scrollTop = top;
+    });
     this._mountMenu();
     this._mountExplain(t);
     this._wire(devices);
@@ -4716,7 +4726,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <div class="card">
         <h2>${n.recentTitle}</h2>
-        ${items ? `<div class="notice-list">${items}</div>` : `<p class="muted">${n.recentNone}</p>`}
+        ${items ? `<div class="notice-list" data-keep-scroll="notices">${items}</div>` : `<p class="muted">${n.recentNone}</p>`}
         <p class="muted small xp">${n.recentNote}</p>
       </div>`;
   }

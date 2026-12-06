@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.74.2
+- Settings, Recent notices: the list keeps where you scrolled to when the
+  page draws again (a new notice, a setting changed, a reading updated).
+  Before, it jumped back to the newest notice at the top, which made older
+  notices hard to read.
+
 ## v0.74.1
 - 3D house: the home battery's box always shows its level on the small line,
   also while it rests ("Battery · idle · 97 %"). When the house reading has no
