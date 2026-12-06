@@ -171,7 +171,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   integrated as before
 - `notices.py` — pure (not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
-  target reached, target at risk, plug in, hard trip, prices missing,
+  target reached, target at risk, plug in, hard trip (only when a
+  controlled charger was stopped; else `fuse_overload`, phase and amps from
+  `hub.fuse_trip`, v0.75.0), prices missing,
   charger not responding to its buttons; the home battery: plan decision changed, not following the plan,
   its own state, `BatteryView`), each once, nothing for the state found at
   start; `EVENTS_OFF_BY_DEFAULT` start off; EN / SV texts. The hub sends

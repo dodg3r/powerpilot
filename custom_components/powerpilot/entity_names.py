@@ -46,6 +46,7 @@ NAMES_SV = {
     "Phone notification: target at risk": "Mobilnotis: målet i fara",
     "Phone notification: plug in the car": "Mobilnotis: koppla in bilen",
     "Phone notification: main fuse stop": "Mobilnotis: stopp vid huvudsäkringen",
+    "Phone notification: main fuse phase above the limit": "Mobilnotis: fas över gränsen vid huvudsäkringen",
     "Phone notification: prices missing": "Mobilnotis: priser saknas",
     "Phone notification: battery plan changes": "Mobilnotis: batteriplanen ändras",
     "Phone notification: battery not following the plan": "Mobilnotis: batteriet följer inte planen",

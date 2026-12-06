@@ -255,6 +255,26 @@ class EvControlMixin:
                 ),
             )
 
+    def fuse_trip(self) -> dict:
+        """The phase above the hard limit now (v0.75.0): ``phase`` (1-3) and
+        ``current_a`` (the highest phase), ``stopped`` (load balancing in
+        adjust stopped a charger PowerPilot controls that was charging) and
+        ``charging`` (any charger was charging). Empty without a trip."""
+        limit = self.fuse_limit
+        if limit is None or not limit.valid or not limit.hard_trip:
+            return {}
+        read = [r for r in limit.phases if r.grid_current_a is not None]
+        top = max(read, key=lambda r: r.grid_current_a) if read else None
+        chargers = self.ev_chargers
+        return {
+            "phase": top.phase if top else None,
+            "current_a": top.grid_current_a if top else limit.max_grid_a,
+            "stopped": self.fuse_mode == FUSE_MODE_ADJUST and any(
+                d.controls and d.balanced and d.charging for d in chargers
+            ),
+            "charging": any(d.charging for d in chargers),
+        }
+
     def _update_ev(self, now: datetime, current_hour: datetime, prices: dict) -> None:
         chargers = self.ev_chargers
         self.fuse_limit = None
@@ -271,6 +291,14 @@ class EvControlMixin:
                 commanded_a=commanded, charger_on=any(d.charging for d in balanced),
                 hard_limit_a=self.hard_limit_a,
             )
+        trip = self.fuse_trip()
+        self._log_change(
+            "fuse_trip", (bool(trip), trip.get("phase")),
+            "Main fuse: hard limit %s (L%s at %s A, limit %s A, stopped a charger %s, a charger charging %s)",
+            "passed" if trip else "clear", trip.get("phase"),
+            None if trip.get("current_a") is None else round(trip["current_a"], 1),
+            self.hard_limit_a, trip.get("stopped"), trip.get("charging"),
+        )
         if not chargers:
             return
         mono = time.monotonic()

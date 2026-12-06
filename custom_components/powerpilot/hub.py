@@ -1317,12 +1317,17 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             ))
         tomorrow = (now + timedelta(days=1)).date()
         limit = self.fuse_limit
+        trip = self.fuse_trip()
         return HouseView(
             now=now,
             mono=time.monotonic(),
             chargers=chargers,
             hard_trip=bool(limit and limit.valid and limit.hard_trip),
             hard_limit_a=self.hard_limit_a if limit else None,
+            trip_phase=trip.get("phase"),
+            trip_current_a=trip.get("current_a"),
+            trip_stopped=bool(trip.get("stopped")),
+            trip_charging=bool(trip.get("charging")),
             has_price_sensor=bool(self.price_entity),
             tomorrow_prices=any(dt_util.as_local(s).date() == tomorrow for s in self._raw_prices),
             battery=self._battery_view(now),

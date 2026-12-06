@@ -5,6 +5,7 @@ from datetime import datetime, timedelta
 
 from custom_components.powerpilot.notices import (
     EVENT_CHARGING,
+    EVENT_FUSE_OVERLOAD,
     EVENT_HARD_TRIP,
     EVENT_PLUG_IN,
     EVENT_PRICES_MISSING,
@@ -84,14 +85,58 @@ def test_plug_in_from_20():
 def test_hard_trip_and_prices():
     n = Notifier("en")
     view = HouseView(now=NOW.replace(hour=16), mono=0, hard_trip=True, hard_limit_a=30,
+                     trip_phase=2, trip_current_a=31.24, trip_stopped=True, trip_charging=True,
                      has_price_sensor=True, tomorrow_prices=False)
     out = n.check(view)
     assert {x.event for x in out} == {EVENT_HARD_TRIP, EVENT_PRICES_MISSING}
-    assert "30 A" in [x for x in out if x.event == EVENT_HARD_TRIP][0].message
+    trip = [x for x in out if x.event == EVENT_HARD_TRIP][0]
+    assert "L2 reached 31.2 A" in trip.message and "(30 A)" in trip.message
+    assert "chargers were stopped" in trip.message
     view.mono = 10
     assert n.check(view) == []
     morning = HouseView(now=NOW.replace(hour=9), mono=20, has_price_sensor=True, tomorrow_prices=False)
     assert n.check(morning) == []
+
+
+def _trip(mono, **kw):
+    base = dict(now=NOW, mono=mono, hard_trip=True, hard_limit_a=30,
+                trip_phase=1, trip_current_a=30.8)
+    base.update(kw)
+    return HouseView(**base)
+
+
+def test_fuse_overload_without_a_charger_charging():
+    """v0.75.0: nothing was charging, so nothing was stopped: its own notice."""
+    n = Notifier("en")
+    out = n.check(_trip(0))
+    assert [x.event for x in out] == [EVENT_FUSE_OVERLOAD]
+    assert out[0].title == "Main fuse: phase above the limit"
+    assert "L1 reached 30.8 A" in out[0].message
+    assert "No charger was charging" in out[0].message
+    assert "stopped" not in out[0].message
+    # Once on the step up, again only after the gap.
+    assert n.check(_trip(10)) == []
+    assert n.check(HouseView(now=NOW, mono=20)) == []
+    assert n.check(_trip(30)) == []
+    assert [x.event for x in n.check(HouseView(now=NOW, mono=700)) + n.check(_trip(701))] == [
+        EVENT_FUSE_OVERLOAD]
+
+
+def test_fuse_overload_with_chargers_not_controlled():
+    n = Notifier("en")
+    out = n.check(_trip(0, trip_charging=True))
+    assert [x.event for x in out] == [EVENT_FUSE_OVERLOAD]
+    assert "not controlled by PowerPilot" in out[0].message
+
+
+def test_fuse_trip_swedish():
+    n = Notifier("sv")
+    out = n.check(_trip(0))
+    assert out[0].title == "Huvudsäkring: fas över gränsen"
+    assert "L1 nådde 30,8 A, över den hårda gränsen (30 A)" in out[0].message
+    stopped = Notifier("sv").check(_trip(0, trip_stopped=True, trip_charging=True))
+    assert stopped[0].event == EVENT_HARD_TRIP
+    assert "Laddarna stoppades" in stopped[0].message
 
 
 # ---------- The home battery (v0.26.0) ----------

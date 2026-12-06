@@ -105,7 +105,7 @@ const WIPE_CATEGORIES = ["plan", "measured", "battery_cost", "load_profile", "no
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -313,6 +313,7 @@ const TEXT = {
         heat_pump_eco: "Heat pump Eco could not be set",
         heat_pump_power: "Heat pump could not be turned off",
         charger_no_response: "Charger did not respond to start / stop",
+        fuse_overload: "Main fuse phase above the limit, no charger to lower",
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
@@ -724,7 +725,7 @@ const TEXT = {
       excluded: "automation off, not balanced",
       status: "Status",
       overloaded: "Over the fuse",
-      hardTrip: "Above the hard limit: chargers stopped",
+      hardTrip: "A phase is above the hard limit.",
       mode: "Load balancing",
       modes: { adjust: "shows and limits", display: "only shows", none: "off" },
       battery: "The home battery balances itself; its grid charging is credited back.",
@@ -966,6 +967,7 @@ const TEXT = {
         heat_pump_eco: "Värmepumpens Eco gick inte att sätta",
         heat_pump_power: "Värmepumpen gick inte att stänga av",
         charger_no_response: "Laddaren svarade inte på start / stopp",
+        fuse_overload: "Fas över gränsen vid huvudsäkringen, ingen laddare att sänka",
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",
@@ -1373,7 +1375,7 @@ const TEXT = {
       excluded: "automatik av, balanseras inte",
       status: "Status",
       overloaded: "Över säkringen",
-      hardTrip: "Över den hårda gränsen: laddarna stoppade",
+      hardTrip: "En fas ligger över den hårda gränsen.",
       mode: "Lastbalansering",
       modes: { adjust: "visar och begränsar", display: "bara visar", none: "av" },
       battery: "Hemmabatteriet balanserar själv; dess laddning från nätet räknas tillbaka.",

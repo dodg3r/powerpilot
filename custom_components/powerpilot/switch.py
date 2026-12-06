@@ -34,6 +34,7 @@ NOTIFY_NAMES = {
     "heat_pump_eco": ("Phone notification: heat pump Eco not set", "mdi:leaf-off"),
     "heat_pump_power": ("Phone notification: heat pump not turned off", "mdi:power-plug-off-outline"),
     "charger_no_response": ("Phone notification: charger not responding", "mdi:ev-station"),
+    "fuse_overload": ("Phone notification: main fuse phase above the limit", "mdi:flash-alert"),
 }
 
 
