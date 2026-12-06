@@ -416,6 +416,23 @@ async def test_fuse_hard_trip(hass):
     assert plan.attributes["current_a"] == 0
 
 
+async def test_fuse_trip_with_no_car_charging(hass):
+    """v0.75.0: a phase above the hard limit with no charger charging is
+    the phase above the limit, not "chargers stopped"."""
+    entry = await _setup(hass, fuse=20, phases=True, grid="6900")
+    hub = hass.data[DOMAIN][entry.entry_id]
+    hass.states.async_set("sensor.l2", "30.8", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    trip = hub.fuse_trip()
+    assert trip["phase"] == 2 and trip["current_a"] == 30.8
+    assert trip["stopped"] is False and trip["charging"] is False
+    events = [n["event"] for n in hub.recent_notices.dump()]
+    assert "fuse_overload" in events and "hard_trip" not in events
+    hass.states.async_set("sensor.l2", "12", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    assert hub.fuse_trip() == {}
+
+
 async def test_self_balancing_battery_with_one_power_sensor(hass, clock):
     """v0.27.0: the battery's power sensor split over three phases."""
     hass.states.async_set("sensor.bat_power", "10.35", {"unit_of_measurement": "kW"})

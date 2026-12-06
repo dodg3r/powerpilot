@@ -19,7 +19,14 @@ start.
   misses energy and is not plugged in (chargers with a status sensor),
   once per day.
 - ``hard_trip``: a phase went above the hard limit and the chargers were
-  stopped (at most every 10 min).
+  stopped (at most every 10 min). Since v0.75.0 only when a charger PowerPilot
+  controls was charging (load balancing set to adjust); names the phase and
+  its current.
+- ``fuse_overload`` (v0.75.0): a phase went above the hard limit but no
+  charger was stopped: none was charging, or the ones charging are not
+  PowerPilot's to lower (Read / Shadow, or load balancing display only).
+  Load balancing could not bring the phase down. Shares the 10 min gap with
+  ``hard_trip``.
 - ``prices_missing``: from 15:00 tomorrow's prices are still missing, once
   per day.
 - ``battery_plan`` (v0.26.0): the battery plan's decision for now changed
@@ -61,11 +68,13 @@ EVENT_BATTERY_STATE = "battery_state"
 EVENT_HEAT_PUMP_ECO = "heat_pump_eco"
 EVENT_HEAT_PUMP_POWER = "heat_pump_power"
 EVENT_CHARGER_NO_RESPONSE = "charger_no_response"
+EVENT_FUSE_OVERLOAD = "fuse_overload"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
     EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
     EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER, EVENT_CHARGER_NO_RESPONSE,
+    EVENT_FUSE_OVERLOAD,
 )
 # Kinds that start switched off (the battery itself flips often on its own).
 EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
@@ -127,7 +136,15 @@ TEXTS = {
                             "{car} may not reach {target} % by {ready}: about {short} kWh short."),
         EVENT_PLUG_IN: ("{name}: plug in the car", "{car} needs {kwh} kWh by {ready} and is not plugged in."),
         EVENT_HARD_TRIP: ("Main fuse: chargers stopped",
-                          "A phase went above the hard limit ({amps} A). The chargers were stopped."),
+                          "{phase} reached {current} A, above the hard limit ({amps} A). The chargers were stopped."),
+        EVENT_FUSE_OVERLOAD: ("Main fuse: phase above the limit",
+                              "{phase} reached {current} A, above the hard limit ({amps} A). "
+                              "No charger was charging, so load balancing had nothing to lower. "
+                              "Something else in the house is drawing a lot on that phase."),
+        "fuse_overload_read": ("Main fuse: phase above the limit",
+                               "{phase} reached {current} A, above the hard limit ({amps} A). "
+                               "Load balancing could not lower it: the chargers charging now are not "
+                               "controlled by PowerPilot (Read / Shadow, or load balancing display only)."),
         EVENT_PRICES_MISSING: ("Prices missing", "Tomorrow's electricity prices have not arrived yet."),
         EVENT_BATTERY_PLAN: ("Battery: {action}", "The plan wants the battery to {action} now ({reason}{price}). {now} {check}{next}"),
         EVENT_BATTERY_MISMATCH: ("Battery: not following the plan",
@@ -160,7 +177,15 @@ TEXTS = {
                             "{car} kanske inte når {target} % till {ready}: det fattas ungefär {short} kWh."),
         EVENT_PLUG_IN: ("{name}: koppla in bilen", "{car} behöver {kwh} kWh till {ready} och är inte inkopplad."),
         EVENT_HARD_TRIP: ("Huvudsäkring: laddarna stoppade",
-                          "En fas gick över den hårda gränsen ({amps} A). Laddarna stoppades."),
+                          "{phase} nådde {current} A, över den hårda gränsen ({amps} A). Laddarna stoppades."),
+        EVENT_FUSE_OVERLOAD: ("Huvudsäkring: fas över gränsen",
+                              "{phase} nådde {current} A, över den hårda gränsen ({amps} A). "
+                              "Ingen laddare laddade, så lastbalanseringen hade inget att sänka. "
+                              "Något annat i huset drar mycket på den fasen."),
+        "fuse_overload_read": ("Huvudsäkring: fas över gränsen",
+                               "{phase} nådde {current} A, över den hårda gränsen ({amps} A). "
+                               "Lastbalanseringen kunde inte sänka effekten: laddarna som laddar nu "
+                               "styrs inte av PowerPilot (Läsa / Skugga, eller lastbalansering som bara visar)."),
         EVENT_PRICES_MISSING: ("Priser saknas", "Morgondagens elpriser har inte kommit än."),
         EVENT_BATTERY_PLAN: ("Batteri: {action}", "Planen vill att batteriet ska {action} nu ({reason}{price}). {now} {check}{next}"),
         EVENT_BATTERY_MISMATCH: ("Batteri: följer inte planen",
@@ -251,6 +276,13 @@ class HouseView:
     chargers: list[ChargerView] = field(default_factory=list)
     hard_trip: bool = False
     hard_limit_a: float | None = None
+    # v0.75.0: the phase above the hard limit (1-3) and its current, whether
+    # load balancing stopped a charger (Control, adjust, a charger charging)
+    # and whether any charger was charging at all.
+    trip_phase: int | None = None
+    trip_current_a: float | None = None
+    trip_stopped: bool = False
+    trip_charging: bool = False
     has_price_sensor: bool = False
     tomorrow_prices: bool = True
     battery: BatteryView | None = None
@@ -383,6 +415,25 @@ class Notifier:
         message = " ".join(message.format(**values).split())
         return Notice(event, title.format(**values), message)
 
+    def _num(self, value: float | None, digits: int = 1) -> str:
+        text = _fmt(value, digits)
+        return text.replace(".", ",") if self.lang == "sv" else text
+
+    def _trip_notice(self, view: HouseView) -> Notice:
+        """The hard limit was passed (v0.75.0): "chargers stopped" only when
+        a charger was stopped, else the phase above the limit."""
+        if view.trip_stopped:
+            event, key = EVENT_HARD_TRIP, EVENT_HARD_TRIP
+        elif view.trip_charging:
+            event, key = EVENT_FUSE_OVERLOAD, "fuse_overload_read"
+        else:
+            event, key = EVENT_FUSE_OVERLOAD, EVENT_FUSE_OVERLOAD
+        phase = f"L{view.trip_phase}" if view.trip_phase else (
+            "En fas" if self.lang == "sv" else "A phase")
+        return self._notice(event, key, phase=phase,
+                            current=self._num(view.trip_current_a),
+                            amps=self._num(view.hard_limit_a, 0))
+
     def eco_failed(self, name: str, entity: str, tries: int) -> Notice:
         """Control could not set a heat pump to Eco (v0.37.0)."""
         return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
@@ -417,7 +468,7 @@ class Notifier:
         if view.hard_trip and not self._trip and (
             self._trip_sent is None or view.mono - self._trip_sent >= HARD_TRIP_GAP_S
         ):
-            out.append(self._notice(EVENT_HARD_TRIP, EVENT_HARD_TRIP, amps=_fmt(view.hard_limit_a, 0)))
+            out.append(self._trip_notice(view))
             self._trip_sent = view.mono
         self._trip = view.hard_trip
         # Tomorrow's prices, once a day from 15:00.
