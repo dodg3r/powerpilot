@@ -479,7 +479,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
   (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`),
   `powerpilot-price-card` (v0.65.1, `_priceCard`; `show_plan`, its own
-  60 / 15 min via `_resolution`, no service), each a
+  60 / 15 min via `_resolution`, no service), `powerpilot-house-card`
+  (v0.78.0, `_houseCard`; live: `_wantsLive` true, `_patchLive` like the
+  page; `style` over the page's `_houseStyle()`; a device tap opens the
+  page at its tab), each a
   subclass of the panel class (the panel module exports `PowerPilotPanel`,
   `STYLE`, `TEXT` and is imported with the panel's own `?v=&h=` query) that
   draws one card and wires it with `_wire`; `_range === "today"` cuts

@@ -679,8 +679,8 @@ const TEXT = {
       plugInPlan: "Charges from {at} once the car is plugged in",
       control: { switch: "switch", buttons: "start / stop buttons" },
       legendCheap: "Cheapest hours",
-      wouldSet: "Would set the charger to {a}",
-      sets: "Sets the charger to {a}",
+      wouldSet: "Would be: charger {a}",
+      sets: "Charger {a}",
       off: "off",
       carLevel: "Car level",
       needed: "Energy needed",
@@ -1331,8 +1331,8 @@ const TEXT = {
       plugInPlan: "Laddar från {at} när bilen kopplas in",
       control: { switch: "brytare", buttons: "start-/stoppknappar" },
       legendCheap: "Billigaste timmarna",
-      wouldSet: "Skulle ställa in laddaren på {a}",
-      sets: "Ställer in laddaren på {a}",
+      wouldSet: "Skulle bli: laddare {a}",
+      sets: "Laddare {a}",
       off: "av",
       carLevel: "Bilens nivå",
       needed: "Energi som behövs",
@@ -2607,8 +2607,7 @@ class PowerPilotPanel extends HTMLElement {
     const others = list.filter((d) => !HOUSE_NODE_TYPES.includes(d.type) && d !== pump && d !== charger);
     let still = false;
     try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
-    const styleState = this._hass.states[HOUSE_STYLE];
-    const style = (styleState && styleState.state) || "iso";
+    const style = this._houseStyle();
     const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.iso;
     const month = new Date().getMonth();
     const snow = L.snow && (month >= 10 || month <= 2);
@@ -2773,6 +2772,13 @@ class PowerPilotPanel extends HTMLElement {
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation" data-part="situation">${situation}</p>
       </div>`;
+  }
+
+  // The house picture's style: the page's select (a dashboard card may
+  // pick its own, v0.78.0).
+  _houseStyle() {
+    const styleState = this._hass.states[HOUSE_STYLE];
+    return (styleState && styleState.state) || "iso";
   }
 
   // The 3D house's card (v0.72.0): a heading with the price now, the
@@ -5736,6 +5742,7 @@ class PowerPilotPanel extends HTMLElement {
     const now = e.states[st.state] || e.states.idle;
     const reason = e.reasons[a.reason] || "";
     const amps = (v) => `${this._num(Number(v) || 0, 0)} A`;
+    // Short (v0.78.0): "Charger off" / "Charger 10 A".
     const action = Number(a.current_a) > 0
       ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
       : (control ? e.sets : e.wouldSet).replace("{a}", e.off);

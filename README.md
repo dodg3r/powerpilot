@@ -191,6 +191,7 @@ and search for **PowerPilot**:
 | PowerPilot charge plan | `custom:powerpilot-charge-plan-card` | An EV charger's charge plan over the price, with the car's level, target and ready time |
 | PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
 | PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
+| PowerPilot house | `custom:powerpilot-house-card` | The Overview's house picture with its energy flows, live (0.78) |
 
 The cards are the PowerPilot page's own cards. Since 0.65.2 they follow
 your Home Assistant theme by default (card background, text, lines, corners,
@@ -222,6 +223,14 @@ resolution: quarter    # hour / quarter; empty = as on the PowerPilot page
 ```
 
 The price card's 60 / 15 min buttons only change that card.
+
+```yaml
+type: custom:powerpilot-house-card
+style: villa           # iso / gabled / villa; empty = as on the PowerPilot page
+```
+
+The house card follows the meters live, like the page. A tap on a device
+in it opens that device on the PowerPilot page.
 The cards only show: settings and controls stay on the PowerPilot page.
 After an update, reload the browser page once to get the new cards.
 

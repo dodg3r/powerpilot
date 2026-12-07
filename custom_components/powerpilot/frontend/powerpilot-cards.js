@@ -15,6 +15,8 @@
  * - powerpilot-price-card: the price chart only (v0.65.1), with the battery
  *   plan or prices alone, 60 / 15 min (the card's own choice: a tap does
  *   not change the page's), today and tomorrow
+ * - powerpilot-house-card: the Overview's house picture with its flows
+ *   (v0.78.0), live like the page; the house style the page's or its own
  *
  * v0.66.0: each card follows the user's Simple / Advanced view (the page's
  * Settings), or is set to one in its editor (view: simple / advanced).
@@ -38,6 +40,7 @@ const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const PLAN = "sensor.powerpilot_battery_plan";
 const RESOLUTION = "select.powerpilot_price_resolution";
+const HOUSE_STYLES = ["iso", "gabled", "villa"];
 
 const CARD_TEXT = {
   en: {
@@ -45,6 +48,10 @@ const CARD_TEXT = {
     chargePlan: { name: "PowerPilot charge plan", description: "An EV charger's charge plan over the electricity price, as on the PowerPilot page." },
     energy: { name: "PowerPilot energy statistics", description: "Where the day's energy came from and went (solar, battery, grid), as on the PowerPilot page." },
     price: { name: "PowerPilot price chart", description: "The electricity price per hour or quarter hour, today and tomorrow, as on the PowerPilot page." },
+    house: { name: "PowerPilot house", description: "The house with its energy flows live (solar, battery, grid, heat pump, EV charger), as on the PowerPilot page's Overview." },
+    houseStyle: "House picture",
+    houseStylePage: "As on the PowerPilot page",
+    houseStyles: { iso: "3D house", gabled: "Gabled house", villa: "Villa" },
     showPlan: "Show the battery plan in the chart",
     resolution: "Prices shown at first",
     resolutionPage: "As on the PowerPilot page",
@@ -74,6 +81,10 @@ const CARD_TEXT = {
     chargePlan: { name: "PowerPilot laddplan", description: "Elbilsladdarens laddplan över elpriset, som på PowerPilot-sidan." },
     energy: { name: "PowerPilot energistatistik", description: "Var dagens energi kom ifrån och tog vägen (sol, batteri, nät), som på PowerPilot-sidan." },
     price: { name: "PowerPilot prisgraf", description: "Elpriset per timme eller kvart, i dag och i morgon, som på PowerPilot-sidan." },
+    house: { name: "PowerPilot huset", description: "Huset med energiflödena live (sol, batteri, nät, värmepump, elbilsladdare), som på PowerPilot-sidans Översikt." },
+    houseStyle: "Husbild",
+    houseStylePage: "Som på PowerPilot-sidan",
+    houseStyles: { iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
     showPlan: "Visa batteriets plan i grafen",
     resolution: "Priser som visas först",
     resolutionPage: "Som på PowerPilot-sidan",
@@ -353,6 +364,43 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   }
 }
 
+// The Overview's house picture (v0.78.0). Live like the page: it follows
+// `powerpilot/live`, and only the changed parts are swapped, so the flow
+// dots keep running. A tap on a device opens it on the PowerPilot page.
+class PowerPilotHouseCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-house-card"; }
+  static getStubConfig() { return {}; }
+  getCardSize() { return 6; }
+
+  _wantsLive() { return true; }
+
+  _houseStyle() {
+    const own = this._config && this._config.style;
+    return HOUSE_STYLES.includes(own) ? own : super._houseStyle();
+  }
+
+  // The house, the price and each device's sensors that the picture reads
+  // (a heat pump's Eco, a charger's session, the solar forecast, the
+  // battery's level).
+  _liveIds(hass, devices) {
+    return [HOUSE, PRICE, ...devices.flatMap((d) => [
+      this._statusId(d), ...(d.type === "ev_charger" ? [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today")] : []),
+    ])];
+  }
+
+  _cardBody(t) { return this._houseCard(t, this._hass.states[HOUSE], this._devices()); }
+
+  // A device on the card opens its tab on the PowerPilot page.
+  _openDevice(slug, devices) {
+    this._device = slug;
+    this._tab = devices.length > 3 ? "devices" : `device:${slug}`;
+    this._remember();
+    this._tab = "card";
+    window.history.pushState(null, "", "/powerpilot");
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+}
+
 /* ---------- the visual editor ---------- */
 
 const EDITOR_STYLE = `
@@ -430,6 +478,12 @@ class PowerPilotCardEditor extends HTMLElement {
         <option value="hour"${res === "hour" ? " selected" : ""}>${c.resolutionHour}</option>
         <option value="quarter"${res === "quarter" ? " selected" : ""}>${c.resolutionQuarter}</option>
       </select></label>`);
+    } else if (this.card.cardType === "powerpilot-house-card") {
+      const style = HOUSE_STYLES.includes(cfg.style) ? cfg.style : "";
+      fields.push(`<label>${c.houseStyle}<select data-key="style">
+        <option value=""${!style ? " selected" : ""}>${c.houseStylePage}</option>
+        ${HOUSE_STYLES.map((k) => `<option value="${k}"${style === k ? " selected" : ""}>${c.houseStyles[k]}</option>`).join("")}
+      </select></label>`);
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
@@ -465,12 +519,14 @@ const CARDS = [
   [PowerPilotChargePlanCard, "chargePlan"],
   [PowerPilotEnergyCard, "energy"],
   [PowerPilotPriceCard, "price"],
+  [PowerPilotHouseCard, "house"],
 ];
 const TAGS = {
   "powerpilot-heat-pump-card": "powerpilot-heat-pump-card-editor",
   "powerpilot-charge-plan-card": "powerpilot-charge-plan-card-editor",
   "powerpilot-energy-card": "powerpilot-energy-card-editor",
   "powerpilot-price-card": "powerpilot-price-card-editor",
+  "powerpilot-house-card": "powerpilot-house-card-editor",
 };
 
 const texts = cardText(null);
