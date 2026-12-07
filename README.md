@@ -252,8 +252,16 @@ be Shadow or Control for the plan to do anything. On a dashboard:
 type: button
 entity: button.powerpilot_garage_quick_plan
 name: Charge to 80 % by 10:00
-icon: mdi:car-clock    # a tap presses the button
+icon: mdi:car-clock
+tap_action:            # press the button on a tap (else the card may only open its details)
+  action: call-service
+  service: button.press
+  target:
+    entity_id: button.powerpilot_garage_quick_plan
 ```
+
+The button's state is the time it was last pressed; `unknown` means it
+was never pressed, so a card that leaves it `unknown` does not press it.
 
 ## Grid meter
 
