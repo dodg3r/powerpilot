@@ -5757,7 +5757,12 @@ class PowerPilotPanel extends HTMLElement {
         stats.push([e.fuseWould, tripped ? e.trip : amps(a.fuse_would_a)]);
       }
     } else if (a.fuse_mode === "adjust") {
-      stats.push([e.fuseAllows, tripped && !(Number(a.current_a) > 0) ? e.trip : amps(a.current_a)]);
+      // v0.75.1: what the main fuse leaves this charger (its ceiling,
+      // fuse_would_a), not the current it is set to: a charger that waits
+      // for cheaper hours is set to 0 A while the fuse has room.
+      const ceiling = a.fuse_would_a;
+      const known = ceiling !== null && ceiling !== undefined;
+      stats.push([e.fuseAllows, tripped && !(Number(ceiling) > 0) ? e.trip : known ? amps(ceiling) : "–"]);
     }
     const priority = this._priorityText(t, a);
     if (priority) stats.push([e.priority.title, priority]);
