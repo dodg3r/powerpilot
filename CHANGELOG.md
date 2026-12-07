@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.78.0
+- New dashboard card **PowerPilot house** (`custom:powerpilot-house-card`,
+  SV "PowerPilot huset"): the Overview's house picture with its energy
+  flows (solar, battery, grid, heat pump, EV charger and the other devices),
+  live like the PowerPilot page, with the price heading of the 3D house.
+- The card shows the house picture chosen on the page, or its own:
+  **House picture** in the card's editor (`style: iso / gabled / villa`).
+  It also has the cards' usual title, view and appearance settings.
+- A tap on a device in the picture opens that device's tab on the
+  PowerPilot page. The card only shows; it calls no service.
+
 ## v0.77.0
 - New button per EV charger, **Charge plan for tomorrow**
   (`button.powerpilot_<charger>_quick_plan`, SV "Laddplan till i morgon"),

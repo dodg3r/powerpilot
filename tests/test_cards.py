@@ -57,3 +57,18 @@ def test_simple_and_advanced_view():
     for key in ("simple", "advanced", "lock", "lockNote"):
         assert panel.count(f"      {key}: ") >= 2
     assert 'data-key="view"' in cards and 'this._config.view === "simple"' in cards
+
+
+def test_house_card():
+    """v0.78.0: the Overview's house picture as a card, live like the page,
+    with the house style the page's or its own."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    assert '"powerpilot-house-card"' in cards and '"powerpilot-house-card-editor"' in cards
+    house = cards.split("class PowerPilotHouseCard")[1].split("\nclass ")[0]
+    assert "_wantsLive() { return true; }" in house
+    assert "this._houseCard(" in house
+    assert 'data-key="style"' in cards and 'const HOUSE_STYLES = ["iso", "gabled", "villa"]' in cards
+    # The page and the card read the style through one method.
+    assert "const style = this._houseStyle();" in panel
+    assert "PowerPilot huset" in cards
