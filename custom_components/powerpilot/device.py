@@ -180,7 +180,7 @@ class Device:
         # Control (v0.17.0): what was sent, the target latch, the last round.
         self.memory = ChargerMemory()
         self.latch = TargetLatch()
-        self.quick = QuickPlan()            # the one-tap charge plan (v0.76.0)
+        self.quick = QuickPlan()            # the one-tap charge plan (v0.77.0)
         self.sun = SunInfo()
         self.last_round: datetime | None = None
         self.busy = False                       # Control steps running

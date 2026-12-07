@@ -37,7 +37,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `switch.powerpilot_simple_view_lock`, `switch.py`; the inverter
   profiles, `select.powerpilot_inverter_profile` and the websocket
   `powerpilot/inverter_profiles`, v0.69.0; an EV charger's
-  `button.powerpilot_<slug>_quick_plan`, `button.py`, v0.76.0, which only
+  `button.powerpilot_<slug>_quick_plan`, `button.py`, v0.77.0, which only
   sets the weekly planner's own settings) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
@@ -287,7 +287,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (`charger_priority.py`) and, in Control
   only, sets the current (`number` / `input_number`) and on / off
   (`switch` / `input_boolean`)
-- `button.py` — v0.76.0: per EV charger "Charge plan for tomorrow"
+- `button.py` — v0.77.0: per EV charger "Charge plan for tomorrow"
   (`button.powerpilot_<slug>_quick_plan`, for a dashboard): `hub.quick_charge_plan`
   → `ev_charge.QuickPlan.start` sets tomorrow's (today before 04:00,
   `quick_plan_deadline`) car ready, ready time `quick_time` (select, 10:00)

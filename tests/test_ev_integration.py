@@ -102,7 +102,7 @@ async def _setup(hass, *, fuse=25, phases=False, grid="-8000", devices=None, **e
 
 async def _mock_press(hass):
     """button.press mocked; the button platform is set up first (PowerPilot
-    has buttons since v0.76.0), so its setup does not replace the mock."""
+    has buttons since v0.77.0), so its setup does not replace the mock."""
     assert await async_setup_component(hass, "button", {})
     return async_mock_service(hass, "button", "press")
 

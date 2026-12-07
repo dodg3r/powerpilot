@@ -3,7 +3,7 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
-## v0.76.0
+## v0.77.0
 - New button per EV charger, **Charge plan for tomorrow**
   (`button.powerpilot_<charger>_quick_plan`, SV "Laddplan till i morgon"),
   made to be put on a dashboard. One tap sets tomorrow in the weekly planner
@@ -236,7 +236,7 @@ from these entries (in English).
 ## v0.67.0
 - Battery plan: the hour's lock holds in the last minutes of an hour. With
   a cycle limit the planner moves the battery in 20 level steps (some
-  0.76 kWh on a 15 kWh battery); the minutes left of an hour could not fit
+  0.77 kWh on a 15 kWh battery); the minutes left of an hour could not fit
   a step, so the plan rested and the lock broke (22:59 and 23:57 between
   two charging hours on 2 December 2026). A locked charge the held plan can
   not fit a step for now stands while the battery is not really full

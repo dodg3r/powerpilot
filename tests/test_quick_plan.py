@@ -1,4 +1,4 @@
-"""The one-tap charge plan, "Charge plan for tomorrow" (v0.76.0)."""
+"""The one-tap charge plan, "Charge plan for tomorrow" (v0.77.0)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone

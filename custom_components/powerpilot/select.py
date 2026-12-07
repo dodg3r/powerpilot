@@ -78,7 +78,7 @@ async def async_setup_entry(
             DeviceSelect(hub, entry, device, "profile", "profile", "Charging profile",
                          "mdi:solar-power-variant", list(PROFILES)),
             CarSelect(hub, entry, device),
-            # The one-tap charge plan's ready time (v0.76.0).
+            # The one-tap charge plan's ready time (v0.77.0).
             DeviceSelect(hub, entry, device, "quick_time", "quick_time",
                          "Tomorrow plan ready time", "mdi:clock-check-outline",
                          list(TIME_OPTIONS)),

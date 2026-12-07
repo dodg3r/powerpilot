@@ -141,7 +141,7 @@ class HistoryParts:
     # The inverter profiles and what was learnt from the inverter's own AI
     # (v0.69.0): inverter_learning.InverterLearning.
     inverter: object | None = None
-    # The one-tap charge plan waiting to give a weekday back (v0.76.0):
+    # The one-tap charge plan waiting to give a weekday back (v0.77.0):
     # slug -> ev_charge.QuickPlan.
     quick: dict = field(default_factory=dict)
 

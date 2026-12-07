@@ -110,7 +110,7 @@ EV_SETTINGS = (
                "mdi:lightning-bolt", 6, 32, 1, "A"),
     SettingDef("boost_target", "boost_target", "Force charging target",
                "mdi:battery-arrow-up", 0, 100, 5, "%"),
-    # The one-tap charge plan's target (v0.76.0).
+    # The one-tap charge plan's target (v0.77.0).
     SettingDef("quick_target", "quick_target", "Tomorrow plan target",
                "mdi:battery-charging-80", 0, 100, 5, "%"),
 ) + tuple(

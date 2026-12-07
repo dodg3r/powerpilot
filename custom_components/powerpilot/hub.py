@@ -302,7 +302,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
                 self.refresh()
 
     def quick_charge_plan(self, slug: str) -> None:
-        """The charger's one-tap charge plan (v0.76.0): tomorrow's car ready,
+        """The charger's one-tap charge plan (v0.77.0): tomorrow's car ready,
         ready time and target, given back after its ready time."""
         device = self.device(slug)
         if device is None or not device.is_ev or device.settings is None:

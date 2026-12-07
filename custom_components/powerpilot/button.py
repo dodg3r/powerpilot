@@ -1,4 +1,4 @@
-"""PowerPilot's buttons (v0.76.0).
+"""PowerPilot's buttons (v0.77.0).
 
 Per EV charger "Charge plan for tomorrow": one tap sets tomorrow (today
 before 04:00) to car ready, the plan's ready time (10:00) and target
@@ -30,7 +30,7 @@ async def async_setup_entry(
 
 
 class QuickPlanButton(ButtonEntity):
-    """One tap: a charge plan for tomorrow (v0.76.0)."""
+    """One tap: a charge plan for tomorrow (v0.77.0)."""
 
     _attr_has_entity_name = True
     _attr_should_poll = False

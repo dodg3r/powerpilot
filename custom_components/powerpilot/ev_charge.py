@@ -37,7 +37,7 @@ Brought in from EV Smart Charger:
   at unplug and the Boost schedule are gone. Stop and Force charging are
   never on at once. The setting keys stay ``boost`` / ``boost_amps`` /
   ``boost_target`` so the entity ids and their restored states stay.
-- v0.76.0: a one-tap charge plan (``QuickPlan``, the charger's button
+- v0.77.0: a one-tap charge plan (``QuickPlan``, the charger's button
   "Charge plan for tomorrow"): tomorrow (today before 04:00) gets car ready,
   the quick ready time (10:00) and the quick target (80 %). It is a one-off:
   once its ready time has passed the day's own values come back, each only
@@ -64,7 +64,7 @@ from .solar_surplus import effective_prices
 VOLTAGE = 230.0
 DEFAULT_TARGET_SOC = 80.0
 DEFAULT_READY_TIME = "08:00"
-DEFAULT_QUICK_TIME = "10:00"       # the one-tap charge plan (v0.76.0)
+DEFAULT_QUICK_TIME = "10:00"       # the one-tap charge plan (v0.77.0)
 QUICK_SAME_DAY_BEFORE_HOUR = 4     # a tap before 04:00 plans for the same day
 DEFAULT_NIGHT_AMPS = 16
 DEFAULT_SOLAR_SKIP_KWH = 15.0
@@ -153,7 +153,7 @@ class EvSettings:
     solar_drop_delay: float = DEFAULT_SOLAR_DROP_DELAY_S
     spike_delay: float = DEFAULT_SPIKE_DELAY_S
     import_threshold: float = DEFAULT_IMPORT_THRESHOLD_W
-    # v0.76.0: the one-tap charge plan's ready time and target.
+    # v0.77.0: the one-tap charge plan's ready time and target.
     quick_time: str = DEFAULT_QUICK_TIME
     quick_target: float = DEFAULT_TARGET_SOC
     ready: dict = field(default_factory=lambda: {d: False for d in DAYS})
@@ -367,7 +367,7 @@ def quick_plan_deadline(now: datetime, ready_time: str) -> datetime:
 
 @dataclass
 class QuickPlan:
-    """The one-tap charge plan of one charger (v0.76.0): one weekday's car
+    """The one-tap charge plan of one charger (v0.77.0): one weekday's car
     ready, ready time and target set for one deadline, and the values they
     had before, given back once the deadline has passed."""
 
