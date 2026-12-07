@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.81.0
+- Solar under the house picture (Overview and the house dashboard card,
+  every house style): **Produced today** with a bar against today's
+  forecast ("of 14.2 kWh forecast"), **Forecast tomorrow** and **Total
+  produced**, in larger figures than the old line. Produced today is the
+  solar used at home plus the solar sold today (the energy meters where
+  set, as in the energy statistics). Total produced is the solar devices'
+  energy meter reading, shown only when every solar device has an energy
+  meter picked in Configure → Devices. Summed over the solar devices; each
+  figure only where it exists. The forecast line in the 3D house's heading
+  (v0.76.0) moved here.
+
 ## v0.80.0
 - The charge plan dashboard card can show the chart alone: **Chart only**
   in the card's editor (`chart_only: true`, SV "Bara grafen"). The card
