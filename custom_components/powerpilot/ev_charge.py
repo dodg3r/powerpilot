@@ -37,6 +37,11 @@ Brought in from EV Smart Charger:
   at unplug and the Boost schedule are gone. Stop and Force charging are
   never on at once. The setting keys stay ``boost`` / ``boost_amps`` /
   ``boost_target`` so the entity ids and their restored states stay.
+- v0.77.0: a one-tap charge plan (``QuickPlan``, the charger's button
+  "Charge plan for tomorrow"): tomorrow (today before 04:00) gets car ready,
+  the quick ready time (10:00) and the quick target (80 %). It is a one-off:
+  once its ready time has passed the day's own values come back, each only
+  if nobody changed it in between.
 - In the order of EV Smart Charger: Stop charging > no car plugged in >
   Force charging (its current until its target) > a planned hour (the night current) > solar surplus (charging
   profile "solar_surplus") > idle.
@@ -59,6 +64,8 @@ from .solar_surplus import effective_prices
 VOLTAGE = 230.0
 DEFAULT_TARGET_SOC = 80.0
 DEFAULT_READY_TIME = "08:00"
+DEFAULT_QUICK_TIME = "10:00"       # the one-tap charge plan (v0.77.0)
+QUICK_SAME_DAY_BEFORE_HOUR = 4     # a tap before 04:00 plans for the same day
 DEFAULT_NIGHT_AMPS = 16
 DEFAULT_SOLAR_SKIP_KWH = 15.0
 DEFAULT_PHASES = 3
@@ -146,6 +153,9 @@ class EvSettings:
     solar_drop_delay: float = DEFAULT_SOLAR_DROP_DELAY_S
     spike_delay: float = DEFAULT_SPIKE_DELAY_S
     import_threshold: float = DEFAULT_IMPORT_THRESHOLD_W
+    # v0.77.0: the one-tap charge plan's ready time and target.
+    quick_time: str = DEFAULT_QUICK_TIME
+    quick_target: float = DEFAULT_TARGET_SOC
     ready: dict = field(default_factory=lambda: {d: False for d in DAYS})
     ready_time: dict = field(default_factory=lambda: {d: DEFAULT_READY_TIME for d in DAYS})
     target: dict = field(default_factory=lambda: {d: DEFAULT_TARGET_SOC for d in DAYS})
@@ -184,7 +194,7 @@ class EvSettings:
                 return False
             values[day] = value
             return True
-        if key in ("boost_target",):
+        if key in ("boost_target", "quick_target"):
             value = _clamp(value, 0, 100)
         elif key in ("night_amps", "boost_amps"):
             value = _clamp(value, 1, 80)
@@ -209,6 +219,9 @@ class EvSettings:
                 return False
         elif key == "car":
             value = str(value or "")
+        elif key == "quick_time":
+            if parse_time(value) is None:
+                return False
         elif key != "mode":
             return False
         if getattr(self, key) == value:
@@ -334,6 +347,100 @@ def solar_skip_hours(
         if mid < sunrise and (sunset_before is None or mid >= sunset_before):
             out.add(hour)
     return out
+
+
+def quick_plan_deadline(now: datetime, ready_time: str) -> datetime:
+    """When the one-tap charge plan wants the car ready: ``ready_time``
+    tomorrow, or today when tapped before 04:00 (the night before); never a
+    time already passed."""
+    minutes = parse_time(ready_time)
+    if minutes is None:
+        minutes = parse_time(DEFAULT_QUICK_TIME) or 0
+    day = now.date()
+    if now.hour >= QUICK_SAME_DAY_BEFORE_HOUR:
+        day += timedelta(days=1)
+    deadline = datetime(day.year, day.month, day.day, tzinfo=now.tzinfo) + timedelta(minutes=minutes)
+    if deadline <= now:
+        deadline += timedelta(days=1)
+    return deadline
+
+
+@dataclass
+class QuickPlan:
+    """The one-tap charge plan of one charger (v0.77.0): one weekday's car
+    ready, ready time and target set for one deadline, and the values they
+    had before, given back once the deadline has passed."""
+
+    day: str | None = None
+    deadline: datetime | None = None
+    before: dict = field(default_factory=dict)    # setting key -> earlier value
+    set_to: dict = field(default_factory=dict)    # setting key -> value set
+
+    @property
+    def active(self) -> bool:
+        return self.day is not None and self.deadline is not None
+
+    def start(self, now: datetime, settings: EvSettings) -> list[str]:
+        """Tap: set the day; returns every setting key that changed (an
+        earlier one-off for another day is given back first)."""
+        deadline = quick_plan_deadline(now, settings.quick_time)
+        day = DAYS[deadline.date().weekday()]
+        wanted = {
+            f"ready_{day}": True,
+            f"time_{day}": f"{deadline.hour:02d}:{deadline.minute:02d}",
+            f"target_{day}": float(settings.quick_target),
+        }
+        changed: list[str] = []
+        if self.active and (self.day != day or self.deadline != deadline):
+            changed += self.finish(settings)
+        if not self.active:
+            self.before = {key: settings.get(key) for key in wanted}
+        for key, value in wanted.items():
+            if settings.set(key, value):
+                changed.append(key)
+        self.day, self.deadline = day, deadline
+        self.set_to = {key: settings.get(key) for key in wanted}
+        return list(dict.fromkeys(changed))
+
+    def update(self, now: datetime, settings: EvSettings) -> list[str]:
+        """Each round: once the deadline has passed, give the day back."""
+        if self.active and now >= self.deadline:
+            return self.finish(settings)
+        return []
+
+    def finish(self, settings: EvSettings) -> list[str]:
+        """Give back each value that still is what the tap set."""
+        changed = [
+            key
+            for key, value in self.before.items()
+            if key in self.set_to
+            and settings.get(key) == self.set_to[key]
+            and settings.set(key, value)
+        ]
+        self.day, self.deadline, self.before, self.set_to = None, None, {}, {}
+        return changed
+
+    def dump(self) -> dict | None:
+        if not self.active:
+            return None
+        return {
+            "day": self.day,
+            "deadline": self.deadline.isoformat(),
+            "before": dict(self.before),
+            "set_to": dict(self.set_to),
+        }
+
+    def load(self, data) -> None:
+        if not isinstance(data, dict) or data.get("day") not in DAYS:
+            return
+        try:
+            deadline = datetime.fromisoformat(str(data.get("deadline")))
+        except ValueError:
+            return
+        before, set_to = data.get("before"), data.get("set_to")
+        if isinstance(before, dict) and isinstance(set_to, dict):
+            self.day, self.deadline = data["day"], deadline
+            self.before, self.set_to = dict(before), dict(set_to)
 
 
 @dataclass

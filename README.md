@@ -61,6 +61,7 @@ car, heat).
 | Main mode PowerPilot AI / Manual on the Overview (removed in 0.73); strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 | Inverter's own AI is Read; inverter profiles; learning from the inverter's AI with suggested settings | 0.69 |
 | 3D house on the Overview, a card per EV charger with Force charging, no strategy line on the Overview | 0.72 |
+| One-tap button per EV charger: a charge plan for tomorrow (80 % by 10:00, a one-off) for any dashboard | 0.77 |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
 | Energy statistics: Sankey of where the day's energy came from and went (solar / battery / grid), split per 5 minutes, tap a box to follow it | 0.46 |
 | EV charging details from EV Smart Charger: no repeated commands, frozen OCPP current ignored, 60 s grace for a status blink, a started planned hour kept, a plan without prices at sunset, solar waits for the charger | 0.47 |
@@ -223,6 +224,27 @@ resolution: quarter    # hour / quarter; empty = as on the PowerPilot page
 The price card's 60 / 15 min buttons only change that card.
 The cards only show: settings and controls stay on the PowerPilot page.
 After an update, reload the browser page once to get the new cards.
+
+### One-tap charge plan for tomorrow
+
+Since 0.77 each EV charger has a button **Charge plan for tomorrow**
+(`button.powerpilot_<charger>_quick_plan`, SV "Laddplan till i morgon").
+One tap sets tomorrow in the weekly planner to car ready, ready time 10:00
+and target 80 % (a tap before 04:00 plans for the same morning). It is a
+one-off: once the ready time has passed, the day gets its own values back
+(a value you changed by hand in between is kept), so the weekly planner is
+the same as before. Change the time and target with
+`select.powerpilot_<charger>_quick_time` and
+`number.powerpilot_<charger>_quick_target`. The button's attributes show
+the plan it set (`active`, `ready_by`, `target`). The charger's mode must
+be Shadow or Control for the plan to do anything. On a dashboard:
+
+```yaml
+type: button
+entity: button.powerpilot_garage_quick_plan
+name: Charge to 80 % by 10:00
+icon: mdi:car-clock    # a tap presses the button
+```
 
 ## Grid meter
 
