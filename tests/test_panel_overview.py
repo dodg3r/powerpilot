@@ -111,11 +111,17 @@ def test_no_cheap_words_with_the_price():
     assert '<b class="${this._priceTone(price)}">${current}</b>' in PANEL
 
 
-def test_house_heading_shows_the_solar_forecast():
-    """v0.76.0: today's and tomorrow's solar forecast under the prices."""
-    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
-    assert "this._isoSolar(t)" in body
-    solar = PANEL[PANEL.index("  _isoSolar(t) {"):PANEL.index("  _isoWidth(")]
-    assert '"forecast_today_kwh"' in solar and '"forecast_tomorrow_kwh"' in solar
-    assert 'x.type === "solar"' in solar
-    assert 'solarToday: "Sol i dag"' in PANEL and 'solarTomorrow: "i morgon"' in PANEL
+def test_house_picture_shows_a_solar_strip():
+    """v0.81.0: produced today against the forecast, tomorrow's forecast
+    and the solar meters' total under the picture (was one line in the
+    heading, v0.76.0); every house style."""
+    heading = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _solarStrip(t, a) {")]
+    assert "_isoSolar" not in PANEL and "forecast_today_kwh" not in heading
+    strip = PANEL[PANEL.index("  _solarStrip(t, a) {"):PANEL.index("  _isoWidth(")]
+    assert '"forecast_today_kwh"' in strip and '"forecast_tomorrow_kwh"' in strip
+    assert 'sum("energy_kwh", true)' in strip and 'x.type === "solar"' in strip
+    assert "a.solar_today" in strip and "day.self_use_kwh" in strip and "day.export_kwh" in strip
+    assert 'data-part="solar-strip"' in strip and "sol-bar" in strip
+    assert PANEL.count("${this._solarStrip(t, a)}") == 2
+    assert 'madeToday: "Producerat i dag"' in PANEL and 'total: "Totalt producerat"' in PANEL
+    assert 'madeToday: "Produced today"' in PANEL and 'forecastTomorrow: "Forecast tomorrow"' in PANEL

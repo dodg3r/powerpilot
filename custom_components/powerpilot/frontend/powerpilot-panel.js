@@ -424,6 +424,14 @@ const TEXT = {
     charging: "Charging",
     discharging: "Discharging",
     idle: "Idle",
+    // Solar under the house picture (v0.81.0).
+    solarStrip: {
+      madeToday: "Produced today",
+      forecastToday: "Forecast today",
+      ofForecast: "of {kwh} kWh forecast",
+      forecastTomorrow: "Forecast tomorrow",
+      total: "Total produced",
+    },
     // The 3D house and the charger card on the Overview (v0.72.0).
     iso: {
       title: "The house now",
@@ -446,8 +454,6 @@ const TEXT = {
       targetLabel: "Target",
       needsControl: "Charges only when the charger's mode is Control.",
       sell: "Sell price",
-      solarToday: "Solar today",
-      solarTomorrow: "tomorrow",
       badge: {
         force: "Force charging",
         plan: "Charge plan {when}",
@@ -1078,6 +1084,13 @@ const TEXT = {
     charging: "Laddar",
     discharging: "Laddar ur",
     idle: "Vilar",
+    solarStrip: {
+      madeToday: "Producerat i dag",
+      forecastToday: "Prognos i dag",
+      ofForecast: "av {kwh} kWh prognos",
+      forecastTomorrow: "Prognos i morgon",
+      total: "Totalt producerat",
+    },
     iso: {
       title: "Huset nu",
       waiting: "Väntar",
@@ -1099,8 +1112,6 @@ const TEXT = {
       targetLabel: "Mål",
       needsControl: "Laddar bara när laddboxens läge är Styr.",
       sell: "Säljpris",
-      solarToday: "Sol i dag",
-      solarTomorrow: "i morgon",
       badge: {
         force: "Tvinga laddning",
         plan: "Laddplan {when}",
@@ -2771,6 +2782,7 @@ class PowerPilotPanel extends HTMLElement {
         </svg>
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation" data-part="situation">${situation}</p>
+        ${this._solarStrip(t, a)}
       </div>`;
   }
 
@@ -2804,6 +2816,7 @@ class PowerPilotPanel extends HTMLElement {
         </svg>
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation" data-part="situation">${situation}</p>
+        ${this._solarStrip(t, a)}
       </div>`;
   }
 
@@ -2818,29 +2831,56 @@ class PowerPilotPanel extends HTMLElement {
     // Green when cheap, red when expensive (v0.74.1).
     const tone = this._priceTone(price);
     return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
-      this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}${
-      this._isoSolar(t)}`;
+      this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}`;
   }
 
-  // The solar forecast under the prices (v0.76.0): today's and tomorrow's
-  // kWh, summed over the solar devices; only what the forecasts give.
-  _isoSolar(t) {
-    const sum = (key) => {
+  // Solar under the house picture (v0.81.0, was one line in the 3D
+  // house's heading since v0.76.0): produced today against today's
+  // forecast, tomorrow's forecast and the solar meters' total. Each
+  // figure only where it exists; summed over the solar devices.
+  _solarStrip(t, a) {
+    const solars = this._devices().filter((x) => x.type === "solar");
+    if (!solars.length) return "";
+    const sum = (key, all) => {
       let total = null;
-      for (const d of this._devices().filter((x) => x.type === "solar")) {
+      for (const d of solars) {
         const st = this._hass.states[this._statusId(d)];
         const v = st ? st.attributes[key] : null;
         if (this._hasPrice(v)) total = (total || 0) + Number(v);
+        else if (all) return null;
       }
       return total;
     };
     const today = sum("forecast_today_kwh");
     const tomorrow = sum("forecast_tomorrow_kwh");
-    if (today === null && tomorrow === null) return "";
-    const part = (label, v) => `${label} <b>${this._num(v, 1)}</b>`;
-    const parts = [today === null ? null : part(t.iso.solarToday, today),
-      tomorrow === null ? null : part(t.iso.solarTomorrow, tomorrow)].filter(Boolean);
-    return `<span class="iso-solar"><ha-icon icon="mdi:solar-power-variant" style="color:${DEVICE_COLORS.solar}"></ha-icon>${parts.join(" · ")} kWh</span>`;
+    // The meter's reading needs every solar device to have one.
+    const total = sum("energy_kwh", true);
+    const day = a.solar_today;
+    const made = day && (this._hasPrice(day.self_use_kwh) || this._hasPrice(day.export_kwh))
+      ? Number(day.self_use_kwh || 0) + Number(day.export_kwh || 0) : null;
+    if (made === null && today === null && tomorrow === null && total === null) return "";
+    const s = t.solarStrip;
+    const kwh = (v, digits) => `<b>${this._num(v, digits)}</b> <small>kWh</small>`;
+    const tiles = [];
+    if (made !== null || today !== null) {
+      const share = made !== null && today ? Math.max(0, Math.min(1, made / today)) : null;
+      const sub = today === null ? "" : s.ofForecast.replace("{kwh}", this._num(today, 1));
+      tiles.push(`<div class="sol-tile sol-main">
+          <span class="sol-label"><ha-icon icon="mdi:solar-power-variant" style="color:${DEVICE_COLORS.solar}"></ha-icon>${made !== null ? s.madeToday : s.forecastToday}</span>
+          <span class="sol-value">${kwh(made !== null ? made : today, 1)}</span>
+          ${made !== null && sub ? `<span class="sol-sub">${sub}</span>` : ""}
+          ${share !== null ? `<span class="sol-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></span>` : ""}
+        </div>`);
+    }
+    if (tomorrow !== null) {
+      tiles.push(`<div class="sol-tile"><span class="sol-label">${s.forecastTomorrow}</span>
+          <span class="sol-value">${kwh(tomorrow, 1)}</span></div>`);
+    }
+    if (total !== null) {
+      tiles.push(`<div class="sol-tile"><span class="sol-label">${s.total}</span>
+          <span class="sol-value">${kwh(total, 0)}</span></div>`);
+    }
+    return `<div class="sol-strip" data-part="solar-strip">${tiles.join("")}</div>`;
   }
 
   // Text width in the picture, roughly (no layout pass for SVG text).
@@ -6900,8 +6940,18 @@ const STYLE = `
   .iso-head h2 { margin: 0; }
   .iso-price { font-size: 12px; color: var(--evsc-fg-mid); display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   .iso-price b { color: var(--evsc-fg); }
-  .iso-solar { display: inline-flex; align-items: center; gap: 4px; }
-  .iso-solar ha-icon { --mdc-icon-size: 14px; }
+  /* Solar under the house picture (v0.81.0). */
+  .sol-strip { display: flex; align-items: flex-start; gap: 12px 16px; margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--evsc-stroke); flex-wrap: wrap; }
+  .sol-label ha-icon { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; }
+  .sol-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sol-tile.sol-main { flex-grow: 2; min-width: 150px; }
+  .sol-label { font-size: 12px; color: var(--evsc-fg-mid); white-space: nowrap; }
+  .sol-value b { font-size: 20px; font-weight: 650; color: var(--evsc-fg); font-variant-numeric: tabular-nums; }
+  .sol-value small { font-size: 12px; color: var(--evsc-fg-mid); }
+  .sol-sub { font-size: 12px; color: var(--evsc-fg-mid); }
+  .sol-bar { display: block; height: 5px; border-radius: 3px; background: var(--evsc-stroke); overflow: hidden; margin-top: 3px; }
+  .sol-bar i { display: block; height: 100%; border-radius: 3px; background: #f5a623; }
   .iso-price b.p-cheap, .price-now b.p-cheap { color: var(--pp-green); }
   .iso-price b.p-dear, .price-now b.p-dear { color: var(--evsc-sys-red); }
   .scene.iso { max-height: 520px; margin: 4px auto 0; }
