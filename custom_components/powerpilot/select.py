@@ -20,7 +20,7 @@ from .const import (
     DOMAIN,
     EV_MODES_OFFERED,
     HP_MODES_OFFERED,
-    HOUSE_STYLE_ISO,
+    HOUSE_STYLE_NEON,
     HOUSE_STYLES,
     PRICE_RESOLUTION_HOUR,
     PRICE_RESOLUTIONS,
@@ -115,7 +115,7 @@ class HouseStyleSelect(SelectEntity, RestoreEntity):
     _attr_icon = "mdi:home-variant-outline"
     _attr_options = list(HOUSE_STYLES)
     _key = "house_style"
-    _default = HOUSE_STYLE_ISO
+    _default = HOUSE_STYLE_NEON
 
     def __init__(self, entry: ConfigEntry) -> None:
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"

@@ -41,7 +41,7 @@ const HOUSE = "sensor.powerpilot_house";
 const PRICE = "sensor.powerpilot_price";
 const PLAN = "sensor.powerpilot_battery_plan";
 const RESOLUTION = "select.powerpilot_price_resolution";
-const HOUSE_STYLES = ["iso", "gabled", "villa"];
+const HOUSE_STYLES = ["neon", "iso", "gabled", "villa"];
 
 const CARD_TEXT = {
   en: {
@@ -52,7 +52,7 @@ const CARD_TEXT = {
     house: { name: "PowerPilot house", description: "The house with its energy flows live (solar, battery, grid, heat pump, EV charger), as on the PowerPilot page's Overview." },
     houseStyle: "House picture",
     houseStylePage: "As on the PowerPilot page",
-    houseStyles: { iso: "3D house", gabled: "Gabled house", villa: "Villa" },
+    houseStyles: { neon: "Neon glass", iso: "3D house", gabled: "Gabled house", villa: "Villa" },
     showPlan: "Show the battery plan in the chart",
     chartOnly: "Chart only (no details under it)",
     resolution: "Prices shown at first",
@@ -86,7 +86,7 @@ const CARD_TEXT = {
     house: { name: "PowerPilot huset", description: "Huset med energiflödena live (sol, batteri, nät, värmepump, elbilsladdare), som på PowerPilot-sidans Översikt." },
     houseStyle: "Husbild",
     houseStylePage: "Som på PowerPilot-sidan",
-    houseStyles: { iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
+    houseStyles: { neon: "Neonglas", iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
     showPlan: "Visa batteriets plan i grafen",
     chartOnly: "Bara grafen (inga detaljer under)",
     resolution: "Priser som visas först",

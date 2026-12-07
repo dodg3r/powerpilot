@@ -61,6 +61,7 @@ car, heat).
 | Main mode PowerPilot AI / Manual on the Overview (removed in 0.73); strategy "Inverter's own AI"; strategy on the Settings tab | 0.44 |
 | Inverter's own AI is Read; inverter profiles; learning from the inverter's AI with suggested settings | 0.69 |
 | 3D house on the Overview, a card per EV charger with Force charging, no strategy line on the Overview | 0.72 |
+| Neon glass house picture (default): glass house, sleek car, flows of light to a core in the house | 0.82 |
 | One-tap switch per EV charger: a charge plan for tomorrow (80 % by 10:00, a one-off) for any dashboard | 0.77 (a button), 0.79 (a switch) |
 | Explanations behind an (i) per card; Plan against outcome rebuilt (amounts, weekdays, Saved / Cost, outcome against plan) | 0.45 |
 | Energy statistics: Sankey of where the day's energy came from and went (solar / battery / grid), split per 5 minutes, tap a box to follow it | 0.46 |
@@ -109,7 +110,12 @@ PowerPilot adds its own page to the sidebar:
   house with a label at each part (grid, solar, battery level, heat pump
   Off / On / Eco, house) and the charger's session in the picture (status,
   power, the car's level, charged today and its cost, the next planned
-  charge). Under the house each EV charger has its own card: status, power,
+  charge). Since 0.82 the default is **Neon glass**: the 3D house's parts
+  as a glass house on a lit floor in the dark, a sleek car at the charger,
+  the battery's level in eight lights, and flows that run as light along
+  the floor to a core inside the house (a glow, a core line, running light
+  and glowing dots; more and faster with more power). The 3D house, the
+  gabled house and the villa stay as choices. Under the house each EV charger has its own card: status, power,
   the car's level against its target, charged today (kWh and money at the
   buy price), the next planned charge and Force charging with its current
   and target.

@@ -68,7 +68,7 @@ def test_house_card():
     house = cards.split("class PowerPilotHouseCard")[1].split("\nclass ")[0]
     assert "_wantsLive() { return true; }" in house
     assert "this._houseCard(" in house
-    assert 'data-key="style"' in cards and 'const HOUSE_STYLES = ["iso", "gabled", "villa"]' in cards
+    assert 'data-key="style"' in cards and 'const HOUSE_STYLES = ["neon", "iso", "gabled", "villa"]' in cards
     # The page and the card read the style through one method.
     assert "const style = this._houseStyle();" in panel
     assert "PowerPilot huset" in cards
