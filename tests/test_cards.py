@@ -72,3 +72,10 @@ def test_house_card():
     # The page and the card read the style through one method.
     assert "const style = this._houseStyle();" in panel
     assert "PowerPilot huset" in cards
+
+
+def test_charge_plan_action_line_is_short():
+    """v0.78.0: "Laddare av" instead of "Ställer in laddaren på av"."""
+    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    assert 'sets: "Laddare {a}",' in panel and 'sets: "Charger {a}",' in panel
+    assert "Ställer in laddaren" not in panel

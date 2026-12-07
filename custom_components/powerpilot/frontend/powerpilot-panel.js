@@ -679,8 +679,8 @@ const TEXT = {
       plugInPlan: "Charges from {at} once the car is plugged in",
       control: { switch: "switch", buttons: "start / stop buttons" },
       legendCheap: "Cheapest hours",
-      wouldSet: "Would set the charger to {a}",
-      sets: "Sets the charger to {a}",
+      wouldSet: "Would be: charger {a}",
+      sets: "Charger {a}",
       off: "off",
       carLevel: "Car level",
       needed: "Energy needed",
@@ -1331,8 +1331,8 @@ const TEXT = {
       plugInPlan: "Laddar från {at} när bilen kopplas in",
       control: { switch: "brytare", buttons: "start-/stoppknappar" },
       legendCheap: "Billigaste timmarna",
-      wouldSet: "Skulle ställa in laddaren på {a}",
-      sets: "Ställer in laddaren på {a}",
+      wouldSet: "Skulle bli: laddare {a}",
+      sets: "Laddare {a}",
       off: "av",
       carLevel: "Bilens nivå",
       needed: "Energi som behövs",
@@ -5742,6 +5742,7 @@ class PowerPilotPanel extends HTMLElement {
     const now = e.states[st.state] || e.states.idle;
     const reason = e.reasons[a.reason] || "";
     const amps = (v) => `${this._num(Number(v) || 0, 0)} A`;
+    // Short (v0.78.0): "Charger off" / "Charger 10 A".
     const action = Number(a.current_a) > 0
       ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
       : (control ? e.sets : e.wouldSet).replace("{a}", e.off);

@@ -13,6 +13,9 @@ from these entries (in English).
   It also has the cards' usual title, view and appearance settings.
 - A tap on a device in the picture opens that device's tab on the
   PowerPilot page. The card only shows; it calls no service.
+- The charge plan's action line is short: "Charger off" / "Charger 10 A"
+  (SV "Laddare av" / "Laddare 10 A"), was "Sets the charger to off"; in
+  Shadow "Would be: charger off".
 
 ## v0.77.0
 - New button per EV charger, **Charge plan for tomorrow**
