@@ -114,8 +114,16 @@ def _remove_old_ev_entities(
         if d.type == DEVICE_TYPE_HEAT_PUMP
         for key in _OLD_HEAT_PUMP_KEYS
     } | {f"{entry.entry_id}_{key}" for key in _OLD_KEYS}
+    # The one-tap charge plan was a button in v0.77.0, a switch since v0.79.0.
+    old_buttons = {
+        f"{entry.entry_id}_{d.slug}_quick_plan"
+        for d in hub.devices
+        if d.type == DEVICE_TYPE_EV_CHARGER
+    }
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.unique_id in old:
+        if entity.unique_id in old or (
+            entity.domain == "button" and entity.unique_id in old_buttons
+        ):
             registry.async_remove(entity.entity_id)
 
 
