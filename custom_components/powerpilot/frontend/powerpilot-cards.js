@@ -11,6 +11,7 @@
  *
  * - powerpilot-heat-pump-card: a heat pump's schedule with its price chart
  * - powerpilot-charge-plan-card: an EV charger's charge plan with its chart
+ *   (chart_only, v0.80.0: the chart alone, its readout and legend)
  * - powerpilot-energy-card: the energy statistics (where the energy went)
  * - powerpilot-price-card: the price chart only (v0.65.1), with the battery
  *   plan or prices alone, 60 / 15 min (the card's own choice: a tap does
@@ -53,6 +54,7 @@ const CARD_TEXT = {
     houseStylePage: "As on the PowerPilot page",
     houseStyles: { iso: "3D house", gabled: "Gabled house", villa: "Villa" },
     showPlan: "Show the battery plan in the chart",
+    chartOnly: "Chart only (no details under it)",
     resolution: "Prices shown at first",
     resolutionPage: "As on the PowerPilot page",
     resolutionHour: "60 min",
@@ -86,6 +88,7 @@ const CARD_TEXT = {
     houseStylePage: "Som på PowerPilot-sidan",
     houseStyles: { iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
     showPlan: "Visa batteriets plan i grafen",
+    chartOnly: "Bara grafen (inga detaljer under)",
     resolution: "Priser som visas först",
     resolutionPage: "Som på PowerPilot-sidan",
     resolutionHour: "60 min",
@@ -307,7 +310,8 @@ class PowerPilotHeatPumpCard extends PowerPilotCardBase {
 class PowerPilotChargePlanCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-charge-plan-card"; }
   static get deviceType() { return "ev_charger"; }
-  _cardBody(t, device) { return this._evPlanCard(t, device); }
+  // chart_only (v0.80.0): the chart alone, like the price card.
+  _cardBody(t, device) { return this._evPlanCard(t, device, this._config.chart_only === true); }
   _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE]; }
 }
 
@@ -470,6 +474,9 @@ class PowerPilotCardEditor extends HTMLElement {
         <option value="all"${cfg.range !== "today" ? " selected" : ""}>${c.rangeAll}</option>
         <option value="today"${cfg.range === "today" ? " selected" : ""}>${c.rangeToday}</option>
       </select></label>`);
+      if (this.card.cardType === "powerpilot-charge-plan-card") {
+        fields.push(`<label class="check"><input type="checkbox" data-key="chart_only"${cfg.chart_only === true ? " checked" : ""}>${c.chartOnly}</label>`);
+      }
     } else if (this.card.cardType === "powerpilot-price-card") {
       fields.push(`<label class="check"><input type="checkbox" data-key="show_plan"${cfg.show_plan !== false ? " checked" : ""}>${c.showPlan}</label>`);
       const res = cfg.resolution || "";
