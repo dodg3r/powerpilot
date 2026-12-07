@@ -301,14 +301,18 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             if device.settings.set(key, value):
                 self.refresh()
 
-    def quick_charge_plan(self, slug: str) -> None:
-        """The charger's one-tap charge plan (v0.77.0): tomorrow's car ready,
-        ready time and target, given back after its ready time."""
+    def quick_charge_plan(self, slug: str, on: bool = True) -> None:
+        """The charger's one-tap charge plan (v0.77.0, a switch since
+        v0.79.0): on sets tomorrow's car ready, ready time and target, given
+        back after its ready time; off gives them back at once."""
         device = self.device(slug)
         if device is None or not device.is_ev or device.settings is None:
             return
-        changed = device.quick.start(dt_util.now(), device.settings)
-        _LOGGER.info("EV %s: one-tap charge plan for %s %s (%s)", slug,
+        if on:
+            changed = device.quick.start(dt_util.now(), device.settings)
+        else:
+            changed = device.quick.finish(device.settings)
+        _LOGGER.info("EV %s: one-tap charge plan %s %s %s (%s)", slug, "on" if on else "off",
                      device.quick.day, device.quick.deadline, ", ".join(changed) or "no change")
         self._store.async_delay_save(self._history_data, 1)
         self.refresh()

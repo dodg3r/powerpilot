@@ -1,9 +1,11 @@
-"""The one-tap charge plan, "Charge plan for tomorrow" (v0.77.0)."""
+"""The one-tap charge plan, "Charge plan for tomorrow" (v0.77.0; a switch
+since v0.79.0)."""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from custom_components.powerpilot.const import (
@@ -118,7 +120,7 @@ def test_kept_over_a_restart():
     assert dump(HistoryParts(hourly_load=HourlyLoad(), days={}, quick={"g": QuickPlan()}))["quick"] == {}
 
 
-async def test_button_on_the_charger(hass):
+async def _setup(hass, entry_id=None):
     hass.states.async_set("sensor.grid", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
     hass.states.async_set("sensor.volvo_soc", "40")
@@ -139,19 +141,48 @@ async def test_button_on_the_charger(hass):
     }
     entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data=data)
     entry.add_to_hass(hass)
+    return entry
+
+
+async def _switch(hass, entity_id, on):
+    await hass.services.async_call(
+        "switch", "turn_on" if on else "turn_off", {"entity_id": entity_id}, blocking=True
+    )
+    await hass.async_block_till_done()
+
+
+async def test_switch_on_and_off(hass):
+    entry = await _setup(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
-    button = "button.powerpilot_garage_quick_plan"
-    assert hass.states.get(button).attributes["active"] is False
+    quick = "switch.powerpilot_garage_quick_plan"
+    assert hass.states.get(quick).state == "off"
     assert hass.states.get("select.powerpilot_garage_quick_time").state == "10:00"
     assert float(hass.states.get("number.powerpilot_garage_quick_target").state) == 80
-    await hass.services.async_call("button", "press", {"entity_id": button}, blocking=True)
-    await hass.async_block_till_done()
+    await _switch(hass, quick, True)
     deadline = quick_plan_deadline(dt_util.now(), "10:00")
     day = deadline.strftime("%A").lower()
     assert hass.states.get(f"switch.powerpilot_garage_{day}_ready").state == "on"
     assert hass.states.get(f"select.powerpilot_garage_{day}_ready_time").state == "10:00"
-    state = hass.states.get(button)
-    assert state.attributes["active"] is True
+    state = hass.states.get(quick)
+    assert state.state == "on"
     assert state.attributes["ready_by"] == deadline.isoformat()
     assert state.attributes["target"] == 80
+    # Off gives the day back at once.
+    await _switch(hass, quick, False)
+    assert hass.states.get(quick).state == "off"
+    assert hass.states.get(f"switch.powerpilot_garage_{day}_ready").state == "off"
+    assert hass.states.get(f"select.powerpilot_garage_{day}_ready_time").state == "08:00"
+
+
+async def test_old_button_is_removed(hass):
+    entry = await _setup(hass)
+    registry = er.async_get(hass)
+    registry.async_get_or_create(
+        "button", DOMAIN, f"{entry.entry_id}_garage_quick_plan",
+        config_entry=entry, suggested_object_id="powerpilot_garage_quick_plan",
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert registry.async_get_entity_id("button", DOMAIN, f"{entry.entry_id}_garage_quick_plan") is None
+    assert registry.async_get_entity_id("switch", DOMAIN, f"{entry.entry_id}_garage_quick_plan")

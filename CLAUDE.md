@@ -37,8 +37,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `switch.powerpilot_simple_view_lock`, `switch.py`; the inverter
   profiles, `select.powerpilot_inverter_profile` and the websocket
   `powerpilot/inverter_profiles`, v0.69.0; an EV charger's
-  `button.powerpilot_<slug>_quick_plan`, `button.py`, v0.77.0, which only
-  sets the weekly planner's own settings) are not
+  `switch.powerpilot_<slug>_quick_plan`, `switch.py`, v0.79.0 (a button in
+  v0.77.0), which only sets the weekly planner's own settings) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -287,14 +287,16 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (`charger_priority.py`) and, in Control
   only, sets the current (`number` / `input_number`) and on / off
   (`switch` / `input_boolean`)
-- `button.py` — v0.77.0: per EV charger "Charge plan for tomorrow"
-  (`button.powerpilot_<slug>_quick_plan`, for a dashboard): `hub.quick_charge_plan`
-  → `ev_charge.QuickPlan.start` sets tomorrow's (today before 04:00,
+- The one-tap charge plan — v0.77.0 (a button), v0.79.0 a switch per EV
+  charger "Charge plan for tomorrow" (`switch.powerpilot_<slug>_quick_plan`,
+  `switch.QuickPlanSwitch`, for a dashboard; the old button's registry entry
+  is removed in `__init__._remove_old_ev_entities`): on →
+  `hub.quick_charge_plan` → `ev_charge.QuickPlan.start` sets tomorrow's (today before 04:00,
   `quick_plan_deadline`) car ready, ready time `quick_time` (select, 10:00)
   and target `quick_target` (number, 80 %); `Device.update_ev` gives the
   day back after the ready time (`QuickPlan.update`, only values still as
-  set), kept in the history store (`quick`). Tests `tests/test_quick_plan.py`;
-  tests that mock `button.press` set up the button component first
+  set; off → `QuickPlan.finish` at once), kept in the history store
+  (`quick`). Tests `tests/test_quick_plan.py`
 - `charger_priority.py` — pure: which charger gives way first
   when the fuse runs short. `rank_chargers` (Force charging and High, then
   Auto by time left to the ready time, then Normal; Read chargers

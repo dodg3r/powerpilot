@@ -78,6 +78,9 @@ async def async_setup_entry(
             switch = DeviceSwitch(hub, entry, device, key, key, name, icon)
             switch._attr_entity_category = None    # controls, not settings
             entities.append(switch)
+        # The one-tap charge plan for tomorrow (v0.77.0 a button, v0.79.0
+        # a switch: on sets it, off gives the day back).
+        entities.append(QuickPlanSwitch(hub, entry, device))
         for day, name in DAY_NAMES.items():
             entities.append(
                 DeviceSwitch(hub, entry, device, f"{day}_ready", f"ready_{day}",
@@ -85,6 +88,65 @@ async def async_setup_entry(
             )
     localize_entities(entities, hass.config.language)
     async_add_entities(entities)
+
+
+class QuickPlanSwitch(SwitchEntity):
+    """"Charge plan for tomorrow" (v0.79.0): on = tomorrow (today before
+    04:00) gets car ready, the plan's ready time and target as a one-off
+    (``ev_charge.QuickPlan``); it turns itself off once the ready time has
+    passed and the day has its own values back. Off gives them back at
+    once. Only PowerPilot's own settings change; the state lives in the
+    history store, so it is not restored here."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_icon = "mdi:car-clock"
+    _attr_name = "Charge plan for tomorrow"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
+        self.hub = hub
+        self.device = device
+        self._attr_unique_id = f"{entry.entry_id}_{device.slug}_quick_plan"
+        self.entity_id = f"switch.{DOMAIN}_{device.slug}_quick_plan"
+        self._attr_device_info = device.device_info(entry.entry_id)
+        self._shown: tuple | None = None
+
+    @property
+    def is_on(self) -> bool:
+        return self.device.quick.active
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        quick = self.device.quick
+        settings = self.device.settings
+        return {
+            "ready_by": quick.deadline.isoformat() if quick.deadline else None,
+            "target": quick.set_to.get(f"target_{quick.day}") if quick.active else None,
+            "ready_time": settings.quick_time if settings else None,
+            "plan_target": settings.quick_target if settings else None,
+        }
+
+    def _view(self) -> tuple:
+        return self.is_on, tuple(sorted(self.extra_state_attributes.items()))
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hub.add_listener(self._hub_updated))
+        self._shown = self._view()
+
+    def _hub_updated(self) -> None:
+        view = self._view()
+        if view != self._shown:
+            self._shown = view
+            self.async_write_ha_state()
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.hub.quick_charge_plan(self.device.slug, True)
+        self._hub_updated()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.hub.quick_charge_plan(self.device.slug, False)
+        self._hub_updated()
 
 
 class DeviceSwitch(DeviceSettingEntity, SwitchEntity):

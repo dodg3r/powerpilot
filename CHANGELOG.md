@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.79.0
+- "Charge plan for tomorrow" is a switch instead of a button
+  (`switch.powerpilot_<charger>_quick_plan`), so it can be turned both on
+  and off from a dashboard. On sets tomorrow's car ready, ready time and
+  target as before; off gives the day its own values back at once (a value
+  changed by hand in between is kept). The switch turns itself off once the
+  ready time has passed. Its attributes are `ready_by` and `target`.
+- The old button `button.powerpilot_<charger>_quick_plan` is removed from
+  Home Assistant at start; a dashboard card that used it needs the switch.
+- README: the dashboard example uses the switch with `tap_action: toggle`.
+
 ## v0.78.0
 - New dashboard card **PowerPilot house** (`custom:powerpilot-house-card`,
   SV "PowerPilot huset"): the Overview's house picture with its energy

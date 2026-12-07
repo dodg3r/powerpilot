@@ -37,11 +37,12 @@ Brought in from EV Smart Charger:
   at unplug and the Boost schedule are gone. Stop and Force charging are
   never on at once. The setting keys stay ``boost`` / ``boost_amps`` /
   ``boost_target`` so the entity ids and their restored states stay.
-- v0.77.0: a one-tap charge plan (``QuickPlan``, the charger's button
-  "Charge plan for tomorrow"): tomorrow (today before 04:00) gets car ready,
+- v0.77.0: a one-tap charge plan (``QuickPlan``, the charger's switch
+  "Charge plan for tomorrow", a button until v0.79.0): tomorrow (today before 04:00) gets car ready,
   the quick ready time (10:00) and the quick target (80 %). It is a one-off:
   once its ready time has passed the day's own values come back, each only
-  if nobody changed it in between.
+  if nobody changed it in between. Turned off earlier, they come back at
+  once.
 - In the order of EV Smart Charger: Stop charging > no car plugged in >
   Force charging (its current until its target) > a planned hour (the night current) > solar surplus (charging
   profile "solar_surplus") > idle.
