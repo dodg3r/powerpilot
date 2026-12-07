@@ -50,6 +50,7 @@ from .ev_charge import (
     ConnectGrace,
     PROFILE_MANUAL,
     SunInfo,
+    QuickPlan,
     TargetLatch,
     apply_ceiling,
     passed_ready_days,
@@ -179,6 +180,7 @@ class Device:
         # Control (v0.17.0): what was sent, the target latch, the last round.
         self.memory = ChargerMemory()
         self.latch = TargetLatch()
+        self.quick = QuickPlan()            # the one-tap charge plan (v0.76.0)
         self.sun = SunInfo()
         self.last_round: datetime | None = None
         self.busy = False                       # Control steps running
@@ -339,7 +341,7 @@ class Device:
         (passed car-ready days, a finished Boost) for their entities."""
         if not self.is_ev:
             return []
-        changed: list[str] = []
+        changed: list[str] = self.quick.update(now, self.settings)
         if not self.settings.keep_weekly:
             for day in passed_ready_days(self.last_round, now, self.settings):
                 if self.settings.set(f"ready_{day}", False):

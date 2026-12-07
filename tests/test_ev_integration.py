@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_mock_service
 
 from custom_components.powerpilot.const import (
@@ -97,6 +98,13 @@ async def _setup(hass, *, fuse=25, phases=False, grid="-8000", devices=None, **e
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     return entry
+
+
+async def _mock_press(hass):
+    """button.press mocked; the button platform is set up first (PowerPilot
+    has buttons since v0.76.0), so its setup does not replace the mock."""
+    assert await async_setup_component(hass, "button", {})
+    return async_mock_service(hass, "button", "press")
 
 
 async def _select(hass, entity_id, option):
@@ -206,7 +214,7 @@ async def test_control_sets_the_charger(hass, clock):
 
 
 async def test_control_presses_buttons(hass, clock):
-    press = async_mock_service(hass, "button", "press")
+    press = await _mock_press(hass)
     async_mock_service(hass, "input_number", "set_value")
     hass.states.async_set("button.ev_start", "unknown")
     hass.states.async_set("button.ev_stop", "unknown")
@@ -674,7 +682,7 @@ async def _button_charger(hass):
 async def test_buttons_pressed_three_times_then_notice(hass, clock):
     """v0.63.0: a start the charger never confirms is pressed three times,
     3 min apart, then a notice and no more presses."""
-    press = async_mock_service(hass, "button", "press")
+    press = await _mock_press(hass)
     async_mock_service(hass, "input_number", "set_value")
     entry = await _button_charger(hass)
     await _select(hass, MODE, "control")
@@ -696,6 +704,7 @@ async def test_rejected_start_is_not_pressed_again(hass, clock):
         calls.append(call)
         raise HomeAssistantError("A transaction is already active")
 
+    assert await async_setup_component(hass, "button", {})
     hass.services.async_register("button", "press", _press)
     async_mock_service(hass, "input_number", "set_value")
     entry = await _button_charger(hass)

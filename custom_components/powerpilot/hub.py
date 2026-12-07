@@ -301,6 +301,18 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             if device.settings.set(key, value):
                 self.refresh()
 
+    def quick_charge_plan(self, slug: str) -> None:
+        """The charger's one-tap charge plan (v0.76.0): tomorrow's car ready,
+        ready time and target, given back after its ready time."""
+        device = self.device(slug)
+        if device is None or not device.is_ev or device.settings is None:
+            return
+        changed = device.quick.start(dt_util.now(), device.settings)
+        _LOGGER.info("EV %s: one-tap charge plan for %s %s (%s)", slug,
+                     device.quick.day, device.quick.deadline, ", ".join(changed) or "no change")
+        self._store.async_delay_save(self._history_data, 1)
+        self.refresh()
+
     @property
     def heat_pump_snapshot(self) -> HeatPumpSnapshot | None:
         """The first heat pump's reading (the house view draws it)."""
@@ -1003,6 +1015,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             eco={d.slug: d.eco_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             power={d.slug: d.power_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             latches={d.slug: d.latch for d in self.ev_chargers},
+            quick={d.slug: d.quick for d in self.ev_chargers},
             notices=self.recent_notices,
             meters=self.grid_meters,
             energy_meters=self.energy_meters,

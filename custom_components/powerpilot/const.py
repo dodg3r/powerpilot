@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.75.0"
+VERSION = "0.76.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
-PLATFORMS = ["sensor", "number", "select", "switch"]
+PLATFORMS = ["sensor", "number", "select", "switch", "button"]
 
 # Sidebar panel (v0.2.0).
 PANEL_URL_PATH = "powerpilot"

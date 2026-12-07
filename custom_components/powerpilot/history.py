@@ -141,6 +141,9 @@ class HistoryParts:
     # The inverter profiles and what was learnt from the inverter's own AI
     # (v0.69.0): inverter_learning.InverterLearning.
     inverter: object | None = None
+    # The one-tap charge plan waiting to give a weekday back (v0.76.0):
+    # slug -> ev_charge.QuickPlan.
+    quick: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -154,6 +157,7 @@ def dump(parts: HistoryParts) -> dict:
         "eco": {k: v.as_dict() for k, v in parts.eco.items() if v.claimed},
         "power": {k: v.as_dict() for k, v in parts.power.items() if v.claimed},
         "energy_meters": {k: d for k, d in ((k, v.dump()) for k, v in parts.energy_meters.items()) if d},
+        "quick": {k: d for k, d in ((k, v.dump()) for k, v in parts.quick.items()) if d},
         **({"inverter": parts.inverter.dump()} if parts.inverter is not None else {}),
     }
 
@@ -179,6 +183,8 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         control.restore((data.get("eco") or {}).get(slug))
     for slug, control in parts.power.items():
         control.restore((data.get("power") or {}).get(slug))
+    for slug, quick in parts.quick.items():
+        quick.load((data.get("quick") or {}).get(slug))
     if parts.inverter is not None and data.get("inverter"):
         parts.inverter.load(data.get("inverter"))
     if "hourly_load" in data:
