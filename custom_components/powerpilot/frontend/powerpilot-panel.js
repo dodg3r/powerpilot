@@ -322,7 +322,7 @@ const TEXT = {
       phoneOff: "Not sent to the phones: turned off for this kind.",
     },
     houseStyleTitle: "House picture",
-    houseStyles: { iso: "3D house", gabled: "Gabled house", villa: "Villa" },
+    houseStyles: { neon: "Neon glass", iso: "3D house", gabled: "Gabled house", villa: "Villa" },
     houseStyleNote: "The house drawn on the Overview. Villa: a low house with a hipped roof, a basement floor and an outdoor stair, with snow from November to March.",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
@@ -984,7 +984,7 @@ const TEXT = {
       phoneOff: "Inte skickad till mobilen: avstängd för det här slaget.",
     },
     houseStyleTitle: "Husbild",
-    houseStyles: { iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
+    houseStyles: { neon: "Neonglas", iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
     houseStyleNote: "Huset som ritas på fliken Översikt. Villa: ett lågt hus med valmat tak, källarplan och yttertrappa, med snö från november till mars.",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, elbilsladdare med mera under Konfigurera → Enheter.",
@@ -1550,6 +1550,23 @@ HOUSE_LAYOUTS.iso = {
     grid: [78, 130], solar: [250, 70], battery: [292, 124], pump: [290, 236],
     house: [206, 300], ev: [8, 282],
   },
+};
+// Neon glass (v0.82.0, default): the 3D house's places drawn as a glass
+// house on a lit floor; the flows run along the floor to a core inside
+// the house (NEON_HUB), so they show through the glass.
+const NEON_HUB = [4.5, 3.0, 0];
+HOUSE_LAYOUTS.neon = {
+  iso: true,
+  neon: true,
+  width: ISO.W,
+  paths: {
+    grid: isoPath([ISO_PYLON[0], ISO_PYLON[1], 4.9], [ISO_PYLON[0], ISO_PYLON[1], 0], [1.2, ISO_PYLON[1], 0], [1.2, 3.0, 0], NEON_HUB),
+    solar: isoPath([4.5, 4.1, 3.85], [4.5, 4.1, 0], NEON_HUB),
+    battery: isoPath([7.75, 2.4, 0], [7.75, 2.7, 0], [4.5, 2.7, 0], NEON_HUB),
+    pump: isoPath([7.35, 3.85, 0], [5.2, 3.85, 0], [5.2, 3.0, 0], NEON_HUB),
+    ev: isoPath([1.5, 7.95, 0.7], [1.3, 6.2, 0], [2.6, 5.05, 0.8], [2.6, 5.0, 0], [2.6, 3.0, 0], NEON_HUB),
+  },
+  labels: HOUSE_LAYOUTS.iso.labels,
 };
 // The charger's status on the Overview (v0.72.0): its colour.
 const CHARGER_TONES = { charging: "#00d35a", waiting: "#ffb547", complete: "#58a6ff" };
@@ -2634,6 +2651,11 @@ class PowerPilotPanel extends HTMLElement {
       const active = dir !== 0;
       const kw = Math.round((Math.abs(watts) / 1000) * 2) / 2;
       const dur = Math.max(0.9, Math.round((3.2 - 0.45 * kw) * 10) / 10);
+      if (L.neon) {
+        const html = this._neonFlow(path, color, kw, dir, still, dur);
+        flows.push(`<g data-part="flow-${key}" data-sig="${this._esc(`${key}|${color}|${dir}|${active && !still ? dur : 0}|${kw}`)}">${html}</g>`);
+        return;
+      }
       let html = `<path class="sc-track${active ? "" : " idle"}" d="${path}"
         stroke="${active ? color : COLORS.idle}"/>`;
       if (active && !still) {
@@ -2790,7 +2812,7 @@ class PowerPilotPanel extends HTMLElement {
   // pick its own, v0.78.0).
   _houseStyle() {
     const styleState = this._hass.states[HOUSE_STYLE];
-    return (styleState && styleState.state) || "iso";
+    return (styleState && styleState.state) || "neon";
   }
 
   // The 3D house's card (v0.72.0): a heading with the price now, the
@@ -2803,14 +2825,15 @@ class PowerPilotPanel extends HTMLElement {
         <span>${this._esc(d.name)}</span><b data-part="chip-${this._esc(d.slug)}">${this._power(d.power_w)}</b>
       </button>`).join("");
     const dark = this._dark();
-    const artSig = `${style}|${dark ? 1 : 0}|${["solar", "sunny", "battery", "pump", "running", "eco", "charger", "charging", "car", "lit", "evColor"].map((k) => s[k]).join(",")}|${s.soc === null || s.soc === undefined ? "-" : Math.round(s.soc / 20)}`;
+    const neon = !!(HOUSE_LAYOUTS[style] || {}).neon;
+    const artSig = `${style}|${dark ? 1 : 0}|${["solar", "sunny", "battery", "pump", "running", "eco", "charger", "charging", "car", "lit", "evColor", "still"].map((k) => s[k]).join(",")}|${s.soc === null || s.soc === undefined ? "-" : Math.round(s.soc / (neon ? 12.5 : 20))}`;
     const parts = ["solar", "battery", "pump", "charger"].filter((k) => s[k]).join("-");
     return `
-      <div class="card iso-card" data-live-card="house">
+      <div class="card iso-card${neon ? " neon-card" : ""}" data-live-card="house">
         <div class="iso-head"><h2>${t.iso.title}</h2><span class="iso-price" data-part="iso-price">${this._isoPrice(t)}</span></div>
         <svg class="scene iso" viewBox="0 ${ISO.TOP} ${ISO.W} ${ISO.H - ISO.TOP}" role="img" aria-label="${this._esc(situation || t.house)}">
           <g data-part="frame-iso-${parts}"></g>
-          <g data-part="art" data-sig="${this._esc(artSig)}">${this._isoArt(s, dark)}</g>
+          <g data-part="art" data-sig="${this._esc(artSig)}">${neon ? this._neonArt(s) : this._isoArt(s, dark)}</g>
           ${flows.join("")}
           ${labels.join("")}
         </svg>
@@ -2899,6 +2922,7 @@ class PowerPilotPanel extends HTMLElement {
     return `
       <g class="iso-chip" data-part="label-${n}" transform="translate(${cx.toFixed(1)} ${y})">
         <rect x="${(-w / 2).toFixed(1)}" y="-17" width="${w.toFixed(1)}" height="34" rx="10"/>
+        ${color ? `<rect class="iso-accent" x="${(-w / 2 + 9).toFixed(1)}" y="-18" width="${(w - 18).toFixed(1)}" height="2" rx="1" style="fill:${color};color:${color}"/>` : ""}
         ${dot}
         <text class="iso-v" x="${dot ? 6 : 0}" y="-1">${value}</text>
         <text class="iso-s" x="0" y="12">${sub}</text>
@@ -3133,6 +3157,211 @@ class PowerPilotPanel extends HTMLElement {
     o += seg([4.9, y0 + 0.1, 0.64], [4.86, y0 + 0.4, 0.68], "#eaf6ff", 2.2, 'stroke-linecap="round"');
     o += seg([1.0, y1 + 0.01, 0.85], [1.0, y1 - 0.25, 0.86], "#ff3b4f", 2, 'stroke-linecap="round"');
     return o;
+  }
+
+  // Neon glass (v0.82.0): the 3D house's parts and places, drawn as a
+  // glass house on a lit floor in the dark, a sleek car and flows that run
+  // as light along the floor to a core inside the house. Only what exists.
+  _neonArt(s) {
+    const P = isoPt;
+    const pts = (a) => a.map((q) => P(...q).map((v) => v.toFixed(1)).join(",")).join(" ");
+    const poly = (a, fill, extra = "") => `<polygon points="${pts(a)}" fill="${fill}" ${extra}/>`;
+    const seg = (a, b, stroke, width, extra = "") => {
+      const [p, q] = [P(...a), P(...b)];
+      return `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${q[0].toFixed(1)}" y2="${q[1].toFixed(1)}" stroke="${stroke}" stroke-width="${width}" ${extra}/>`;
+    };
+    const move = !s.still;
+    const blink = (dur) => (move ? `<animate attributeName="opacity" values="1;.35;1" dur="${dur}s" repeatCount="indefinite"/>` : "");
+    const edge = 'stroke="rgba(150,195,255,.8)" stroke-width="1" stroke-linejoin="round"';
+    let o = `<defs>
+      <linearGradient id="nx-floor" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#18235a" stop-opacity=".95"/><stop offset="1" stop-color="#0b1130"/></linearGradient>
+      <linearGradient id="nx-glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c8cff" stop-opacity=".34"/><stop offset="1" stop-color="#2a3a90" stop-opacity=".1"/></linearGradient>
+      <linearGradient id="nx-win" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.lit ? "#ffd58a" : "#7aa8ff"}" stop-opacity=".85"/><stop offset="1" stop-color="${s.lit ? "#ff9a5a" : "#3a5ab0"}" stop-opacity=".45"/></linearGradient>
+      <linearGradient id="nx-panel" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2a4cff"/><stop offset=".6" stop-color="#14206a"/><stop offset="1" stop-color="#3b2a8a"/></linearGradient>
+      <linearGradient id="nx-sheen" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset=".5" stop-color="#ffd27a" stop-opacity=".4"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+      <linearGradient id="nx-car" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a63c4"/><stop offset=".35" stop-color="#25357e"/><stop offset="1" stop-color="#0c1230"/></linearGradient>
+      <linearGradient id="nx-carglass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fe3ff" stop-opacity=".75"/><stop offset=".5" stop-color="#1c3f86" stop-opacity=".9"/><stop offset="1" stop-color="#0a1534"/></linearGradient>
+      <linearGradient id="nx-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#dff8ff" stop-opacity=".5"/><stop offset="1" stop-color="#dff8ff" stop-opacity="0"/></linearGradient>
+      <filter id="nx-glow" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="1.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+      <filter id="nx-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4"/></filter>
+      <filter id="nx-soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="10"/></filter>
+    </defs>`;
+    // The sky: the sun while the panels produce, else a few stars.
+    if (s.sunny) {
+      o += `<circle cx="300" cy="78" r="26" fill="#ffb547" opacity=".22" filter="url(#nx-soft)"/><circle cx="300" cy="78" r="8" fill="#ffd27a" filter="url(#nx-glow)"/>`;
+    } else {
+      for (let i = 0; i < 18; i += 1) {
+        o += `<circle cx="${(i * 97) % 330 + 4}" cy="${(i * 53) % 90 + 48}" r="${i % 3 ? 0.6 : 1}" fill="#fff" opacity=".7">${move ? `<animate attributeName="opacity" values=".2;.8;.2" dur="${2 + (i % 3)}s" begin="${(i * 0.3).toFixed(1)}s" repeatCount="indefinite"/>` : ""}</circle>`;
+      }
+    }
+    // The floor: a lit grid with glowing edges.
+    o += poly([[-0.3, -0.3, 0], [10.2, -0.3, 0], [10.2, 9.2, 0], [-0.3, 9.2, 0]], "url(#nx-floor)", 'stroke="rgba(120,170,255,.4)" stroke-width="1"');
+    o += poly([[-0.3, 9.2, 0], [10.2, 9.2, 0], [10.2, 9.2, -0.4], [-0.3, 9.2, -0.4]], "rgba(60,90,200,.22)");
+    o += poly([[10.2, -0.3, 0], [10.2, 9.2, 0], [10.2, 9.2, -0.4], [10.2, -0.3, -0.4]], "rgba(60,90,200,.12)");
+    for (let i = 0; i <= 10; i += 1) o += seg([i, -0.3, 0], [i, 9.2, 0], "rgba(110,150,255,.1)", 1);
+    for (let j = 0; j <= 9; j += 1) o += seg([-0.3, j, 0], [10.2, j, 0], "rgba(110,150,255,.1)", 1);
+    const [hx, hy] = P(...NEON_HUB).map((v) => v.toFixed(1));
+    o += `<ellipse cx="${hx}" cy="${hy}" rx="44" ry="24" fill="#7aa8ff" opacity=".22" filter="url(#nx-soft)"/>`;
+    // The power pole: a slim mast, its light ring at the top.
+    const [px, py] = ISO_PYLON;
+    o += seg([px, py, 0], [px, py, 5.6], "#7c88c8", 2.4);
+    o += seg([px - 1.3, py + 1.3, 4.9], [px + 1.3, py - 1.3, 4.9], "#7c88c8", 2);
+    o += seg([px - 0.9, py + 0.9, 5.4], [px + 0.9, py - 0.9, 5.4], "#7c88c8", 2);
+    { const r = P(px, py, 5.75).map((v) => v.toFixed(1));
+      o += `<ellipse cx="${r[0]}" cy="${r[1]}" rx="6" ry="3" fill="none" stroke="#7aa8ff" stroke-width="1.2" filter="url(#nx-glow)">${blink(2)}</ellipse>`; }
+    // The house: glass walls with glowing edges; the core inside.
+    const X0 = 2, X1 = 7, Y0 = 1, Y1 = 5, Z = 3.0, RZ = 4.7, RY = 3;
+    o += poly([[X0, Y0, 0], [X1, Y0, 0], [X1, Y0, Z], [X0, Y0, Z]], "rgba(90,130,255,.06)", 'stroke="rgba(150,195,255,.25)"');
+    o += poly([[X0, Y0, 0], [X0, Y1, 0], [X0, Y1, Z], [X0, Y0, Z]], "rgba(90,130,255,.06)", 'stroke="rgba(150,195,255,.25)"');
+    o += `<g><ellipse cx="${hx}" cy="${hy}" rx="9" ry="5" fill="none" stroke="#7aa8ff" stroke-width="1.3"/>
+      <ellipse cx="${hx}" cy="${hy}" rx="4.5" ry="2.6" fill="#9cc0ff" filter="url(#nx-glow)">${blink(2.4)}</ellipse>
+      ${move ? `<ellipse cx="${hx}" cy="${hy}" rx="4" ry="2.2" fill="none" stroke="#7aa8ff" stroke-width="1.2"><animate attributeName="rx" values="4;22" dur="2.4s" repeatCount="indefinite"/><animate attributeName="ry" values="2.2;12" dur="2.4s" repeatCount="indefinite"/><animate attributeName="opacity" values=".9;0" dur="2.4s" repeatCount="indefinite"/></ellipse>` : ""}</g>`;
+    o += poly([[X0, Y1, 0], [X1, Y1, 0], [X1, Y1, Z], [X0, Y1, Z]], "url(#nx-glass)", edge);
+    o += poly([[X1, Y0, 0], [X1, Y1, 0], [X1, Y1, Z], [X1, RY, RZ], [X1, Y0, Z]], "url(#nx-glass)", `${edge} fill-opacity=".8"`);
+    const wy = (xa, xb, za, zb) => poly([[xa, Y1, za], [xb, Y1, za], [xb, Y1, zb], [xa, Y1, zb]], "url(#nx-win)", 'stroke="rgba(255,220,150,.6)" stroke-width=".8"');
+    const wx = (ya, yb, za, zb) => poly([[X1, ya, za], [X1, yb, za], [X1, yb, zb], [X1, ya, zb]], "url(#nx-win)", 'stroke="rgba(255,220,150,.6)" stroke-width=".8"');
+    o += wy(4.6, 6.4, 1.2, 2.4) + wx(1.6, 2.6, 1.3, 2.4) + wx(3.4, 4.4, 1.3, 2.4) + wx(2.55, 3.45, 3.2, 3.9);
+    o += poly([[3.3, Y1, 0], [3.9, Y1, 0], [3.9, Y1, 2.2], [3.3, Y1, 2.2]], "rgba(120,200,255,.3)", 'stroke="rgba(160,220,255,.8)" stroke-width=".8"');
+    // The roof: the back side faint, the front side dark with the panels.
+    o += poly([[X0 - 0.3, Y0 - 0.3, Z - 0.15], [X1 + 0.3, Y0 - 0.3, Z - 0.15], [X1 + 0.3, RY, RZ], [X0 - 0.3, RY, RZ]], "rgba(30,40,90,.6)", 'stroke="rgba(150,195,255,.4)"');
+    o += poly([[X0 - 0.3, RY, RZ], [X1 + 0.3, RY, RZ], [X1 + 0.3, Y1 + 0.35, Z - 0.2], [X0 - 0.3, Y1 + 0.35, Z - 0.2]], "#0d1433", 'stroke="rgba(150,195,255,.9)" stroke-width="1.1" stroke-linejoin="round"');
+    if (s.solar) {
+      const roof = (x, f) => [x, RY + 0.15 + f * (Y1 + 0.1 - RY - 0.15), RZ - 0.05 - f * (RZ - 0.05 - (Z - 0.1)) + 0.04];
+      for (let r = 0; r < 2; r += 1) {
+        for (let k = 0; k < 5; k += 1) {
+          const xa = X0 + 0.25 + k * 0.95; const xb = xa + 0.85; const fa = 0.06 + r * 0.48; const fb = fa + 0.42;
+          o += poly([roof(xa, fa), roof(xb, fa), roof(xb, fb), roof(xa, fb)], "url(#nx-panel)",
+            `stroke="${s.sunny ? "rgba(255,190,90,.8)" : "rgba(120,150,255,.45)"}" stroke-width=".7"`);
+        }
+      }
+      if (s.sunny && move) {
+        o += poly([roof(X0, 0), roof(X1, 0), roof(X1, 1), roof(X0, 1)], "url(#nx-sheen)", 'opacity=".5"').replace("/>", `><animate attributeName="opacity" values=".1;.8;.1" dur="3s" repeatCount="indefinite"/></polygon>`);
+      }
+    }
+    o += seg([X0 - 0.3, RY, RZ], [X1 + 0.3, RY, RZ], "#bcd4ff", 1.4, 'filter="url(#nx-glow)"');
+    // The home battery: a tower, its level in eight lights.
+    if (s.battery) {
+      const [a0, a1, b0, b1, h] = [7.35, 8.15, 1.4, 2.4, 1.9];
+      const bs = 'stroke="rgba(180,150,255,.8)" stroke-width=".8"';
+      o += poly([[a1, b0, 0], [a1, b1, 0], [a1, b1, h], [a1, b0, h]], "#141b3f", bs);
+      o += poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, h], [a0, b1, h]], "#1b2350", bs);
+      o += poly([[a0, b0, h], [a1, b0, h], [a1, b1, h], [a0, b1, h]], "#2a3470", bs);
+      const lit = s.soc === null || s.soc === undefined ? 0 : Math.round(s.soc / 12.5);
+      for (let k = 0; k < 8; k += 1) {
+        const z0 = 0.2 + k * 0.2;
+        const on = k < lit;
+        o += `<polygon points="${pts([[a0 + 0.14, b1, z0], [a1 - 0.14, b1, z0], [a1 - 0.14, b1, z0 + 0.12], [a0 + 0.14, b1, z0 + 0.12]])}" fill="${on ? COLORS.battery : "rgba(167,123,255,.14)"}" ${on ? 'filter="url(#nx-glow)"' : ""}>${on && k === lit - 1 ? blink(1.4) : ""}</polygon>`;
+      }
+    }
+    // The heat pump: a box with glowing edges, its fan turns while it runs.
+    if (s.pump) {
+      const [a0, a1, b0, b1, h] = [7.35, 8.55, 3.2, 4.5, 1.05];
+      const ps = 'stroke="rgba(94,242,200,.7)" stroke-width=".8"';
+      o += poly([[a1, b0, 0], [a1, b1, 0], [a1, b1, h], [a1, b0, h]], "#141b3f", ps);
+      o += poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, h], [a0, b1, h]], "#1a2350", ps);
+      o += poly([[a0, b0, h], [a1, b0, h], [a1, b1, h], [a0, b1, h]], "#253070", ps);
+      const f = P(8.55, 3.85, 0.52).map((v) => v.toFixed(1));
+      const spin = s.running && move
+        ? `<animateTransform attributeName="transform" type="rotate" from="0 ${f[0]} ${f[1]}" to="360 ${f[0]} ${f[1]}" dur="1.2s" repeatCount="indefinite" additive="sum"/>` : "";
+      o += `<ellipse cx="${f[0]}" cy="${f[1]}" rx="8" ry="10.5" transform="rotate(-30 ${f[0]} ${f[1]})" fill="#0a1030" stroke="#5ef2c8" stroke-width="1"/>
+        <g transform="translate(${f[0]} ${f[1]}) rotate(-30) scale(0.77 1) translate(${-f[0]} ${-f[1]})"><g>${spin}
+          <path d="M${f[0]} ${f[1]} l0 -8 M${f[0]} ${f[1]} l7 4 M${f[0]} ${f[1]} l-7 4" stroke="#5ef2c8" stroke-width="1.8" stroke-linecap="round"/></g></g>`;
+      if (s.eco) {
+        const e = P(8.55, 4.35, 0.92).map((v) => v.toFixed(1));
+        o += `<circle cx="${e[0]}" cy="${e[1]}" r="2.2" fill="#2fbf71" filter="url(#nx-glow)"/>`;
+      }
+    }
+    // The charger on the front wall and, while a car is plugged in, the car.
+    if (s.charger) {
+      const ev = s.evColor || DEVICE_COLORS.ev_charger;
+      o += poly([[2.35, Y1 + 0.02, 0.8], [2.85, Y1 + 0.02, 0.8], [2.85, Y1 + 0.02, 1.9], [2.35, Y1 + 0.02, 1.9]], "#0f1738", `stroke="${ev}" stroke-width="1"`);
+      const l = P(2.6, Y1 + 0.03, 1.55).map((v) => v.toFixed(1));
+      const light = s.charging ? "#00d35a" : s.car ? "#ffb547" : "#6b7280";
+      o += `<circle cx="${l[0]}" cy="${l[1]}" r="2.4" fill="${light}" filter="url(#nx-glow)">${s.charging ? blink(1.2) : ""}</circle>`;
+      if (s.car) o += this._neonCar(P, poly, seg, ev, s);
+    }
+    return o;
+  }
+
+  // The neon car: a sleek side profile pulled out along y, a glass cabin,
+  // glowing rims, a light bar in front, red lights behind; its charge port
+  // pulses while it charges.
+  _neonCar(P, poly, seg, ev, s) {
+    const [X, XS, ZS, y0, y1] = [1.0, 1.41, 1.65, 6.5, 7.95];
+    const at = (x, y, z) => [X + x * XS, y, z * ZS];
+    const body = [[0, 0.2], [0.02, 0.46], [0.12, 0.58], [0.6, 0.64], [1.95, 0.64], [2.5, 0.56], [2.72, 0.47], [2.76, 0.36], [2.74, 0.2]];
+    const cabin = [[0.42, 0.62], [0.95, 0.95], [1.25, 1.0], [1.6, 0.98], [2.08, 0.64]];
+    const paint = (k) => `rgb(${Math.round(30 + 70 * k)},${Math.round(42 + 90 * k)},${Math.round(92 + 130 * k)})`;
+    const glass = (k) => `rgba(${Math.round(25 + 55 * k)},${Math.round(60 + 110 * k)},${Math.round(130 + 90 * k)},.92)`;
+    const strips = (prof, ya, yb, colour, stroke) => {
+      let out = "";
+      for (let i = 0; i < prof.length - 1; i += 1) {
+        const [xa, za] = prof[i]; const [xb, zb] = prof[i + 1];
+        const nx = -(zb - za) * ZS; const nz = (xb - xa) * XS;
+        if (nx + nz <= 0) continue;
+        const k = Math.max(0.22, (nx * 0.5 + nz) / Math.hypot(nx, nz));
+        out += poly([at(xa, ya, za), at(xb, ya, zb), at(xb, yb, zb), at(xa, yb, za)], colour(k), `stroke="${stroke}" stroke-width=".5" stroke-linejoin="round"`);
+      }
+      return out;
+    };
+    const circ = (xc, y, zc, r) => Array.from({ length: 28 }, (_, i) => {
+      const a = (i / 28) * 2 * Math.PI;
+      return [xc + r * Math.cos(a), y, zc + r * Math.sin(a)];
+    });
+    const move = !s.still;
+    let o = poly([[X - 0.15, y0 - 0.1, 0], [X + 2.76 * XS + 0.15, y0 - 0.1, 0], [X + 2.76 * XS + 0.15, y1 + 0.2, 0], [X - 0.15, y1 + 0.2, 0]], "#000", 'opacity=".45" filter="url(#nx-blur)"');
+    o += poly([[X + 0.3, y0 + 0.15, 0], [X + 3.6, y0 + 0.15, 0], [X + 3.6, y1 - 0.1, 0], [X + 0.3, y1 - 0.1, 0]], ev, `opacity="${s.charging ? 0.5 : 0.25}" filter="url(#nx-soft)"`);
+    const wheels = [0.55, 2.2].map((w) => X + w * XS);
+    wheels.forEach((x) => { o += poly(circ(x, y0 + 0.1, 0.4, 0.38), "#05070f"); });
+    o += strips(body, y0, y1, paint, "rgba(120,220,255,.35)");
+    o += poly(body.map(([x, z]) => at(x, y1, z)), "url(#nx-car)", 'stroke="rgba(120,220,255,.55)" stroke-width=".7" stroke-linejoin="round"');
+    wheels.forEach((x) => {
+      o += poly(circ(x, y1 + 0.001, 0.4, 0.5).filter((q) => q[2] >= 0.33), "#070a18");
+      o += poly(circ(x, y1 + 0.02, 0.4, 0.4), "#0a0d1c", 'stroke="#1d2550" stroke-width=".8"');
+      o += poly(circ(x, y1 + 0.03, 0.4, 0.25), "#16204a", `stroke="${ev}" stroke-width="1" filter="url(#nx-glow)"`);
+      for (let k = 0; k < 5; k += 1) {
+        const a = (k / 5) * 2 * Math.PI;
+        o += seg([x, y1 + 0.035, 0.4], [x + 0.22 * Math.cos(a), y1 + 0.035, 0.4 + 0.22 * Math.sin(a)], "#9fb4e8", 0.9, 'stroke-linecap="round"');
+      }
+    });
+    const ci = 0.25;
+    o += strips(cabin, y0 + ci, y1 - ci, glass, "rgba(160,235,255,.7)");
+    o += poly(cabin.map(([x, z]) => at(x, y1 - ci, z)), "url(#nx-carglass)", 'stroke="rgba(160,235,255,.8)" stroke-width=".7" stroke-linejoin="round"');
+    o += seg(at(1.28, y1 - ci, 0.64), at(1.3, y1 - ci, 0.99), "#0e1430", 2);
+    o += seg(at(0.12, y1, 0.5), at(2.6, y1, 0.5), "rgba(160,235,255,.55)", 0.8);
+    // The light bars and the headlight's beam on the floor.
+    o += `<polyline points="${[at(2.73, y0 + 0.1, 0.47), at(2.73, y1, 0.47), at(2.45, y1, 0.55)].map((q) => P(...q).map((v) => v.toFixed(1)).join(",")).join(" ")}" fill="none" stroke="#e9fbff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" filter="url(#nx-glow)"/>`;
+    o += seg(at(0.04, y1, 0.5), at(0.3, y1, 0.57), "#ff4d7a", 1.8, 'stroke-linecap="round" filter="url(#nx-glow)"');
+    o += seg(at(0.12, y0 + 0.1, 0.585), at(0.12, y1, 0.585), "#ff4d7a", 1.4, 'opacity=".75" filter="url(#nx-glow)"');
+    o += poly([at(2.76, y0 + 0.2, 0), at(3.9, y0 - 0.3, 0), at(3.9, y1 + 0.5, 0), at(2.76, y1 - 0.1, 0)], "url(#nx-beam)", 'opacity=".45"');
+    // The charge port, where the cable comes in.
+    const q = P(...at(0.35, y1, 0.42)).map((v) => v.toFixed(1));
+    o += `<circle cx="${q[0]}" cy="${q[1]}" r="2" fill="${ev}" filter="url(#nx-glow)">${s.charging && move ? '<animate attributeName="r" values="1.6;2.8;1.6" dur="1.2s" repeatCount="indefinite"/>' : ""}</circle>`;
+    return o;
+  }
+
+  // A neon flow: a soft glow, a thin core, light running along it and
+  // glowing dots; more and faster with more power. Nothing moves with
+  // reduced motion.
+  _neonFlow(path, color, kw, dir, still, dur) {
+    if (dir === 0) {
+      return `<path class="nx-idle" d="${path}"/>`;
+    }
+    const w = 1.6 + Math.min(3, kw * 0.45);
+    let html = `<path class="nx-glow" d="${path}" stroke="${color}" stroke-width="${(w * 3.6).toFixed(1)}"/>
+      <path class="nx-core" d="${path}" stroke="${color}" stroke-width="${(w * 0.6).toFixed(1)}"/>`;
+    if (still) return html;
+    html += `<path class="nx-run${dir < 0 ? "" : " back"}" d="${path}" stroke="${color}" stroke-width="${w.toFixed(1)}" style="animation-duration:${(dur / 2).toFixed(2)}s"/>`;
+    const n = Math.min(6, Math.max(2, Math.round(1.5 + kw * 0.6)));
+    const r = 1.9 + Math.min(1.6, kw * 0.25);
+    const phase = (Date.now() / 1000) % dur;
+    const keys = dir < 0 ? "0;1" : "1;0";
+    for (let k = 0; k < n; k += 1) {
+      const begin = -(phase + (k * dur) / n);
+      const motion = `<animateMotion dur="${dur}s" begin="${begin.toFixed(2)}s" repeatCount="indefinite" keyPoints="${keys}" keyTimes="0;1" calcMode="linear" path="${path}"/>`;
+      html += `<circle r="${(r * 2.4).toFixed(1)}" fill="${color}" opacity=".25">${motion}</circle><circle class="nx-dot" r="${r.toFixed(1)}" fill="#fff" style="color:${color}">${motion}</circle>`;
+    }
+    return html;
   }
 
   // An EV charger on the Overview (v0.72.0): status, power, the car's
@@ -6963,6 +7192,28 @@ const STYLE = `
   .iso-v { font-size: 13px; font-weight: 700; fill: var(--evsc-fg); }
   .iso-s { font-size: 9.5px; font-weight: 600; fill: var(--evsc-fg-mid); }
   .iso-p { font-size: 10px; font-weight: 700; text-anchor: start !important; }
+  /* Neon glass (v0.82.0): always dark, its own glass labels and flows. */
+  .card.neon-card {
+    --evsc-solid: #0c122c; --evsc-stroke: rgba(140, 170, 255, 0.14); --evsc-stroke-strong: rgba(140, 170, 255, 0.22);
+    --evsc-fg: #eef1ff; --evsc-fg-mid: rgba(200, 210, 255, 0.68); --evsc-fg-low: rgba(200, 210, 255, 0.45);
+    --primary-text-color: var(--evsc-fg); --secondary-text-color: var(--evsc-fg-mid);
+    color: var(--evsc-fg);
+    background: radial-gradient(120% 70% at 50% 0%, #16204a 0%, #0a0f24 48%, #05070f 100%);
+    border: 1px solid rgba(120, 160, 255, 0.16); }
+  .neon-card h2 { color: #8d97c8; }
+  .neon-card .iso-chip rect { fill: rgba(12, 18, 44, 0.78); fill-opacity: 1; stroke: rgba(140, 170, 255, 0.24); }
+  .neon-card .iso-chip rect.iso-pill { fill-opacity: 0.16; }
+  .iso-accent { display: none; }
+  .neon-card .iso-accent { display: inline; filter: drop-shadow(0 0 3px currentColor); }
+  .neon-card .sc-chip { background: rgba(255, 255, 255, 0.06); border-color: rgba(140, 170, 255, 0.2); color: var(--evsc-fg); }
+  .nx-idle { fill: none; stroke: rgba(140, 160, 220, 0.3); stroke-width: 1.1; stroke-dasharray: 2 5; }
+  .nx-glow { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.16; filter: blur(2.4px); }
+  .nx-core { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
+  .nx-run { fill: none; stroke-linecap: round; stroke-dasharray: 2 20; opacity: 0.9; animation: nx-run linear infinite; }
+  .nx-run.back { animation-name: nx-run-back; }
+  .nx-dot { filter: drop-shadow(0 0 3px currentColor); }
+  @keyframes nx-run { to { stroke-dashoffset: -22; } }
+  @keyframes nx-run-back { to { stroke-dashoffset: 22; } }
   .charger-card .cc-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .charger-card .cc-head > div:first-child { margin-right: auto; }
   .cc-badge { font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap;

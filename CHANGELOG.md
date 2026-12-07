@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.82.0
+- New house picture **Neon glass** (`neon`, SV "Neonglas"), the default
+  for `select.powerpilot_house_style`: the 3D house's parts and places
+  drawn as a glass house with glowing edges on a lit floor grid in the
+  dark, solar panels that glow while they produce (with a sheen), a slim
+  power pole with a light ring, the home battery as a tower with its level
+  in eight lights, the heat pump with a spinning fan and an Eco light, and
+  a sleek car at the charger (glass cabin, glowing rims, a light bar in
+  front and its beam on the floor, red lights behind, a pulsing charge
+  port and a glow under it while it charges). The card is always dark,
+  with glass labels that carry a line in their flow's colour.
+- Richer flows in Neon glass: each flow runs along the floor to a core
+  inside the house (it shows through the glass, with a ripple) and is
+  drawn as a soft glow, a thin core line, running light and glowing dots;
+  more dots, faster and wider with more power, in the flow's direction.
+  An idle flow is a faint dashed line. Nothing moves with reduced motion.
+- The 3D house, the gabled house and the villa stay as choices on the
+  Settings tab and in the house card's editor (`style: neon`). A house
+  picture already picked is kept: pick Neon glass on the Settings tab to
+  see it.
+
 ## v0.81.0
 - Solar under the house picture (Overview and the house dashboard card,
   every house style): **Produced today** with a bar against today's

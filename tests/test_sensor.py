@@ -521,11 +521,11 @@ async def test_no_main_mode_and_inverter_ai_is_read(hass):
 
 async def test_house_picture_select(hass):
     """v0.21.0: the house picture, villa on choice; since v0.72.0 the 3D
-    house by default."""
+    house by default; since v0.82.0 Neon glass."""
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     style = hass.states.get("select.powerpilot_house_style")
-    assert style.state == "iso"
-    assert style.attributes["options"] == ["iso", "gabled", "villa"]
+    assert style.state == "neon"
+    assert style.attributes["options"] == ["neon", "iso", "gabled", "villa"]
     await hass.services.async_call(
         "select", "select_option",
         {"entity_id": "select.powerpilot_house_style", "option": "villa"},

@@ -477,6 +477,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   subscribes to `powerpilot/live` and the house view is a live card (`data-live-card`): each live message builds them again
   and swaps only the changed `data-part`s (`_patchLive`), a flow by its
   `data-sig`; a part that comes or goes draws the whole page.
+- Neon glass (v0.82.0, `neon`, the default house style): `HOUSE_LAYOUTS.neon`
+  (`iso: true, neon: true`, the 3D house's places and labels, flows along
+  the floor to `NEON_HUB` inside the house), `_neonArt` (glass house, lit
+  floor, battery tower in eight lights, `_neonCar`), `_neonFlow` (glow,
+  core, running dash, glowing dots; `nx-*` classes, nothing moves with
+  reduced motion); `_isoCard` adds `neon-card` (always dark tokens) and
+  `_isoChip` an `iso-accent` line shown only there
 - `frontend/powerpilot-cards.js` — dashboard cards:
   `powerpilot-heat-pump-card` (`_scheduleCard`), `powerpilot-charge-plan-card`
   (`_evPlanCard`), `powerpilot-energy-card` (`_flowCard(t, nav)`),

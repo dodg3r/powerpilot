@@ -9,8 +9,35 @@ PANEL = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "fr
 
 def test_3d_house_is_a_house_style():
     assert "HOUSE_LAYOUTS.iso = {" in PANEL
-    assert 'houseStyles: { iso: "3D house"' in PANEL and 'houseStyles: { iso: "3D-hus"' in PANEL
-    assert '(styleState && styleState.state) || "iso"' in PANEL
+    assert 'iso: "3D house"' in PANEL and 'iso: "3D-hus"' in PANEL
+    assert '(styleState && styleState.state) || "neon"' in PANEL
+
+
+def test_neon_glass_house_style():
+    """v0.82.0: Neon glass is the default style, on the 3D house's places."""
+    assert "HOUSE_LAYOUTS.neon = {" in PANEL
+    assert 'houseStyles: { neon: "Neon glass"' in PANEL and 'houseStyles: { neon: "Neonglas"' in PANEL
+    layout = PANEL[PANEL.index("HOUSE_LAYOUTS.neon = {"):PANEL.index("// The charger's status on the Overview")]
+    assert "neon: true" in layout and "labels: HOUSE_LAYOUTS.iso.labels" in layout
+    # Every flow ends at the core inside the house.
+    for key in ("grid", "solar", "battery", "pump", "ev"):
+        line = next(x for x in layout.splitlines() if x.strip().startswith(f"{key}:"))
+        assert line.rstrip().endswith("NEON_HUB),")
+    card = PANEL[PANEL.index("  _isoCard(t, a, s, flows, labels, others, style) {"):PANEL.index("  _isoPrice(t) {")]
+    assert "neon-card" in card and "this._neonArt(s)" in card
+
+
+def test_neon_flows_and_art_respect_reduced_motion():
+    flow = PANEL[PANEL.index("  _neonFlow(path, color, kw, dir, still, dur) {"):PANEL.index("  // An EV charger on the Overview (v0.72.0)")]
+    assert "if (still) return html;" in flow
+    assert flow.index("if (still) return html;") < flow.index("animateMotion")
+    art = PANEL[PANEL.index("  _neonArt(s) {"):PANEL.index("  _neonCar(")]
+    assert "const move = !s.still;" in art
+    # Only what exists is drawn.
+    for part in ("if (s.solar)", "if (s.battery)", "if (s.pump)", "if (s.charger)", "if (s.car)"):
+        assert part in art
+    # The flows' path keeps the live patch: one part per flow with a sig.
+    assert '`<g data-part="flow-${key}" data-sig=' in PANEL[PANEL.index("    if (L.neon) {"):PANEL.index("    if (L.neon) {") + 400]
 
 
 def test_charger_card_on_the_overview():
