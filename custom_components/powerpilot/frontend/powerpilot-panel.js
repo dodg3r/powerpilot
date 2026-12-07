@@ -5728,7 +5728,9 @@ class PowerPilotPanel extends HTMLElement {
     return name === GUEST_CAR ? t.ev.guest : name;
   }
 
-  _evPlanCard(t, d) {
+  // ``chartOnly`` (v0.80.0, the charge plan card's "Chart only"): the
+  // title and the chart with its readout and legend, no lines or tiles.
+  _evPlanCard(t, d, chartOnly = false) {
     const e = t.ev;
     const st = this._hass.states[this._chargePlanId(d)];
     if (!st) return "";
@@ -5738,6 +5740,10 @@ class PowerPilotPanel extends HTMLElement {
       return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p>${excluded}</div>`;
     }
     const chart = this._evChart(t, a);
+    if (chartOnly) {
+      return `<div class="card"><h2>${e.title} <span class="shadow">${t.modes[a.mode] || ""}</span></h2>
+        ${chart || `<p class="muted">${this._noPricesText(t, this._hass.states[PRICE])}</p>`}</div>`;
+    }
     const control = a.mode === "control";
     const now = e.states[st.state] || e.states.idle;
     const reason = e.reasons[a.reason] || "";

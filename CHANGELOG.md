@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.80.0
+- The charge plan dashboard card can show the chart alone: **Chart only**
+  in the card's editor (`chart_only: true`, SV "Bara grafen"). The card
+  keeps its title, the price chart with the planned charging, the readout
+  (tap or drag to read an hour), the ready time line and the legend, like
+  the price card; the status lines and the detail tiles under the chart
+  are left out. Default off: the card is as before.
+
 ## v0.79.0
 - "Charge plan for tomorrow" is a switch instead of a button
   (`switch.powerpilot_<charger>_quick_plan`), so it can be turned both on

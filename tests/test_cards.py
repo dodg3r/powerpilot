@@ -79,3 +79,17 @@ def test_charge_plan_action_line_is_short():
     panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
     assert 'sets: "Laddare {a}",' in panel and 'sets: "Charger {a}",' in panel
     assert "Ställer in laddaren" not in panel
+
+
+def test_charge_plan_card_chart_only():
+    """v0.80.0: the charge plan card can show its chart alone."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    plan = cards.split("class PowerPilotChargePlanCard")[1].split("\nclass ")[0]
+    assert 'this._config.chart_only === true' in plan
+    assert 'data-key="chart_only"' in cards
+    assert "Bara grafen" in cards and "Chart only" in cards
+    body = panel.split("  _evPlanCard(t, d, chartOnly = false) {")[1].split("\n  _evChart(")[0]
+    only = body.split("if (chartOnly) {")[1].split("\n    }")[0]
+    # The chart (readout and legend live in it), no stats tiles.
+    assert "${chart" in only and "stats" not in only

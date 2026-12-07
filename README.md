@@ -225,6 +225,12 @@ resolution: quarter    # hour / quarter; empty = as on the PowerPilot page
 The price card's 60 / 15 min buttons only change that card.
 
 ```yaml
+type: custom:powerpilot-charge-plan-card
+device: garage         # the charger's slug; empty = the first EV charger
+chart_only: true       # (0.80) the chart alone: no status lines, no tiles under it
+```
+
+```yaml
 type: custom:powerpilot-house-card
 style: villa           # iso / gabled / villa; empty = as on the PowerPilot page
 ```
