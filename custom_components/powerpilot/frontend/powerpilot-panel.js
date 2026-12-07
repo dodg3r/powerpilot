@@ -1534,6 +1534,50 @@ function isoPt(x, y, z) {
 function isoPath(...pts) {
   return `M ${pts.map((q) => isoPt(...q).map((v) => v.toFixed(1)).join(" ")).join(" L ")}`;
 }
+// The home battery's level colour (v0.83.0): its own purple, red when it
+// is nearly empty.
+const LEVEL_LOW = 15;
+function levelColor(soc) {
+  return soc !== null && soc !== undefined && soc <= LEVEL_LOW ? "#ff6b5b" : COLORS.battery;
+}
+// The home battery's level as a gauge on one face of its box in the 3D
+// houses (v0.83.0): a window from z0 to z1 on the wall from (xa, ya) to
+// (xb, yb), filled to the level, a bright line at the top, quarter marks,
+// and while it charges (dir 1) or discharges (dir -1) light running up or
+// down inside the fill. `o`: track, frame, glow (a filter id), id (unique
+// clip path id), still.
+function levelGauge(xa, ya, xb, yb, z0, z1, soc, dir, o) {
+  const P = isoPt;
+  const pts = (a) => a.map((q) => P(...q).map((v) => v.toFixed(1)).join(",")).join(" ");
+  const face = (za, zb) => pts([[xa, ya, za], [xb, yb, za], [xb, yb, zb], [xa, ya, zb]]);
+  const color = levelColor(soc);
+  const glow = o.glow ? ` filter="url(#${o.glow})"` : "";
+  let g = `<polygon points="${face(z0, z1)}" fill="${o.track}" stroke="${o.frame}" stroke-width=".8"/>`;
+  for (const q of [0.25, 0.5, 0.75]) {
+    const z = z0 + (z1 - z0) * q;
+    const [p, r] = [P(xa, ya, z), P(xa + (xb - xa) * 0.3, ya + (yb - ya) * 0.3, z)];
+    g += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${r[0].toFixed(1)}" y2="${r[1].toFixed(1)}" stroke="${o.frame}" stroke-width=".7"/>`;
+  }
+  if (soc === null || soc === undefined) return g;
+  const zf = z0 + (z1 - z0) * Math.max(0, Math.min(100, soc)) / 100;
+  if (zf - z0 < 0.01) return g;
+  g += `<clipPath id="${o.id}"><polygon points="${face(z0, zf)}"/></clipPath>`;
+  g += `<polygon points="${face(z0, zf)}" fill="${color}" fill-opacity=".9"${glow}/>`;
+  if (dir !== 0 && !o.still) {
+    // Light running through the fill: up while it charges, down while it
+    // discharges; z is straight up on the screen.
+    const h = (P(xa, ya, z0)[1] - P(xa, ya, zf)[1]).toFixed(1);
+    const band = Math.min(0.1, (zf - z0) / 2);
+    const start = dir > 0 ? [z0 - band, z0] : [zf, zf + band];
+    for (let k = 0; k < 2; k += 1) {
+      g += `<g clip-path="url(#${o.id})"><polygon points="${face(...start)}" fill="#fff" fill-opacity=".35">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="${dir > 0 ? `0 -${h}` : `0 ${h}`}" dur="1.8s" begin="${(k * 0.9).toFixed(1)}s" repeatCount="indefinite"/></polygon></g>`;
+    }
+  }
+  const [p, r] = [P(xa, ya, zf), P(xb, yb, zf)];
+  g += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${r[0].toFixed(1)}" y2="${r[1].toFixed(1)}" stroke="#fff" stroke-opacity=".9" stroke-width="1.1"${glow}/>`;
+  return g;
+}
 const ISO_PYLON = [-0.2, 4.6];
 HOUSE_LAYOUTS.iso = {
   iso: true,
@@ -2672,17 +2716,21 @@ class PowerPilotPanel extends HTMLElement {
     };
     // A label: name, value (in the flow's colour while it flows) and a line.
     // The 3D house (v0.72.0): a small box with the value and one line.
-    const label = ([x, y], name, value, sub, color, active, sub2 = "") => {
+    // `level`: the home battery's level, a bar under the text (v0.83.0).
+    const label = ([x, y], name, value, sub, color, active, sub2 = "", level = null) => {
       if (L.iso) {
-        labels.push(this._isoChip(labels.length, x, y, value, [name, sub].filter(Boolean).join(" · "), color, active));
+        labels.push(this._isoChip(labels.length, x, y, value, [name, sub].filter(Boolean).join(" · "), color, active, level));
         return;
       }
+      const bar = level === null ? "" : `
+          <rect x="-32" y="${sub2 ? 46 : 34}" width="64" height="4" rx="2" fill="currentColor" fill-opacity=".18"/>
+          <rect x="-32" y="${sub2 ? 46 : 34}" width="${(0.64 * level).toFixed(1)}" height="4" rx="2" fill="${levelColor(level)}"/>`;
       labels.push(`
         <g class="sc-label" data-part="label-${labels.length}" transform="translate(${x} ${y})">
           <text class="sc-name" y="0">${name}</text>
           <text class="sc-value" y="15" ${active ? `fill="${color}"` : ""}>${value}</text>
           ${sub ? `<text class="sc-sub" y="28">${sub}</text>` : ""}
-          ${sub2 ? `<text class="sc-sub" y="40">${sub2}</text>` : ""}
+          ${sub2 ? `<text class="sc-sub" y="40">${sub2}</text>` : ""}${bar}
         </g>`);
     };
 
@@ -2716,16 +2764,17 @@ class PowerPilotPanel extends HTMLElement {
         soc = st ? st.attributes.level : null;
       }
       s.soc = this._hasPrice(soc) ? Math.max(0, Math.min(100, Number(soc))) : null;
+      s.batDir = dir;
       if (L.iso) {
         // The power big, like the other boxes; what it does and the level
         // on the line under it (v0.74.0), also while it rests (v0.74.1).
         label(L.labels.battery, t.battery, this._power(battery),
           `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()}${s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`}`,
-          COLORS.battery, true);
+          COLORS.battery, true, "", s.soc);
       } else {
         label(L.labels.battery, t.battery, this._power(battery),
           (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
-          COLORS.battery, dir !== 0);
+          COLORS.battery, dir !== 0, "", s.soc);
       }
     }
 
@@ -2826,7 +2875,7 @@ class PowerPilotPanel extends HTMLElement {
       </button>`).join("");
     const dark = this._dark();
     const neon = !!(HOUSE_LAYOUTS[style] || {}).neon;
-    const artSig = `${style}|${dark ? 1 : 0}|${["solar", "sunny", "battery", "pump", "running", "eco", "charger", "charging", "car", "lit", "evColor", "still"].map((k) => s[k]).join(",")}|${s.soc === null || s.soc === undefined ? "-" : Math.round(s.soc / (neon ? 12.5 : 20))}`;
+    const artSig = `${style}|${dark ? 1 : 0}|${["solar", "sunny", "battery", "pump", "running", "eco", "charger", "charging", "car", "lit", "evColor", "still"].map((k) => s[k]).join(",")}|${s.soc === null || s.soc === undefined ? "-" : Math.round(s.soc)}|${s.batDir || 0}`;
     const parts = ["solar", "battery", "pump", "charger"].filter((k) => s[k]).join("-");
     return `
       <div class="card iso-card${neon ? " neon-card" : ""}" data-live-card="house">
@@ -2913,19 +2962,24 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   // A label of the 3D house: a box with a dot, the value and one line.
-  _isoChip(n, x, y, value, sub, color, active) {
+  _isoChip(n, x, y, value, sub, color, active, level = null) {
     const vw = this._isoWidth(value, 7.6) + 12;
     const sw = this._isoWidth(sub, 5.5);
     const w = Math.max(vw, sw) + 18;
+    // The home battery's level as a bar under the text (v0.83.0).
+    const lw = w - 24;
+    const bar = level === null || level === undefined ? "" : `
+        <rect x="${(-lw / 2).toFixed(1)}" y="18" width="${lw.toFixed(1)}" height="4" rx="2" style="fill:currentColor;fill-opacity:.16;stroke:none"/>
+        <rect x="${(-lw / 2).toFixed(1)}" y="18" width="${(lw * Math.max(0, Math.min(100, level)) / 100).toFixed(1)}" height="4" rx="2" style="fill:${levelColor(level)};fill-opacity:1;stroke:none"/>`;
     const cx = Math.max(w / 2 + 2, Math.min(ISO.W - w / 2 - 2, x));
     const dot = active && color ? `<circle cx="${(-vw / 2 + 4).toFixed(1)}" cy="-6" r="3.4" fill="${color}"/>` : "";
     return `
       <g class="iso-chip" data-part="label-${n}" transform="translate(${cx.toFixed(1)} ${y})">
-        <rect x="${(-w / 2).toFixed(1)}" y="-17" width="${w.toFixed(1)}" height="34" rx="10"/>
+        <rect x="${(-w / 2).toFixed(1)}" y="-17" width="${w.toFixed(1)}" height="${bar ? 45 : 34}" rx="10"/>
         ${color ? `<rect class="iso-accent" x="${(-w / 2 + 9).toFixed(1)}" y="-18" width="${(w - 18).toFixed(1)}" height="2" rx="1" style="fill:${color};color:${color}"/>` : ""}
         ${dot}
         <text class="iso-v" x="${dot ? 6 : 0}" y="-1">${value}</text>
-        <text class="iso-s" x="0" y="12">${sub}</text>
+        <text class="iso-s" x="0" y="12">${sub}</text>${bar}
       </g>`;
   }
 
@@ -3065,14 +3119,12 @@ class PowerPilotPanel extends HTMLElement {
         }
       }
     }
-    // The home battery by the right wall, its level in five lights.
+    // The home battery by the right wall, its level as a gauge on its
+    // side (v0.83.0, was five lights).
     if (s.battery) {
       o += box(7.35, 1.4, 0, 8.15, 2.4, 1.9, "#e8eef0", "#cfd7da", "#b7c0c4", 'stroke="rgba(0,0,0,.15)" stroke-width=".6"');
-      const lit = s.soc === null || s.soc === undefined ? 0 : Math.round(s.soc / 20);
-      for (let i = 0; i < 5; i += 1) {
-        const z = 0.45 + i * 0.24;
-        o += poly([[8.15, 1.75, z], [8.15, 2.05, z], [8.15, 2.05, z + 0.12], [8.15, 1.75, z + 0.12]], i < lit ? COLORS.battery : "#7b8a8e");
-      }
+      o += levelGauge(8.15, 1.62, 8.15, 2.18, 0.18, 1.72, s.soc, s.batDir || 0,
+        { track: "#5d6a6e", frame: "rgba(0,0,0,.25)", id: "iso-level", still: !!s.still });
     }
     // The heat pump's outdoor unit; its fan turns while it runs.
     if (s.pump) {
@@ -3239,19 +3291,16 @@ class PowerPilotPanel extends HTMLElement {
       }
     }
     o += seg([X0 - 0.3, RY, RZ], [X1 + 0.3, RY, RZ], "#bcd4ff", 1.4, 'filter="url(#nx-glow)"');
-    // The home battery: a tower, its level in eight lights.
+    // The home battery: a tower, its level as a lit gauge on its front
+    // (v0.83.0, was eight lights).
     if (s.battery) {
       const [a0, a1, b0, b1, h] = [7.35, 8.15, 1.4, 2.4, 1.9];
       const bs = 'stroke="rgba(180,150,255,.8)" stroke-width=".8"';
       o += poly([[a1, b0, 0], [a1, b1, 0], [a1, b1, h], [a1, b0, h]], "#141b3f", bs);
       o += poly([[a0, b1, 0], [a1, b1, 0], [a1, b1, h], [a0, b1, h]], "#1b2350", bs);
       o += poly([[a0, b0, h], [a1, b0, h], [a1, b1, h], [a0, b1, h]], "#2a3470", bs);
-      const lit = s.soc === null || s.soc === undefined ? 0 : Math.round(s.soc / 12.5);
-      for (let k = 0; k < 8; k += 1) {
-        const z0 = 0.2 + k * 0.2;
-        const on = k < lit;
-        o += `<polygon points="${pts([[a0 + 0.14, b1, z0], [a1 - 0.14, b1, z0], [a1 - 0.14, b1, z0 + 0.12], [a0 + 0.14, b1, z0 + 0.12]])}" fill="${on ? COLORS.battery : "rgba(167,123,255,.14)"}" ${on ? 'filter="url(#nx-glow)"' : ""}>${on && k === lit - 1 ? blink(1.4) : ""}</polygon>`;
-      }
+      o += levelGauge(a0 + 0.13, b1, a1 - 0.13, b1, 0.16, h - 0.16, s.soc, s.batDir || 0,
+        { track: "rgba(10,14,40,.9)", frame: "rgba(180,150,255,.45)", glow: "nx-glow", id: "nx-level", still: !move });
     }
     // The heat pump: a box with glowing edges, its fan turns while it runs.
     if (s.pump) {
@@ -3475,7 +3524,7 @@ class PowerPilotPanel extends HTMLElement {
         <g transform="matrix(1 -0.2143 0 1 0 0)">
           <rect class="sc-box" x="290" y="234" width="22" height="36" rx="3"/>
           <rect x="293" y="${(267 - fill).toFixed(1)}" width="16" height="${fill.toFixed(1)}" rx="1.5"
-            fill="${COLORS.battery}" opacity="0.85"/>
+            fill="${levelColor(s.soc)}" opacity="0.85"/>
         </g>` : ""}
       ${s.charger ? this._carAndCharger(344, s) : ""}`;
   }
@@ -3516,7 +3565,7 @@ class PowerPilotPanel extends HTMLElement {
         </g>` : ""}
       ${s.battery ? `
         <rect x="273" y="${(244 - fill).toFixed(1)}" width="14" height="${fill.toFixed(1)}" rx="1.5"
-          fill="${COLORS.battery}" opacity="0.9"/>` : ""}
+          fill="${levelColor(s.soc)}" opacity="0.9"/>` : ""}
       ${s.charger ? `<circle cx="409.5" cy="213" r="2" fill="${s.charging ? DEVICE_COLORS.ev_charger : "#6b7280"}"
         ${s.charging ? `style="filter: drop-shadow(0 0 3px ${DEVICE_COLORS.ev_charger})"` : ""}/>` : ""}`;
   }

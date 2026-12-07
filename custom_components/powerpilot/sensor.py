@@ -27,6 +27,7 @@ from .const import (
     FUSE_MODE_NONE,
     CONF_BATTERY_SOC,
     CONF_DEVICE_ENERGY,
+    CONF_HP_ENERGY,
     CONF_SOLAR_POWER,
     DEVICE_TYPE_EV_CHARGER,
     DOMAIN,
@@ -37,7 +38,7 @@ from .house import describe
 from .heat_pump_power import controls_onoff, schedule_state
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
-from .grid_energy import MeterDelta
+from .grid_energy import DayEnergy, MeterDelta
 from .device import Device
 from .hub import PowerPilotHub
 
@@ -526,7 +527,9 @@ class BatteryCyclesSensor(DeviceEntity):
 
 
 class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
-    """Energy used today, from the meter's reading at the start of the day."""
+    """Energy used (or produced) today: the meter's increases since
+    midnight (v0.83.0, ``grid_energy.DayEnergy``), so a meter swapped in
+    Configure, a reset or a jump never counts; kept over a restart."""
 
     _attr_name = "Energy today"
     _attr_device_class = SensorDeviceClass.ENERGY
@@ -535,37 +538,29 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
         super().__init__(hub, entry, device, "energy_today")
-        self._date: str | None = None
-        self._baseline: float | None = None
+        self._day = DayEnergy()
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         if last is not None:
-            today = dt_util.now().date().isoformat()
-            if last.attributes.get("date") == today:
-                baseline = last.attributes.get("baseline_kwh")
-                if isinstance(baseline, (int, float)):
-                    self._date = today
-                    self._baseline = float(baseline)
+            self._day.load(dict(last.attributes), dt_util.now().date())
         await super().async_added_to_hass()
+
+    def _meter_entity(self) -> str | None:
+        config = self.device.config
+        return config.get(CONF_HP_ENERGY) or config.get(CONF_DEVICE_ENERGY) or None
 
     def _update_from_hub(self) -> None:
         snap = self.device.snapshot
         meter = snap.energy_kwh if snap else None
         now = dt_util.now()
-        today = now.date().isoformat()
+        value = self._day.step(meter, now.date(), self._meter_entity())
         if meter is None:
             self._attr_native_value = None
             return
-        if self._date != today or self._baseline is None or meter < self._baseline:
-            self._date = today
-            self._baseline = meter
-        self._attr_native_value = round(meter - self._baseline, 3)
+        self._attr_native_value = value
         self._attr_last_reset = _start_of_day(now)
-        self._attr_extra_state_attributes = {
-            "date": self._date,
-            "baseline_kwh": self._baseline,
-        }
+        self._attr_extra_state_attributes = self._day.dump()
 
 
 class ChargedTodaySensor(DeviceEntity, RestoreEntity):
@@ -619,7 +614,7 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
         price = self.hub.price_snapshot.current
         if self.device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
             # The charger's energy meter wins over its power (v0.52.0).
-            delta = self._meter.step(meter, now.date())
+            delta = self._meter.step(meter, now.date(), self.device.config.get(CONF_DEVICE_ENERGY))
             self._attr_native_value = self._counter.add_kwh(delta, time.monotonic(), day, price)
         else:
             power = self.device.charger_power_w if self.device.charging else 0.0

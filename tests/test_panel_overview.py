@@ -152,3 +152,19 @@ def test_house_picture_shows_a_solar_strip():
     assert PANEL.count("${this._solarStrip(t, a)}") == 2
     assert 'madeToday: "Producerat i dag"' in PANEL and 'total: "Totalt producerat"' in PANEL
     assert 'madeToday: "Produced today"' in PANEL and 'forecastTomorrow: "Forecast tomorrow"' in PANEL
+
+
+def test_battery_level_in_the_house_picture():
+    """v0.83.0: the battery's level as a gauge and a bar in its label."""
+    gauge = PANEL[PANEL.index("function levelGauge("):PANEL.index("const ISO_PYLON")]
+    assert "if (dir !== 0 && !o.still)" in gauge and "clipPath" in gauge
+    neon = PANEL[PANEL.index("  _neonArt(s) {"):PANEL.index("  _neonCar(")]
+    assert "levelGauge(" in neon and "still: !move" in neon
+    assert "levelGauge(" in PANEL[PANEL.index("  _isoArt(s, dark) {"):PANEL.index("  _neonArt(s) {")]
+    chip = PANEL[PANEL.index("  _isoChip("):PANEL.index("  _isoChargerChip(")]
+    assert "level = null" in chip and "levelColor(level)" in chip
+    house = PANEL[PANEL.index("  _houseCard(t, house, devices) {"):PANEL.index("  _isoCard(")]
+    assert house.count('"", s.soc);') == 2 and "s.batDir = dir;" in house
+    # The art is drawn again per percent and on a new direction.
+    assert "Math.round(s.soc)}|${s.batDir || 0}" in PANEL
+    assert "const LEVEL_LOW = 15;" in PANEL

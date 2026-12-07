@@ -51,7 +51,7 @@ class MeterSet:
         total = None
         for entity, value in readings.items():
             meter = self.meters.setdefault(entity, MeterDelta())
-            delta = meter.step(value, today)
+            delta = meter.step(value, today, entity)
             if delta is not None:
                 total = (total or 0.0) + delta
         # A meter no longer set is forgotten.

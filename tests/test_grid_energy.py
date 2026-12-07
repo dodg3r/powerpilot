@@ -10,6 +10,7 @@ from custom_components.powerpilot.price import price_settings
 
 LEGACY = price_settings({"price_addition": 0.48, "price_vat": 25})
 from custom_components.powerpilot.grid_energy import (
+    DayEnergy,
     GridMeters,
     MeterDelta,
     energy_changes,
@@ -38,6 +39,58 @@ def test_meter_delta_reset_noise_and_jumps():
     assert meter.step(0.4, TODAY) == 0.4              # the meter started over
     assert meter.step(5000.0, TODAY) is None          # not believed
     assert meter.step(5001.0, TODAY) == 1.0
+
+
+def test_meter_swap_is_a_new_starting_point():
+    """v0.83.0: a meter of another entity (picked in Configure) never counts
+    its reading's difference from the old meter as energy."""
+    meter = MeterDelta()
+    meter.step(12.0, TODAY, "sensor.old")
+    meter.step(12.5, TODAY, "sensor.old")
+    assert meter.step(39190.0, TODAY, "sensor.new") is None   # bigger meter
+    assert meter.step(39190.5, TODAY, "sensor.new") == 0.5
+    assert meter.step(150.0, TODAY, "sensor.small") is None   # smaller meter
+    assert meter.step(151.0, TODAY, "sensor.small") == 1.0
+    # The entity is kept over a restart.
+    back = MeterDelta()
+    back.load(json.loads(json.dumps(meter.dump())), TODAY)
+    assert back.step(39200.0, TODAY, "sensor.new") is None
+    grid = GridMeters()
+    grid.step(100.0, 50.0, TODAY, "sensor.imp", "sensor.exp")
+    assert grid.step(180.0, 50.5, TODAY, "sensor.imp2", "sensor.exp") == (None, 0.5)
+
+
+def test_day_energy_ignores_a_meter_swap():
+    day = DayEnergy()
+    assert day.step(12.0, TODAY, "sensor.old") == 0.0
+    assert day.step(14.5, TODAY, "sensor.old") == 2.5
+    assert day.step(39190.0, TODAY, "sensor.new") == 2.5    # was 39178
+    assert day.step(39191.0, TODAY, "sensor.new") == 3.5
+    data = json.loads(json.dumps(day.dump()))
+    back = DayEnergy()
+    back.load(data, TODAY)
+    assert back.step(39191.5, TODAY, "sensor.new") == 4.0
+    # A new day starts from 0; a daily meter's reset counts what it shows.
+    tomorrow = TODAY + timedelta(days=1)
+    assert back.step(39191.5, tomorrow, "sensor.new") == 0.0
+    assert back.step(39192.0, tomorrow, "sensor.new") == 0.5
+    other = DayEnergy()
+    other.load(data, tomorrow)
+    assert other.step(39192.0, tomorrow, "sensor.new") == 0.0
+    assert other.step(None, tomorrow, "sensor.new") == 0.0
+
+
+def test_day_energy_from_the_old_midnight_reading():
+    """The sensor's state from before v0.83.0 (a reading at midnight): a
+    believable gain is kept, a meter swap's jump starts today over."""
+    old = DayEnergy()
+    old.load({"date": TODAY.isoformat(), "baseline_kwh": 1000.0}, TODAY)
+    assert old.step(1003.0, TODAY, "sensor.m") == 3.0
+    assert old.step(1004.0, TODAY, "sensor.m") == 4.0
+    swapped = DayEnergy()
+    swapped.load({"date": TODAY.isoformat(), "baseline_kwh": 12.0}, TODAY)
+    assert swapped.step(39190.0, TODAY, "sensor.new") == 0.0
+    assert swapped.step(39190.25, TODAY, "sensor.new") == 0.25
 
 
 def test_meters_kept_over_a_restart_same_day_only():

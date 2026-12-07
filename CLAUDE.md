@@ -169,7 +169,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   kept in the history store, same day only), `energy_changes` gives kWh per
   hour from the recorder's hourly sums for past days and
   `energy_dashboard_grid` reads the Energy dashboard's grid meters (a
-  suggestion in the grid step). Without meters the grid power is
+  suggestion in the grid step). v0.83.0: `MeterDelta` keeps the entity it
+  read (a reading of another entity is a new start, never energy) and
+  `DayEnergy` adds up a meter's increases since midnight (a device's
+  Energy today sensor). Without meters the grid power is
   integrated as before
 - `notices.py` — pure (not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
@@ -480,7 +483,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - Neon glass (v0.82.0, `neon`, the default house style): `HOUSE_LAYOUTS.neon`
   (`iso: true, neon: true`, the 3D house's places and labels, flows along
   the floor to `NEON_HUB` inside the house), `_neonArt` (glass house, lit
-  floor, battery tower in eight lights, `_neonCar`), `_neonFlow` (glow,
+  floor, battery tower with its level as a gauge (`levelGauge`, v0.83.0; the battery label a level bar, `levelColor` red at 15 % or less), `_neonCar`), `_neonFlow` (glow,
   core, running dash, glowing dots; `nx-*` classes, nothing moves with
   reduced motion); `_isoCard` adds `neon-card` (always dark tokens) and
   `_isoChip` an `iso-accent` line shown only there

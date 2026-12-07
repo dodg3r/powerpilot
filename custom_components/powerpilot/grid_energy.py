@@ -37,10 +37,22 @@ class MeterDelta:
 
     last: float | None = None
     day: date | None = None  # the local day of ``last``
+    # The meter entity ``last`` was read from (v0.83.0). A reading of
+    # another entity (a meter swapped in Configure) is a new starting
+    # point, never energy: a lifetime total picked in the place of a small
+    # meter would otherwise count as used now.
+    entity: str | None = None
 
-    def step(self, value: float | None, today: date) -> float | None:
+    def step(
+        self, value: float | None, today: date, entity: str | None = None
+    ) -> float | None:
         """The kWh since the reading before, None when nothing is counted
-        (no reading, the first reading, a reset start or a jump)."""
+        (no reading, the first reading, a reset start, a jump or a reading
+        of another meter entity)."""
+        if entity is not None:
+            if self.entity is not None and entity != self.entity:
+                self.last = None
+            self.entity = entity
         if value is None or value < 0:
             return None
         last, day = self.last, self.day
@@ -64,7 +76,10 @@ class MeterDelta:
     def dump(self) -> dict | None:
         if self.last is None or self.day is None:
             return None
-        return {"last": round(self.last, 4), "day": self.day.isoformat()}
+        out = {"last": round(self.last, 4), "day": self.day.isoformat()}
+        if self.entity is not None:
+            out["entity"] = self.entity
+        return out
 
     def load(self, data, today: date) -> bool:
         """The last reading back, only from the same day (a reading from an
@@ -75,7 +90,67 @@ class MeterDelta:
         if last is None or last < 0:
             return False
         self.last, self.day = last, today
+        entity = data.get("entity")
+        self.entity = entity if isinstance(entity, str) and entity else None
         return True
+
+
+@dataclass
+class DayEnergy:
+    """A meter's energy today (v0.83.0): the increases since midnight added
+    up, so a meter swap, a reset or a jump never counts (``MeterDelta``),
+    and today's sum is kept over a restart. Was the meter now less its
+    reading at midnight, which put a whole lifetime total on today when a
+    bigger meter was picked."""
+
+    day: date | None = None
+    kwh: float = 0.0
+    meter: MeterDelta | None = None
+    # A reading at midnight from before v0.83.0, used once.
+    legacy_baseline: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.meter is None:
+            self.meter = MeterDelta()
+
+    def step(self, value: float | None, today: date, entity: str | None = None) -> float | None:
+        """Today's kWh after this reading; None without a reading."""
+        if self.day != today:
+            self.day, self.kwh = today, 0.0
+        if self.legacy_baseline is not None and value is not None:
+            gain = value - self.legacy_baseline
+            self.legacy_baseline = None
+            if 0.0 <= gain <= MAX_STEP_KWH and self.kwh == 0.0:
+                self.kwh = gain
+                self.meter.last, self.meter.day, self.meter.entity = value, today, entity
+                return round(self.kwh, 3)
+        delta = self.meter.step(value, today, entity)
+        if delta is not None:
+            self.kwh += delta
+        if value is None and self.meter.last is None:
+            return None
+        return round(self.kwh, 3)
+
+    def dump(self) -> dict:
+        return {
+            "date": self.day.isoformat() if self.day else None,
+            "today_kwh": round(self.kwh, 4),
+            "meter": self.meter.dump(),
+        }
+
+    def load(self, attributes, today: date) -> None:
+        """Back from the sensor's last attributes, only from today."""
+        if not isinstance(attributes, dict) or attributes.get("date") != today.isoformat():
+            return
+        self.day = today
+        kwh = _number(attributes.get("today_kwh"))
+        if kwh is not None and kwh >= 0:
+            self.kwh = kwh
+            self.meter.load(attributes.get("meter"), today)
+            return
+        baseline = _number(attributes.get("baseline_kwh"))
+        if baseline is not None and baseline >= 0:
+            self.legacy_baseline = baseline
 
 
 class GridMeters:
@@ -89,9 +164,13 @@ class GridMeters:
         self.exp = MeterDelta()
 
     def step(
-        self, import_kwh: float | None, export_kwh: float | None, today: date
+        self, import_kwh: float | None, export_kwh: float | None, today: date,
+        import_entity: str | None = None, export_entity: str | None = None,
     ) -> tuple[float | None, float | None]:
-        return self.imp.step(import_kwh, today), self.exp.step(export_kwh, today)
+        return (
+            self.imp.step(import_kwh, today, import_entity),
+            self.exp.step(export_kwh, today, export_entity),
+        )
 
     def dump(self) -> dict:
         return {k: d for k, d in (("import", self.imp.dump()), ("export", self.exp.dump())) if d}

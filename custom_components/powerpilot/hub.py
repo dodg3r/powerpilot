@@ -825,6 +825,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             self._meter_kwh(CONF_GRID_IMPORT_ENERGY),
             self._meter_kwh(CONF_GRID_EXPORT_ENERGY),
             dt_util.as_local(now).date(),
+            self.config.get(CONF_GRID_IMPORT_ENERGY),
+            self.config.get(CONF_GRID_EXPORT_ENERGY),
         )
 
     @property

@@ -3,6 +3,33 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.83.0
+- The home battery's **level in the house picture**: Neon glass and the 3D
+  house draw it as a gauge on the battery's box (`levelGauge`: filled to
+  the level, a bright top line, quarter marks, light running up while it
+  charges and down while it discharges, nothing moves with reduced motion;
+  was eight / five lights). Every style's battery label gets a level bar
+  under its text (`_isoChip(level)`, the flat styles' labels), also in
+  `powerpilot-house-card`. At `LEVEL_LOW` (15 %) or less the level is red
+  (`levelColor`), also in the gabled house's and the villa's battery. The
+  picture is drawn again per percent and when the direction changes.
+- A device's **Energy today** (`sensor.powerpilot_<slug>_energy_today`)
+  adds up the meter's increases since midnight (`grid_energy.DayEnergy`)
+  instead of the meter now less its reading at midnight. Picking another
+  energy meter in Configure (for example a lifetime total in the place of
+  the inverter's own meter) put the whole difference between the two
+  meters on today; now the new meter's first reading is a new starting
+  point and today's sum so far is kept. A reset or a jump of more than
+  200 kWh between two readings never counts either.
+- The fix also cleans today's value of a sensor that already jumped: a
+  midnight reading from before v0.83.0 is used only when the gain from it
+  is believable (0-200 kWh), else today starts over from the first reading.
+- Every energy meter reading (`MeterDelta`: the grid's import / export
+  meters, solar and the home battery's meters, a charger's meter) now
+  remembers which entity it came from, kept over a restart: a reading of
+  another entity is a new starting point, never energy. Solar and the
+  battery were already safe; the grid meters and a charger's meter were not.
+
 ## v0.82.0
 - New house picture **Neon glass** (`neon`, SV "Neonglas"), the default
   for `select.powerpilot_house_style`: the 3D house's parts and places
