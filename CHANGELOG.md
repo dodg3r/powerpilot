@@ -20,6 +20,13 @@ from these entries (in English).
 - The button changes only PowerPilot's own settings; nothing is sent to the
   charger by the button itself.
 
+## v0.75.1
+- Charge plan card: "Main fuse allows" (SV "Säkringen tillåter") shows
+  what the main fuse leaves the charger (its ceiling from load balancing,
+  at most the charger's highest current), not the current the charger is
+  set to. Before, a charger waiting for cheaper hours showed 0 A there
+  while the load balancing card said there was room (for example 22 A).
+
 ## v0.75.0
 - Main fuse notices: "Main fuse: chargers stopped" is sent only when a
   charger PowerPilot controls was charging and load balancing stopped it.

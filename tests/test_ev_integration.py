@@ -402,6 +402,21 @@ async def test_fuse_display_only_shows(hass):
     assert plan.attributes["current_a"] == 16
 
 
+async def test_fuse_ceiling_shown_while_waiting(hass):
+    """v0.75.1: a charger set to 0 A (nothing to charge now) still shows
+    what the main fuse leaves it (``fuse_would_a``), so the card's "Main
+    fuse allows" is not 0 A while the fuse has room."""
+    await _setup(hass, fuse=25, phases=True, grid="0")
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.l{n}", "3", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    await _select(hass, MODE, "shadow")
+    plan = hass.states.get(PLAN).attributes
+    assert plan["fuse_mode"] == "adjust"
+    assert plan["current_a"] == 0
+    assert plan["fuse_would_a"] == 16
+
+
 async def test_fuse_off(hass):
     await _setup(hass, fuse=25, phases=True, fuse_mode="none")
     assert hass.states.get(FUSE) is None
