@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.76.0
+- Overview, 3D house: the heading shows the solar forecast under the buy
+  and sell price: "Solar today 14.2 · tomorrow 8.1 kWh" (SV "Sol i dag …
+  · i morgon … kWh"), summed over the solar devices. Shown only when a
+  solar device has a forecast; tomorrow only when its forecast gives one.
+
 ## v0.75.0
 - Main fuse notices: "Main fuse: chargers stopped" is sent only when a
   charger PowerPilot controls was charging and load balancing stopped it.
