@@ -4,6 +4,15 @@ PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
 ## v0.83.0
+- The home battery's **level in the house picture**: Neon glass and the 3D
+  house draw it as a gauge on the battery's box (`levelGauge`: filled to
+  the level, a bright top line, quarter marks, light running up while it
+  charges and down while it discharges, nothing moves with reduced motion;
+  was eight / five lights). Every style's battery label gets a level bar
+  under its text (`_isoChip(level)`, the flat styles' labels), also in
+  `powerpilot-house-card`. At `LEVEL_LOW` (15 %) or less the level is red
+  (`levelColor`), also in the gabled house's and the villa's battery. The
+  picture is drawn again per percent and when the direction changes.
 - A device's **Energy today** (`sensor.powerpilot_<slug>_energy_today`)
   adds up the meter's increases since midnight (`grid_energy.DayEnergy`)
   instead of the meter now less its reading at midnight. Picking another

@@ -483,7 +483,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - Neon glass (v0.82.0, `neon`, the default house style): `HOUSE_LAYOUTS.neon`
   (`iso: true, neon: true`, the 3D house's places and labels, flows along
   the floor to `NEON_HUB` inside the house), `_neonArt` (glass house, lit
-  floor, battery tower in eight lights, `_neonCar`), `_neonFlow` (glow,
+  floor, battery tower with its level as a gauge (`levelGauge`, v0.83.0; the battery label a level bar, `levelColor` red at 15 % or less), `_neonCar`), `_neonFlow` (glow,
   core, running dash, glowing dots; `nx-*` classes, nothing moves with
   reduced motion); `_isoCard` adds `neon-card` (always dark tokens) and
   `_isoChip` an `iso-accent` line shown only there
