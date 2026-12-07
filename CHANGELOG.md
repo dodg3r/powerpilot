@@ -236,7 +236,7 @@ from these entries (in English).
 ## v0.67.0
 - Battery plan: the hour's lock holds in the last minutes of an hour. With
   a cycle limit the planner moves the battery in 20 level steps (some
-  0.77 kWh on a 15 kWh battery); the minutes left of an hour could not fit
+  0.76 kWh on a 15 kWh battery); the minutes left of an hour could not fit
   a step, so the plan rested and the lock broke (22:59 and 23:57 between
   two charging hours on 2 December 2026). A locked charge the held plan can
   not fit a step for now stands while the battery is not really full
