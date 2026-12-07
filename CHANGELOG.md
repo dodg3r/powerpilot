@@ -20,6 +20,12 @@ from these entries (in English).
 - The button changes only PowerPilot's own settings; nothing is sent to the
   charger by the button itself.
 
+## v0.76.0
+- Overview, 3D house: the heading shows the solar forecast under the buy
+  and sell price: "Solar today 14.2 · tomorrow 8.1 kWh" (SV "Sol i dag …
+  · i morgon … kWh"), summed over the solar devices. Shown only when a
+  solar device has a forecast; tomorrow only when its forecast gives one.
+
 ## v0.75.1
 - Charge plan card: "Main fuse allows" (SV "Säkringen tillåter") shows
   what the main fuse leaves the charger (its ceiling from load balancing,

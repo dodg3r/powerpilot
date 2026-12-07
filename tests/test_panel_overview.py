@@ -109,3 +109,13 @@ def test_no_cheap_words_with_the_price():
     for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
         assert gone not in PANEL
     assert '<b class="${this._priceTone(price)}">${current}</b>' in PANEL
+
+
+def test_house_heading_shows_the_solar_forecast():
+    """v0.76.0: today's and tomorrow's solar forecast under the prices."""
+    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
+    assert "this._isoSolar(t)" in body
+    solar = PANEL[PANEL.index("  _isoSolar(t) {"):PANEL.index("  _isoWidth(")]
+    assert '"forecast_today_kwh"' in solar and '"forecast_tomorrow_kwh"' in solar
+    assert 'x.type === "solar"' in solar
+    assert 'solarToday: "Sol i dag"' in PANEL and 'solarTomorrow: "i morgon"' in PANEL
