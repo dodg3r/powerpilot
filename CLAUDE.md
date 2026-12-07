@@ -169,7 +169,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   kept in the history store, same day only), `energy_changes` gives kWh per
   hour from the recorder's hourly sums for past days and
   `energy_dashboard_grid` reads the Energy dashboard's grid meters (a
-  suggestion in the grid step). Without meters the grid power is
+  suggestion in the grid step). v0.83.0: `MeterDelta` keeps the entity it
+  read (a reading of another entity is a new start, never energy) and
+  `DayEnergy` adds up a meter's increases since midnight (a device's
+  Energy today sensor). Without meters the grid power is
   integrated as before
 - `notices.py` — pure (not `notify.py`: that is a notify platform
   name): `Notifier.check(HouseView)` → notices (charging started / stopped,
