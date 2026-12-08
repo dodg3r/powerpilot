@@ -462,7 +462,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit and prices missing. Each kind can be turned off on the Settings tab of the PowerPilot page. None picked = no notifications.",
+        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off on the Settings tab of the PowerPilot page. None picked = no notifications.",
         "data": {
           "notify_services": "Phones"
         }

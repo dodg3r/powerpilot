@@ -47,6 +47,13 @@ RETRIES = 3
 # claim this long, so a late Eco is still given back.
 LATE_SECONDS = CONFIRM_SECONDS * (RETRIES + 1)
 
+# v0.85.0: "Fewer Eco hours when it is cold": the day's Eco hours shrink
+# from the setting's maximum at this outdoor temperature (and warmer) down
+# to none at the user's limit (and colder), on a straight line, by the
+# day's mean forecast temperature.
+ECO_COLD_FULL_C = 0.0
+DEFAULT_ECO_MIN_OUTDOOR_C = -20.0
+
 REASON_OFF = "off"                  # the setting is off
 REASON_READ_MODE = "read_mode"
 REASON_NO_PRICES = "no_prices"
@@ -97,12 +104,33 @@ def eco_count(max_hours: float | None) -> int:
     return max(0, int(-(-float(max_hours or 0) // 1)))
 
 
+def cold_eco_hours(
+    max_hours: float | None, mean_c: float | None, min_outdoor_c: float | None
+) -> int:
+    """Whole Eco hours for a day with the mean outdoor temperature
+    ``mean_c`` (v0.85.0): the full count from ``ECO_COLD_FULL_C`` up, none
+    at ``min_outdoor_c`` and below, in between on a straight line (rounded
+    down, so a cold day never gets more than the line). Without a
+    temperature or with a limit not below ``ECO_COLD_FULL_C`` the full
+    count."""
+    full = eco_count(max_hours)
+    if mean_c is None or min_outdoor_c is None or min_outdoor_c >= ECO_COLD_FULL_C:
+        return full
+    if mean_c >= ECO_COLD_FULL_C:
+        return full
+    if mean_c <= min_outdoor_c:
+        return 0
+    share = (mean_c - min_outdoor_c) / (ECO_COLD_FULL_C - min_outdoor_c)
+    return max(0, min(full, int(full * share + 1e-9)))
+
+
 def plan_eco(
     hours: list[EcoHour],
     current_hour: datetime,
     enabled: bool,
     max_hours: float,
     off_hours: Iterable[datetime] = (),
+    day_counts: dict | None = None,
 ) -> EcoPlan:
     """The hours the heat pump goes to Eco, from the current hour on.
 
@@ -111,6 +139,8 @@ def plan_eco(
     ``max_hours`` dearest hours are picked; ties go to the earlier hour.
     ``off_hours`` (v0.66.0): hours the heat pump is planned off (control
     type Both); Eco is only picked among the hours it runs.
+    ``day_counts`` (v0.85.0): Eco hours for a day that differ from
+    ``max_hours`` (fewer when it is cold, ``cold_eco_hours``).
     """
     if not enabled:
         return EcoPlan(frozenset(), REASON_OFF)
@@ -125,9 +155,10 @@ def plan_eco(
             continue
         by_day.setdefault(h.day or h.start.date(), []).append(h)
     picked: set[datetime] = set()
-    for day_hours in by_day.values():
+    for day, day_hours in by_day.items():
         day_hours.sort(key=lambda h: (-h.price, h.start))
-        picked.update(h.start for h in day_hours[:count] if h.start >= current_hour)
+        take = (day_counts or {}).get(day, count)
+        picked.update(h.start for h in day_hours[:take] if h.start >= current_hour)
     now = current_hour in picked
     if now:
         reason = REASON_DEAREST

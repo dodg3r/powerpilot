@@ -44,6 +44,9 @@ start.
   or stop button three times and the charger's status / power did not
   follow (``Notifier.charger_failed``, sent by the hub when
   ``ChargerMemory.failed`` is set).
+- ``monthly_report`` (v0.85.0): on the 1st from 08:00, what PowerPilot saved
+  last month in all and per device, and what the solar was worth
+  (``Notifier.monthly_report``, sent by the hub, once per month).
 - ``heat_pump_power`` (v0.39.0): Control turned a heat pump off outside its
   run hours and the on / off entity did not follow after the retries
   (``Notifier.power_failed``).
@@ -69,12 +72,13 @@ EVENT_HEAT_PUMP_ECO = "heat_pump_eco"
 EVENT_HEAT_PUMP_POWER = "heat_pump_power"
 EVENT_CHARGER_NO_RESPONSE = "charger_no_response"
 EVENT_FUSE_OVERLOAD = "fuse_overload"
+EVENT_MONTHLY_REPORT = "monthly_report"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
     EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
     EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER, EVENT_CHARGER_NO_RESPONSE,
-    EVENT_FUSE_OVERLOAD,
+    EVENT_FUSE_OVERLOAD, EVENT_MONTHLY_REPORT,
 )
 # Kinds that start switched off (the battery itself flips often on its own).
 EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
@@ -162,6 +166,12 @@ TEXTS = {
                             "PowerPilot pressed stop {tries} times, but the charger's status and power still show charging. It is not pressed again until the charger's status changes. Check the charger."),
         "heat_pump_power_back": ("{name}: could not be turned on",
                                  "PowerPilot tried {tries} times to turn {entity} on again for a run hour, but it did not change. Check the heat pump."),
+        EVENT_MONTHLY_REPORT: ("{month}: PowerPilot saved {total} kr", "{parts}"),
+        "month_nothing": "Nothing to count yet.",
+        "month_battery": "Home battery {kr} kr",
+        "month_shadow": "{name} would have saved {kr} kr (Shadow)",
+        "month_estimate": " (estimate)",
+        "month_solar": "The solar energy was worth {kr} kr.",
         "now": "The battery is {state}{power}{soc}.",
         "match": "That matches.",
         "nomatch": "Check that it follows the plan.",
@@ -203,6 +213,12 @@ TEXTS = {
                             "PowerPilot tryckte på stopp {tries} gånger, men laddarens status och effekt visar fortfarande laddning. Den trycks inte igen förrän laddarens status ändras. Kontrollera laddaren."),
         "heat_pump_power_back": ("{name}: gick inte att slå på",
                                  "PowerPilot försökte {tries} gånger slå på {entity} igen till en drifttimme, men den ändrades inte. Kontrollera värmepumpen."),
+        EVENT_MONTHLY_REPORT: ("{month}: PowerPilot sparade {total} kr", "{parts}"),
+        "month_nothing": "Inget att räkna än.",
+        "month_battery": "Hembatteri {kr} kr",
+        "month_shadow": "{name} hade sparat {kr} kr (Skugga)",
+        "month_estimate": " (uppskattat)",
+        "month_solar": "Solelen var värd {kr} kr.",
         "now": "Batteriet {state}{power}{soc}.",
         "match": "Det stämmer.",
         "nomatch": "Kontrollera att batteriet följer planen.",
@@ -395,6 +411,14 @@ class _Held:
         return True
 
 
+MONTHS = {
+    "en": ("January", "February", "March", "April", "May", "June", "July",
+           "August", "September", "October", "November", "December"),
+    "sv": ("Januari", "Februari", "Mars", "April", "Maj", "Juni", "Juli",
+           "Augusti", "September", "Oktober", "November", "December"),
+}
+
+
 class Notifier:
     def __init__(self, language: str | None = "en") -> None:
         self.lang = "sv" if (language or "").lower().startswith("sv") else "en"
@@ -438,6 +462,37 @@ class Notifier:
         """Control could not set a heat pump to Eco (v0.37.0)."""
         return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
                             name=name, entity=entity, tries=tries)
+
+    def monthly_report(self, report: dict) -> Notice:
+        """Last month's savings (v0.85.0), ``month_report.month_summary``."""
+        t = self.texts
+        names = MONTHS[self.lang]
+        try:
+            year, month = (int(p) for p in report["month"].split("-"))
+            label = f"{names[month - 1]} {year}"
+        except (KeyError, TypeError, ValueError, IndexError):
+            label = str(report.get("month"))
+        kr = lambda v: self._num(v, 0)  # noqa: E731
+        parts = []
+        if report.get("battery") is not None:
+            parts.append(t["month_battery"].format(kr=kr(report["battery"])))
+        shadow = []
+        for d in report.get("devices") or []:
+            estimate = t["month_estimate"] if d.get("kind") == "heat_pump" else ""
+            if abs(d.get("saving") or 0) >= 0.5:
+                parts.append(f"{d['name']} {kr(d['saving'])} kr{estimate}")
+            if abs(d.get("shadow") or 0) >= 0.5:
+                shadow.append(t["month_shadow"].format(name=d["name"], kr=kr(d["shadow"])))
+        text = ", ".join(parts) + "." if parts else t["month_nothing"]
+        if shadow:
+            text += " " + ". ".join(shadow) + "."
+        if report.get("solar_value") is not None:
+            text += " " + t["month_solar"].format(kr=kr(report["solar_value"]))
+        return Notice(
+            EVENT_MONTHLY_REPORT,
+            t[EVENT_MONTHLY_REPORT][0].format(month=label, total=kr(report.get("total") or 0)),
+            text,
+        )
 
     def charger_failed(self, name: str, start: bool, tries: int) -> Notice:
         """Control's start / stop button got no answer (v0.63.0)."""

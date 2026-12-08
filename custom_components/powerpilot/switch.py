@@ -35,6 +35,7 @@ NOTIFY_NAMES = {
     "heat_pump_power": ("Phone notification: heat pump not turned off", "mdi:power-plug-off-outline"),
     "charger_no_response": ("Phone notification: charger not responding", "mdi:ev-station"),
     "fuse_overload": ("Phone notification: main fuse phase above the limit", "mdi:flash-alert"),
+    "monthly_report": ("Phone notification: monthly report", "mdi:calendar-month"),
 }
 
 
@@ -48,6 +49,9 @@ async def async_setup_entry(
         entities += [NotifySwitch(hub, entry, event) for event in NOTIFY_EVENTS]
     if hub.planner is not None:
         entities.append(BatteryCoversEvSwitch(hub, entry))
+    # Correct the solar forecast by what was learnt (v0.85.0).
+    if hub.has_solar:
+        entities.append(SolarLearningSwitch(hub, entry))
     for device in heat_pumps(hub):
         entities.append(
             DeviceSwitch(hub, entry, device, "outdoor_limit", "outdoor_limit",
@@ -57,6 +61,11 @@ async def async_setup_entry(
         entities.append(
             DeviceSwitch(hub, entry, device, "eco_expensive", "eco_expensive",
                          "Eco on expensive hours", "mdi:leaf")
+        )
+        # Fewer Eco hours when it is cold (v0.85.0, the weather forecast).
+        entities.append(
+            DeviceSwitch(hub, entry, device, "eco_cold_limit", "eco_cold_limit",
+                         "Fewer Eco hours when cold", "mdi:snowflake-thermometer")
         )
         for day, name in DAY_NAMES.items():
             entities.append(
@@ -222,6 +231,54 @@ class BatteryCoversEvSwitch(SwitchEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state == "on":
             self.hub.set_covers_ev(True)
+        self.async_write_ha_state()
+
+
+class SolarLearningSwitch(SwitchEntity):
+    """Correct the solar forecast by what the panels gave (v0.85.0,
+    ``solar_learning.py``): on by default; it does nothing until enough
+    days are learnt. The days are learnt either way. Kept in the history
+    store, so it is not restored here."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Correct the solar forecast"
+    _attr_icon = "mdi:weather-sunny-alert"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_solar_learning"
+        self.entity_id = f"switch.{DOMAIN}_solar_learning"
+        solar = next((d for d in hub.devices if d.type == "solar"), None)
+        self._attr_device_info = (
+            solar.device_info(entry.entry_id) if solar is not None else DeviceInfo(
+                identifiers={(DOMAIN, entry.entry_id)}, name=entry.title,
+                manufacturer=MANUFACTURER, model="PowerPilot", sw_version=VERSION,
+            )
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.hub.solar_learning.enabled
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hub.add_listener(self._hub_updated))
+
+    def _hub_updated(self) -> None:
+        if self.hass is not None and self.is_on != self._shown:
+            self._shown = self.is_on
+            self.async_write_ha_state()
+
+    _shown: bool | None = None
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.hub.set_solar_learning(True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.hub.set_solar_learning(False)
         self.async_write_ha_state()
 
 

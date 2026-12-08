@@ -415,3 +415,31 @@ def test_cuts_of_two_heat_pumps_add_up():
     a = {NOW: 0.2}
     b = {NOW: 0.5, NOW + timedelta(hours=1): 0.3}
     assert add_cuts(a, b, {}) == {NOW: 0.7, NOW + timedelta(hours=1): 0.3}
+
+
+# ---------- Fewer Eco hours when it is cold (v0.85.0) ----------
+
+from custom_components.powerpilot.heat_pump_eco import cold_eco_hours  # noqa: E402
+
+
+def test_cold_eco_hours_shrink_on_a_line():
+    assert cold_eco_hours(4, 3.0, -20.0) == 4       # mild: all
+    assert cold_eco_hours(4, 0.0, -20.0) == 4
+    assert cold_eco_hours(4, -10.0, -20.0) == 2     # half way: half
+    assert cold_eco_hours(4, -15.0, -20.0) == 1
+    assert cold_eco_hours(4, -20.0, -20.0) == 0
+    assert cold_eco_hours(4, -25.0, -20.0) == 0
+    assert cold_eco_hours(4, None, -20.0) == 4      # no temperature: all
+    assert cold_eco_hours(3, -1.0, -20.0) == 2      # rounded down
+
+
+def test_plan_eco_takes_fewer_hours_on_a_cold_day():
+    prices = [1.0, 5.0, 4.0, 3.0, 2.0, 1.0]
+    day = NOW.date()
+    hours = [EcoHour(NOW + timedelta(hours=i), p, day) for i, p in enumerate(prices)]
+    full = plan_eco(hours, NOW, True, 3)
+    assert len(full.hours) == 3
+    cold = plan_eco(hours, NOW, True, 3, day_counts={day: 1})
+    assert cold.hours == frozenset({NOW + timedelta(hours=1)})
+    none = plan_eco(hours, NOW, True, 3, day_counts={day: 0})
+    assert none.hours == frozenset()

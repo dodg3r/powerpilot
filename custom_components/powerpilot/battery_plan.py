@@ -337,6 +337,9 @@ class BatteryPlanner:
         self._eco_cut: dict[datetime, float] = {}
         self._outdoor_c: float | None = None
         self._temp_forecast: dict[datetime, float] = {}
+        # The solar forecast per hour (v0.85.0): the hub's, corrected by
+        # what it learnt; None = the forecast as it stands.
+        self.solar_source = None
         # The hour's locked decision (v0.56.0, ``hour_lock.py``); after a
         # restart it starts from the kept hour-start plan.
         self._lock: HourLock | None = None
@@ -898,6 +901,9 @@ class BatteryPlanner:
     # ---------- the plan ----------
 
     def _solar_by_hour(self, starts: list[datetime]) -> dict[datetime, float]:
+        # v0.85.0: the hub's learnt solar forecast when it has one.
+        if self.solar_source is not None:
+            return self.solar_source(starts)
         return solar_by_hour(self.hass, self.config, starts)
 
     def _forecast_kwh(self, key: str) -> float | None:
@@ -1170,13 +1176,22 @@ def _parse(value) -> datetime | None:
 
 
 def solar_by_hour(
-    hass: HomeAssistant, config: dict, starts: list[datetime]
+    hass: HomeAssistant,
+    config: dict,
+    starts: list[datetime],
+    learning=None,
+    so_far: tuple[float, datetime] | None = None,
 ) -> dict[datetime, float]:
-    """The solar forecast today / tomorrow spread over the given hours (kWh)."""
+    """The solar forecast today / tomorrow spread over the given hours (kWh).
+
+    With ``learning`` (v0.85.0, ``solar_learning.SolarLearning``) the
+    forecast is corrected by what was learnt, and today's rest by the day so
+    far (``so_far`` = kWh produced today until then)."""
     solar: dict[datetime, float] = {}
     if not starts:
         return solar
     today = dt_util.as_local(starts[0]).date()
+    now_day = dt_util.now().date()
     for key, day in (
         (CONF_SOLAR_FORECAST_TODAY, today),
         (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
@@ -1186,8 +1201,18 @@ def solar_by_hour(
             continue
         sunrise, sunset = _sun(hass, day)
         day_starts = [s for s in starts if dt_util.as_local(s).date() == day]
-        solar.update(distribute_solar(total, sunrise, sunset, day_starts))
+        if learning is not None:
+            solar.update(learning.spread_day(
+                day, total, sunrise, sunset, day_starts, _local_hour, now_day,
+                so_far if day == now_day else None,
+            ))
+        else:
+            solar.update(distribute_solar(total, sunrise, sunset, day_starts))
     return solar
+
+
+def _local_hour(moment: datetime) -> int:
+    return dt_util.as_local(moment).hour
 
 
 def forecast_kwh(hass: HomeAssistant, config: dict, key: str) -> float | None:

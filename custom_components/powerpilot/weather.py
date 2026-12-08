@@ -95,3 +95,17 @@ def temps_ahead(
         elif now_c is not None:
             out[start] = now_c
     return out
+
+
+def day_means(temps: dict[datetime, float], day_of) -> dict:
+    """The mean temperature per day of the given hours (v0.85.0): ``temps``
+    as ``temps_ahead`` gives them, ``day_of`` turns an hour start into its
+    local date. Used for "fewer Eco hours when it is cold"."""
+    sums: dict = {}
+    for start, value in temps.items():
+        if value is None:
+            continue
+        day = day_of(start)
+        total, count = sums.get(day, (0.0, 0))
+        sums[day] = (total + float(value), count + 1)
+    return {day: round(total / count, 1) for day, (total, count) in sums.items() if count}

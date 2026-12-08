@@ -46,6 +46,7 @@ const HP_SETTINGS = [
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
   ["number", "eco_during_kwh"], ["number", "eco_rebound_kwh"], ["number", "eco_rebound_hours"],
+  ["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
 // An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
@@ -105,7 +106,7 @@ const WIPE_CATEGORIES = ["plan", "measured", "battery_cost", "load_profile", "no
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload", "monthly_report"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -314,6 +315,7 @@ const TEXT = {
         heat_pump_power: "Heat pump could not be turned off",
         charger_no_response: "Charger did not respond to start / stop",
         fuse_overload: "Main fuse phase above the limit, no charger to lower",
+        monthly_report: "Monthly report on the 1st",
       },
       recentTitle: "Recent notifications",
       recentNone: "No notifications yet.",
@@ -375,6 +377,11 @@ const TEXT = {
       ecoDuring: "Less use during Eco (kWh per hour)",
       ecoRebound: "Extra use after Eco (kWh in all)",
       ecoReboundHours: "Spread over (hours after Eco)",
+      ecoCold: "Fewer Eco hours when it is cold",
+      ecoMinOutdoor: "No Eco at or below (day mean)",
+      ecoColdNote: "Uses the weather forecast's mean temperature for the day: all your Eco hours from 0 °C and up, none at the limit and colder, in between on a straight line. Needs an outdoor temperature sensor or a weather entity (Configure → All settings).",
+      ecoColdToday: "Today: {n} of {max} Eco hours (mean {temp} °C)",
+      ecoColdTomorrow: "Tomorrow: {n} of {max} (mean {temp} °C)",
       ecoLoadNote: "Eco is a saving mode, not off: the heat pump runs in shorter intervals and lowers its setpoint. The battery plan counts on a little less house use during Eco and more after it, when the heat pump runs flat out to catch up, spread over the hours you pick.",
       ecoLoadControlOnly: "Counted in Control, where Eco is really set.",
       ecoRunning: "runs in shorter intervals, as it should in Eco",
@@ -425,6 +432,46 @@ const TEXT = {
     discharging: "Discharging",
     idle: "Idle",
     // Solar under the house picture (v0.81.0).
+    // Solar learning on the solar tab (v0.85.0).
+    solarLearn: {
+      title: "Forecast against outcome",
+      forecast: "Forecast",
+      actual: "Produced",
+      learning: "Learning: {n} more day(s) before the forecast is corrected.",
+      off: "Correction is off: the plan uses the forecast as it stands. The days are still learnt.",
+      high: "The forecast is usually {pct} % too high.",
+      low: "The forecast is usually {pct} % too low.",
+      right: "The forecast is usually about right.",
+      today: "Today",
+      tomorrow: "Tomorrow",
+      raw: "forecast {kwh}",
+      switch: "Correct the solar forecast",
+      note: "Each day PowerPilot compares the forecast the night's plan used with what the panels produced, and learns how much the forecast misses on dull, mixed and clear days and how the sun spreads over the hours (shade, roof direction). The battery plan, the solar surplus and the heat pumps use the corrected forecast; from 10:00 today's rest also follows how the day has gone. Starts after 7 days.",
+    },
+    // The monthly report on the Overview (v0.85.0).
+    month: {
+      title: "Monthly report",
+      saved: "saved",
+      battery: "Home battery",
+      estimate: "estimate",
+      shadow: "would have saved {kr} (Shadow)",
+      solar: "Solar was worth",
+      notSaving: "not PowerPilot's",
+      kwh: "{kwh} kWh charged",
+      since: "Counted from {date}.",
+      empty: "Nothing counted yet this month.",
+      loading: "Loading…",
+      simple: "PowerPilot has saved {kr} in {month}",
+      note: "Home battery: the measured saving per hour (the hour with the battery against the same hour without). EV chargers in Control: each session against charging at once from the plug-in at full power; on both sides solar surplus costs what it would have sold for, the rest the buy price. Heat pumps: Eco's estimate (less use during Eco, the extra use after it, each at its hour's price). Shadow is what it would have saved and is not in the total. Solar's worth (used at home at the buy price, sold at the sell price) is shown on its own.",
+    },
+    // The weather in the battery plan (v0.85.0, battery tab).
+    weather: {
+      title: "Weather in the plan",
+      ahead: "The next {h} hours: {kwh} kWh for the house, mean {temp} °C",
+      slope: "The house uses {kw} kW more per degree colder (learnt)",
+      noSlope: "The temperature effect is learnt once enough hours with different temperatures are seen.",
+      line: "Outdoor temperature",
+    },
     solarStrip: {
       madeToday: "Produced today",
       forecastToday: "Forecast today",
@@ -435,6 +482,7 @@ const TEXT = {
     // The 3D house and the charger card on the Overview (v0.72.0).
     iso: {
       title: "The house now",
+      outdoor: "Outside",
       waiting: "Waiting",
       in: "charging",
       out: "discharging",
@@ -976,6 +1024,7 @@ const TEXT = {
         heat_pump_power: "Värmepumpen gick inte att stänga av",
         charger_no_response: "Laddaren svarade inte på start / stopp",
         fuse_overload: "Fas över gränsen vid huvudsäkringen, ingen laddare att sänka",
+        monthly_report: "Månadsrapport den 1:a",
       },
       recentTitle: "Senaste notiserna",
       recentNone: "Inga notiser än.",
@@ -1037,6 +1086,11 @@ const TEXT = {
       ecoDuring: "Mindre förbrukning under Eco (kWh per timme)",
       ecoRebound: "Extra förbrukning efter Eco (kWh totalt)",
       ecoReboundHours: "Sprids över (timmar efter Eco)",
+      ecoCold: "Färre Eco-timmar när det är kallt",
+      ecoMinOutdoor: "Ingen Eco vid eller under (dygnssnitt)",
+      ecoColdNote: "Använder väderprognosens medeltemperatur för dygnet: alla dina Eco-timmar från 0 °C och uppåt, inga vid gränsen och kallare, däremellan på en rak linje. Kräver en utetemperaturgivare eller en väderentitet (Konfigurera → Alla inställningar).",
+      ecoColdToday: "I dag: {n} av {max} Eco-timmar (snitt {temp} °C)",
+      ecoColdTomorrow: "I morgon: {n} av {max} (snitt {temp} °C)",
       ecoLoadNote: "Eco är ett sparläge, inte av: värmepumpen går i kortare intervaller och sänker börvärdet. Batteriplanen räknar med lite lägre förbrukning under Eco och högre efteråt, när värmepumpen går för fullt för att hämta igen, spritt över de timmar du väljer.",
       ecoLoadControlOnly: "Räknas i Styra, där Eco verkligen sätts.",
       ecoRunning: "går i kortare intervaller, som den ska i Eco",
@@ -1084,6 +1138,43 @@ const TEXT = {
     charging: "Laddar",
     discharging: "Laddar ur",
     idle: "Vilar",
+    solarLearn: {
+      title: "Prognos mot utfall",
+      forecast: "Prognos",
+      actual: "Producerat",
+      learning: "Lär sig: {n} dag(ar) kvar innan prognosen rättas.",
+      off: "Rättningen är av: planen använder prognosen som den är. Dagarna lärs ändå.",
+      high: "Prognosen brukar ligga {pct} % för högt.",
+      low: "Prognosen brukar ligga {pct} % för lågt.",
+      right: "Prognosen brukar stämma ganska bra.",
+      today: "I dag",
+      tomorrow: "I morgon",
+      raw: "prognos {kwh}",
+      switch: "Rätta solprognosen",
+      note: "Varje dag jämför PowerPilot prognosen som nattens plan använde med vad panelerna producerade, och lär sig hur mycket prognosen missar på grå, halvklara och klara dagar och hur solen fördelar sig över timmarna (skugga, takets riktning). Batteriplanen, solöverskottet och värmepumparna använder den rättade prognosen; från kl 10 följer resten av dagen också hur dagen har gått. Börjar efter 7 dagar.",
+    },
+    month: {
+      title: "Månadsrapport",
+      saved: "sparat",
+      battery: "Hembatteri",
+      estimate: "uppskattat",
+      shadow: "hade sparat {kr} (Skugga)",
+      solar: "Solelen var värd",
+      notSaving: "räknas inte som PowerPilots",
+      kwh: "{kwh} kWh laddat",
+      since: "Räknas från {date}.",
+      empty: "Inget räknat än den här månaden.",
+      loading: "Hämtar…",
+      simple: "PowerPilot har sparat {kr} i {month}",
+      note: "Hembatteri: den uppmätta besparingen per timme (timmen med batteriet mot samma timme utan). Elbilsladdare i Styra: varje laddning mot att ladda direkt vid inkoppling med full ström; på båda sidor kostar solöverskott det den hade sålts för, resten köppriset. Värmepumpar: Ecos uppskattning (mindre förbrukning under Eco, den extra förbrukningen efter, var och en till sin timmes pris). Skugga är vad den hade sparat och ingår inte i summan. Solelens värde (använd hemma till köppris, såld till säljpris) visas för sig.",
+    },
+    weather: {
+      title: "Vädret i planen",
+      ahead: "De närmaste {h} timmarna: {kwh} kWh för huset, snitt {temp} °C",
+      slope: "Huset drar {kw} kW mer per grad kallare (inlärt)",
+      noSlope: "Temperaturens effekt lärs in när tillräckligt många timmar med olika temperatur har setts.",
+      line: "Utetemperatur",
+    },
     solarStrip: {
       madeToday: "Producerat i dag",
       forecastToday: "Prognos i dag",
@@ -1093,6 +1184,7 @@ const TEXT = {
     },
     iso: {
       title: "Huset nu",
+      outdoor: "Ute",
       waiting: "Väntar",
       in: "laddar",
       out: "laddar ur",
@@ -1480,6 +1572,10 @@ const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
 // see Advanced and other users Simple. The lock (PowerPilot's own switch)
 // keeps users who are not administrators on Simple.
 const VIEW_LOCK = "switch.powerpilot_simple_view_lock";
+// v0.85.0: correct the solar forecast by what was learnt, and the monthly
+// report (what PowerPilot saved this month; any month over the websocket).
+const SOLAR_LEARNING = "switch.powerpilot_solar_learning";
+const MONTH = "sensor.powerpilot_month_saving";
 const VIEW_DATA_KEY = "powerpilot_view";
 const VIEW_KEY = "powerpilot-view-";
 const VIEW_EVENT = "powerpilot-view";
@@ -1677,7 +1773,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK,
+      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -1702,7 +1798,7 @@ class PowerPilotPanel extends HTMLElement {
   _liveIds(hass, devices) {
     if (this._tab === "settings") return [HOUSE, PLAN];
     const device = this._tabDevice(devices);
-    const base = [HOUSE, PRICE, PLAN, FUSE];
+    const base = [HOUSE, PRICE, PLAN, FUSE, MONTH];
     if (device) {
       const cars = device.type === "ev_charger" ? devices.filter((d) => d.type === "car") : [];
       return [...base, ...this._deviceLiveIds(device), ...cars.map((c) => this._statusId(c))];
@@ -2386,6 +2482,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}
           ${this._priceCard(t, price, plan)}
+          ${this._simpleMonthCard(t)}
           ${this._simpleDevicesCard(t, devices)}`;
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
@@ -2395,6 +2492,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}
           ${this._flowCard(t, true, true)}
+          ${this._monthCard(t)}
           ${this._fuseCard(t)}
           ${this._autoCard(t, devices)}
           ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
@@ -2509,6 +2607,14 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-open-device]").forEach((node) => {
       node.addEventListener("click", () => this._openDevice(node.dataset.openDevice, devices));
     });
+    const monthPick = this.shadowRoot.querySelector("[data-month-select]");
+    if (monthPick) {
+      monthPick.addEventListener("change", () => {
+        this._month = monthPick.value;
+        this._key = "";
+        this._render();
+      });
+    }
     const picker = this.shadowRoot.querySelector("[data-device-select]");
     if (picker) {
       picker.addEventListener("change", () => {
@@ -2808,8 +2914,11 @@ class PowerPilotPanel extends HTMLElement {
     const sell = house && house.attributes.export_price;
     // Green when cheap, red when expensive (v0.74.1).
     const tone = this._priceTone(price);
+    // The outdoor temperature now (v0.85.0), where there is one.
+    const out = house && house.attributes.outdoor_now;
     return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
-      this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}`;
+      this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}${
+      this._hasPrice(out) ? `<span>${t.iso.outdoor} <b>${this._num(Number(out), 0)}</b> °C</span>` : ""}`;
   }
 
   // Solar under the house picture (v0.81.0, was one line in the 3D
@@ -2851,8 +2960,14 @@ class PowerPilotPanel extends HTMLElement {
         </div>`);
     }
     if (tomorrow !== null) {
+      // The learnt correction (v0.85.0): the corrected figure, the
+      // forecast as it stands under it.
+      const learn = a.solar_learning || {};
+      const fixed = learn.enabled && this._hasPrice(learn.tomorrow_corrected)
+        && Math.abs(Number(learn.tomorrow_corrected) - tomorrow) >= 0.05 ? Number(learn.tomorrow_corrected) : null;
       tiles.push(`<div class="sol-tile"><span class="sol-label">${s.forecastTomorrow}</span>
-          <span class="sol-value">${kwh(tomorrow, 1)}</span></div>`);
+          <span class="sol-value">${kwh(fixed !== null ? fixed : tomorrow, 1)}</span>${
+          fixed !== null ? `<span class="sol-sub">${t.solarLearn.raw.replace("{kwh}", `${this._num(tomorrow, 1)} kWh`)}</span>` : ""}</div>`);
     }
     if (total !== null) {
       tiles.push(`<div class="sol-tile"><span class="sol-label">${s.total}</span>
@@ -3437,6 +3552,10 @@ class PowerPilotPanel extends HTMLElement {
     const sellMap = new Map((price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [])
       .filter((h) => this._hasPrice(h.sell)).map((h) => [new Date(h.start).getTime(), h.sell]));
     const sellAt = (start) => sellMap.get(new Date(start).getTime());
+    // The outdoor temperature per hour (v0.85.0), also without a battery.
+    const tempMap = new Map((price && Array.isArray(price.attributes.temps) ? price.attributes.temps : [])
+      .map(([st, v]) => [new Date(st).getTime(), v]));
+    const tempAt = (start) => tempMap.get(new Date(start).getTime());
     const ev = this._evPlanKwh();
     const eco = this._ecoPlanHours();
     const ecoAt = (start) => eco.has(new Date(start).getTime());
@@ -3461,7 +3580,7 @@ class PowerPilotPanel extends HTMLElement {
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
-        reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: h.temp,
+        reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: this._hasPrice(h.temp) ? h.temp : tempAt(h.start),
         eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh,
         qKwh: Array.isArray(h.quarter_kwh) ? h.quarter_kwh : null,
         suggested,
@@ -3470,7 +3589,7 @@ class PowerPilotPanel extends HTMLElement {
     }
     const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
     return {
-      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start), eco: ecoAt(h.start), sell: h.sell })),
+      cols: hours.map((h) => ({ start: h.start, price: h.price, level: h.level, ev: evAt(h.start), eco: ecoAt(h.start), sell: h.sell, temp: tempAt(h.start) })),
       planned: false,
     };
   }
@@ -3906,6 +4025,7 @@ class PowerPilotPanel extends HTMLElement {
         `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
         + this._laneLegend(t, lanes)
         + (detailed ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
+        + (detailed && price && (price.attributes.temps || []).length ? `<span><i class="dot temp"></i>${t.weather.line}</span>` : "")
         + (detailed ? (quarters ? `<span><i class="dot qstrip"></i>${t.quarterStrip}</span>` : this._stripLegend(t)) : "")
         + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>`
@@ -3963,7 +4083,7 @@ class PowerPilotPanel extends HTMLElement {
             if (!planned) return c.level === "low" ? "cheap" : "";
             const shown = c.past ? c.action || c.actual : c.action;
             return ["charge", "solar", "discharge", "sell"].includes(shown) ? shown : "";
-          }) : "") + socLine, bars, legend,
+          }) : "") + socLine + (detailed ? this._tempLine(t, price, hourCols) : ""), bars, legend,
         })}
         ${details}
         ${simple ? "" : `<button class="link" data-details>${detailed ? t.hideDetails : t.details}</button>`}
@@ -5209,6 +5329,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
         <p class="muted small xp">${this._eco(h.ecoNote)}</p>
+        ${this._ecoColdSettings(t, d, a)}
         ${hasBattery ? `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoDuring)}</span>
@@ -5224,6 +5345,40 @@ class PowerPilotPanel extends HTMLElement {
         </div>
         <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
         ${entityNote}`;
+  }
+
+  // Fewer Eco hours when it is cold (v0.85.0): the switch, the limit and
+  // what the weather leaves of today's and tomorrow's Eco hours.
+  _ecoColdSettings(t, d, a) {
+    const h = t.hp;
+    const sw = this._hpId(d, "switch", "eco_cold_limit");
+    if (!this._hass.states[sw]) return "";
+    const on = this._hass.states[sw].state === "on";
+    const lines = [];
+    if (on) {
+      const max = Math.ceil(Number(a.eco_max_hours) || 0);
+      const counts = a.eco_day_hours || {};
+      const temps = a.day_mean_temperatures || {};
+      const days = Object.keys(temps).sort();
+      days.slice(0, 2).forEach((day, i) => {
+        const n = counts[day] !== undefined ? counts[day] : max;
+        const text = (i === 0 ? h.ecoColdToday : h.ecoColdTomorrow)
+          .replace("{n}", n).replace("{max}", max).replace("{temp}", this._num(Number(temps[day]), 1));
+        lines.push(this._eco(text));
+      });
+    }
+    return `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoCold)}</span>
+          ${this._switchButton(sw, h.ecoCold)}
+        </div>
+        ${on ? `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoMinOutdoor)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_min_outdoor"), 0)}
+        </div>
+        ${lines.length ? `<p class="muted small">${lines.join("<br>")}</p>` : ""}` : ""}
+        <p class="muted small xp">${this._eco(h.ecoColdNote)}</p>`;
   }
 
   _entityName(entityId) {
@@ -6078,6 +6233,233 @@ class PowerPilotPanel extends HTMLElement {
       </div>`;
   }
 
+  // Solar tab (v0.85.0): the forecast against what the panels produced,
+  // the last 14 days, what was learnt and the switch for the correction.
+  _solarLearnCard(t) {
+    const house = this._hass.states[HOUSE];
+    const L = house && house.attributes.solar_learning;
+    if (!L) return "";
+    const s = t.solarLearn;
+    const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
+    const days = (Array.isArray(L.recent) ? L.recent : []).slice(-14);
+    let chart = "";
+    if (days.length) {
+      const top = Math.max(0.1, ...days.flatMap((d) => [Number(d.forecast) || 0, Number(d.actual) || 0])) * 1.1;
+      const many = days.length > 7;
+      const lang = (this._hass && this._hass.language) || "en";
+      const dayName = (iso) => {
+        const d = this._dateOf(String(iso).slice(0, 10));
+        const wd = d.toLocaleDateString(lang, { weekday: "short" }).replace(/\.$/, "");
+        const name = `${wd.charAt(0).toUpperCase()}${wd.slice(1)}`;
+        return many ? `${name}<br>${d.getDate()}` : `${name} ${d.getDate()}`;
+      };
+      const cols = days.map((d) => {
+        const f = Math.max(2, (Number(d.forecast) / top) * 100);
+        const a = Math.max(2, (Number(d.actual) / top) * 100);
+        return `
+        <div class="hcol">
+          <div class="hbody"><div class="hpos">
+            <i class="hb slf" style="height:${f.toFixed(1)}%" title="${s.forecast} ${kwh(d.forecast)}"></i>
+            <i class="hb sla" style="height:${a.toFixed(1)}%" title="${s.actual} ${kwh(d.actual)}"></i>
+          </div></div>
+          <span>${dayName(d.date)}</span>
+        </div>`;
+      }).join("");
+      chart = `
+        <div class="hchart${many ? " many" : ""}">${cols}</div>
+        <div class="np-legend">
+          <span><i class="dot slf"></i>${s.forecast}</span>
+          <span><i class="dot sla"></i>${s.actual}</span>
+        </div>`;
+    }
+    let verdict;
+    if (!L.enabled) verdict = s.off;
+    else if (!this._hasPrice(L.factor)) verdict = s.learning.replace("{n}", Math.max(1, Number(L.needs_days) || 1));
+    else {
+      const pct = Math.round((Number(L.factor) - 1) * 100);
+      verdict = Math.abs(pct) < 3 ? s.right
+        : pct > 0 ? s.low.replace("{pct}", this._num(pct, 0)) : s.high.replace("{pct}", this._num(-pct, 0));
+    }
+    const tile = (label, corrected, raw) => {
+      if (!this._hasPrice(raw)) return "";
+      const changed = this._hasPrice(corrected) && Math.abs(Number(corrected) - Number(raw)) >= 0.05;
+      return `<div class="tile"><span>${label}</span><b>${kwh(changed ? corrected : raw)}</b>${
+        changed ? `<small class="muted">${s.raw.replace("{kwh}", kwh(raw))}</small>` : ""}</div>`;
+    };
+    const tiles = tile(s.today, L.today_corrected, L.today_raw) + tile(s.tomorrow, L.tomorrow_corrected, L.tomorrow_raw);
+    return `
+      <div class="card" data-part="solar-learn">
+        <h2>${s.title}</h2>
+        <p class="muted">${verdict}</p>
+        ${chart}
+        ${tiles ? `<div class="tiles">${tiles}</div>` : ""}
+        ${this._hass.states[SOLAR_LEARNING] ? `
+        <div class="setting">
+          <span class="setting-name">${s.switch}</span>
+          ${this._switchButton(SOLAR_LEARNING, s.switch)}
+        </div>` : ""}
+        <p class="muted small xp">${s.note}</p>
+      </div>`;
+  }
+
+  // The monthly report (v0.85.0): what PowerPilot saved per device in a
+  // month. This month comes from the sensor, earlier months from
+  // `powerpilot/month`.
+  _monthReport() {
+    const st = this._hass.states[MONTH];
+    if (!st) return null;
+    const a = st.attributes;
+    const months = Array.isArray(a.months) && a.months.length ? a.months : [a.month];
+    const key = this._month && months.includes(this._month) ? this._month : a.month;
+    if (key === a.month) {
+      return { key, months, report: {
+        month: a.month, total: Number(st.state), battery: a.battery, devices: a.devices || [],
+        solar_value: a.solar_value, since: a.since, days: a.days || [], unit: st.attributes.unit_of_measurement,
+      } };
+    }
+    const known = (this._months || {})[key];
+    if (!known || (!known.data && !known.loading)) this._loadMonth(key);
+    return { key, months, report: known && known.data ? known.data : null };
+  }
+
+  async _loadMonth(key) {
+    this._months = this._months || {};
+    if (this._months[key] && this._months[key].loading) return;
+    this._months[key] = { loading: true };
+    try {
+      const data = await this._hass.callWS({ type: "powerpilot/month", month: key });
+      this._months[key] = { data };
+    } catch (err) {
+      this._months[key] = { data: null, error: true };
+    }
+    if (this._month === key) {
+      this._key = "";
+      this._render();
+    }
+  }
+
+  _monthName(key, withYear = true) {
+    const [y, m] = String(key || "").split("-").map(Number);
+    if (!y || !m) return key || "";
+    const lang = (this._hass && this._hass.language) || "en";
+    const d = new Date(y, m - 1, 1);
+    const text = d.toLocaleDateString(lang, withYear ? { month: "long", year: "numeric" } : { month: "long" });
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  }
+
+  _monthCard(t) {
+    const got = this._monthReport();
+    if (!got) return "";
+    const m = t.month;
+    const { key, months, report } = got;
+    const st = this._hass.states[MONTH];
+    const money = (report && report.unit) || (st && st.attributes.unit_of_measurement) || "";
+    const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 0)}${money ? ` ${money}` : ""}` : "–");
+    const picker = months.length > 1 ? `
+      <select class="device-select month-select" data-month-select aria-label="${m.title}">
+        ${months.map((k) => `<option value="${k}" ${k === key ? "selected" : ""}>${this._monthName(k)}</option>`).join("")}
+      </select>` : `<span class="muted">${this._monthName(key)}</span>`;
+    if (!report) {
+      return `<div class="card"><div class="price-head"><h2>${m.title}</h2>${picker}</div><p class="muted">${m.loading}</p></div>`;
+    }
+    const tiles = [];
+    if (report.battery !== null && report.battery !== undefined) {
+      tiles.push(`<div class="tile"><span>${m.battery}</span><b>${kr(report.battery)}</b></div>`);
+    }
+    for (const d of report.devices || []) {
+      const est = d.kind === "heat_pump" ? ` <small class="muted">(${m.estimate})</small>` : "";
+      const sub = [];
+      if (d.kind === "ev" && Number(d.kwh) > 0) sub.push(m.kwh.replace("{kwh}", this._num(Number(d.kwh), 0)));
+      if (Math.abs(Number(d.shadow) || 0) >= 0.5) sub.push(m.shadow.replace("{kr}", kr(d.shadow)));
+      tiles.push(`<div class="tile"><span>${this._esc(d.name)}${est}</span><b>${kr(d.saving)}</b>${
+        sub.length ? `<small class="muted">${sub.join(" · ")}</small>` : ""}</div>`);
+    }
+    if (this._hasPrice(report.solar_value)) {
+      tiles.push(`<div class="tile month-solar"><span>${m.solar}</span><b>${kr(report.solar_value)}</b><small class="muted">${m.notSaving}</small></div>`);
+    }
+    const days = Array.isArray(report.days) ? report.days : [];
+    let bars = "";
+    if (days.some((d) => Number(d.total))) {
+      const top = Math.max(0.01, ...days.map((d) => Math.abs(Number(d.total) || 0)));
+      bars = `<div class="month-bars" aria-hidden="true">${days.map((d) => {
+        const v = Number(d.total) || 0;
+        const h = Math.max(v ? 3 : 0, (Math.abs(v) / top) * 100);
+        return `<i class="${v < 0 ? "neg" : ""}" style="height:${h.toFixed(1)}%" title="${d.date}: ${kr(v)}"></i>`;
+      }).join("")}</div>`;
+    }
+    const first = `${key}-01`;
+    const since = report.since && report.since > first
+      ? `<p class="muted small">${m.since.replace("{date}", this._dateOf(report.since).toLocaleDateString((this._hass && this._hass.language) || "en", { day: "numeric", month: "long" }))}</p>` : "";
+    const empty = !tiles.length || (!Number(report.total) && !report.since);
+    return `
+      <div class="card" data-part="month">
+        <div class="price-head"><h2>${m.title}</h2>${picker}</div>
+        ${empty ? `<p class="muted">${m.empty}</p>` : `
+        <div class="month-total"><b>${kr(report.total)}</b> <span class="muted">${m.saved}</span></div>
+        ${bars}
+        <div class="tiles">${tiles.join("")}</div>
+        ${since}`}
+        <p class="muted small xp">${m.note}</p>
+      </div>`;
+  }
+
+  // The Simple view's one line (v0.85.0).
+  _simpleMonthCard(t) {
+    const st = this._hass.states[MONTH];
+    if (!st || !this._hasPrice(st.state) || !Number(st.state)) return "";
+    const money = st.attributes.unit_of_measurement || "";
+    const kr = `${this._num(Number(st.state), 0)}${money ? ` ${money}` : ""}`;
+    const text = t.month.simple.replace("{kr}", `<b>${kr}</b>`)
+      .replace("{month}", this._monthName(st.attributes.month, false).toLowerCase());
+    return `<div class="card month-simple"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon><span>${text}</span></div>`;
+  }
+
+  // Battery tab (v0.85.0): the weather in the plan, the house use ahead
+  // and what one degree colder costs.
+  _weatherCard(t) {
+    const plan = this._hass.states[PLAN];
+    if (!plan) return "";
+    const a = plan.attributes;
+    const hours = (Array.isArray(a.hours) ? a.hours : []).slice(0, 24);
+    const temps = hours.filter((h) => this._hasPrice(h.temp));
+    if (!temps.length) return "";
+    const w = t.weather;
+    const load = hours.reduce((x, h) => x + (Number(h.load_kwh) || 0), 0);
+    const mean = temps.reduce((x, h) => x + Number(h.temp), 0) / temps.length;
+    const slope = Number(a.load_slope_kw_per_c);
+    return `
+      <div class="card">
+        <h2>${w.title}</h2>
+        <p>${w.ahead.replace("{h}", hours.length).replace("{kwh}", this._num(load, 1)).replace("{temp}", this._num(mean, 1))}</p>
+        <p class="muted small">${slope > 0 ? w.slope.replace("{kw}", this._num(slope, 2)) : w.noSlope}</p>
+      </div>`;
+  }
+
+  // The outdoor temperature over the price chart (v0.85.0, details): a
+  // thin line, the coldest and warmest hour marked by their value.
+  _tempLine(t, price, hourCols) {
+    const list = price && Array.isArray(price.attributes.temps) ? price.attributes.temps : [];
+    if (!list.length || !hourCols.length) return "";
+    const map = new Map(list.map(([s, v]) => [new Date(s).getTime(), Number(v)]));
+    const pts = [];
+    hourCols.forEach((c, i) => {
+      const v = map.get(new Date(c.start).getTime());
+      if (Number.isFinite(v)) pts.push([i + 0.5, v]);
+    });
+    if (pts.length < 2) return "";
+    const lo = Math.min(...pts.map((p) => p[1]));
+    const hi = Math.max(...pts.map((p) => p[1]));
+    const span = Math.max(4, hi - lo);
+    const y = (v) => (88 - ((v - lo) / span) * 70).toFixed(1);
+    const at = (v) => pts.find((p) => p[1] === v);
+    const label = (p) => `<span class="np-temp-label" style="left:${Math.min(90, Math.max(4, (p[0] / hourCols.length) * 100)).toFixed(1)}%;top:${y(p[1])}%">${this._num(p[1], 0)}°</span>`;
+    return `
+      <svg class="np-temp" viewBox="0 0 ${hourCols.length} 100" preserveAspectRatio="none" aria-hidden="true">
+        <polyline points="${pts.map((p) => `${p[0]},${y(p[1])}`).join(" ")}" vector-effect="non-scaling-stroke"/>
+      </svg>
+      ${label(at(lo))}${hi !== lo ? label(at(hi)) : ""}`;
+  }
+
   // Battery tab (v0.19.0): the battery used at home, now and today.
   _batteryValueCard(t) {
     const house = this._hass.states[HOUSE];
@@ -6197,7 +6579,7 @@ class PowerPilotPanel extends HTMLElement {
         </select>
       </div>` : "";
     let extra = "";
-    if (device.type === "solar") extra = this._solarValueCard(t);
+    if (device.type === "solar") extra = this._solarValueCard(t) + this._solarLearnCard(t);
     if (device.type === "ev_charger" && this._hass.states[this._chargePlanId(device)]) {
       extra = this._evPlanCard(t, device) + this._evSettingsCard(t, device);
     }
@@ -6208,7 +6590,7 @@ class PowerPilotPanel extends HTMLElement {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._modeCard(t)}${this._learningCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan, this._inverter())}`
+        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._weatherCard(t)}${this._modeCard(t)}${this._learningCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan, this._inverter())}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;
@@ -6540,6 +6922,25 @@ const STYLE = `
   .dot.hneg-dot { background: repeating-linear-gradient(135deg, var(--evsc-fg-mid) 0 2px, transparent 2px 4px); }
   .hb.none { height: 0; }
   .hb.cyc, .dot.cyc { background: var(--evsc-aurora-violet); }
+  .hb.slf, .dot.slf { background: transparent; border: 1.5px dashed #f5a623; box-sizing: border-box; width: 34%; }
+  .hb.sla, .dot.sla { background: #f5a623; width: 34%; }
+  .dot.slf, .dot.sla { width: 10px; }
+  .month-total { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; }
+  .month-total b { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+  .month-bars { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin: 4px 0 10px;
+    border-bottom: 1px solid color-mix(in srgb, var(--evsc-fg) 12%, transparent); }
+  .month-bars i { flex: 1; min-width: 0; background: var(--pp-green); border-radius: 2px 2px 0 0; opacity: 0.85; }
+  .month-bars i.neg { background: var(--evsc-sys-red, #ff453a); opacity: 0.6; }
+  .tile.month-solar b { color: #f5a623; }
+  .tile small { display: block; margin-top: 2px; font-size: 0.72rem; }
+  .month-select { width: auto; max-width: 60%; }
+  .month-simple { display: flex; align-items: center; gap: 10px; }
+  .month-simple ha-icon { color: var(--pp-green); }
+  .np-temp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .np-temp polyline { fill: none; stroke: #64d2ff; stroke-width: 1.5; stroke-dasharray: 4 3; opacity: 0.85; }
+  .np-temp-label { position: absolute; transform: translate(-50%, -130%); font-size: 10px; font-weight: 600;
+    color: #64d2ff; pointer-events: none; font-variant-numeric: tabular-nums; }
+  .dot.temp { background: none; border-top: 2px dashed #64d2ff; border-radius: 0; height: 0; width: 12px; }
   .cyc-area { position: relative; width: 100%; height: 100%; display: flex; justify-content: center; align-items: flex-end; }
   .cyc-limit { position: absolute; left: -3px; right: -3px; height: 0; border-top: 2px dashed var(--evsc-sys-red, #ff453a);
     opacity: 0.6; pointer-events: none; }
