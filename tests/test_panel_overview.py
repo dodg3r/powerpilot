@@ -10,7 +10,7 @@ PANEL = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "fr
 def test_3d_house_is_a_house_style():
     assert "HOUSE_LAYOUTS.iso = {" in PANEL
     assert 'iso: "3D house"' in PANEL and 'iso: "3D-hus"' in PANEL
-    assert '(styleState && styleState.state) || "neon"' in PANEL
+    assert 'HOUSE_STYLE_KEYS.includes(style) ? style : "neon"' in PANEL
 
 
 def test_neon_glass_house_style():
@@ -119,14 +119,14 @@ def test_battery_covers_ev_only_when_it_applies():
 def test_3d_battery_level_always_shown():
     """v0.74.1: the level also while resting, with the device's as fallback."""
     house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
-    assert "if (L.iso) {" in house and "L.iso && s.soc !== null" not in house
+    assert "t.iso.in" in house and "L.iso && s.soc !== null" not in house
     assert "st.attributes.level" in house
 
 
 def test_house_heading_price_coloured_without_words():
     body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
     assert "this._priceTone(price)" in body and "priceNow" not in body
-    tone = PANEL[PANEL.index("  _priceTone(price) {"):]
+    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false) {"):]
     assert '"p-cheap"' in tone[:600] and '"p-dear"' in tone[:600]
     assert ".iso-price b.p-cheap, .price-now b.p-cheap" in PANEL
 
@@ -135,7 +135,16 @@ def test_no_cheap_words_with_the_price():
     """v0.74.1: cheap is a matter of opinion; colour only, also in Simple."""
     for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
         assert gone not in PANEL
-    assert '<b class="${this._priceTone(price)}">${current}</b>' in PANEL
+    assert '<b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b>' in PANEL
+
+
+def test_price_now_coloured_against_the_whole_day():
+    """v0.84.0: the colour comes from the price sensor's day level (the
+    quarter's in the 15 min view), not the hours ahead."""
+    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false) {"):]
+    tone = tone[:tone.index("\n  }\n")]
+    assert "a.quarter_level" in tone and "a.level" in tone
+    assert "attributes.hours" not in tone
 
 
 def test_house_picture_shows_a_solar_strip():
@@ -149,7 +158,7 @@ def test_house_picture_shows_a_solar_strip():
     assert 'sum("energy_kwh", true)' in strip and 'x.type === "solar"' in strip
     assert "a.solar_today" in strip and "day.self_use_kwh" in strip and "day.export_kwh" in strip
     assert 'data-part="solar-strip"' in strip and "sol-bar" in strip
-    assert PANEL.count("${this._solarStrip(t, a)}") == 2
+    assert PANEL.count("${this._solarStrip(t, a)}") == 1  # the 3D card only since v0.84.0
     assert 'madeToday: "Producerat i dag"' in PANEL and 'total: "Totalt producerat"' in PANEL
     assert 'madeToday: "Produced today"' in PANEL and 'forecastTomorrow: "Forecast tomorrow"' in PANEL
 
@@ -164,7 +173,7 @@ def test_battery_level_in_the_house_picture():
     chip = PANEL[PANEL.index("  _isoChip("):PANEL.index("  _isoChargerChip(")]
     assert "level = null" in chip and "levelColor(level)" in chip
     house = PANEL[PANEL.index("  _houseCard(t, house, devices) {"):PANEL.index("  _isoCard(")]
-    assert house.count('"", s.soc);') == 2 and "s.batDir = dir;" in house
+    assert house.count('COLORS.battery, true, s.soc);') == 1 and "s.batDir = dir;" in house
     # The art is drawn again per percent and on a new direction.
     assert "Math.round(s.soc)}|${s.batDir || 0}" in PANEL
     assert "const LEVEL_LOW = 15;" in PANEL

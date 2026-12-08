@@ -68,10 +68,14 @@ def test_house_card():
     house = cards.split("class PowerPilotHouseCard")[1].split("\nclass ")[0]
     assert "_wantsLive() { return true; }" in house
     assert "this._houseCard(" in house
-    assert 'data-key="style"' in cards and 'const HOUSE_STYLES = ["neon", "iso", "gabled", "villa"]' in cards
+    assert 'data-key="style"' in cards and 'const HOUSE_STYLES = ["neon", "iso"]' in cards
     # The page and the card read the style through one method.
     assert "const style = this._houseStyle();" in panel
     assert "PowerPilot huset" in cards
+    # v0.84.0: only Neon glass and the 3D house; a removed style draws Neon.
+    assert "_gabledArt" not in panel and "_villaPainting" not in panel
+    assert 'const HOUSE_STYLE_KEYS = ["neon", "iso"];' in panel
+    assert 'HOUSE_STYLE_KEYS.includes(style) ? style : "neon"' in panel
 
 
 def test_charge_plan_action_line_is_short():

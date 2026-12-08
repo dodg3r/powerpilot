@@ -3,6 +3,29 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.84.0
+- The **gabled house and the villa are removed** as house pictures. Neon
+  glass (default) and the 3D house remain (`select.powerpilot_house_style`
+  options `neon` / `iso`). A saved gabled house or villa comes back as Neon
+  glass after the update, and a `powerpilot-house-card` with `style: gabled`
+  or `style: villa` follows the page's picture. Their drawings
+  (`_gabledArt`, `_villaArt`, `_villaPainting` and helpers), layouts, flat
+  labels and styles are gone from the panel.
+- The **price now is coloured against the whole calendar day** (00-24):
+  green in the day's cheapest third, red in its most expensive third,
+  neutral in between. Before, it was judged against the hours from now on,
+  so after a cheap night a middling morning price could turn green. The
+  price sensor has the new attributes `level` (the hour now among the day's
+  hours) and `quarter_level` (the quarter now among the day's quarters,
+  used in the 15 min view), from `price.day_level`. The planners and the
+  chart's purple cheapest hours ahead are unchanged.
+- An EV charger's start / stop button press that the charger's integration
+  reports as **"Command ... is still pending"** (no answer before its
+  timeout, seen with an OCPP RemoteStartTransaction) is no longer logged as
+  a failed `button.press`. It is not a rejection either: the press counts,
+  the readings (or the 180 s wait) decide, and it is logged at info
+  (`charger.press_pending`).
+
 ## v0.83.1
 - No more `via_device` deprecation warning in Home Assistant 2026.9 and
   later. PowerPilot's own device is created first (`_create_main_device`

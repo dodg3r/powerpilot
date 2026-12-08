@@ -568,9 +568,7 @@
       "house_style": {
         "state": {
           "neon": "Neonglas",
-          "iso": "3D-hus",
-          "gabled": "Hus med sadeltak",
-          "villa": "Villa"
+          "iso": "3D-hus"
         }
       },
       "battery_strategy": {

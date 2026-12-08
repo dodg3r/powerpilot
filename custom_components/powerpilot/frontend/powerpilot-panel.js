@@ -322,8 +322,8 @@ const TEXT = {
       phoneOff: "Not sent to the phones: turned off for this kind.",
     },
     houseStyleTitle: "House picture",
-    houseStyles: { neon: "Neon glass", iso: "3D house", gabled: "Gabled house", villa: "Villa" },
-    houseStyleNote: "The house drawn on the Overview. Villa: a low house with a hipped roof, a basement floor and an outdoor stair, with snow from November to March.",
+    houseStyles: { neon: "Neon glass", iso: "3D house" },
+    houseStyleNote: "The house drawn on the Overview. Neon glass: a glass house on a lit floor with flows of light; 3D house: the same house in daylight colours.",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
     energyToday: "Energy today",
@@ -984,8 +984,8 @@ const TEXT = {
       phoneOff: "Inte skickad till mobilen: avstängd för det här slaget.",
     },
     houseStyleTitle: "Husbild",
-    houseStyles: { neon: "Neonglas", iso: "3D-hus", gabled: "Hus med sadeltak", villa: "Villa" },
-    houseStyleNote: "Huset som ritas på fliken Översikt. Villa: ett lågt hus med valmat tak, källarplan och yttertrappa, med snö från november till mars.",
+    houseStyles: { neon: "Neonglas", iso: "3D-hus" },
+    houseStyleNote: "Huset som ritas på fliken Översikt. Neonglas: ett glashus på ett upplyst golv med flöden av ljus; 3D-hus: samma hus i dagsljusfärger.",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, elbilsladdare med mera under Konfigurera → Enheter.",
     energyToday: "Energi i dag",
@@ -1468,6 +1468,7 @@ const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 
 // House styles (v0.21.0): where each part sits in the house view and where
 // its flow runs to the house's hub. Paths run from the part to the hub.
+// Since v0.84.0 only the 3D house (iso) and Neon glass (neon, default).
 const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
@@ -1485,42 +1486,10 @@ const VIEW_EVENT = "powerpilot-view";
 const VIEWS = ["simple", "advanced"];
 // Shared by the page and the dashboard cards in one browser window.
 const VIEW_STATE = { user: undefined, value: null, loading: null };
-const HOUSE_LAYOUTS = {
-  gabled: {
-    width: 430,
-    hub: "200 186",
-    top: { solar: 58, none: 80 },
-    snow: false,
-    paths: {
-      grid: "M 58 120 C 100 128, 128 182, 200 186",
-      solar: "M 262 124 C 250 150, 226 170, 200 186",
-      battery: "M 300 196 C 270 196, 236 190, 200 186",
-      pump: "M 124 228 C 150 226, 178 204, 200 186",
-      ev: "M 350 214 C 318 222, 250 204, 200 186",
-    },
-    labels: {
-      grid: [42, 266], solar: [338, 74], battery: [300, 266],
-      pump: [108, 266], ev: [388, 266], house: [200, 132],
-    },
-  },
-  villa: {
-    width: 480,
-    hub: "200 192",
-    top: { solar: 38, none: 50 },
-    snow: true,
-    paths: {
-      grid: "M 30 220 C 60 196, 140 196, 200 192",
-      solar: "M 200 104 C 202 140, 200 160, 200 192",
-      battery: "M 280 214 C 262 204, 230 196, 200 192",
-      pump: "M 216 226 C 214 214, 206 204, 200 192",
-      ev: "M 404 214 C 360 196, 262 188, 200 192",
-    },
-    labels: {
-      grid: [24, 268], solar: [370, 70], battery: [280, 268],
-      pump: [216, 268], ev: [440, 268], house: [200, 58],
-    },
-  },
-};
+// The house styles (filled in below); the gabled house and the villa were
+// removed in v0.84.0, a saved pick of them draws Neon glass.
+const HOUSE_LAYOUTS = {};
+const HOUSE_STYLE_KEYS = ["neon", "iso"];
 
 // The 3D house (v0.72.0): an isometric picture drawn from points in 3D
 // (x to the right and back, y to the left and front, z up; 17 px a unit),
@@ -2273,14 +2242,14 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   // The price now green in the day's cheapest hours, red in its most
-  // expensive ones (the hour's level), neutral else; no word, since cheap
-  // is a matter of opinion (v0.74.1).
-  _priceTone(price) {
-    const hours = price && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
-    const hour = new Date();
-    hour.setMinutes(0, 0, 0);
-    const now = hours.find((h) => new Date(h.start).getTime() === hour.getTime());
-    return now && now.level === "low" ? "p-cheap" : now && now.level === "high" ? "p-dear" : "";
+  // expensive ones, neutral else; no word, since cheap is a matter of
+  // opinion (v0.74.1). v0.84.0: judged against the whole calendar day
+  // 00-24 (the price sensor's `level`; the quarter now against the day's
+  // quarters, `quarter_level`, in the 15 min view), not the hours ahead.
+  _priceTone(price, quarter = false) {
+    const a = (price && price.attributes) || {};
+    const level = quarter && a.quarter_level ? a.quarter_level : a.level;
+    return level === "low" ? "p-cheap" : level === "high" ? "p-dear" : "";
   }
 
 
@@ -2661,10 +2630,9 @@ class PowerPilotPanel extends HTMLElement {
   // the house. Only what exists is drawn (modular): no solar, no panels; no
   // battery, no battery on the wall. Dots run along each flow, faster with
   // more power; the phase follows the clock, so a re-render does not make
-  // them jump. Since v0.21.0 there are house styles
-  // (`select.powerpilot_house_style`): the gabled house and a low villa with
-  // a hipped roof and a basement floor; each style is a layout (where each
-  // part sits and where its flow runs) and its drawing.
+  // them jump. House styles (`select.powerpilot_house_style`): the 3D house
+  // and Neon glass (since v0.84.0 only these two); each style is a layout
+  // (where each part sits and where its flow runs) and its drawing.
   _houseCard(t, house, devices) {
     if (!house) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
     if (!house.attributes.has_grid) return `<div class="card"><p class="muted">${t.noGrid}</p></div>`;
@@ -2680,9 +2648,7 @@ class PowerPilotPanel extends HTMLElement {
     let still = false;
     try { still = window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (err) { /* old browser */ }
     const style = this._houseStyle();
-    const L = HOUSE_LAYOUTS[style] || HOUSE_LAYOUTS.iso;
-    const month = new Date().getMonth();
-    const snow = L.snow && (month >= 10 || month <= 2);
+    const L = HOUSE_LAYOUTS[style];
 
     const flows = [];
     const labels = [];
@@ -2717,25 +2683,12 @@ class PowerPilotPanel extends HTMLElement {
     // A label: name, value (in the flow's colour while it flows) and a line.
     // The 3D house (v0.72.0): a small box with the value and one line.
     // `level`: the home battery's level, a bar under the text (v0.83.0).
-    const label = ([x, y], name, value, sub, color, active, sub2 = "", level = null) => {
-      if (L.iso) {
-        labels.push(this._isoChip(labels.length, x, y, value, [name, sub].filter(Boolean).join(" · "), color, active, level));
-        return;
-      }
-      const bar = level === null ? "" : `
-          <rect x="-32" y="${sub2 ? 46 : 34}" width="64" height="4" rx="2" fill="currentColor" fill-opacity=".18"/>
-          <rect x="-32" y="${sub2 ? 46 : 34}" width="${(0.64 * level).toFixed(1)}" height="4" rx="2" fill="${levelColor(level)}"/>`;
-      labels.push(`
-        <g class="sc-label" data-part="label-${labels.length}" transform="translate(${x} ${y})">
-          <text class="sc-name" y="0">${name}</text>
-          <text class="sc-value" y="15" ${active ? `fill="${color}"` : ""}>${value}</text>
-          ${sub ? `<text class="sc-sub" y="28">${sub}</text>` : ""}
-          ${sub2 ? `<text class="sc-sub" y="40">${sub2}</text>` : ""}${bar}
-        </g>`);
+    const label = ([x, y], name, value, sub, color, active, level = null) => {
+      labels.push(this._isoChip(labels.length, x, y, value, [name, sub].filter(Boolean).join(" · "), color, active, level));
     };
 
     // What is there and what it does, for the drawing.
-    const s = { solar: a.has_solar, battery: a.has_battery, pump: !!pump, charger: !!charger, snow };
+    const s = { solar: a.has_solar, battery: a.has_battery, pump: !!pump, charger: !!charger };
 
     // The grid: always (the house view needs the grid meter).
     const gridDir = grid >= GRID_IDLE_W ? -1 : grid <= -GRID_IDLE_W ? 1 : 0;
@@ -2765,17 +2718,11 @@ class PowerPilotPanel extends HTMLElement {
       }
       s.soc = this._hasPrice(soc) ? Math.max(0, Math.min(100, Number(soc))) : null;
       s.batDir = dir;
-      if (L.iso) {
-        // The power big, like the other boxes; what it does and the level
-        // on the line under it (v0.74.0), also while it rests (v0.74.1).
-        label(L.labels.battery, t.battery, this._power(battery),
-          `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()}${s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`}`,
-          COLORS.battery, true, "", s.soc);
-      } else {
-        label(L.labels.battery, t.battery, this._power(battery),
-          (dir > 0 ? t.charging : dir < 0 ? t.discharging : t.idle) + (s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`),
-          COLORS.battery, dir !== 0, "", s.soc);
-      }
+      // The power big, like the other boxes; what it does and the level
+      // on the line under it (v0.74.0), also while it rests (v0.74.1).
+      label(L.labels.battery, t.battery, this._power(battery),
+        `${dir > 0 ? t.iso.in : dir < 0 ? t.iso.out : t.idle.toLowerCase()}${s.soc === null ? "" : ` · ${this._num(s.soc, 0)} %`}`,
+        COLORS.battery, true, s.soc);
     }
 
     // The heat pump's outdoor unit.
@@ -2787,81 +2734,40 @@ class PowerPilotPanel extends HTMLElement {
       s.running = w > IDLE_W || hp.pump === true;
       flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0, "pump");
       const h = t.hpState;
-      const runText = hp.pump === null ? t.deviceState.heat_pump.unknown : hp.pump ? h.running : h.stopped;
-      const ecoText = hp.eco === null ? ""
-        : `<tspan class="sc-eco">Eco</tspan> ${this._esc((hp.eco ? h.ecoOn : h.ecoOff).replace(/^Eco\s*/, ""))}`;
-      if (L.iso) {
-        // Off, On (running, Eco off) or Eco in green (v0.72.0).
-        const word = hp.eco ? `<tspan class="sc-eco">Eco</tspan>`
-          : hp.pump === null ? this._esc(t.deviceState.heat_pump.unknown)
-            : hp.pump || s.running ? this._esc(h.on) : this._esc(h.off);
-        s.eco = !!hp.eco;
-        label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
-          word, this._deviceColor(pump) || DEVICE_COLORS.heat_pump, true);
-      } else {
-        label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
-          runText, DEVICE_COLORS.heat_pump, s.running, ecoText);
-      }
+      // Off, On (running, Eco off) or Eco in green (v0.72.0).
+      const word = hp.eco ? `<tspan class="sc-eco">Eco</tspan>`
+        : hp.pump === null ? this._esc(t.deviceState.heat_pump.unknown)
+          : hp.pump || s.running ? this._esc(h.on) : this._esc(h.off);
+      s.eco = !!hp.eco;
+      label(L.labels.pump, this._short(pump.name), this._power(pump.power_w),
+        word, this._deviceColor(pump) || DEVICE_COLORS.heat_pump, true);
     }
 
-    // The EV charger and a car.
+    // The EV charger and a car: the charger's session in the picture
+    // (v0.72.0).
     if (charger) {
       const w = Number(charger.power_w);
       s.charging = w > IDLE_W;
-      if (L.iso) {
-        // The charger's session in the picture (v0.72.0).
-        const info = this._chargerInfo(t, charger);
-        s.car = info.car;
-        s.evColor = this._deviceColor(charger) || DEVICE_COLORS.ev_charger;
-        flow(L.paths.ev, s.evColor, w, s.charging ? 1 : 0, "ev");
-        labels.push(this._isoChargerChip(t, L.labels.ev, info, s.evColor));
-      } else {
-        flow(L.paths.ev, DEVICE_COLORS.ev_charger, w, s.charging ? 1 : 0, "ev");
-        label(L.labels.ev, this._short(charger.name), this._power(charger.power_w),
-          this._deviceStateText(t, charger.type, charger.status), DEVICE_COLORS.ev_charger, s.charging);
-      }
+      const info = this._chargerInfo(t, charger);
+      s.car = info.car;
+      s.evColor = this._deviceColor(charger) || DEVICE_COLORS.ev_charger;
+      flow(L.paths.ev, s.evColor, w, s.charging ? 1 : 0, "ev");
+      labels.push(this._isoChargerChip(t, L.labels.ev, info, s.evColor));
     }
 
     s.lit = houseW > IDLE_W;
     s.still = still;
-    if (L.iso) label(L.labels.house, "", this._power(houseW), t.house, "#9d6cf2", true);
-    else label(L.labels.house, t.house, this._power(houseW), "", "", false);
-    if (L.iso) return this._isoCard(t, a, s, flows, labels, others, style);
-    // No sun: no empty sky above the house.
-    const top = s.sunny ? 0 : a.has_solar ? L.top.solar : L.top.none;
-    const art = style === "villa" ? this._villaArt(s) : this._gabledArt(s);
-    const [hx, hy] = L.hub.split(" ");
-
-    const situation = t.situation[a.situation] || "";
-    const chips = others.map((d) => `
-      <button class="sc-chip" data-open-device="${this._esc(d.slug)}">
-        <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}" style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-        <span>${this._esc(d.name)}</span><b data-part="chip-${this._esc(d.slug)}">${this._power(d.power_w)}</b>
-      </button>`).join("");
-    // The picture is one part (its sig: what it shows), the frame another:
-    // a new sky height draws the whole page.
-    const artSig = `${style}|${this._dark() ? 1 : 0}|${["solar", "sunny", "battery", "soc", "pump", "running", "charger", "charging", "lit", "snow", "still"].map((k) => s[k]).join(",")}`;
-    return `
-      <div class="card" data-live-card="house">
-        <svg class="scene" viewBox="0 ${top} ${L.width} ${300 - top}" role="img" aria-label="${this._esc(situation || t.house)}">
-          <g data-part="frame-${top}-${style}"></g>
-          <g data-part="art" data-sig="${this._esc(artSig)}">${art}</g>
-          ${flows.join("")}
-          <circle class="sc-hub" cx="${hx}" cy="${hy}" r="7"/>
-          <path class="sc-bolt" transform="translate(${hx - 200} ${hy - 186})" d="M201 180 L196 187 H200 L198 192 L204 185 H200 Z"/>
-          ${labels.join("")}
-        </svg>
-        ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
-        <p class="situation" data-part="situation">${situation}</p>
-        ${this._solarStrip(t, a)}
-      </div>`;
+    label(L.labels.house, "", this._power(houseW), t.house, "#9d6cf2", true);
+    return this._isoCard(t, a, s, flows, labels, others, style);
   }
 
   // The house picture's style: the page's select (a dashboard card may
   // pick its own, v0.78.0).
   _houseStyle() {
     const styleState = this._hass.states[HOUSE_STYLE];
-    return (styleState && styleState.state) || "neon";
+    const style = styleState && styleState.state;
+    // A removed style (gabled, villa: v0.84.0) or none draws Neon glass.
+    return HOUSE_STYLE_KEYS.includes(style) ? style : "neon";
   }
 
   // The 3D house's card (v0.72.0): a heading with the price now, the
@@ -3486,554 +3392,6 @@ class PowerPilotPanel extends HTMLElement {
     return devices.filter((d) => d.type === "ev_charger").map((d) => this._chargerCard(t, d)).join("");
   }
 
-  _sun(x, y) {
-    return `
-      <g class="sc-sun" transform="translate(${x - 112} ${y - 46})">
-        <circle cx="112" cy="46" r="13"/>
-        <path d="M112 25 v-6 M112 67 v6 M91 46 h-6 M133 46 h6 M97 31 l-4 -4 M127 31 l4 -4 M97 61 l-4 4 M127 61 l4 4"/>
-      </g>`;
-  }
-
-  // The gabled house of v0.20.0.
-  _gabledArt(s) {
-    const lit = s.lit ? " lit" : "";
-    const fill = s.soc === null || s.soc === undefined ? 0 : (s.soc / 100) * 30;
-    const panels = s.solar ? `
-      <g class="sc-panels${s.sunny ? " on" : ""}" transform="matrix(0.7 -0.15 0.6 0.5 200 105)">
-        ${[0, 1, 2].map((c) => [0, 1].map((r) =>
-          `<rect x="${12 + c * 27}" y="${16 + r * 36}" width="24" height="32" vector-effect="non-scaling-stroke"/>`).join("")).join("")}
-      </g>` : "";
-    return `
-      ${s.sunny ? this._sun(112, 46) : ""}
-      <line class="sc-ground" x1="0" y1="250" x2="430" y2="250"/>
-      ${this._pylon()}
-      ${s.pump ? this._pumpUnit(86, 219, s) : ""}
-      <polygon class="sc-side" points="260,155 330,140 330,240 260,250"/>
-      <polygon class="sc-wall" points="140,250 140,155 200,105 260,155 260,250"/>
-      <polygon class="sc-roof" points="200,105 270,90 330,140 260,155"/>
-      ${panels}
-      <polyline class="sc-trim" points="132,162 200,103 268,162"/>
-      <line class="sc-trim" x1="200" y1="103" x2="271" y2="88"/>
-      <rect class="sc-window${lit}" x="152" y="166" width="26" height="24" rx="2"/>
-      <rect class="sc-window${lit}" x="222" y="166" width="26" height="24" rx="2"/>
-      <g transform="matrix(1 -0.2143 0 1 0 0)">
-        <rect class="sc-window${lit}" x="270" y="225" width="14" height="22" rx="1.5"/>
-      </g>
-      <rect class="sc-door" x="189" y="208" width="22" height="42" rx="2"/>
-      ${s.battery ? `
-        <g transform="matrix(1 -0.2143 0 1 0 0)">
-          <rect class="sc-box" x="290" y="234" width="22" height="36" rx="3"/>
-          <rect x="293" y="${(267 - fill).toFixed(1)}" width="16" height="${fill.toFixed(1)}" rx="1.5"
-            fill="${levelColor(s.soc)}" opacity="0.85"/>
-        </g>` : ""}
-      ${s.charger ? this._carAndCharger(344, s) : ""}`;
-  }
-
-  // The villa (v0.21.0, painted since v0.23.0): a low house with a hipped
-  // roof, a light brick upper floor with dark shutters, a basement floor,
-  // chimneys and an outdoor stair, drawn after the maintainer's own house.
-  // The picture is a painting rather than a drawing: soft light, shading,
-  // brick and snow textures, a winter forest behind, warm windows and a
-  // slightly hand-painted edge. It is rendered as one SVG image (filters run
-  // once, not on every frame of the flow dots) and kept until what it shows
-  // changes; what moves (fan, string lights, battery level, charger light)
-  // is drawn live on top. Light theme: a winter day; dark theme: the blue
-  // hour, like the photo.
-  _villaArt(s) {
-    const dark = !!(this._hass && this._hass.themes && this._hass.themes.darkMode);
-    const key = [dark, s.snow, s.lit, s.solar, s.sunny, s.battery, s.pump, s.charger].join("");
-    if (!this._villa || this._villa.key !== key) {
-      this._villa = { key, uri: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(this._villaPainting(s, dark))}` };
-    }
-    const fill = s.soc === null || s.soc === undefined ? 0 : (s.soc / 100) * 24;
-    const cx = 211;
-    const cy = 240;
-    const spin = s.pump && s.running && !s.still
-      ? `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="1.4s" repeatCount="indefinite"/>`
-      : "";
-    const blink = s.still ? "" : `<animate attributeName="opacity" values="1;0.5;1" dur="2.4s" repeatCount="indefinite"/>`;
-    const bulbs = [0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) =>
-      `<circle cx="${(355 + i * 5.6).toFixed(1)}" cy="${(199 + i * 5.2 + (i % 2) * 1.2).toFixed(1)}" r="1.5"/>`).join("");
-    return `
-      <image href="${this._villa.uri}" x="0" y="0" width="480" height="300" preserveAspectRatio="none"/>
-      <g class="sc-bulbs">${blink}${bulbs}</g>
-      ${s.pump ? `
-        <g class="sc-vblades">${spin}
-          <path d="M${cx} ${cy} C ${cx - 3} ${cy - 4}, ${cx - 2} ${cy - 8}, ${cx} ${cy - 9}
-            M${cx} ${cy} C ${cx + 5} ${cy}, ${cx + 8} ${cy + 3}, ${cx + 8} ${cy + 5}
-            M${cx} ${cy} C ${cx - 2} ${cy + 4}, ${cx - 6} ${cy + 6}, ${cx - 8} ${cy + 4}"/>
-        </g>` : ""}
-      ${s.battery ? `
-        <rect x="273" y="${(244 - fill).toFixed(1)}" width="14" height="${fill.toFixed(1)}" rx="1.5"
-          fill="${levelColor(s.soc)}" opacity="0.9"/>` : ""}
-      ${s.charger ? `<circle cx="409.5" cy="213" r="2" fill="${s.charging ? DEVICE_COLORS.ev_charger : "#6b7280"}"
-        ${s.charging ? `style="filter: drop-shadow(0 0 3px ${DEVICE_COLORS.ev_charger})"` : ""}/>` : ""}`;
-  }
-
-  // The villa as a painting: a standalone SVG (480 x 300) with its own
-  // colours, since theme variables do not reach inside an image.
-  _villaPainting(s, dark) {
-    // A fixed seed: the same trees and snow every time.
-    let seed = 20261127;
-    const rnd = () => {
-      seed = (seed + 0x6d2b79f5) | 0;
-      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-    const f = (n) => n.toFixed(1);
-    const snow = s.snow;
-    const lit = s.lit;
-    const P = dark ? {
-      sky: ["#18233a", "#2c3d5e", "#5a6d90", "#8a8fa6"],
-      far: snow ? "#4a5873" : "#26343a", farSnow: "#8796b3",
-      near: snow ? "#2c3850" : "#1b2a26", nearSnow: "#b7c4dc",
-      branch: "#3b465c", branchSnow: "#c9d3e6",
-      roof: "#d3dbe8", roofShade: "#8e9cb8", roofLeft: "#e2e8f2", roofRight: "#b3bfd4",
-      tile: "#2a2c33", tileLine: "#1d1f24",
-      fascia: "#1b1c21", soffit: "#14151a",
-      brick: "#c4bcb3", brickAlt: "#bbb2a8", mortar: "#cbc4bb", wallShade: "#2a2f4a",
-      shutter: "#1f2229", shutterHi: "#363a44", frame: "#d9d6cf",
-      glass: ["#2b3a55", "#40557a"], glow: ["#ffe2a3", "#ffb85c", "#c9772f"],
-      plinth: "#3a2e2b", plinthHi: "#4a3b36", recess: "#17181d", door: "#2a221f",
-      ground: ["#a9b6cd", "#8695b2", "#677696"], grass: ["#2d3b2c", "#1f2a1f", "#18211a"],
-      shadow: "#2b3552", metal: ["#8a929c", "#5d646d"], stone: "#8d8c90",
-      car: ["#30496e", "#1b2a42"], carHi: "#7f9cc7", tyre: "#111216",
-      grain: 0.16, ambient: 0.32, cloud: "#7d8db0",
-    } : {
-      sky: ["#a9c1d8", "#c8d8e6", "#e3eaf1", "#f0f2f4"],
-      far: snow ? "#a7b4c2" : "#7d9474", farSnow: "#eef2f6",
-      near: snow ? "#7c8b98" : "#4f6b48", nearSnow: "#f5f8fb",
-      branch: "#6d6a68", branchSnow: "#f4f6f9",
-      roof: "#fbfcfe", roofShade: "#c7d2e0", roofLeft: "#ffffff", roofRight: "#d6deea",
-      tile: "#3d3f46", tileLine: "#2c2e33",
-      fascia: "#2a2b30", soffit: "#3a3a40",
-      brick: "#ebe5dc", brickAlt: "#e3dcd1", mortar: "#f0ebe3", wallShade: "#6f7d99",
-      shutter: "#2a2d34", shutterHi: "#4a4f5a", frame: "#f3f1ec",
-      glass: ["#7d97b5", "#c3d3e3"], glow: ["#fff0c9", "#ffd38a", "#d99a4a"],
-      plinth: "#4e3d37", plinthHi: "#62504a", recess: "#2a2b31", door: "#3b2f2a",
-      ground: ["#ffffff", "#e7edf5", "#cdd8e6"], grass: ["#8fae6f", "#759a5a", "#5f8449"],
-      shadow: "#9fb1cb", metal: ["#b9c0c8", "#868e98"], stone: "#a9a7a5",
-      car: ["#4a6f9f", "#2c4a72"], carHi: "#cfe0f5", tyre: "#1d1e22",
-      grain: 0.12, ambient: 0.14, cloud: "#ffffff",
-    };
-
-    // A conifer: stacked, slightly ragged tiers, snow on the tiers' tops.
-    const conifer = (x, base, h, w, color, snowColor) => {
-      const tiers = 5;
-      let out = `<path d="M${f(x)} ${f(base)} v-${f(h * 0.12)}" stroke="${color}" stroke-width="${f(w * 0.08)}"/>`;
-      for (let i = 0; i < tiers; i += 1) {
-        const y0 = base - h * 0.1 - (h * 0.9 * i) / tiers;
-        const ww = w * (1 - i / (tiers + 0.6));
-        const top = y0 - (h * 0.9) / tiers * 1.7;
-        const j = () => (rnd() - 0.5) * ww * 0.12;
-        out += `<path fill="${color}" d="M${f(x - ww / 2 + j())} ${f(y0)} Q${f(x - ww / 4)} ${f(y0 - 3 + j())} ${f(x)} ${f(top)}
-          Q${f(x + ww / 4)} ${f(y0 - 3 + j())} ${f(x + ww / 2 + j())} ${f(y0)} Z"/>`;
-        if (snowColor) {
-          out += `<path fill="${snowColor}" opacity="0.92" d="M${f(x - ww * 0.36)} ${f(y0 - 2 - rnd() * 2)}
-            Q${f(x - ww * 0.15)} ${f(top + (y0 - top) * 0.45)} ${f(x)} ${f(top + 1)}
-            Q${f(x + ww * 0.12)} ${f(top + (y0 - top) * 0.5)} ${f(x + ww * 0.3)} ${f(y0 - 3 - rnd() * 2)}
-            Q${f(x)} ${f(y0 - (y0 - top) * 0.3)} ${f(x - ww * 0.36)} ${f(y0 - 2)} Z"/>`;
-        }
-      }
-      return out;
-    };
-    // A bare (birch-like) tree: recursive branches, snow along their tops.
-    const branches = (x, y, len, ang, width, depth, out) => {
-      const x2 = x + Math.cos(ang) * len;
-      const y2 = y + Math.sin(ang) * len;
-      out.push(`<path d="M${f(x)} ${f(y)} L${f(x2)} ${f(y2)}" stroke="${P.branch}" stroke-width="${f(width)}" stroke-linecap="round"/>`);
-      if (snow && width > 0.6) {
-        out.push(`<path d="M${f(x)} ${f(y - width * 0.4)} L${f(x2)} ${f(y2 - width * 0.4)}" stroke="${P.branchSnow}"
-          stroke-width="${f(Math.max(0.5, width * 0.55))}" stroke-linecap="round" opacity="0.9"/>`);
-      }
-      if (depth <= 0) return;
-      const n = depth > 4 ? 2 : depth > 1 ? 3 : 2;
-      for (let i = 0; i < n; i += 1) {
-        const spread = (i - (n - 1) / 2) * (0.5 + rnd() * 0.35);
-        branches(x2, y2, len * (0.62 + rnd() * 0.16), ang + spread * 0.8, width * 0.62, depth - 1, out);
-      }
-    };
-    const bareTree = (x, base, h) => {
-      const out = [];
-      branches(x, base, h * 0.34, -Math.PI / 2 + (rnd() - 0.5) * 0.15, 2.4, 6, out);
-      return out.join("");
-    };
-    const leafyTree = (x, base, h, color) => {
-      let out = `<path d="M${f(x)} ${f(base)} V${f(base - h * 0.45)}" stroke="#4a3c30" stroke-width="3"/>`;
-      for (let i = 0; i < 9; i += 1) {
-        const r = h * (0.16 + rnd() * 0.1);
-        out += `<circle cx="${f(x + (rnd() - 0.5) * h * 0.5)}" cy="${f(base - h * (0.5 + rnd() * 0.4))}" r="${f(r)}"
-          fill="${color}" opacity="${f(0.7 + rnd() * 0.3)}"/>`;
-      }
-      return out;
-    };
-
-    // The forest behind: a far, hazy row and a nearer row at the sides.
-    let far = "";
-    for (let x = -10; x < 500; x += 13 + rnd() * 12) {
-      const h = 70 + rnd() * 70;
-      far += snow || rnd() < 0.6 ? conifer(x, 236, h, 26 + rnd() * 16, P.far, snow ? P.farSnow : "")
-        : leafyTree(x, 236, h, P.far);
-    }
-    let near = "";
-    [[6, 150], [28, 120], [388, 140], [452, 165], [470, 120]].forEach(([x, h]) => {
-      near += conifer(x, 240, h, 34 + rnd() * 10, P.near, snow ? P.nearSnow : "");
-    });
-    const bare = snow
-      ? bareTree(18, 238, 150) + bareTree(436, 238, 140) + bareTree(372, 236, 110)
-      : leafyTree(18, 238, 120, P.near) + leafyTree(440, 238, 130, P.near);
-
-    // Upper floor windows, cellar windows, the downlights under the eaves.
-    const winX = [62, 120, 178, 236];
-    const windows = winX.map((x) => `
-      <rect x="${x}" y="137" width="8.5" height="36" fill="url(#vShutter)"/>
-      <rect x="${x + 37.5}" y="137" width="8.5" height="36" fill="url(#vShutter)"/>
-      <path d="M${x + 1.5} 141 h5.5 M${x + 1.5} 146 h5.5 M${x + 1.5} 151 h5.5 M${x + 1.5} 156 h5.5 M${x + 1.5} 161 h5.5 M${x + 1.5} 166 h5.5
-        M${x + 39} 141 h5.5 M${x + 39} 146 h5.5 M${x + 39} 151 h5.5 M${x + 39} 156 h5.5 M${x + 39} 161 h5.5 M${x + 39} 166 h5.5"
-        stroke="${P.shutterHi}" stroke-width="0.8" opacity="0.7"/>
-      <rect x="${x + 8.5}" y="138.5" width="29" height="33" fill="${P.frame}"/>
-      <rect x="${x + 10.5}" y="140.5" width="25" height="29" fill="${lit ? "url(#vGlow)" : "url(#vGlass)"}"/>
-      ${lit ? `
-        <rect x="${x + 12}" y="${152 + (x % 3)}" width="9" height="10" rx="1" fill="${P.glow[2]}" opacity="0.35"/>
-        <path d="M${x + 25} 142 q3 6 0 12" stroke="${P.glow[2]}" stroke-width="4" opacity="0.25" fill="none"/>` : `
-        <path d="M${x + 12} 168 L${x + 22} 142 M${x + 18} 168 L${x + 27} 146" stroke="#ffffff" stroke-width="1.6" opacity="0.18"/>`}
-      <path d="M${x + 23} 140.5 V169.5 M${x + 10.5} 152 H${x + 35.5}" stroke="${P.frame}" stroke-width="1.6"/>
-      <rect x="${x + 7}" y="171.5" width="32" height="2.6" fill="${P.frame}" opacity="0.9"/>
-      ${snow ? `<path d="M${x + 7} 171.6 q16 -2.2 32 0" stroke="#ffffff" stroke-width="1.2" opacity="0.8" fill="none"/>` : ""}`).join("");
-    const cellar = [72, 150, 236].map((x) => `
-      <rect x="${x - 1.5}" y="216.5" width="29" height="16" fill="${P.frame}" opacity="0.85"/>
-      <rect x="${x}" y="218" width="26" height="13" fill="${lit ? "url(#vGlow)" : "url(#vGlass)"}"/>
-      <path d="M${x + 13} 218 V231" stroke="${P.frame}" stroke-width="1.2"/>`).join("");
-    const downlights = [92, 150, 208, 266, 326].map((x) => `
-      <circle cx="${x}" cy="129.5" r="1.3" fill="${lit || dark ? "#fff2cf" : "#d8d2c7"}"/>
-      ${lit || dark ? `<path d="M${x - 3} 130 L${x - 17} 176 Q${x} 182 ${x + 17} 176 L${x + 3} 130 Z" fill="url(#vCone)"/>` : ""}`).join("");
-
-    // Snow on the roof: a soft mass over the hipped roof, curling over the
-    // eaves; without snow: dark tiles.
-    const roof = snow ? `
-      <polygon points="36,122 112,78 300,78 364,122" fill="url(#vRoof)"/>
-      <polygon points="36,122 112,78 122,78 60,122" fill="${P.roofLeft}" opacity="0.6"/>
-      <polygon points="364,122 300,78 290,78 340,122" fill="${P.roofRight}" opacity="0.7"/>
-      <path d="M112 78 H300" stroke="#ffffff" stroke-width="1.6" opacity="0.8"/>
-      <path d="M28 121 Q30 118 36 118 L364 118 Q371 118 372 122 Q370 127 362 126.5
-        ${Array.from({ length: 14 }, (_, i) => {
-          const x = 360 - (i + 1) * 23.5;
-          return `Q${f(x + 11)} ${f(127.5 + rnd() * 2.2)} ${f(x)} ${f(126 + rnd() * 1.4)}`;
-        }).join(" ")} Q30 127 28 121 Z" fill="${P.roof}"/>
-      <path d="M34 124.5 Q200 127.5 366 124.5" stroke="${P.roofShade}" stroke-width="1.4" opacity="0.7" fill="none"/>` : `
-      <polygon points="36,122 112,80 300,80 364,122" fill="url(#vTiles)"/>
-      <polygon points="36,122 112,80 122,80 64,122" fill="#ffffff" opacity="0.06"/>
-      <polygon points="364,122 300,80 290,80 336,122" fill="#000000" opacity="0.18"/>
-      <path d="${[88, 94, 100, 106, 112, 118].map((y) => {
-        const k = (y - 80) / 42;
-        return `M${f(112 - 76 * k)} ${y} H${f(300 + 64 * k)}`;
-      }).join(" ")}" stroke="${P.tileLine}" stroke-width="0.7" opacity="0.8"/>
-      <path d="M112 80 H300" stroke="#55585f" stroke-width="1.4"/>`;
-    const panels = s.solar ? `
-      <g>
-        ${[0, 1, 2, 3, 4].map((c) => [0, 1].map((r) => `
-          <rect x="${136 + c * 26 - r * 3}" y="${90 + r * 13}" width="24" height="11" fill="url(#vPanel)" stroke="#8ea6c6" stroke-width="0.6"/>
-          <path d="M${136 + c * 26 - r * 3 + 8} ${90 + r * 13} v11 M${136 + c * 26 - r * 3 + 16} ${90 + r * 13} v11 M${136 + c * 26 - r * 3} ${95.5 + r * 13} h24"
-            stroke="#6f8bb0" stroke-width="0.35" opacity="0.8"/>`).join("")).join("")}
-        <path d="M140 91 L250 102" stroke="#ffffff" stroke-width="5" opacity="${s.sunny ? 0.22 : 0.1}"/>
-        ${s.sunny ? `<rect x="130" y="86" width="140" height="32" fill="url(#vSunGlint)"/>` : ""}
-      </g>` : "";
-    const chimney = (x, y, h) => `
-      <rect x="${x}" y="${y}" width="12" height="${h}" fill="url(#vChimney)"/>
-      <path d="M${x} ${y + 6} h12 M${x} ${y + 12} h12 M${x} ${y + 18} h12" stroke="#000" stroke-width="0.5" opacity="0.25"/>
-      <rect x="${x - 1.5}" y="${y - 3}" width="15" height="4" fill="#232328"/>
-      ${snow ? `<path d="M${x - 2} ${y - 2.5} Q${x + 1} ${y - 7} ${x + 6} ${y - 6} Q${x + 12} ${y - 7} ${x + 14} ${y - 2.5} Z" fill="${P.roof}"/>` : ""}
-      ${dark && lit ? `<path d="M${x + 6} ${y - 6} q-5 -10 3 -18 q7 -8 0 -18" stroke="#c9d2e3" stroke-width="8" opacity="0.07" fill="none" stroke-linecap="round" filter="url(#vSmoke)"/>` : ""}`;
-
-    // The stair: concrete steps (snow on the treads), the railing.
-    const steps = [0, 1, 2, 3, 4, 5].map((i) => `
-      <rect x="${352 + i * 8}" y="${210 + i * 7}" width="${48 - i * 8}" height="7" fill="${P.stone}"/>
-      <rect x="${352 + i * 8}" y="${210 + i * 7}" width="${48 - i * 8}" height="1.6" fill="${snow ? P.ground[0] : "#bdbab6"}" opacity="0.95"/>
-      <rect x="${352 + i * 8}" y="${215.5 + i * 7}" width="${48 - i * 8}" height="1.5" fill="#000" opacity="0.18"/>`).join("");
-
-    // The ground: snow (blue shadows, drifts, warm light from the windows)
-    // or a lawn.
-    const ground = snow ? `
-      <path d="M-10 246 Q40 238 90 244 T190 242 T290 245 T380 241 T490 244 V300 H-10 Z" fill="url(#vGround)"/>
-      <path d="M-10 262 Q60 254 120 262 T250 258 T380 263 T490 257 V300 H-10 Z" fill="${P.ground[0]}" opacity="0.6"/>
-      <ellipse cx="200" cy="254" rx="170" ry="5" fill="${P.shadow}" opacity="0.35"/>
-      <path d="M150 262 Q190 252 230 260 Q200 266 150 262 Z" fill="${P.ground[2]}" opacity="0.45"/>
-      <path d="M300 266 Q340 256 372 264 Q340 270 300 266 Z" fill="${P.ground[2]}" opacity="0.4"/>
-      ${lit ? [85, 163, 249].map((x) => `<ellipse cx="${x}" cy="256" rx="20" ry="4" fill="${P.glow[1]}" opacity="${dark ? 0.35 : 0.15}"/>`).join("") : ""}` : `
-      <path d="M-10 248 Q60 244 120 247 T260 246 T490 247 V300 H-10 Z" fill="url(#vLawn)"/>
-      <ellipse cx="200" cy="253" rx="170" ry="4" fill="#000" opacity="0.18"/>
-      <path d="M300 256 h120 v4 h-120 Z" fill="${P.stone}" opacity="0.6"/>`;
-
-    const pump = s.pump ? `
-      <rect x="194" y="224" width="44" height="31" rx="3" fill="url(#vMetal)"/>
-      <rect x="194" y="224" width="44" height="2" rx="1" fill="#ffffff" opacity="0.3"/>
-      <circle cx="211" cy="240" r="11" fill="#2b2e33"/>
-      <circle cx="211" cy="240" r="11" fill="none" stroke="#000" stroke-width="0.6" opacity="0.5"/>
-      <circle cx="211" cy="240" r="1.6" fill="#9aa0a8"/>
-      <path d="M227 230 v20 M230.5 230 v20 M234 230 v20" stroke="#4a4f57" stroke-width="1"/>
-      <rect x="197" y="255" width="6" height="2" fill="#3a3d42"/><rect x="229" y="255" width="6" height="2" fill="#3a3d42"/>
-      ${snow ? `<path d="M193 224.5 Q205 220 216 222 Q228 219.5 239 224.5 Z" fill="${P.roof}"/>` : ""}` : "";
-    const battery = s.battery ? `
-      <rect x="270" y="214" width="20" height="33" rx="3" fill="url(#vMetal)"/>
-      <rect x="272.5" y="219" width="15" height="26" rx="1.5" fill="#25282d" opacity="0.85"/>
-      <rect x="270" y="214" width="20" height="2" rx="1" fill="#ffffff" opacity="0.35"/>` : "";
-    const charger = s.charger ? `
-      <rect x="404" y="204" width="11" height="48" rx="2" fill="url(#vMetal)"/>
-      <rect x="405.5" y="207" width="8" height="12" rx="1.5" fill="#22252a"/>
-      <path d="M410 228 C 410 244, 423 246, 425 236" stroke="#1b1c20" stroke-width="2" fill="none"/>
-      <path d="M419 247 L419 237 Q421 231 429 230 L437 222 Q440 219.5 446 219.5 L461 219.5
-        Q467 219.5 470 223.5 L476 231 Q480 233 480 239 L480 247 Z" fill="url(#vCar)"/>
-      <path d="M440 223 L445.5 222 L460 222 L465 228.5 L435 228.5 Z" fill="${dark ? "#1a2233" : "#5f7591"}"/>
-      <path d="M445 223 L450 222.5 L447 228 L441 228 Z" fill="#ffffff" opacity="0.25"/>
-      <path d="M423 233 Q440 230 476 232" stroke="${P.carHi}" stroke-width="1" opacity="0.5" fill="none"/>
-      ${snow ? `<path d="M437 222.5 Q450 217.5 466 221 Q452 220 437 222.5 Z" fill="${P.roof}"/>` : ""}
-      ${dark ? `<ellipse cx="478" cy="236" rx="3" ry="1.6" fill="#fff2cf" opacity="0.8"/>` : ""}
-      <circle cx="431" cy="247.5" r="5.8" fill="${P.tyre}"/><circle cx="431" cy="247.5" r="2.6" fill="#8e949c"/>
-      <circle cx="466" cy="247.5" r="5.8" fill="${P.tyre}"/><circle cx="466" cy="247.5" r="2.6" fill="#8e949c"/>
-      <ellipse cx="449" cy="253.5" rx="34" ry="2.4" fill="#000" opacity="0.22"/>` : "";
-
-    const sun = s.sunny ? `
-      <circle cx="420" cy="42" r="70" fill="url(#vSun)"/>
-      <circle cx="420" cy="42" r="11" fill="#fff4d6"/>` : "";
-
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 300" width="480" height="300">
-<defs>
-  <linearGradient id="vSky" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.sky[0]}"/><stop offset="0.45" stop-color="${P.sky[1]}"/>
-    <stop offset="0.75" stop-color="${P.sky[2]}"/><stop offset="1" stop-color="${P.sky[3]}"/>
-  </linearGradient>
-  <linearGradient id="vFade" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.2" stop-color="#fff" stop-opacity="0.15"/>
-    <stop offset="0.36" stop-color="#fff" stop-opacity="1"/><stop offset="0.84" stop-color="#fff" stop-opacity="1"/>
-    <stop offset="0.97" stop-color="#fff" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="vSides" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="0.05" stop-color="#fff" stop-opacity="1"/>
-    <stop offset="0.95" stop-color="#fff" stop-opacity="1"/><stop offset="1" stop-color="#fff" stop-opacity="0"/>
-  </linearGradient>
-  <mask id="vMask" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="300">
-    <rect width="480" height="300" fill="url(#vFade)"/>
-  </mask>
-  <linearGradient id="vGroundFade" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0.84" stop-color="#fff" stop-opacity="1"/><stop offset="0.93" stop-color="#fff" stop-opacity="0"/>
-  </linearGradient>
-  <mask id="vGroundMask" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="300">
-    <rect width="480" height="300" fill="url(#vGroundFade)"/>
-  </mask>
-  <mask id="vMaskSides" maskUnits="userSpaceOnUse" x="0" y="0" width="480" height="300">
-    <rect width="480" height="300" fill="url(#vSides)"/>
-  </mask>
-  <radialGradient id="vSun"><stop offset="0" stop-color="#ffe8a8" stop-opacity="0.9"/>
-    <stop offset="0.3" stop-color="#ffd27a" stop-opacity="0.35"/><stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
-  <linearGradient id="vRoof" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.roofLeft}"/><stop offset="0.7" stop-color="${P.roof}"/><stop offset="1" stop-color="${P.roofShade}"/>
-  </linearGradient>
-  <linearGradient id="vTiles" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#4a4d55"/><stop offset="1" stop-color="${P.tile}"/>
-  </linearGradient>
-  <pattern id="vBrick" width="18" height="10" patternUnits="userSpaceOnUse" x="46" y="128">
-    <rect width="18" height="10" fill="${P.mortar}"/>
-    <rect x="0.5" y="0.5" width="8.2" height="4.2" fill="${P.brick}"/><rect x="9.3" y="0.5" width="8.2" height="4.2" fill="${P.brickAlt}"/>
-    <rect x="-4" y="5.5" width="8.2" height="4.2" fill="${P.brickAlt}"/><rect x="4.9" y="5.5" width="8.2" height="4.2" fill="${P.brick}"/>
-    <rect x="13.8" y="5.5" width="8.2" height="4.2" fill="${P.brickAlt}"/>
-  </pattern>
-  <linearGradient id="vWallLight" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="#ffffff" stop-opacity="0.12"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/>
-    <stop offset="1" stop-color="${P.wallShade}" stop-opacity="0.22"/>
-  </linearGradient>
-  <linearGradient id="vEave" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="vAmbient" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.wallShade}" stop-opacity="${P.ambient}"/><stop offset="1" stop-color="${P.wallShade}" stop-opacity="${P.ambient * 0.6}"/>
-  </linearGradient>
-  <linearGradient id="vCone" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="#ffdca0" stop-opacity="${dark ? 0.55 : 0.25}"/><stop offset="1" stop-color="#ffdca0" stop-opacity="0"/>
-  </linearGradient>
-  <linearGradient id="vShutter" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="${P.shutterHi}"/><stop offset="1" stop-color="${P.shutter}"/>
-  </linearGradient>
-  <linearGradient id="vGlass" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="${P.glass[1]}"/><stop offset="1" stop-color="${P.glass[0]}"/>
-  </linearGradient>
-  <radialGradient id="vGlow" cx="0.45" cy="0.55" r="0.75">
-    <stop offset="0" stop-color="${P.glow[0]}"/><stop offset="0.55" stop-color="${P.glow[1]}"/><stop offset="1" stop-color="${P.glow[2]}"/>
-  </radialGradient>
-  <radialGradient id="vHalo"><stop offset="0" stop-color="#ffc56b" stop-opacity="0.45"/><stop offset="1" stop-color="#ffc56b" stop-opacity="0"/></radialGradient>
-  <linearGradient id="vPlinth" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.plinthHi}"/><stop offset="1" stop-color="${P.plinth}"/>
-  </linearGradient>
-  <linearGradient id="vChimney" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="#4b4b52"/><stop offset="1" stop-color="#2c2c31"/>
-  </linearGradient>
-  <linearGradient id="vPanel" x1="0" y1="0" x2="1" y2="1">
-    <stop offset="0" stop-color="${s.sunny ? "#3a6aa6" : "#2b4c78"}"/><stop offset="1" stop-color="#16294a"/>
-  </linearGradient>
-  <radialGradient id="vSunGlint" cx="0.7" cy="0.2" r="0.7"><stop offset="0" stop-color="#ffd27a" stop-opacity="0.45"/>
-    <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/></radialGradient>
-  <linearGradient id="vGround" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.ground[1]}"/><stop offset="0.3" stop-color="${P.ground[0]}"/><stop offset="1" stop-color="${P.ground[2]}"/>
-  </linearGradient>
-  <linearGradient id="vLawn" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.grass[0]}"/><stop offset="1" stop-color="${P.grass[2]}"/>
-  </linearGradient>
-  <linearGradient id="vMetal" x1="0" y1="0" x2="1" y2="0">
-    <stop offset="0" stop-color="${P.metal[0]}"/><stop offset="1" stop-color="${P.metal[1]}"/>
-  </linearGradient>
-  <linearGradient id="vCar" x1="0" y1="0" x2="0" y2="1">
-    <stop offset="0" stop-color="${P.car[0]}"/><stop offset="1" stop-color="${P.car[1]}"/>
-  </linearGradient>
-  <filter id="vHaze" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="1.4"/></filter>
-  <filter id="vSmoke" x="-100%" y="-50%" width="300%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
-  <filter id="vClouds" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.03" numOctaves="4" seed="5"/>
-    <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 2.2 -1.05"/>
-  </filter>
-  <filter id="vSnowTex" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.035 0.09" numOctaves="3" seed="9"/>
-    <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2 1.2"/>
-    <feComposite in2="SourceAlpha" operator="in"/>
-  </filter>
-  <filter id="vSoft" x="-5%" y="-5%" width="110%" height="110%"><feGaussianBlur stdDeviation="0.5"/></filter>
-  <filter id="vPaint" x="-3%" y="-3%" width="106%" height="106%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.045" numOctaves="2" seed="7" result="n"/>
-    <feDisplacementMap in="SourceGraphic" in2="n" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
-  </filter>
-  <filter id="vMottle" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.06 0.18" numOctaves="3" seed="3"/>
-    <feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -1.6 1.1"/>
-    <feComposite in2="SourceAlpha" operator="in"/>
-  </filter>
-  <filter id="vGrain" x="0" y="0" width="100%" height="100%">
-    <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
-    <feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.45  0 0 0 0 0.4  0 0 0 -1.4 1"/>
-  </filter>
-  <filter id="vGlowF" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="3"/></filter>
-  <clipPath id="vWall"><rect x="46" y="128" width="306" height="124"/></clipPath>
-</defs>
-<g mask="url(#vMaskSides)">
-  <g mask="url(#vMask)">
-    <rect width="480" height="300" fill="url(#vSky)"/>
-    <rect width="480" height="230" fill="${P.cloud}" opacity="${dark ? 0.4 : 0.35}" filter="url(#vClouds)"/>
-    ${sun}
-    <g filter="url(#vHaze)" opacity="${dark ? 0.75 : 0.6}">${far}</g>
-    <g filter="url(#vSoft)">${near}${bare}</g>
-    ${snow ? Array.from({ length: 70 }, () => `<circle cx="${f(rnd() * 480)}" cy="${f(30 + rnd() * 220)}"
-      r="${f(0.5 + rnd() * 1.1)}" fill="#ffffff" opacity="${f(0.25 + rnd() * 0.5)}"/>`).join("") : ""}
-  </g>
-  <g filter="url(#vPaint)">
-    ${chimney(84, 68, 30)}
-    ${chimney(268, 58, 26)}
-    ${chimney(316, 70, 24)}
-    ${roof}
-    ${snow ? `<polygon points="36,122 112,78 300,78 364,122" fill="${P.roofShade}" opacity="0.28" filter="url(#vSnowTex)"/>` : ""}
-    ${panels}
-    <rect x="30" y="${snow ? 125 : 121}" width="340" height="${snow ? 4 : 7}" fill="${P.fascia}"/>
-    <!-- Upper floor -->
-    <rect x="46" y="128" width="306" height="80" fill="url(#vBrick)"/>
-    <rect x="46" y="128" width="306" height="80" fill="#000" opacity="0.08" filter="url(#vMottle)"/>
-    <rect x="46" y="128" width="306" height="80" fill="url(#vWallLight)"/>
-    <rect x="46" y="128" width="306" height="80" fill="url(#vAmbient)"/>
-    <rect x="46" y="128" width="306" height="12" fill="url(#vEave)"/>
-    ${downlights}
-    ${windows}
-    <!-- The entrance -->
-    <rect x="300" y="128" width="52" height="80" fill="${P.recess}"/>
-    <rect x="300" y="128" width="52" height="14" fill="url(#vEave)"/>
-    <rect x="317" y="145" width="22" height="63" fill="${P.frame}" opacity="0.5"/>
-    <rect x="318" y="146" width="20" height="62" fill="${P.door}"/>
-    <path d="M321 150 h14 v24 h-14 Z M321 178 h14 v26 h-14 Z" stroke="#000" stroke-width="0.7" opacity="0.35" fill="none"/>
-    <circle cx="334" cy="178" r="1" fill="#c9b27a"/>
-    <rect x="304" y="146" width="10" height="34" fill="${lit ? "url(#vGlow)" : "url(#vGlass)"}"/>
-    <path d="M309 146 V180" stroke="${P.frame}" stroke-width="0.8"/>
-    ${lit || dark ? `<circle cx="344" cy="152" r="16" fill="url(#vHalo)"/>` : ""}
-    <rect x="342" y="148" width="4" height="7" rx="1" fill="${lit || dark ? "#ffe2a3" : "#5a5d63"}"/>
-    <path d="M296 128 V252" stroke="#222429" stroke-width="2.2"/>
-    <path d="M295.3 128 V252" stroke="#ffffff" stroke-width="0.5" opacity="0.2"/>
-    <!-- Basement floor -->
-    <rect x="46" y="208" width="306" height="44" fill="url(#vPlinth)"/>
-    <rect x="46" y="208" width="306" height="44" fill="#000" opacity="0.1" filter="url(#vMottle)"/>
-    <rect x="46" y="208" width="306" height="2" fill="#000" opacity="0.3"/>
-    <rect x="46" y="208" width="306" height="44" fill="url(#vWallLight)"/>
-    ${cellar}
-    ${lit ? [85, 163, 249].map((x) => `<ellipse cx="${x}" cy="224" rx="20" ry="11" fill="url(#vHalo)"/>`).join("") : ""}
-    ${battery}
-    ${pump}
-    <!-- The stair -->
-    <polygon points="352,206 400,252 352,252" fill="${P.recess}"/>
-    ${steps}
-    <path d="M354 198 L402 243 M354 198 V208 M402 243 V252 M366 209 V219 M378 220 V230 M390 232 V241"
-      stroke="#1b1c20" stroke-width="1.5" fill="none"/>
-    ${lit || dark ? `<path d="M352 200 L404 246" stroke="#ffc870" stroke-width="7" opacity="0.14" filter="url(#vGlowF)"/>` : ""}
-  </g>
-  <g mask="url(#vGroundMask)">${ground}
-    ${snow ? `<rect x="0" y="244" width="480" height="56" fill="${P.ground[2]}" opacity="0.3" filter="url(#vSnowTex)"/>` : ""}</g>
-  <g filter="url(#vPaint)">
-    <!-- The fence and the grid cabinet -->
-    <path d="${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `M${48 + i * 12} 254 V237 l1.5 -2 l1.5 2 V254`).join(" ")}"
-      fill="none" stroke="${dark ? "#c8cfdc" : "#ffffff"}" stroke-width="2"/>
-    <path d="${[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => `M${50.5 + i * 12} 238 V254`).join(" ")}"
-      stroke="#000" stroke-width="0.6" opacity="0.2"/>
-    <path d="M44 242 H162 M44 249 H162" stroke="${dark ? "#c8cfdc" : "#ffffff"}" stroke-width="2"/>
-    ${snow ? `<path d="M42 237 Q70 231 100 235 Q130 231 164 236 L164 239 Q100 236 42 240 Z" fill="${P.roof}"/>` : ""}
-    <rect x="10" y="219" width="24" height="35" rx="2" fill="url(#vMetal)"/>
-    <path d="M22 221 V252" stroke="#000" stroke-width="0.8" opacity="0.35"/>
-    <rect x="10" y="219" width="24" height="2" fill="#ffffff" opacity="0.3"/>
-    <rect x="25" y="230" width="2" height="5" rx="1" fill="#2a2c30"/>
-    ${snow ? `<path d="M9 219.5 Q16 214.5 22 216.5 Q29 214 35 219.5 Z" fill="${P.roof}"/>` : ""}
-    <ellipse cx="22" cy="255" rx="16" ry="2.2" fill="#000" opacity="0.18"/>
-    ${charger}
-  </g>
-  ${snow ? `<g mask="url(#vGroundMask)">
-  <path d="M-10 258 Q30 250 70 256 Q110 262 150 255 Q180 251 200 258 L200 300 H-10 Z" fill="${P.ground[0]}" opacity="0.9" filter="url(#vSoft)"/>
-  <path d="M330 258 Q370 249 410 257 Q450 263 490 254 V300 H330 Z" fill="${P.ground[0]}" opacity="0.85" filter="url(#vSoft)"/></g>` : ""}
-  <rect width="480" height="300" fill="#000" opacity="${P.grain}" filter="url(#vGrain)" mask="url(#vMask)"/>
-</g>
-</svg>`;
-  }
-
-  _pylon() {
-    return `
-      <g class="sc-metal">
-        <path d="M34 250 L44 112 L54 250 M37 210 L51 190 M51 210 L37 190 M39 172 L49 152 M49 172 L39 152"/>
-        <path d="M26 122 H62 M30 138 H58"/>
-      </g>`;
-  }
-
-  // The heat pump's outdoor unit with its top-left corner at x, y (44 x 31).
-  _pumpUnit(x, y, s) {
-    const cx = x + 17;
-    const cy = y + 16;
-    const spin = s.running && !s.still
-      ? `<animateTransform attributeName="transform" type="rotate" from="0 ${cx} ${cy}" to="360 ${cx} ${cy}" dur="1.4s" repeatCount="indefinite"/>`
-      : "";
-    return `
-      <rect class="sc-box" x="${x}" y="${y}" width="44" height="31" rx="3"/>
-      <circle class="sc-fan" cx="${cx}" cy="${cy}" r="10"/>
-      <g class="sc-blades">${spin}
-        <path d="M${cx} ${cy} L${cx} ${cy - 8} M${cx} ${cy} L${cx + 7} ${cy + 4} M${cx} ${cy} L${cx - 7} ${cy + 4}"/>
-      </g>
-      <path class="sc-grille" d="M${x + 32} ${y + 6} v20 M${x + 36} ${y + 6} v20 M${x + 40} ${y + 6} v20"/>`;
-  }
-
-  // The charger post at x (11 wide) and a car to its right (about 74 wide).
-  _carAndCharger(x, s) {
-    const color = DEVICE_COLORS.ev_charger;
-    const dx = x - 344;
-    return `
-      <g transform="translate(${dx} 0)">
-        <rect class="sc-box" x="344" y="204" width="11" height="46" rx="2"/>
-        <circle cx="349.5" cy="212" r="2.2" fill="${s.charging ? color : COLORS.idle}"/>
-        <path class="sc-cable" d="M350 226 C 350 240, 362 240, 364 233"/>
-        <path class="sc-car" d="M358 246 L358 236 Q360 230 368 229 L376 221 Q379 219 384 219 L400 219
-          Q405 219 408 223 L414 230 Q418 232 418 238 L418 246 Z"/>
-        <path class="sc-glass" d="M379 223 L384 222 L398 222 L403 228 L374 228 Z"/>
-        <circle class="sc-wheel" cx="370" cy="247" r="5.5"/>
-        <circle class="sc-wheel" cx="405" cy="247" r="5.5"/>
-      </g>`;
-  }
-
   // A device name short enough for the house view.
   _short(name) {
     const text = String(name || "");
@@ -4592,7 +3950,7 @@ class PowerPilotPanel extends HTMLElement {
       <div class="card">
         <div class="price-head">
           <h2>${t.price}</h2>
-          <div class="price-now"><b class="${this._priceTone(price)}">${current}</b> ${unit}</div>
+          <div class="price-now"><b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b> ${unit}</div>
         </div>
         ${simple
           ? `${this._tomorrowOk ? `<div class="price-tools">${this._simpleDayNav(t)}</div>` : ""}`
@@ -7301,63 +6659,9 @@ const STYLE = `
     border-radius: 12px; border: 1px solid var(--evsc-stroke-strong); background: var(--evsc-surface); }
   .cc-steps span { font-size: 10px; font-weight: 600; color: var(--evsc-fg-mid); }
   .cc-force p { margin: 8px 0 0; }
-  .sc-ground { stroke: color-mix(in srgb, var(--primary-text-color) 22%, transparent); stroke-width: 1.5; }
-  .sc-metal path { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent);
-    stroke-width: 1.6; stroke-linecap: round; }
-  .sc-wall { fill: color-mix(in srgb, var(--primary-text-color) 6%, var(--card-background-color, #fff)); }
-  .sc-side { fill: color-mix(in srgb, var(--primary-text-color) 13%, var(--card-background-color, #fff)); }
-  .sc-roof { fill: color-mix(in srgb, var(--primary-text-color) 30%, var(--card-background-color, #fff)); }
-  .sc-trim { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
-    stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-  .sc-window { fill: color-mix(in srgb, var(--primary-text-color) 16%, var(--card-background-color, #fff)); }
-  .sc-window.lit { fill: #ffd27a; filter: drop-shadow(0 0 4px rgba(255, 196, 90, 0.7)); }
-  .sc-door { fill: color-mix(in srgb, var(--primary-text-color) 28%, var(--card-background-color, #fff)); }
-  .sc-box { fill: color-mix(in srgb, var(--primary-text-color) 10%, var(--card-background-color, #fff));
-    stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1.2; }
-  .sc-fan { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1.2; }
-  .sc-blades path, .sc-grille { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent);
-    stroke-width: 1.6; stroke-linecap: round; }
-  .sc-panels rect { fill: #1d3557; stroke: #6d8fbf; stroke-width: 1; }
-  .sc-panels.on rect { fill: #24497a; filter: drop-shadow(0 0 3px rgba(245, 166, 35, 0.8)); }
-  .sc-sun circle { fill: var(--pp-solar); filter: drop-shadow(0 0 8px rgba(245, 166, 35, 0.8)); }
-  .sc-sun path { stroke: var(--pp-solar); stroke-width: 2.4; stroke-linecap: round; }
-  .sc-car { fill: color-mix(in srgb, #58a6ff 45%, var(--card-background-color, #fff));
-    stroke: color-mix(in srgb, var(--primary-text-color) 45%, transparent); stroke-width: 1.2; }
-  .sc-glass { fill: color-mix(in srgb, var(--primary-text-color) 22%, var(--card-background-color, #fff)); }
-  .sc-wheel { fill: color-mix(in srgb, var(--primary-text-color) 70%, transparent); }
-  .sc-cable { fill: none; stroke: color-mix(in srgb, var(--primary-text-color) 55%, transparent); stroke-width: 1.5; }
-  .sc-snow { fill: #f4f7fb; stroke: #b4c3d3; stroke-width: 1; }
-  .sc-roof-edge { fill: color-mix(in srgb, var(--primary-text-color) 62%, var(--card-background-color, #fff)); }
-  .sc-brick { fill: color-mix(in srgb, #e8e3da 88%, var(--card-background-color, #fff)); }
-  .sc-joints { stroke: color-mix(in srgb, #8a8174 22%, transparent); stroke-width: 0.6; }
-  .sc-shutter { fill: #2b2f36; }
-  .sc-mullion { stroke: color-mix(in srgb, #2b2f36 70%, transparent); stroke-width: 1.2; }
-  .sc-recess { fill: color-mix(in srgb, #2b2f36 82%, var(--card-background-color, #fff)); }
-  .sc-plinth { fill: #3d3732; }
-  .sc-pipe { stroke: #2b2f36; stroke-width: 2; }
-  .sc-chimney { fill: #3a3a3e; }
-  .sc-chimney-cap { fill: #26262a; }
-  .sc-lamp { fill: color-mix(in srgb, var(--primary-text-color) 30%, transparent); }
-  .sc-lamp.lit { fill: #ffd27a; filter: drop-shadow(0 0 5px rgba(255, 196, 90, 0.9)); }
-  .sc-step { fill: color-mix(in srgb, #8a8580 70%, var(--card-background-color, #fff)); }
-  .sc-rail { fill: none; stroke: #2b2f36; stroke-width: 1.6; }
-  .sc-bulbs circle { fill: #ffcf6b; filter: drop-shadow(0 0 2px rgba(255, 190, 70, 0.9)); }
-  .sc-fence { fill: none; stroke: color-mix(in srgb, #ffffff 85%, var(--primary-text-color)); stroke-width: 2;
-    stroke-linecap: round; filter: drop-shadow(0 0 0.6px rgba(0, 0, 0, 0.5)); }
-  .sc-cabinet { fill: color-mix(in srgb, #8d949c 80%, var(--card-background-color, #fff));
-    stroke: color-mix(in srgb, var(--primary-text-color) 40%, transparent); stroke-width: 1; }
-  .sc-cabinet-line { stroke: color-mix(in srgb, var(--primary-text-color) 35%, transparent); stroke-width: 1; }
   .sc-track { fill: none; stroke-width: 2.6; stroke-linecap: round; opacity: 0.35; }
   .sc-track.idle { stroke-width: 1.6; stroke-dasharray: 2 5; opacity: 0.6; }
   .sc-dot { filter: drop-shadow(0 0 3px currentColor); }
-  .sc-hub { fill: var(--card-background-color, #fff); stroke: var(--primary-color); stroke-width: 2; }
-  .sc-bolt { fill: var(--primary-color); }
-  .sc-label text { text-anchor: middle; paint-order: stroke; stroke: var(--card-background-color, #fff);
-    stroke-width: 3px; stroke-linejoin: round; }
-  .sc-vblades path { fill: none; stroke: #b7bdc6; stroke-width: 2.2; stroke-linecap: round; }
-  .sc-name { font-size: 10px; fill: var(--secondary-text-color); }
-  .sc-value { font-size: 13px; font-weight: 600; fill: var(--primary-text-color); }
-  .sc-sub { font-size: 9.5px; fill: var(--secondary-text-color); }
   .sc-eco { fill: #2fbf71; font-weight: 600; }
   .sc-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin-top: 6px; }
   .sc-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 14px;
@@ -7366,9 +6670,6 @@ const STYLE = `
   .sc-chip ha-icon { --mdc-icon-size: 16px; }
   .situation { text-align: center; margin: 12px 0 0; }
   @media (max-width: 520px) {
-    .sc-name { font-size: 11px; }
-    .sc-value { font-size: 14px; }
-    .sc-sub { font-size: 10px; }
     .content { padding: 12px; }
   }
 

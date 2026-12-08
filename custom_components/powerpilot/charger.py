@@ -237,12 +237,29 @@ _ALREADY_ON = ("already active", "session already", "transaction is already", "a
 _ALREADY_OFF = ("no active transaction", "not connected", "no transaction")
 
 
+# A press the charger's integration has sent but not heard back on (v0.84.0;
+# an OCPP RemoteStartTransaction with no answer before the integration's
+# timeout: "Command ... is still pending"). It may still take: the press
+# counts as pressed and the readings (or BUTTON_CONFIRM_S) decide.
+_PENDING = ("still pending", "is pending", "timed out", "timeout")
+
+
+def press_pending(error: str) -> bool:
+    """True when a failed press only says the charger has not answered yet
+    (v0.84.0): not a rejection, not an error."""
+    text = str(error).lower()
+    return any(w in text for w in _PENDING)
+
+
 def rejection_state(start: bool, error: str) -> bool | None:
     """A rejected press that says the charger is already where the press
     wanted it (EV Smart Charger v2.29.1 / v2.25.1 / v2.26.0): True for a
     start ("already active"), False for a stop ("no active transaction",
-    "not connected"), else None."""
+    "not connected"), else None. A press still pending (`press_pending`)
+    is never a rejection (v0.84.0)."""
     text = str(error).lower()
+    if press_pending(text):
+        return None
     if start and any(w in text for w in _ALREADY_ON):
         return True
     if not start and any(w in text for w in _ALREADY_OFF):

@@ -334,7 +334,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   until then for `BUTTON_CONFIRM_S` (180 s), at most `BUTTON_MAX_PRESSES`
   (3) in a row, then `failed` (notice `charger_no_response`) until the
   status changes; a rejection saying the charger is already there
-  (`rejection_state`) stops further presses (`press_rejected`). The hub
+  (`rejection_state`) stops further presses (`press_rejected`); a press
+  still pending (`press_pending`, OCPP "Command ... is still pending",
+  v0.84.0) is no rejection: logged at info, the readings decide. The hub
   runs the steps in a task
 - `heat_pump.py` — generic heat pump reader (`HeatPumpReader`, pure helpers)
 - `heat_pump_eco.py` — pure: Eco on the `eco_max_hours` most
@@ -423,7 +425,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `number.py` — planner settings (min battery level, max cycles per day,
   min price spread), restored over restarts; a change plans again at once
 - `select.py` — `select.powerpilot_house_style` (the house picture on the
-  Overview: gabled / villa; only the page reads it),
+  Overview: neon (default) / iso since v0.84.0, the gabled house and the
+  villa removed, a saved pick of them restores as neon; only the page reads
+  it),
   `select.powerpilot_price_resolution` (v0.65.0: the price chart's hour /
   quarter, only the page reads it), battery mode
   (Read / Shadow), restored over restarts; the
@@ -453,7 +457,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `_costTiles`, was the card "Bought and sold": `grid_today`, `GridDay` in
   `solar_surplus.py`; one day picker). House
   styles are `HOUSE_LAYOUTS` (where each part sits and where its
-  flow runs) plus a drawing method each (`_gabledArt`, `_villaArt`; the villa is a painted SVG image from `_villaPainting`, cached per state, with live parts on top). v0.72.0: the 3D house (`iso`, default; `HOUSE_LAYOUTS.iso` from `isoPt` / `isoPath`, `_isoCard`, `_isoArt`, `_isoCar`, label boxes `_isoChip` / `_isoChargerChip`; v0.73.0: heading = buy price and the sell price under it, no level word); v0.81.0: `_solarStrip` under the picture in every style: produced today (house `solar_today` self use + export) with a bar against today's forecast, tomorrow's forecast, total produced (every solar device's `energy_kwh`), was the heading's `_isoSolar` (v0.76.0) and a card per EV charger under the house (`_chargerCard`, `_chargerInfo`, `_nextCharge`; Force charging = the charger's `boost` switch and numbers; v0.73.0 mode badge `_chargeBadge`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
+  flow runs) plus a drawing method each (v0.84.0: only `iso` and `neon`, `HOUSE_STYLE_KEYS`; `_houseStyle` turns anything else, such as a removed gabled / villa, into `neon`; the flat styles' art, labels and `sc-*` styles are gone). The price now is coloured by the price sensor's `level` / `quarter_level` (v0.84.0, `price.day_level`: against the calendar day 00-24, `_priceTone`), not the hours' cheapest-third-ahead `level`. v0.72.0: the 3D house (`iso`; `HOUSE_LAYOUTS.iso` from `isoPt` / `isoPath`, `_isoCard`, `_isoArt`, `_isoCar`, label boxes `_isoChip` / `_isoChargerChip`; v0.73.0: heading = buy price and the sell price under it, no level word); v0.81.0: `_solarStrip` under the picture in every style: produced today (house `solar_today` self use + export) with a bar against today's forecast, tomorrow's forecast, total produced (every solar device's `energy_kwh`), was the heading's `_isoSolar` (v0.76.0) and a card per EV charger under the house (`_chargerCard`, `_chargerInfo`, `_nextCharge`; Force charging = the charger's `boost` switch and numbers; v0.73.0 mode badge `_chargeBadge`). Reads `sensor.powerpilot_house`, `sensor.powerpilot_price`,
   `sensor.powerpilot_battery_plan` and the device sensors; tabs Overview
   (house, price chart, devices), one per device (or one Devices tab with a
   dropdown above three devices; a heat pump's tab has its schedule and its
