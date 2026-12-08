@@ -461,6 +461,17 @@ const TEXT = {
       since: "Counted from {date}.",
       empty: "Nothing counted yet this month.",
       loading: "Loading…",
+      report: "Download report",
+      reportTitle: "Report",
+      periods: { this_month: "This month", last_month: "Last month", custom: "Pick dates" },
+      from: "From",
+      to: "To",
+      formats: { csv: "CSV (Excel)", html: "Print / PDF" },
+      reportGo: "Download",
+      reportBusy: "Making the report…",
+      reportFailed: "The report failed: {error}",
+      reportNote: "Saved per device, bought and sold, solar and the battery, in all and per day.",
+      close: "Close",
       simple: "PowerPilot has saved {kr} in {month}",
       note: "Home battery: the measured saving per hour (the hour with the battery against the same hour without). EV chargers in Control: each session against charging at once from the plug-in at full power; on both sides solar surplus costs what it would have sold for, the rest the buy price. Heat pumps: Eco's estimate (less use during Eco, the extra use after it, each at its hour's price). Shadow is what it would have saved and is not in the total. Solar's worth (used at home at the buy price, sold at the sell price) is shown on its own.",
     },
@@ -531,6 +542,40 @@ const TEXT = {
     debugTitle: "Troubleshooting",
     debugLog: "Debug log to file",
     debugNote: "Writes everything PowerPilot logs to powerpilot_logs/ in the config folder, one file per day. The last 14 days are kept.",
+    // Export / import (v0.87.0, Settings, administrators only).
+    xfer: {
+      title: "Export / import",
+      intro: "Download PowerPilot's settings, and if you like what it has learnt, as a file. Import it here or in another Home Assistant, to move or to set up another house.",
+      settingsOnly: "Settings only",
+      withLearning: "Settings and learning",
+      learningNote: "Learning: house use per hour, solar forecast learning, battery cost, plan history, savings and the day log (a year of hours).",
+      download: "Download",
+      downloading: "Making the file…",
+      choose: "Import a file…",
+      reading: "Reading the file…",
+      fileInfo: "PowerPilot {version} · made {date} · {devices} devices · {days} days of history",
+      partSettings: "Settings",
+      partSettingsNote: "Configure (grid, prices, devices, notifications) and PowerPilot's own settings. An entity that does not exist here keeps this house's pick. A device mode comes in at most as Shadow.",
+      partLearning: "Learning",
+      partLearningNote: "Replaces what PowerPilot has learnt here. A copy of the current files is kept in .storage (.before_import.bak).",
+      noLearning: "The file has no learning.",
+      missing: "To pick again under Configure → Devices:",
+      warning: "PowerPilot restarts once to read the file.",
+      go: "Import",
+      confirm: "Yes, import",
+      busy: "Importing…",
+      cancel: "Cancel",
+      done: "Imported. {n} settings set.",
+      doneMissing: "Pick the entities listed above under Configure → Devices.",
+      failed: "Failed: {error}",
+      errors: {
+        not_powerpilot: "This is not a PowerPilot export file.",
+        newer_file: "The file is from a newer PowerPilot. Update PowerPilot first.",
+        broken: "The file is broken.",
+        too_large: "The file is too large.",
+        admin: "Only administrators can do this.",
+      },
+    },
     wipe: {
       title: "Delete history",
       intro: "Deletes PowerPilot's own plans and what was worked out from them, for a fresh start. Settings, devices and Home Assistant's statistics are kept.",
@@ -1165,6 +1210,17 @@ const TEXT = {
       since: "Räknas från {date}.",
       empty: "Inget räknat än den här månaden.",
       loading: "Hämtar…",
+      report: "Ta ut rapport",
+      reportTitle: "Rapport",
+      periods: { this_month: "Den här månaden", last_month: "Förra månaden", custom: "Välj datum" },
+      from: "Från",
+      to: "Till",
+      formats: { csv: "CSV (Excel)", html: "Skriv ut / PDF" },
+      reportGo: "Ladda ner",
+      reportBusy: "Gör rapporten…",
+      reportFailed: "Rapporten misslyckades: {error}",
+      reportNote: "Sparat per enhet, köpt och sålt, sol och batteriet, totalt och per dag.",
+      close: "Stäng",
       simple: "PowerPilot har sparat {kr} i {month}",
       note: "Hembatteri: den uppmätta besparingen per timme (timmen med batteriet mot samma timme utan). Elbilsladdare i Styra: varje laddning mot att ladda direkt vid inkoppling med full ström; på båda sidor kostar solöverskott det den hade sålts för, resten köppriset. Värmepumpar: Ecos uppskattning (mindre förbrukning under Eco, den extra förbrukningen efter, var och en till sin timmes pris). Skugga är vad den hade sparat och ingår inte i summan. Solelens värde (använd hemma till köppris, såld till säljpris) visas för sig.",
     },
@@ -1233,6 +1289,39 @@ const TEXT = {
     debugTitle: "Felsökning",
     debugLog: "Felsökningslogg till fil",
     debugNote: "Skriver allt som PowerPilot loggar till powerpilot_logs/ i config-mappen, en fil per dag. De senaste 14 dagarna sparas.",
+    xfer: {
+      title: "Exportera / importera",
+      intro: "Ladda ner PowerPilots inställningar, och om du vill det den har lärt sig, som en fil. Importera den här eller i en annan Home Assistant, för att flytta eller sätta upp ett annat hus.",
+      settingsOnly: "Bara inställningar",
+      withLearning: "Inställningar och inlärning",
+      learningNote: "Inlärning: husets förbrukning per timme, sollärningen, batterikostnaden, planhistoriken, besparingar och dagloggen (ett år av timmar).",
+      download: "Ladda ner",
+      downloading: "Gör filen…",
+      choose: "Importera en fil…",
+      reading: "Läser filen…",
+      fileInfo: "PowerPilot {version} · gjord {date} · {devices} enheter · {days} dagars historik",
+      partSettings: "Inställningar",
+      partSettingsNote: "Konfigurera (elnät, priser, enheter, aviseringar) och PowerPilots egna inställningar. En entitet som inte finns här behåller det här husets val. Ett enhetsläge kommer in som högst Skugga.",
+      partLearning: "Inlärning",
+      partLearningNote: "Ersätter det PowerPilot har lärt sig här. En kopia av nuvarande filer sparas i .storage (.before_import.bak).",
+      noLearning: "Filen har ingen inlärning.",
+      missing: "Välj igen under Konfigurera → Enheter:",
+      warning: "PowerPilot startar om en gång för att läsa filen.",
+      go: "Importera",
+      confirm: "Ja, importera",
+      busy: "Importerar…",
+      cancel: "Avbryt",
+      done: "Importerat. {n} inställningar satta.",
+      doneMissing: "Välj entiteterna i listan ovan under Konfigurera → Enheter.",
+      failed: "Misslyckades: {error}",
+      errors: {
+        not_powerpilot: "Det här är ingen exportfil från PowerPilot.",
+        newer_file: "Filen kommer från en nyare PowerPilot. Uppdatera PowerPilot först.",
+        broken: "Filen är trasig.",
+        too_large: "Filen är för stor.",
+        admin: "Bara administratörer kan göra det här.",
+      },
+    },
     wipe: {
       title: "Radera historik",
       intro: "Raderar PowerPilots egna planer och det som räknats fram ur dem, för att börja om. Inställningar, enheter och Home Assistants statistik behålls.",
@@ -1935,6 +2024,12 @@ class PowerPilotPanel extends HTMLElement {
     if (key === this._key && live === this._liveKey) return;
     // The delete history form keeps what was typed (v0.68.0).
     if (this._wipe && this._wipe.open && this._tab === "settings") {
+      this._pending = true;
+      return;
+    }
+    // ... and so do an import in progress and the report form (v0.87.0).
+    if ((this._xfer && (this._xfer.busy || this._xfer.reading) && this._tab === "settings")
+      || (this._report && this._report.open && this._tab === "overview")) {
       this._pending = true;
       return;
     }
@@ -2664,6 +2759,8 @@ class PowerPilotPanel extends HTMLElement {
       node.addEventListener("click", () => this._showTomorrow(node.dataset.tomorrow === "1"));
     });
     this._wireWipe();
+    this._wireXfer();
+    this._wireReport();
     this._wireProfiles();
     const toggle = this.shadowRoot.querySelector("[data-details]");
     if (toggle) {
@@ -2955,13 +3052,19 @@ class PowerPilotPanel extends HTMLElement {
     const kwh = (v, digits) => `<b>${this._num(v, digits)}</b> <small>kWh</small>`;
     const tiles = [];
     if (made !== null || today !== null) {
-      const share = made !== null && today ? Math.max(0, Math.min(1, made / today)) : null;
+      // v0.87.0: the bar's scale reaches the larger of produced and the
+      // forecast; a marker shows 100 % of the forecast, the share in words.
+      const pct = made !== null && today ? made / today : null;
+      const scale = pct === null ? null : Math.max(made, today);
+      const fill = pct === null ? 0 : Math.max(0, made) / scale;
+      const mark = pct === null ? 0 : today / scale;
       const sub = today === null ? "" : s.ofForecast.replace("{kwh}", this._num(today, 1));
+      const pctText = pct === null ? "" : `<b class="sol-pct">${this._num(pct * 100, 0)} %</b> `;
       tiles.push(`<div class="sol-tile sol-main">
           <span class="sol-label"><ha-icon icon="mdi:solar-power-variant" style="color:${DEVICE_COLORS.solar}"></ha-icon>${made !== null ? s.madeToday : s.forecastToday}</span>
           <span class="sol-value">${kwh(made !== null ? made : today, 1)}</span>
-          ${made !== null && sub ? `<span class="sol-sub">${sub}</span>` : ""}
-          ${share !== null ? `<span class="sol-bar"><i style="width:${(share * 100).toFixed(1)}%"></i></span>` : ""}
+          ${made !== null && sub ? `<span class="sol-sub">${pctText}${sub}</span>` : ""}
+          ${pct !== null ? `<span class="sol-bar" role="img" aria-label="${this._num(pct * 100, 0)} %"><i style="width:${(fill * 100).toFixed(1)}%"></i><em class="sol-mark" style="left:${(mark * 100).toFixed(1)}%"></em></span>` : ""}
         </div>`);
     }
     if (tomorrow !== null) {
@@ -2978,7 +3081,7 @@ class PowerPilotPanel extends HTMLElement {
       tiles.push(`<div class="sol-tile"><span class="sol-label">${s.total}</span>
           <span class="sol-value">${kwh(total, 0)}</span></div>`);
     }
-    return `<div class="sol-strip" data-part="solar-strip">${tiles.join("")}</div>`;
+    return `<div class="sol-strip" data-part="solar-strip" style="grid-template-columns:repeat(${tiles.length}, minmax(0, 1fr))">${tiles.join("")}</div>`;
   }
 
   // Text width in the picture, roughly (no layout pass for SVG text).
@@ -4514,7 +4617,7 @@ class PowerPilotPanel extends HTMLElement {
       </div>` : "";
     // Simple (v0.66.0): only the view.
     if (this._simple()) return this._viewCard(t);
-    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._wipeCard(t)}`;
+    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -4724,6 +4827,289 @@ class PowerPilotPanel extends HTMLElement {
       st.error = true;
       st.result = t.wipe.failed.replace("{error}", (err && (err.message || err.code)) || "?");
     }
+    redraw();
+  }
+
+  /* ---------- export / import (v0.87.0) ---------- */
+
+  // A file to the browser's downloads.
+  _download(name, mime, content) {
+    const blob = content instanceof Blob ? content : new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  }
+
+  _xferError(t, err) {
+    const code = err && (err.error || err.code);
+    return (code && t.xfer.errors[code]) || (err && (err.message || code)) || "?";
+  }
+
+  // Administrators only: download the settings (and learning) as a file,
+  // or import one. The form's state lives in this._xfer; while a file is
+  // being imported, state changes do not draw the page.
+  _xferCard(t) {
+    if (!this._admin()) return "";
+    const x = t.xfer;
+    const st = this._xfer || (this._xfer = { learning: true });
+    const off = st.busy ? " disabled" : "";
+    const result = st.result ? `<p class="wipe-result${st.error ? " err" : ""}">${this._esc(st.result)}</p>` : "";
+    const missing = (list) => list && list.length ? `
+        <p class="xfer-missing-title">${x.missing}</p>
+        <ul class="xfer-missing">${list.map((m) => `<li>${this._esc(m.device ? `${m.device}: ${m.key}` : m.key)}</li>`).join("")}</ul>` : "";
+    let file = "";
+    if (st.file) {
+      const info = st.file.info || {};
+      const made = info.created ? this._dateOf(String(info.created).slice(0, 10)).toLocaleDateString((this._hass && this._hass.language) || "en") : "?";
+      const line = x.fileInfo.replace("{version}", this._esc(info.powerpilot || "?")).replace("{date}", made)
+        .replace("{devices}", (info.devices || []).length).replace("{days}", info.days || 0);
+      file = `
+        <div class="xfer-file">
+          <p class="muted small"><ha-icon icon="mdi:file-outline"></ha-icon> ${this._esc(st.file.name)}<br>${line}</p>
+          <label class="wipe-cat"><input type="checkbox" data-xfer-part="settings"${st.parts.settings ? " checked" : ""}${off}>
+            <span><b>${x.partSettings}</b><small>${x.partSettingsNote}</small></span></label>
+          <label class="wipe-cat"><input type="checkbox" data-xfer-part="learning"${st.parts.learning ? " checked" : ""}${info.has_learning ? off : " disabled"}>
+            <span><b>${x.partLearning}</b><small>${info.has_learning ? x.partLearningNote : x.noLearning}</small></span></label>
+          ${st.parts.settings ? missing(info.missing) : ""}
+          <p class="wipe-warn">${x.warning}</p>
+          <div class="wipe-actions">
+            <button class="wipe-cancel" data-xfer="cancel"${off}>${x.cancel}</button>
+            <button class="wipe-btn primary" data-xfer="${st.sure ? "go" : "sure"}"${st.parts.settings || st.parts.learning ? off : " disabled"}>${
+              st.busy ? x.busy : st.sure ? x.confirm : x.go}</button>
+          </div>
+        </div>`;
+    }
+    return `
+      <div class="card" data-part="xfer">
+        <h2>${x.title}</h2>
+        <p class="muted small">${x.intro}</p>
+        <div class="segmented xfer-kind">
+          <button class="${st.learning ? "" : "on"}" data-xfer-kind="0"${off}>${x.settingsOnly}</button>
+          <button class="${st.learning ? "on" : ""}" data-xfer-kind="1"${off}>${x.withLearning}</button>
+        </div>
+        ${st.learning ? `<p class="muted small">${x.learningNote}</p>` : ""}
+        <div class="wipe-actions start">
+          <button class="wipe-btn primary" data-xfer="export"${off}>${st.exporting ? x.downloading : x.download}</button>
+          <button class="wipe-cancel" data-xfer="choose"${off}>${st.reading ? x.reading : x.choose}</button>
+          <input type="file" accept=".json,application/json" data-xfer-file hidden>
+        </div>
+        ${file}
+        ${result}
+        ${st.done ? missing(st.done.missing) : ""}
+      </div>`;
+  }
+
+  _wireXfer() {
+    const root = this.shadowRoot;
+    root.querySelectorAll("[data-xfer]").forEach((node) => {
+      node.addEventListener("click", () => this._xferAction(node.dataset.xfer));
+    });
+    root.querySelectorAll("[data-xfer-kind]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._xfer.learning = node.dataset.xferKind === "1";
+        this._key = "";
+        this._render();
+      });
+    });
+    root.querySelectorAll("[data-xfer-part]").forEach((node) => {
+      node.addEventListener("change", () => {
+        this._xfer.parts[node.dataset.xferPart] = node.checked;
+        this._xfer.sure = false;
+        this._key = "";
+        this._render();
+      });
+    });
+    const input = root.querySelector("[data-xfer-file]");
+    if (input) input.addEventListener("change", () => this._xferRead(input.files && input.files[0]));
+  }
+
+  async _xferRead(f) {
+    if (!f) return;
+    const t = this._t();
+    const st = this._xfer;
+    const redraw = () => { this._key = ""; this._render(); };
+    Object.assign(st, { reading: true, result: "", error: false, file: null, done: null, sure: false });
+    redraw();
+    try {
+      const text = await f.text();
+      const res = await this._hass.fetchWithAuth("/api/powerpilot/import?check=1", {
+        method: "POST", body: text, headers: { "Content-Type": "application/json" },
+      });
+      const info = await res.json();
+      if (!res.ok) throw info;
+      st.file = { name: f.name, text, info };
+      st.parts = { settings: true, learning: Boolean(info.has_learning) };
+    } catch (err) {
+      st.error = true;
+      st.result = t.xfer.failed.replace("{error}", this._xferError(t, err));
+    }
+    st.reading = false;
+    redraw();
+  }
+
+  async _xferAction(action) {
+    const t = this._t();
+    const st = this._xfer;
+    const redraw = () => { this._key = ""; this._render(); };
+    if (action === "choose") {
+      const input = this.shadowRoot.querySelector("[data-xfer-file]");
+      if (input) { input.value = ""; input.click(); }
+      return;
+    }
+    if (action === "cancel") {
+      this._xfer = { learning: st.learning };
+      redraw();
+      return;
+    }
+    if (action === "sure") {
+      st.sure = true;
+      redraw();
+      return;
+    }
+    if (action === "export") {
+      st.exporting = true;
+      st.result = "";
+      redraw();
+      try {
+        const res = await this._hass.fetchWithAuth(`/api/powerpilot/export?learning=${st.learning ? 1 : 0}`);
+        if (!res.ok) throw await res.json().catch(() => ({ code: res.status }));
+        const disposition = res.headers.get("Content-Disposition") || "";
+        const match = disposition.match(/filename="([^"]+)"/);
+        this._download(match ? match[1] : "powerpilot.json", "application/json", await res.blob());
+      } catch (err) {
+        st.error = true;
+        st.result = t.xfer.failed.replace("{error}", this._xferError(t, err));
+      }
+      st.exporting = false;
+      redraw();
+      return;
+    }
+    if (action !== "go" || !st.file) return;
+    const parts = Object.keys(st.parts).filter((k) => st.parts[k]);
+    st.busy = true;
+    st.result = "";
+    redraw();
+    try {
+      const res = await this._hass.fetchWithAuth(`/api/powerpilot/import?parts=${parts.join(",")}`, {
+        method: "POST", body: st.file.text, headers: { "Content-Type": "application/json" },
+      });
+      const out = await res.json();
+      if (!res.ok) throw out;
+      const missing = out.missing || [];
+      this._xfer = {
+        learning: st.learning, done: { missing }, error: false,
+        result: `${t.xfer.done.replace("{n}", out.entities || 0)}${missing.length ? ` ${t.xfer.doneMissing}` : ""}`,
+      };
+      // What the page keeps of past days, months and notices is read again.
+      this._days = {};
+      this._months = {};
+      this._notices = null;
+    } catch (err) {
+      st.busy = false;
+      st.sure = false;
+      st.error = true;
+      st.result = t.xfer.failed.replace("{error}", this._xferError(t, err));
+    }
+    redraw();
+  }
+
+  /* ---------- the report on demand (v0.87.0) ---------- */
+
+  _reportForm(t) {
+    const m = t.month;
+    const st = this._report;
+    if (!st || !st.open) {
+      return `<div class="wipe-actions start"><button class="wipe-cancel" data-report="open"><ha-icon icon="mdi:file-download-outline"></ha-icon> ${m.report}</button></div>`;
+    }
+    const off = st.busy ? " disabled" : "";
+    const today = this._isoDay(new Date());
+    const periods = Object.keys(m.periods).map((k) => `
+        <button class="${st.period === k ? "on" : ""}" data-report-period="${k}"${off}>${m.periods[k]}</button>`).join("");
+    const formats = Object.keys(m.formats).map((k) => `
+        <button class="${st.format === k ? "on" : ""}" data-report-format="${k}"${off}>${m.formats[k]}</button>`).join("");
+    const dates = st.period === "custom" ? `
+        <div class="report-dates">
+          <label class="wipe-field"><span>${m.from}</span><input type="date" data-report-date="start" value="${this._esc(st.start)}" max="${today}"${off}></label>
+          <label class="wipe-field"><span>${m.to}</span><input type="date" data-report-date="end" value="${this._esc(st.end)}" max="${today}"${off}></label>
+        </div>` : "";
+    const ready = st.period !== "custom" || (st.start && st.end);
+    return `
+      <div class="report-form" data-part="report">
+        <h3>${m.reportTitle}</h3>
+        <div class="segmented">${periods}</div>
+        ${dates}
+        <div class="segmented">${formats}</div>
+        <p class="muted small">${m.reportNote}</p>
+        ${st.result ? `<p class="wipe-result err">${this._esc(st.result)}</p>` : ""}
+        <div class="wipe-actions">
+          <button class="wipe-cancel" data-report="close"${off}>${m.close}</button>
+          <button class="wipe-btn primary" data-report="go"${ready ? off : " disabled"}>${st.busy ? m.reportBusy : m.reportGo}</button>
+        </div>
+      </div>`;
+  }
+
+  _wireReport() {
+    const root = this.shadowRoot;
+    const redraw = () => { this._key = ""; this._render(); };
+    root.querySelectorAll("[data-report]").forEach((node) => {
+      node.addEventListener("click", () => this._reportAction(node.dataset.report));
+    });
+    root.querySelectorAll("[data-report-period]").forEach((node) => {
+      node.addEventListener("click", () => { this._report.period = node.dataset.reportPeriod; redraw(); });
+    });
+    root.querySelectorAll("[data-report-format]").forEach((node) => {
+      node.addEventListener("click", () => { this._report.format = node.dataset.reportFormat; redraw(); });
+    });
+    root.querySelectorAll("[data-report-date]").forEach((node) => {
+      node.addEventListener("change", () => { this._report[node.dataset.reportDate] = node.value || ""; redraw(); });
+    });
+  }
+
+  async _reportAction(action) {
+    const t = this._t();
+    const redraw = () => { this._key = ""; this._render(); };
+    if (action === "open") {
+      const today = new Date();
+      this._report = {
+        open: true, period: "this_month", format: "csv", busy: false, result: "",
+        start: this._isoDay(new Date(today.getFullYear(), today.getMonth(), 1)), end: this._isoDay(today),
+      };
+      redraw();
+      return;
+    }
+    if (action === "close") {
+      this._report = null;
+      redraw();
+      return;
+    }
+    const st = this._report;
+    if (action !== "go" || !st || st.busy) return;
+    st.busy = true;
+    st.result = "";
+    redraw();
+    try {
+      const msg = { type: "powerpilot/report", period: st.period, format: st.format,
+        language: (this._hass && this._hass.language) || "en" };
+      if (st.period === "custom") Object.assign(msg, { start: st.start, end: st.end });
+      const res = await this._hass.callWS(msg);
+      if (st.format === "html") {
+        // A page to print or save as PDF; downloaded where no window opens.
+        const url = URL.createObjectURL(new Blob([res.content], { type: res.mime }));
+        const win = window.open(url, "_blank");
+        if (!win) this._download(res.filename, res.mime, res.content);
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } else {
+        this._download(res.filename, res.mime, res.content);
+      }
+    } catch (err) {
+      st.result = t.month.reportFailed.replace("{error}", (err && (err.message || err.code)) || "?");
+    }
+    st.busy = false;
     redraw();
   }
 
@@ -6404,6 +6790,7 @@ class PowerPilotPanel extends HTMLElement {
         ${bars}
         <div class="tiles">${tiles.join("")}</div>
         ${since}`}
+        ${this._reportForm(t)}
         <p class="muted small xp">${m.note}</p>
       </div>`;
   }
@@ -6983,17 +7370,19 @@ const STYLE = `
   .iso-price { font-size: 12px; color: var(--evsc-fg-mid); display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
   .iso-price b { color: var(--evsc-fg); }
   /* Solar under the house picture (v0.81.0). */
-  .sol-strip { display: flex; align-items: flex-start; gap: 12px 16px; margin-top: 12px; padding-top: 12px;
-    border-top: 1px solid var(--evsc-stroke); flex-wrap: wrap; }
+  .sol-strip { display: grid; align-items: start; gap: 12px 16px; margin-top: 12px; padding-top: 12px;
+    border-top: 1px solid var(--evsc-stroke); }
   .sol-label ha-icon { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; }
-  .sol-tile { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-  .sol-tile.sol-main { flex-grow: 2; min-width: 150px; }
-  .sol-label { font-size: 12px; color: var(--evsc-fg-mid); white-space: nowrap; }
+  .sol-tile { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .sol-label { font-size: 12px; color: var(--evsc-fg-mid); }
   .sol-value b { font-size: 20px; font-weight: 650; color: var(--evsc-fg); font-variant-numeric: tabular-nums; }
   .sol-value small { font-size: 12px; color: var(--evsc-fg-mid); }
   .sol-sub { font-size: 12px; color: var(--evsc-fg-mid); }
-  .sol-bar { display: block; height: 5px; border-radius: 3px; background: var(--evsc-stroke); overflow: hidden; margin-top: 3px; }
+  .sol-bar { position: relative; display: block; height: 5px; border-radius: 3px; background: var(--evsc-stroke); margin-top: 5px; }
   .sol-bar i { display: block; height: 100%; border-radius: 3px; background: #f5a623; }
+  .sol-mark { position: absolute; top: -3px; width: 2px; height: 11px; margin-left: -1px; border-radius: 1px;
+    background: var(--evsc-fg); opacity: .75; }
+  .sol-pct { color: var(--evsc-fg); font-weight: 650; font-variant-numeric: tabular-nums; }
   .iso-price b.p-cheap, .price-now b.p-cheap { color: var(--pp-green); }
   .iso-price b.p-dear, .price-now b.p-dear { color: var(--evsc-sys-red); }
   .scene.iso { max-height: 520px; margin: 4px auto 0; }
@@ -7338,6 +7727,16 @@ const STYLE = `
   .segmented button.on .eco-text { color: inherit; }
   .eco-now b { color: #2fbf71; }
   .warn-text { color: var(--warning-color, #f0a020); }
+  .xfer-kind { margin: 10px 0 4px; }
+  .xfer-file { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--evsc-stroke); display: grid; gap: 10px; }
+  .xfer-file ha-icon { --mdc-icon-size: 16px; vertical-align: -3px; }
+  .xfer-missing-title { margin: 4px 0 0; font-size: 13px; font-weight: 600; }
+  .xfer-missing { margin: 0; padding-left: 18px; font-size: 13px; color: var(--evsc-fg-mid); }
+  .report-form { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--evsc-stroke); display: grid; gap: 10px; }
+  .report-form h3 { margin: 0; font-size: 15px; }
+  .report-dates { display: flex; gap: 12px; flex-wrap: wrap; }
+  .report-dates .wipe-field { flex: 0 1 auto; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+  [data-report="open"] ha-icon { --mdc-icon-size: 18px; vertical-align: -4px; }
   .wipe-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 12px; }
   .wipe-btn, .wipe-cancel { appearance: none; cursor: pointer; padding: 9px 16px; border-radius: 999px;
     font: inherit; font-size: 0.92rem; font-weight: 600; color: var(--evsc-fg);

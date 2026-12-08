@@ -39,6 +39,7 @@ from .day_history import DAYS_KEPT, StatIds, build_day, day_starts, stats_hours
 from .devices import entity_list
 from .grid_energy import energy_changes
 from .history_wipe import clean_request
+from .data_transfer_view import async_register as async_register_transfer
 from .live_view import ws_live
 from .planner import with_followed
 
@@ -62,6 +63,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_inverter_profiles)
     websocket_api.async_register_command(hass, ws_live)
     websocket_api.async_register_command(hass, ws_month)
+    async_register_transfer(hass)
     data["_ws_registered"] = True
 
 
