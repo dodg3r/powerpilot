@@ -1088,6 +1088,14 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             sessions=self.ev_sessions,
         )
 
+    def export_history(self) -> dict:
+        """The history file's data as it would be saved now (v0.87.0)."""
+        return self._history_data()
+
+    def export_days(self) -> dict:
+        """The day log's data (v0.87.0)."""
+        return self.day_log.dump()
+
     def _history_data(self) -> dict:
         data = dump_history(self._history_parts())
         # The battery planner's learning (v0.86.0): load profile, plan

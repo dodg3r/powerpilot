@@ -39,8 +39,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `powerpilot/inverter_profiles`, v0.69.0; an EV charger's
   `switch.powerpilot_<slug>_quick_plan`, `switch.py`, v0.79.0 (a button in
   v0.77.0), which only sets the weekly planner's own settings;
-  `switch.powerpilot_solar_learning`, v0.85.0) are not
-  device control: the panel may call
+  `switch.powerpilot_solar_learning`, v0.85.0; an import of an export
+  file, v0.87.0, which sets only these and caps a device mode at Shadow)
+  are not device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
 - Panel layout (v0.11.0): a device's tab holds everything for that device
@@ -56,8 +57,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the charger's tab. The
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
   tab holds only what spans devices (view, battery strategy, house picture,
-  battery covers EV, notifications, debug log, delete history (v0.68.0,
-  administrators only)).
+  battery covers EV, notifications, debug log, export / import (v0.87.0)
+  and delete history (v0.68.0), both administrators only).
 - Simple / Advanced view (v0.66.0): per Home Assistant user (frontend user
   data `powerpilot_view`; no choice = Advanced for admins, Simple else).
   Simple: house, each EV charger's card, price chart (60 min; the price now
@@ -261,6 +262,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the hours; today from 10:00 also by the day so far), `summary` (house
   sensor `solar_learning`). Kept in the history store (`solar_learning`,
   with `enabled`)
+- `data_transfer.py` — pure (v0.87.0): export / import of settings and
+  learning. `build_export` (setup without `name`, setting entities by
+  unique-id suffix, history / day log with versions), `check_file`
+  (`TransferError` codes), `learning_data` (migrated), `merge_config` (an
+  entity / notify service from the file only where it exists here, else
+  this house's pick; devices by slug; returns what to pick again),
+  `entity_steps` (mode capped at Shadow, `_quick_plan` left out),
+  `service_call`. `data_transfer_view.py` — HTTP views
+  `/api/powerpilot/export` / `/api/powerpilot/import` (admins; `check=1`,
+  `parts=`), `async_import` (unload, `.before_import.bak`, write files,
+  update options, set up, set entities), websocket `powerpilot/report`.
+  The page's `_xferCard` (state `this._xfer`) and `_reportForm` (state
+  `this._report`, in `_monthCard`), downloads via `_download`
+- `period_report.py` — pure (v0.87.0): the report on demand.
+  `period_bounds` (this / last month, custom up to `MAX_DAYS`),
+  `period_summary` (on `month_report.summarize_days`; grid, solar, battery
+  from the day log's hours), `report_csv` (`;` + decimal comma in Swedish,
+  BOM), `report_html` (print / PDF); `hub.period_report`
 - `report_control.py` — `ReportMixin` of the hub (v0.85.0): solar learning
   (`solar_forecast_by_hour`, the only solar forecast the hub and the
   battery plan use, `BatteryPlanner.solar_source`; `_update_solar_learning`,

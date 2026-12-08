@@ -46,6 +46,7 @@ from .month_report import (
     notice_due,
     previous_month,
 )
+from .period_report import period_summary
 from .solar_learning import FORECAST_HOUR, MIN_DAYS
 
 _LOGGER = logging.getLogger(__name__)
@@ -349,6 +350,29 @@ class ReportMixin:
         )
         first = min(filter(None, (self.day_log.first_day, self.savings.first_day)), default=None)
         report["months"] = months_offered(today, first)
+        report["unit"] = self.money_unit
+        return report
+
+    def period_report(self, start: date, end: date) -> dict:
+        """The report on demand (v0.87.0, ``period_report.period_summary``)
+        for ``start``..``end``, today's hours so far included."""
+        today = dt_util.now().date()
+        records: dict[date, list[dict]] = {}
+        for day_key in self.day_log.days:
+            try:
+                day = date.fromisoformat(day_key)
+            except ValueError:
+                continue
+            if start <= day <= end:
+                records[day] = list(self.day_log.hours(day).values())
+        if start <= today <= end:
+            records[today] = self._today_records()
+        names = {d.slug: d.name for d in self.devices}
+        report = period_summary(
+            start, end, records, self.savings, names,
+            has_battery=any(d.type == DEVICE_TYPE_BATTERY for d in self.devices),
+            has_solar=any(d.type == DEVICE_TYPE_SOLAR for d in self.devices),
+        )
         report["unit"] = self.money_unit
         return report
 

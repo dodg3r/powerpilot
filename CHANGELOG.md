@@ -3,6 +3,37 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.87.0
+- **Export / import** (Settings, administrators only; `data_transfer.py`,
+  `data_transfer_view.py`): download "Settings only" or "Settings and
+  learning" as one JSON file (`GET /api/powerpilot/export`), import it here
+  or in another Home Assistant (`POST /api/powerpilot/import`, `?check=1`
+  reads it first; HTTP since a year's day log is larger than a websocket
+  message may be). Settings = Configure (grid, prices, devices,
+  notifications) and PowerPilot's own number / select / switch entities by
+  unique id without the entry id; learning = the history file and the day
+  log with their versions (migrated on import, a newer file refused). An
+  entity id or notify service from the file is used only where it exists
+  here, else this house's pick is kept; what is left is listed to pick again
+  under Configure → Devices. Devices are matched by slug; this house's other
+  devices are kept. A device mode comes in at most as Shadow (an import never
+  turns Control on); the one-tap charge plan switch is not imported.
+  Importing unloads PowerPilot, keeps a copy of the files
+  (`.before_import.bak`), writes the learning, stores the merged setup, sets
+  up again and sets the setting entities.
+- **Report on demand** (`period_report.py`, websocket `powerpilot/report`):
+  "Download report" on the monthly report card; this month, last month or
+  any dates (up to 366 days, the day log's days); CSV (`;` and a decimal
+  comma in Swedish, for Excel) or a page to print / save as PDF. Saved per
+  device (battery, EV chargers, heat pumps, Shadow apart), bought / sold kWh
+  and money, net cost and average price, solar produced / used at home /
+  sold and its worth, the battery charged / discharged, in all and per day.
+  `month_report.summarize_days` is shared with the monthly report.
+- **Solar row** (change backlog): "Produced today" keeps its own column on
+  a phone too (the row is a grid of equal columns), the bar has a marker at
+  100 % of the forecast (the scale reaches the larger of produced and
+  forecast) and the share is written out ("142 % of 30.0 kWh forecast").
+
 ## v0.86.0
 - **Learning survives a reinstall** (`data_files.py`, `data_store.py`):
   PowerPilot's storage files have fixed names (`.storage/powerpilot.history`

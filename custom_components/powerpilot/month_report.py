@@ -145,20 +145,17 @@ class SavingsLedger:
                 self.days[day] = kept
 
 
-def month_summary(
-    key: str,
+def summarize_days(
+    days: list[date],
     day_records: dict[date, list[dict]],
     ledger: SavingsLedger,
     names: dict[str, str] | None = None,
-    today: date | None = None,
     has_battery: bool = True,
     has_solar: bool = True,
 ) -> dict:
-    """The report for the month ``key``: ``day_records`` = the day log's
-    hours per day (any days; the month's are picked). Days after ``today``
-    are left out."""
+    """The savings over ``days`` (any span, v0.87.0; the month report and
+    the report on demand): battery, devices, solar worth, per day."""
     names = names or {}
-    days = [d for d in month_days(key) if today is None or d <= today]
     battery = 0.0
     battery_seen = False
     solar_records: list[dict] = []
@@ -176,6 +173,7 @@ def month_summary(
         battery += day_battery
         solar_records.extend(r for r in records if isinstance(r, dict))
         day_total = day_battery
+        day_devices = {}
         for slug, entry in (ledger.days.get(day.isoformat()) or {}).items():
             device = devices.setdefault(slug, {
                 "slug": slug, "name": names.get(slug, slug), "kind": entry["kind"],
@@ -185,9 +183,14 @@ def month_summary(
             device["shadow"] += entry.get("shadow", 0.0)
             device["kwh"] += entry.get("kwh", 0.0)
             day_total += entry.get("saving", 0.0)
+            day_devices[slug] = round(entry.get("saving", 0.0), 2)
         if records or ledger.days.get(day.isoformat()):
             first_seen = first_seen or day
-        per_day.append({"date": day.isoformat(), "total": round(day_total, 2)})
+        per_day.append({
+            "date": day.isoformat(), "total": round(day_total, 2),
+            "battery": round(day_battery, 2) if records else None,
+            "devices": day_devices, "records": records,
+        })
     worth = flow_worth(solar_records) if has_solar else None
     solar_value = None
     if worth is not None:
@@ -201,13 +204,38 @@ def month_summary(
     battery_value = round(battery, 2) if has_battery and battery_seen else None
     total = (battery_value or 0.0) + sum(d["saving"] for d in device_list)
     return {
-        "month": key,
         "total": round(total, 2),
         "battery": battery_value,
         "devices": device_list,
         "solar_value": solar_value,
-        "days": per_day,
+        "worth": worth,
+        "per_day": per_day,
         "since": first_seen.isoformat() if first_seen else None,
+    }
+
+
+def month_summary(
+    key: str,
+    day_records: dict[date, list[dict]],
+    ledger: SavingsLedger,
+    names: dict[str, str] | None = None,
+    today: date | None = None,
+    has_battery: bool = True,
+    has_solar: bool = True,
+) -> dict:
+    """The report for the month ``key``: ``day_records`` = the day log's
+    hours per day (any days; the month's are picked). Days after ``today``
+    are left out."""
+    days = [d for d in month_days(key) if today is None or d <= today]
+    got = summarize_days(days, day_records, ledger, names, has_battery, has_solar)
+    return {
+        "month": key,
+        "total": got["total"],
+        "battery": got["battery"],
+        "devices": got["devices"],
+        "solar_value": got["solar_value"],
+        "days": [{"date": d["date"], "total": d["total"]} for d in got["per_day"]],
+        "since": got["since"],
         "ledger_since": ledger.first_day,
         # The whole month is over.
         "complete": bool(month_days(key)) and today is not None and month_days(key)[-1] < today,
