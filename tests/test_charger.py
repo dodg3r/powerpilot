@@ -192,6 +192,13 @@ def test_button_rejections():
     assert rejection_state(False, "The charger is not connected") is False
     assert rejection_state(True, "No active transaction is known") is None
     assert rejection_state(True, "timeout") is None
+    # v0.84.0: a press still pending is never a rejection.
+    from custom_components.powerpilot.charger import press_pending
+
+    pending = "Command RemoteStopTransaction is still pending: no active transaction"
+    assert press_pending(pending)
+    assert rejection_state(False, pending) is None
+    assert not press_pending("A transaction is already active")
     # A rejected start is not pressed again, and gives no notice.
     state, memory = _button_state(), ChargerMemory()
     control_steps(10, state, memory, "generic", 0.0)

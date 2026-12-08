@@ -533,18 +533,29 @@ async def test_no_main_mode_and_inverter_ai_is_read(hass):
 
 
 async def test_house_picture_select(hass):
-    """v0.21.0: the house picture, villa on choice; since v0.72.0 the 3D
-    house by default; since v0.82.0 Neon glass."""
+    """The house picture: since v0.72.0 the 3D house, since v0.82.0 Neon
+    glass by default; the gabled house and the villa removed in v0.84.0."""
     await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
     style = hass.states.get("select.powerpilot_house_style")
     assert style.state == "neon"
-    assert style.attributes["options"] == ["neon", "iso", "gabled", "villa"]
+    assert style.attributes["options"] == ["neon", "iso"]
     await hass.services.async_call(
         "select", "select_option",
-        {"entity_id": "select.powerpilot_house_style", "option": "villa"},
+        {"entity_id": "select.powerpilot_house_style", "option": "iso"},
         blocking=True,
     )
-    assert hass.states.get("select.powerpilot_house_style").state == "villa"
+    assert hass.states.get("select.powerpilot_house_style").state == "iso"
+
+
+@pytest.mark.parametrize("saved", ["villa", "gabled"])
+async def test_removed_house_picture_restores_as_neon(hass, saved):
+    """v0.84.0: a saved gabled house or villa comes back as Neon glass."""
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    mock_restore_cache(hass, [State("select.powerpilot_house_style", saved)])
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    assert hass.states.get("select.powerpilot_house_style").state == "neon"
 
 
 async def test_finished_hour_goes_into_the_day(hass):

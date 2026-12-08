@@ -103,10 +103,8 @@ PowerPilot adds its own page to the sidebar:
   the house uses power and the sun shows while the panels produce. Only what
   you have is drawn; other devices are listed under the house. A sentence
   says what is happening ("The sun covers the house and the rest is sold").
-  Since 0.21 the Settings tab chooses the house picture
-  (`select.powerpilot_house_style`): the gabled house or a villa with a
-  hipped roof, a basement floor and an outdoor stair, with snow from
-  November to March. Since 0.72 the default is a 3D house: an isometric
+  The Settings tab chooses the house picture
+  (`select.powerpilot_house_style`). Since 0.72 there is a 3D house: an isometric
   house with a label at each part (grid, solar, battery level, heat pump
   Off / On / Eco, house) and the charger's session in the picture (status,
   power, the car's level, charged today and its cost, the next planned
@@ -114,8 +112,9 @@ PowerPilot adds its own page to the sidebar:
   as a glass house on a lit floor in the dark, a sleek car at the charger,
   the battery's level in eight lights, and flows that run as light along
   the floor to a core inside the house (a glow, a core line, running light
-  and glowing dots; more and faster with more power). The 3D house, the
-  gabled house and the villa stay as choices. Under the house each EV charger has its own card: status, power,
+  and glowing dots; more and faster with more power). The 3D house stays
+  as a choice; the gabled house and the villa were removed in 0.84 (a saved
+  pick of them shows Neon glass). Under the house each EV charger has its own card: status, power,
   the car's level against its target, charged today (kWh and money at the
   buy price), the next planned charge and Force charging with its current
   and target.
@@ -238,7 +237,7 @@ chart_only: true       # (0.80) the chart alone: no status lines, no tiles under
 
 ```yaml
 type: custom:powerpilot-house-card
-style: villa           # iso / gabled / villa; empty = as on the PowerPilot page
+style: iso             # neon / iso; empty = as on the PowerPilot page
 ```
 
 The house card follows the meters live, like the page. A tap on a device

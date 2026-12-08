@@ -722,6 +722,65 @@ async def test_rejected_start_is_not_pressed_again(hass, clock):
     assert "charger_no_response" not in [n["event"] for n in hub.recent_notices.dump()]
 
 
+async def test_pending_start_is_not_a_rejection(hass, clock, caplog):
+    """v0.84.0: "Command ... is still pending" (no answer before the
+    charger integration's timeout) is no rejection: the start counts as
+    pressed, the readings decide, pressed again after the wait, logged at
+    info."""
+    import logging
+
+    from homeassistant.exceptions import HomeAssistantError
+
+    calls = []
+
+    async def _press(call):
+        calls.append(call)
+        raise HomeAssistantError("Command RemoteStartTransaction is still pending")
+
+    hass.services.async_register("button", "press", _press)
+    async_mock_service(hass, "input_number", "set_value")
+    entry = await _button_charger(hass)
+    caplog.set_level(logging.INFO)
+    await _select(hass, MODE, "control")
+    for _ in range(9):
+        await _later(hass, clock, 20)
+        if calls:
+            break
+    assert len(calls) == 1
+    # The charger answers late: a session opens, nothing pressed again.
+    hass.states.async_set("sensor.ev_status", "Charging")
+    for _ in range(20):
+        await _later(hass, clock, 20)
+    assert len(calls) == 1
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert "charger_no_response" not in [n["event"] for n in hub.recent_notices.dump()]
+    pending = [r for r in caplog.records if "no answer from the charger yet" in r.getMessage()]
+    assert pending and all(r.levelno == logging.INFO for r in pending)
+    assert not [r for r in caplog.records if "button.press failed" in r.getMessage()]
+
+
+async def test_pending_start_is_pressed_again_without_readings(hass, clock):
+    """v0.84.0: a pending start the readings never confirm is pressed
+    again like any unconfirmed press (three times, then the notice)."""
+    from homeassistant.exceptions import HomeAssistantError
+
+    calls = []
+
+    async def _press(call):
+        calls.append(call)
+        raise HomeAssistantError("Command RemoteStartTransaction is still pending")
+
+    hass.services.async_register("button", "press", _press)
+    async_mock_service(hass, "input_number", "set_value")
+    entry = await _button_charger(hass)
+    await _select(hass, MODE, "control")
+    for _ in range(50):
+        await _later(hass, clock, 20)
+    assert len([c for c in calls if c.data["entity_id"] == "button.ev_start"]) == 3
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert [n["event"] for n in hub.recent_notices.dump()].count("charger_no_response") == 1
+
+
 async def test_old_force_and_boost_schedule_entities_are_gone(hass):
     """v0.72.0: Boost is Force charging; the old Force, Force off at unplug
     and the Boost schedule are gone."""

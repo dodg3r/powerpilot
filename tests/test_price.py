@@ -161,3 +161,40 @@ def test_manifest_version_matches_const():
         (Path(__file__).parent.parent / "custom_components/powerpilot/manifest.json").read_text()
     )
     assert manifest["version"] == VERSION
+
+
+def test_price_now_level_against_the_whole_day():
+    """v0.84.0: the price now is judged against the calendar day 00-24,
+    not the hours ahead (cheap night hours already past still count)."""
+    from custom_components.powerpilot.price import day_level
+
+    tz = timezone(timedelta(hours=1))
+    day = datetime(2026, 12, 8, tzinfo=tz)
+    # Night 1.10, day around 3, evening 2.7; tomorrow unknown.
+    values = [1.1] * 6 + [3.0, 3.5, 3.9, 3.13, 3.3, 3.5, 3.6, 3.8, 3.9, 3.98, 3.7, 3.6, 3.5, 3.4, 3.2, 3.1, 2.7, 2.7]
+    prices = {day + timedelta(hours=h): v for h, v in enumerate(values)}
+    at = day + timedelta(hours=9)
+    snap = build_snapshot(prices, at, "SEK/kWh", "attributes")
+    # Among the hours ahead 3.13 is in the cheapest third...
+    assert snap.hours[0]["level"] == "low"
+    # ...but not among the whole day's hours.
+    assert snap.level == "normal"
+    assert day_level(prices, day + timedelta(hours=2)) == "low"
+    assert day_level(prices, day + timedelta(hours=16)) == "high"
+    # Tomorrow's prices do not count for today.
+    more = {**prices, **{day + timedelta(days=1, hours=h): 0.1 for h in range(24)}}
+    assert day_level(more, at) == "normal"
+    assert day_level(prices, day + timedelta(days=2)) is None
+
+
+def test_quarter_now_level_against_the_day_quarters():
+    from custom_components.powerpilot.price import PriceSnapshot, add_quarters
+
+    tz = timezone(timedelta(hours=1))
+    day = datetime(2026, 12, 8, tzinfo=tz)
+    buy = {day + timedelta(minutes=15 * i): (1.0 if i < 24 else 3.0 if i < 72 else 2.0) for i in range(96)}
+    snap = add_quarters(PriceSnapshot(), buy, {}, day + timedelta(hours=9, minutes=20))
+    assert snap.quarter_current == 3.0
+    assert snap.quarter_level == "high"
+    snap = add_quarters(PriceSnapshot(), buy, {}, day + timedelta(hours=1, minutes=5))
+    assert snap.quarter_level == "low"

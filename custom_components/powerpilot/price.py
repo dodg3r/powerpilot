@@ -45,6 +45,12 @@ class PriceSnapshot:
     # prices only; and the buy price of the quarter now.
     quarters: dict | None = None
     quarter_current: float | None = None
+    # The price now against the whole calendar day 00-24 (v0.84.0, the
+    # colour of the price now): the hour's level among the day's hours and
+    # the quarter's among the day's quarters. The hours' own ``level``
+    # (cheapest third ahead) is unchanged.
+    level: str | None = None
+    quarter_level: str | None = None
 
 
 def build_snapshot(
@@ -81,7 +87,19 @@ def build_snapshot(
         for start, price in upcoming
     ]
     snapshot.earlier = earlier_hours(prices, current_hour, sell)
+    snapshot.level = day_level(prices, current_hour)
     return snapshot
+
+
+def day_level(prices: dict[datetime, float], at: datetime) -> str | None:
+    """low / normal / high for the price at ``at`` among the prices of its
+    calendar day 00-24 (v0.84.0), with ``at`` and the keys in local time;
+    None without a price at ``at``. Hours or quarters alike."""
+    if at not in prices:
+        return None
+    day = at.date()
+    values = [price for start, price in prices.items() if start.date() == day]
+    return price_level(prices[at], values)
 
 
 def add_quarters(
@@ -96,6 +114,7 @@ def add_quarters(
     if buy:
         at = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
         snapshot.quarter_current = buy.get(at)
+        snapshot.quarter_level = day_level(buy, at)
     return snapshot
 
 

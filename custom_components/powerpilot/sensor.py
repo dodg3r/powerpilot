@@ -251,6 +251,10 @@ class PriceSensor(PowerPilotEntity):
             # Quarter-hour prices (v0.65.0) where the price source has them.
             "quarter_price": snap.quarter_current,
             "quarters": snap.quarters,
+            # The price now against the whole day 00-24 (v0.84.0): the
+            # colour of the price now (green low, red high).
+            "level": snap.level,
+            "quarter_level": snap.quarter_level,
         }
 
 

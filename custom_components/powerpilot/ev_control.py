@@ -48,7 +48,7 @@ from .charger_priority import (
 )
 from .heat_pump import _number
 from .phases import PHASE_VOLTAGE, phase_attributes
-from .charger import press_rejected, rejection_state
+from .charger import press_pending, press_rejected, rejection_state
 from .device import CarChoice, Device
 
 _LOGGER = logging.getLogger(__name__)
@@ -402,6 +402,16 @@ class EvControlMixin:
                         _LOGGER.info(
                             "EV %s: %s rejected, the charger is already %s: %s",
                             device.slug, entity, "charging" if start else "stopped", err,
+                        )
+                        continue
+                    if pressed and press_pending(str(err)):
+                        # v0.84.0: sent, but the charger has not answered
+                        # yet (OCPP "Command ... is still pending"). It may
+                        # still take: the press counts and the readings
+                        # (or BUTTON_CONFIRM_S) decide; no rejection.
+                        _LOGGER.info(
+                            "EV %s: %s sent, no answer from the charger yet; waiting for its readings: %s",
+                            device.slug, entity, err,
                         )
                         continue
                     _LOGGER.warning("EV %s: %s.%s failed: %s", device.slug, domain, service, err)
