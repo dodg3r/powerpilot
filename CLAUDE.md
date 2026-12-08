@@ -38,7 +38,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   profiles, `select.powerpilot_inverter_profile` and the websocket
   `powerpilot/inverter_profiles`, v0.69.0; an EV charger's
   `switch.powerpilot_<slug>_quick_plan`, `switch.py`, v0.79.0 (a button in
-  v0.77.0), which only sets the weekly planner's own settings) are not
+  v0.77.0), which only sets the weekly planner's own settings;
+  `switch.powerpilot_solar_learning`, v0.85.0) are not
   device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
@@ -238,6 +239,34 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `discharged_kwh`, `also`, plan history `soc_q`). The page: per quarter
   outcome in the 15 min view, split strip + "Also charged" readout
   (`_alsoText`) in the 60 min view, level line per quarter
+- `solar_learning.py` — pure (v0.85.0): the solar forecast learnt from
+  what the panels gave. `SolarLearning`: `note_forecast` (the last value
+  before 06:00, else the first later), `learn_day` (the day log's solar per
+  clock hour against it), `factor` (real / forecast per kind of day
+  dull / mixed / clear, age-weighted, 0.5-1.5, from `MIN_DAYS` 7), `shape`
+  (per clock hour against the sine), `spread_day` (the corrected day over
+  the hours; today from 10:00 also by the day so far), `summary` (house
+  sensor `solar_learning`). Kept in the history store (`solar_learning`,
+  with `enabled`)
+- `report_control.py` — `ReportMixin` of the hub (v0.85.0): solar learning
+  (`solar_forecast_by_hour`, the only solar forecast the hub and the
+  battery plan use, `BatteryPlanner.solar_source`; `_update_solar_learning`,
+  `async_backfill_solar_learning` from the recorder's history), EV charger
+  sessions (`_update_ev_sessions`, `_end_session`, only chargers with a
+  status sensor, booked only in Control), Eco's estimate per hour
+  (`_note_eco_hours`, `_book_eco_hour`), `month_report`, `month_saving` and
+  the 1st-of-month notice (`_send_month_notice`)
+- `ev_saving.py` — pure (v0.85.0): a charging session against charging at
+  once from the plug-in at full power (`EvSession`, `at_once`,
+  `session_saving`; solar surplus = export + the car's draw, at most the
+  solar, costs the sell price on both sides)
+- `month_report.py` — pure (v0.85.0): `SavingsLedger` (per day and device:
+  `saving`, `shadow`, `kwh`; `reported` month), `month_summary` (battery
+  from the day log's `saving_actual`, devices from the ledger, solar worth
+  from `flow_worth`, never in the total), `months_offered`, `notice_due`.
+  `sensor.powerpilot_month_saving`, websocket `powerpilot/month`
+  (`day_view.py`), the Overview's `_monthCard`, the Simple view's
+  `_simpleMonthCard`, notice `monthly_report`
 - `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)
 - `planner.py` — pure battery planner (dynamic programming over the stored
@@ -366,6 +395,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `eco_rebound_hours`, a cut below zero; was less the hour after, `eco_after_kwh`); the hub feeds the round before's Eco hours of heat
   pumps in Control (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`),
   `covered` is judged on the use before the cut
+- Fewer Eco hours when it is cold (v0.85.0): `heat_pump_eco.cold_eco_hours`
+  (full from 0 °C, none at `eco_min_outdoor_c`, a straight line between, by
+  the day's mean forecast temperature, `weather.day_means`,
+  `hub.day_mean_temps`), `plan_eco(day_counts=)`; settings
+  `eco_cold_limit` (switch, off) and `eco_min_outdoor` (number); the page's
+  `_ecoColdSettings`
 - `heat_pump_power.py` — pure: what heat pump Control controls
   (`control_type`: `eco` default / `onoff` / `both`, `controls_eco`,
   `controls_onoff`; with `both` no Eco in the hours the schedule turns

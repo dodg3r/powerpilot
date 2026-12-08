@@ -28,9 +28,11 @@ from .heat_pump_eco import (
     RETRIES,
     EcoHour,
     EcoPlan,
+    cold_eco_hours,
     entity_is_eco,
     plan_eco,
 )
+from .weather import day_means, temps_ahead
 from .device import Device
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,10 +61,25 @@ class HeatPumpControlMixin:
             if day >= today:
                 hours.append(EcoHour(s, p, day))
         mono = time.monotonic()
+        # The day's mean outdoor temperature (v0.85.0), for "fewer Eco hours
+        # when it is cold"; the hours left of today and tomorrow's hours.
+        ahead = sorted(s for s in prices if s >= current_hour)
+        means = day_means(
+            temps_ahead(ahead, self._temp_forecast, self.outdoor_temp()),
+            lambda s: dt_util.as_local(s).date(),
+        ) if ahead else {}
+        self.day_mean_temps = means
         for device in pumps:
             settings = device.settings
             if settings is None:
                 continue
+            counts = None
+            if settings.eco_cold_limit:
+                counts = {
+                    day: cold_eco_hours(settings.eco_max_hours, mean, settings.eco_min_outdoor_c)
+                    for day, mean in means.items()
+                }
+            device.eco_day_counts = counts or {}
             if settings.mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL):
                 # v0.39.0: no Eco hours when the control type is on / off only;
                 # v0.66.0: with Both, none in the hours the heat pump is off.
@@ -71,6 +88,7 @@ class HeatPumpControlMixin:
                     settings.eco_expensive and controls_eco(settings.control_type),
                     settings.eco_max_hours,
                     off_hours(settings.control_type, device.plan.hours if device.plan else []),
+                    counts,
                 )
             else:
                 device.eco_plan = EcoPlan(frozenset(), ECO_REASON_READ_MODE)

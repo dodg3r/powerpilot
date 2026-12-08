@@ -95,6 +95,12 @@ HEAT_PUMP_SETTINGS = (
         "eco_rebound_hours", "eco_rebound_hours", "Hours the extra use spreads over",
         "mdi:leaf", 1, 6, 1, "h",
     ),
+    # No Eco at this day mean outdoor temperature and colder (v0.85.0, with
+    # the switch "Fewer Eco hours when cold").
+    SettingDef(
+        "eco_min_outdoor", "eco_min_outdoor_c", "No Eco below outdoor temperature",
+        "mdi:snowflake-thermometer", -30, -1, 1, "°C",
+    ),
 )
 
 

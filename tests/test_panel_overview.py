@@ -177,3 +177,24 @@ def test_battery_level_in_the_house_picture():
     # The art is drawn again per percent and on a new direction.
     assert "Math.round(s.soc)}|${s.batDir || 0}" in PANEL
     assert "const LEVEL_LOW = 15;" in PANEL
+
+
+def test_monthly_report_card_and_simple_line():
+    """v0.85.0: the monthly report on the Overview, one line in Simple."""
+    assert 'const MONTH = "sensor.powerpilot_month_saving";' in PANEL
+    assert "${this._monthCard(t)}" in PANEL and "${this._simpleMonthCard(t)}" in PANEL
+    card = PANEL[PANEL.index("  _monthCard(t) {"):PANEL.index("  // The Simple view's one line (v0.85.0).")]
+    assert "data-month-select" in card and "callService" not in card
+    assert 'type: "powerpilot/month"' in PANEL
+    assert 'title: "Monthly report"' in PANEL and 'title: "Månadsrapport"' in PANEL
+    assert '"monthly_report"]' in PANEL
+
+
+def test_solar_learning_card_and_weather():
+    """v0.85.0: the solar tab's forecast against outcome, the weather."""
+    assert 'const SOLAR_LEARNING = "switch.powerpilot_solar_learning";' in PANEL
+    assert "this._solarValueCard(t) + this._solarLearnCard(t)" in PANEL
+    assert "SOLAR_LEARNING," in PANEL[PANEL.index("  _settingIds(hass, devices) {"):PANEL.index("  _deviceLiveIds(d) {")]
+    assert "${this._weatherCard(t)}" in PANEL
+    assert "this._tempLine(t, price, hourCols)" in PANEL
+    assert '["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"]' in PANEL

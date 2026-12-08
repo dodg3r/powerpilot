@@ -179,6 +179,12 @@ class Device:
         self.eco_plan: EcoPlan | None = None
         self.eco_control = EcoControl()
         self.eco_busy = False
+        # Eco hours per local day when "fewer Eco hours when cold" holds
+        # (v0.85.0), else empty.
+        self.eco_day_counts: dict = {}
+        # The hours that were Eco while they were the hour now (v0.85.0),
+        # for the monthly report's Eco estimate.
+        self.eco_seen: set = set()
         # The Eco entity's real state (v0.41.1): True / False / None.
         self.eco_actual: bool | None = None
         # On / off by the schedule (v0.39.0, control type onoff / both).

@@ -47,6 +47,7 @@ WS_DAY = f"{DOMAIN}/day"
 WS_NOTICES = f"{DOMAIN}/notices"
 WS_DELETE_HISTORY = f"{DOMAIN}/delete_history"
 WS_INVERTER_PROFILES = f"{DOMAIN}/inverter_profiles"
+WS_MONTH = f"{DOMAIN}/month"
 
 
 @callback
@@ -60,6 +61,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_delete_history)
     websocket_api.async_register_command(hass, ws_inverter_profiles)
     websocket_api.async_register_command(hass, ws_live)
+    websocket_api.async_register_command(hass, ws_month)
     data["_ws_registered"] = True
 
 
@@ -190,6 +192,29 @@ async def ws_day(hass: HomeAssistant, connection, msg: dict) -> None:
         connection.send_error(msg["id"], "invalid_format", "date must be YYYY-MM-DD")
         return
     connection.send_result(msg["id"], await async_day(hass, hub, day))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_MONTH,
+        vol.Optional("month"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+@callback
+def ws_month(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The monthly report (v0.85.0): ``month`` = "YYYY-MM", this month
+    without it (``month_report.month_summary``)."""
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    hub = hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    month = msg.get("month")
+    if month is not None and (len(month) != 7 or month[4] != "-" or not month.replace("-", "").isdigit()):
+        connection.send_error(msg["id"], "invalid_format", "month must be YYYY-MM")
+        return
+    connection.send_result(msg["id"], hub.month_report(month))
 
 
 @websocket_api.websocket_command(

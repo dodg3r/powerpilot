@@ -74,6 +74,8 @@ async def async_setup_entry(
             entities.append(ChargedTodaySensor(hub, entry, device))
     if hub.fuse_mode != FUSE_MODE_NONE:
         entities.append(MainFuseSensor(hub, entry))
+    # What PowerPilot saved this month (v0.85.0).
+    entities.append(MonthSavingSensor(hub, entry))
     localize_entities(entities, hass.config.language)
     async_add_entities(entities)
 
@@ -118,7 +120,7 @@ class HouseSensor(PowerPilotEntity):
     _attr_device_class = SensorDeviceClass.POWER
     _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_native_unit_of_measurement = UnitOfPower.WATT
-    _unrecorded_attributes = frozenset({"devices", "surplus_hours"})
+    _unrecorded_attributes = frozenset({"devices", "surplus_hours", "solar_learning"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "house")
@@ -188,6 +190,10 @@ class HouseSensor(PowerPilotEntity):
                 or self.hub.config.get(CONF_BATTERY_SOC)
             ),
             "has_heat_pump": bool(self.hub.heat_pumps),
+            # v0.85.0: the outdoor temperature now (sensor or weather) and
+            # what was learnt about the solar forecast.
+            "outdoor_now": self.hub.outdoor_temp(),
+            "solar_learning": self.hub.solar_learning_summary,
             # Every device, for the page's tabs and the house view.
             "devices": [
                 {
@@ -218,6 +224,45 @@ class HouseSensor(PowerPilotEntity):
         self._attr_extra_state_attributes = attributes
 
 
+class MonthSavingSensor(PowerPilotEntity):
+    """What PowerPilot saved this month so far (v0.85.0, the monthly
+    report): the home battery, EV chargers in Control and heat pump Eco
+    (an estimate). Per device, solar's worth and last month are attributes;
+    the page reads any month through ``powerpilot/month``."""
+
+    _attr_name = "Saved this month"
+    _attr_icon = "mdi:piggy-bank-outline"
+    _unrecorded_attributes = frozenset({"days", "last_month", "months"})
+    # Worked out at most this often (the day log's month is many hours).
+    EVERY_SECONDS = 60.0
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(hub, entry, "month_saving")
+        self._at: float | None = None
+
+    def _update_from_hub(self) -> None:
+        mono = time.monotonic()
+        if self._at is not None and mono - self._at < self.EVERY_SECONDS:
+            return
+        self._at = mono
+        data = self.hub.month_saving
+        now, last = data["now"], data["last"]
+        self._attr_native_value = now["total"]
+        self._attr_native_unit_of_measurement = self.hub.money_unit
+        self._attr_extra_state_attributes = {
+            "month": now["month"],
+            "battery": now["battery"],
+            "devices": now["devices"],
+            "solar_value": now["solar_value"],
+            "since": now["since"],
+            "days": now["days"],
+            "months": now["months"],
+            "last_month": {
+                k: last[k] for k in ("month", "total", "battery", "devices", "solar_value", "since")
+            },
+        }
+
+
 class PriceSensor(PowerPilotEntity):
     """Buy price now (spot with VAT, markup, grid fee and energy tax,
     v0.40.0); the hours are attributes."""
@@ -226,7 +271,7 @@ class PriceSensor(PowerPilotEntity):
     _attr_icon = "mdi:cash-clock"
     _attr_state_class = SensorStateClass.MEASUREMENT
     # The hour list is for the dashboard, not for the recorder.
-    _unrecorded_attributes = frozenset({"hours", "earlier", "quarters"})
+    _unrecorded_attributes = frozenset({"hours", "earlier", "quarters", "temps"})
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         super().__init__(hub, entry, "price")
@@ -255,6 +300,9 @@ class PriceSensor(PowerPilotEntity):
             # colour of the price now (green low, red high).
             "level": snap.level,
             "quarter_level": snap.quarter_level,
+            # The outdoor temperature per hour ahead (v0.85.0), for the
+            # price chart's temperature line: [[start, °C], ...].
+            "temps": self.hub.temps_by_hour(snap.hours),
         }
 
 
@@ -682,6 +730,17 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_rebound_kwh": settings.eco_rebound_kwh,
             "eco_rebound_hours": settings.eco_rebound_hours,
             "eco_in_battery_plan": bool(self.hub.eco_counts(self.device)),
+            # Fewer Eco hours when it is cold (v0.85.0): the setting, the
+            # limit, Eco hours per day where the cold took some, and the
+            # day's mean outdoor temperature.
+            "eco_cold_limit": settings.eco_cold_limit,
+            "eco_min_outdoor_temperature": settings.eco_min_outdoor_c,
+            "eco_day_hours": {
+                d.isoformat(): n for d, n in sorted(self.device.eco_day_counts.items())
+            },
+            "day_mean_temperatures": {
+                d.isoformat(): t for d, t in sorted(self.hub.day_mean_temps.items())
+            },
             "eco_now": bool(eco and eco.now),
             "eco_reason": eco.reason if eco else None,
             "eco_hours": sorted(s.isoformat() for s in eco.hours) if eco else [],

@@ -144,6 +144,12 @@ class HistoryParts:
     # The one-tap charge plan waiting to give a weekday back (v0.77.0):
     # slug -> ev_charge.QuickPlan.
     quick: dict = field(default_factory=dict)
+    # v0.85.0: the solar forecast learnt (solar_learning.SolarLearning),
+    # the savings per device (month_report.SavingsLedger) and the EV
+    # charger sessions in progress (slug -> ev_saving.EvSession).
+    solar_learning: object | None = None
+    savings: object | None = None
+    sessions: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -159,6 +165,10 @@ def dump(parts: HistoryParts) -> dict:
         "energy_meters": {k: d for k, d in ((k, v.dump()) for k, v in parts.energy_meters.items()) if d},
         "quick": {k: d for k, d in ((k, v.dump()) for k, v in parts.quick.items()) if d},
         **({"inverter": parts.inverter.dump()} if parts.inverter is not None else {}),
+        **({"solar_learning": {**parts.solar_learning.dump(), "enabled": parts.solar_learning.enabled}}
+           if parts.solar_learning is not None else {}),
+        **({"savings": parts.savings.dump()} if parts.savings is not None else {}),
+        "sessions": {k: d for k, d in ((k, v.dump()) for k, v in parts.sessions.items()) if d},
     }
 
 
@@ -187,6 +197,16 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         quick.load((data.get("quick") or {}).get(slug))
     if parts.inverter is not None and data.get("inverter"):
         parts.inverter.load(data.get("inverter"))
+    if parts.solar_learning is not None and isinstance(data.get("solar_learning"), dict):
+        parts.solar_learning.load(data["solar_learning"])
+        parts.solar_learning.enabled = data["solar_learning"].get("enabled", True) is not False
+    if parts.savings is not None:
+        parts.savings.load(data.get("savings"))
+    for slug, value in (data.get("sessions") or {}).items():
+        from .ev_saving import EvSession
+
+        session = parts.sessions.setdefault(slug, EvSession())
+        session.load(value)
     if "hourly_load" in data:
         return load_load(data.get("hourly_load"))
     return parts.hourly_load

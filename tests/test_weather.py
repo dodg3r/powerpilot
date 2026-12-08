@@ -49,3 +49,17 @@ def test_bad_entries_and_fallback_to_now():
     ahead = temps_ahead(HOURS[:3], {HOURS[1]: -8.0}, -3.0)
     assert ahead == {HOURS[0]: -3.0, HOURS[1]: -8.0, HOURS[2]: -3.0}
     assert temps_ahead(HOURS[:2], {}, None) == {}
+
+
+def test_day_means():
+    from datetime import datetime, timezone
+
+    from custom_components.powerpilot.weather import day_means
+
+    temps = {
+        datetime(2026, 12, 8, 22, tzinfo=timezone.utc): -4.0,
+        datetime(2026, 12, 8, 23, tzinfo=timezone.utc): -6.0,
+        datetime(2026, 12, 9, 0, tzinfo=timezone.utc): -10.0,
+    }
+    out = day_means(temps, lambda s: s.date())
+    assert out == {datetime(2026, 12, 8).date(): -5.0, datetime(2026, 12, 9).date(): -10.0}

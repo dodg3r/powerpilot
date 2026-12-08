@@ -462,7 +462,7 @@
       },
       "notifications": {
         "title": "Notiser",
-        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen, fas över gränsen vid huvudsäkringen och priser saknas. Varje typ kan stängas av på fliken Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
+        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen, fas över gränsen vid huvudsäkringen, priser saknas och månadsrapporten. Varje typ kan stängas av på fliken Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
         "data": {
           "notify_services": "Telefoner"
         }

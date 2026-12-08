@@ -55,7 +55,7 @@ from .const import (
     REFRESH_MIN_SECONDS,
     has_planner,
 )
-from .battery_plan import BatteryPlanner, PlanSnapshot, solar_by_hour
+from .battery_plan import BatteryPlanner, PlanSnapshot
 from .live import live_values
 from .refresh_gate import RefreshGate
 from .devices import (
@@ -130,6 +130,9 @@ from .price_source import (
 from .device import Device
 from .ev_control import EvControlMixin
 from .heat_pump_control import HeatPumpControlMixin
+from .month_report import SavingsLedger
+from .report_control import ReportMixin
+from .solar_learning import SolarLearning
 
 _LOGGER = logging.getLogger(__name__)
 # The name notices carry in Home Assistant's logbook (v0.49.0: the hub has
@@ -139,7 +142,7 @@ LOGBOOK_NAME = "PowerPilot"
 HISTORY_SAVE_DELAY_SECONDS = 60
 
 
-class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
+class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
     """Shared state for one config entry."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str, config: dict) -> None:
@@ -162,6 +165,17 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         self.planner: BatteryPlanner | None = (
             BatteryPlanner(hass, config) if has_planner(config) else None
         )
+        # The solar forecast learnt from what the panels gave (v0.85.0);
+        # the battery plan takes its solar from the hub.
+        self.solar_learning = SolarLearning()
+        self._solar_learn_check: tuple | None = None
+        if self.planner is not None:
+            self.planner.solar_source = self.solar_forecast_by_hour
+        # Savings per device for the monthly report (v0.85.0): EV charger
+        # sessions (slug -> ev_saving.EvSession) and Eco's estimate.
+        self.savings = SavingsLedger()
+        self.ev_sessions: dict = {}
+        self._ev_meter_last: dict[str, float] = {}
         self.house_snapshot: HouseSnapshot | None = None
         self.price_snapshot = PriceSnapshot()
         self._raw_prices: dict[datetime, float] = {}
@@ -190,6 +204,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         self._logged: dict[str, tuple] = {}
         # Outdoor temperature ahead from the weather forecast (v0.14.0).
         self._temp_forecast: dict[datetime, float] = {}
+        # The mean outdoor temperature per local day ahead (v0.85.0).
+        self.day_mean_temps: dict = {}
         # Solar surplus ahead and solar's worth today (v0.15.0). Without a
         # battery planner the hub learns the house use itself.
         self._hourly_load = HourlyLoad()
@@ -328,6 +344,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         return self.price_snapshot.unit
 
     @property
+    def money_unit(self) -> str | None:
+        """The price's money without "/kWh" (v0.85.0), e.g. SEK."""
+        unit = self.price_unit
+        return unit.split("/")[0].strip() or None if unit else None
+
+    @property
     def price_entity(self) -> str | None:
         return self.config.get(CONF_PRICE_SENSOR)
 
@@ -378,6 +400,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         await self.async_refresh_prices(force=True)
         await self.async_refresh_weather()
         self.refresh()
+        # Old days for the solar learning from the recorder (v0.85.0).
+        self.hass.async_create_task(self._async_backfill_solar())
         if self.price_entity and not self._raw_prices:
             self._start_price_retry()
         entities = self.tracked_entities()
@@ -890,7 +914,11 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         starts = sorted(s for s in prices if s >= current_hour)
         if not starts:
             starts = [current_hour + timedelta(hours=i) for i in range(24)]
-        solar = solar_by_hour(self.hass, self.config, starts)
+        try:
+            self._update_solar_learning(now)
+        except Exception:  # noqa: BLE001 - learning must never stop the hub
+            _LOGGER.exception("Solar learning failed")
+        solar = self.solar_forecast_by_hour(starts)
         profile = self.planner.load if self.planner is not None else self._hourly_load.profile
         temps = temps_ahead(starts, self._temp_forecast, outdoor)
         load = {
@@ -967,6 +995,10 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             self._update_ev(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - EV charging must never stop the hub
             _LOGGER.exception("EV charging failed")
+        try:
+            self._update_ev_sessions(now)
+        except Exception:  # noqa: BLE001 - the report must never stop the hub
+            _LOGGER.exception("EV sessions failed")
         if self.planner is not None:
             ev_kwh, ev_w = self._ev_charging()
             try:
@@ -993,6 +1025,10 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             self._update_eco(current_hour, prices)
         except Exception:  # noqa: BLE001 - Eco must never stop the hub
             _LOGGER.exception("Heat pump Eco failed")
+        try:
+            self._note_eco_hours(current_hour)
+        except Exception:  # noqa: BLE001 - the report must never stop the hub
+            _LOGGER.exception("Eco estimate failed")
         try:
             self._update_day_log(now, current_hour, prices)
         except Exception:  # noqa: BLE001 - the day log must never stop the hub
@@ -1026,6 +1062,9 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             meters=self.grid_meters,
             energy_meters=self.energy_meters,
             inverter=self.planner.learning if self.planner is not None else None,
+            solar_learning=self.solar_learning,
+            savings=self.savings,
+            sessions=self.ev_sessions,
         )
 
     def _history_data(self) -> dict:
@@ -1087,6 +1126,10 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
                     continue
         self.day_log.add(dt_util.as_local(start), add_plan(done, plan_hour))
         self.day_log.prune(dt_util.as_local(now).date())
+        try:
+            self._book_hour_savings(start, done)
+        except Exception:  # noqa: BLE001 - the report must never stop the hub
+            _LOGGER.exception("Booking the hour's savings failed")
         self._day_store.async_delay_save(self.day_log.dump, 5)
 
     def _today_records(self) -> list[dict]:
@@ -1154,6 +1197,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             "discharge": list(meters["discharge"]),
         }
         return {k: v for k, v in out.items() if v}
+
+    async def _async_backfill_solar(self) -> None:
+        try:
+            await self.async_backfill_solar_learning()
+        except Exception:  # noqa: BLE001 - the history is a bonus
+            _LOGGER.exception("Solar learning from the history failed")
 
     async def _async_backfill(self, now=None) -> None:
         try:
@@ -1280,6 +1329,13 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
             # progress starts over too.
             self._hourly_load = HourlyLoad()
             out["load_profile"] = 1
+        if "measured" in categories:
+            # The savings per device (v0.85.0) and the solar learning
+            # follow the measured hours.
+            out["savings_days"] = self.savings.wipe(cut)
+            if cut is None:
+                out["solar_days"] = len(self.solar_learning.days)
+                self.solar_learning.wipe()
         if "notices" in categories:
             self.recent_notices.items, out["notices"] = wipe_timed(
                 self.recent_notices.items, cut, "time", dt_util.as_local
@@ -1394,6 +1450,10 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
 
     def _send_notices(self, now: datetime) -> None:
         self._deliver(self.notifier.check(self._house_view(now)), now)
+        try:
+            self._send_month_notice(now)
+        except Exception:  # noqa: BLE001 - a notice must never stop the hub
+            _LOGGER.exception("Monthly report notice failed")
 
     def _deliver(self, notices: list, now: datetime) -> None:
         services = self.notify_services
@@ -1516,6 +1576,21 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin):
         _LOGGER.debug(
             "Weather %s: %d forecast hours", entity_id, len(self._temp_forecast)
         )
+
+    def temps_by_hour(self, hours: list[dict]) -> list:
+        """The outdoor temperature per hour of the price snapshot's
+        ``hours`` (v0.85.0): the forecast, else the temperature now."""
+        now_c = self.outdoor_temp()
+        if now_c is None and not self._temp_forecast:
+            return []
+        starts = []
+        for hour in hours or []:
+            try:
+                starts.append(datetime.fromisoformat(hour["start"]))
+            except (KeyError, TypeError, ValueError):
+                continue
+        temps = temps_ahead(starts, self._temp_forecast, now_c)
+        return [[s.isoformat(), t] for s, t in temps.items()]
 
     def outdoor_temp(self) -> float | None:
         """The outdoor temperature now: the mapped sensor, else the first

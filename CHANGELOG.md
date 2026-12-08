@@ -3,6 +3,59 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.85.0
+- **Fewer Eco hours when it is cold** (heat pump tab, off by default):
+  `switch.powerpilot_<slug>_eco_cold_limit` and
+  `number.powerpilot_<slug>_eco_min_outdoor` (default -20 °C). The day's
+  Eco hours shrink on a straight line from the maximum at 0 °C to none at
+  the limit, by the day's mean outdoor temperature from the weather
+  forecast (`heat_pump_eco.cold_eco_hours`, `plan_eco(day_counts=)`,
+  `weather.day_means`). The schedule sensor has `eco_cold_limit`,
+  `eco_min_outdoor_temperature`, `eco_day_hours` and
+  `day_mean_temperatures`. Heat pump control is unchanged: only the Eco
+  entity, only in Control.
+- **The weather shows**: the outdoor temperature now in the house
+  picture's heading (house sensor `outdoor_now`), a dashed temperature line
+  with the coldest and warmest hour over the price chart (details; price
+  sensor `temps`), the temperature in the chart's readout also without a
+  battery, and a "Weather in the plan" card on the battery tab (the house
+  use the next 24 hours, its mean temperature and the learnt kW per degree
+  colder).
+- **Solar forecast learning** (`solar_learning.py`, `report_control.py`):
+  each finished day the forecast the night's plan used (the last value
+  before 06:00) is compared with what the panels produced per hour (the
+  day log). Learnt: a factor real / forecast per kind of day (dull, mixed,
+  clear; weighted by age, 0.5-1.5, from 7 days), the day's shape per clock
+  hour against the sine (shade, roof direction) and, from 10:00, today's
+  rest follows the day so far (half way). The battery plan, the solar
+  surplus and the heat pumps use the corrected forecast
+  (`hub.solar_forecast_by_hour`, `BatteryPlanner.solar_source`,
+  `battery_plan.solar_by_hour(learning=, so_far=)`). At start, up to 30
+  missing days are filled from the recorder's history of the forecast
+  sensors. `switch.powerpilot_solar_learning` "Correct the solar forecast"
+  (on; kept in the history store). The solar tab has a "Forecast against
+  outcome" card (14 days, the verdict, today's and tomorrow's corrected
+  forecast); the solar row under the house shows tomorrow corrected with
+  the forecast under it. House sensor attribute `solar_learning`.
+- **Monthly report** (`month_report.py`, `ev_saving.py`): what PowerPilot
+  saved per month and device. The home battery: the day log's measured
+  saving. EV chargers in Control (with a status sensor): each session from
+  plug-in to unplug against charging at once from the plug-in at full
+  power; on both sides solar surplus costs the sell price, the rest the
+  buy price, so moving charging off the sun counts as a loss. Heat pumps in
+  Shadow / Control: Eco's estimate per hour (`eco_load_cut` at each hour's
+  price; Shadow is "would have saved" and not in the total). Solar's worth
+  is shown on its own and never counted as a saving. Kept in the history
+  store (`SavingsLedger`, open sessions); "Delete history" → measured also
+  deletes the savings (and with no date the solar learning). New
+  `sensor.powerpilot_month_saving` (this month so far; devices, solar
+  worth and last month as attributes), websocket `powerpilot/month`, an
+  Overview card "Monthly report" (month picker, total, bars per day, a tile
+  per device) and one line in the Simple view.
+- **Monthly notice** `monthly_report` on the 1st from 08:00 with last
+  month's total, each device and the solar worth, once per month
+  (`switch.powerpilot_notify_monthly_report`, on).
+
 ## v0.84.0
 - The **gabled house and the villa are removed** as house pictures. Neon
   glass (default) and the 3D house remain (`select.powerpilot_house_style`

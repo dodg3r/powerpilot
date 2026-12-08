@@ -135,6 +135,12 @@ PowerPilot adds its own page to the sidebar:
   average price paid and battery saving. PowerPilot keeps a day log from
   0.24 on; older days come from Home Assistant's long-term statistics
   (estimated from hourly means).
+- **Monthly report** (0.85): what PowerPilot saved per month and device,
+  on the Overview and in `sensor.powerpilot_month_saving`: the home battery
+  (measured), EV chargers in Control (each session against charging at once
+  from the plug-in at full power, with solar counted on both sides) and
+  heat pump Eco (an estimate). Solar's worth is shown on its own. A notice
+  on the 1st at 08:00 sums up last month.
 - **The electricity price** from the current hour on, with a price scale
   (highest / middle / lowest) on the right. Tap a bar to read its price.
   With the battery planner each bar has the colour of the plan's decision:
@@ -469,6 +475,16 @@ How it plans, for every known price hour from now on:
   `outdoor_temperature`, `load_slope_kw_per_c` and each hour's `temp`.
 - With a solar forecast, the day's total is spread over the daylight hours
   and solar beyond the house's use charges the battery for free.
+- **Solar forecast learning** (0.85): each day the forecast the night's plan
+  used is compared with what the panels produced. PowerPilot learns how
+  much the forecast misses on dull, mixed and clear days and how the sun
+  spreads over the hours (shade, roof direction), and from 10:00 today's
+  rest follows how the day has gone. The plan uses the corrected forecast
+  after 7 days ("Correct the solar forecast", on; the solar tab shows the
+  forecast against the outcome).
+- **Fewer Eco hours when it is cold** (0.85, heat pump tab, off by
+  default): the day's Eco hours shrink from the maximum at 0 °C to none at
+  a limit (default -20 °C), by the day's mean forecast temperature.
 - **EV charging** (0.10): an EV charger in Shadow or Control adds the
   planned hours of its own charge plan as a load. The car takes
   solar surplus first, then the grid. By default the battery does not
