@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.87.1
+- **Outdoor temperature from the weather entity** (`weather.current_temp`,
+  `hub.outdoor_temp`): with no outdoor temperature sensor (and no heat
+  pump outdoor sensor) the temperature now comes from the picked weather
+  entity's `temperature` attribute (°F turned into °C), else its forecast
+  for the hour now. The house picture shows it (`outdoor_now`), and the
+  house use estimate and the hours ahead use it too.
+
 ## v0.87.0
 - **Export / import** (Settings, administrators only; `data_transfer.py`,
   `data_transfer_view.py`): download "Settings only" or "Settings and

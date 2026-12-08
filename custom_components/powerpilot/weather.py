@@ -109,3 +109,18 @@ def day_means(temps: dict[datetime, float], day_of) -> dict:
         total, count = sums.get(day, (0.0, 0))
         sums[day] = (total + float(value), count + 1)
     return {day: round(total / count, 1) for day, (total, count) in sums.items() if count}
+
+
+def current_temp(attributes, forecast_now: float | None = None) -> float | None:
+    """The temperature now from a weather entity (v0.87.1): its
+    ``temperature`` attribute in °C (°F turned into °C), else the
+    forecast's value for the hour now. Used when no outdoor temperature
+    sensor is picked, so the house view and the plan still have one."""
+    attrs = attributes or {}
+    value = _num(attrs.get("temperature"))
+    if value is not None:
+        unit = str(attrs.get("temperature_unit") or "").upper()
+        if unit.endswith("F"):
+            value = (value - 32) * 5 / 9
+        return round(value, 1)
+    return forecast_now
