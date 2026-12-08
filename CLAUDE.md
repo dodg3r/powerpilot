@@ -88,7 +88,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 
 ## Layout
 
-- `__init__.py` — setup, builds the hub, forwards platforms, registers the
+- `__init__.py` — setup, builds the hub, creates PowerPilot's own device
+  first (v0.83.1, `_create_main_device`: the devices name it by registry id,
+  `device.via_link`: `via_device_id` where Home Assistant has it, else
+  `via_device`), forwards platforms, registers the
   sidebar panel (`panel_custom`, static path `/powerpilot_static`; skipped
   when the frontend is not loaded, e.g. in tests)
 - `hub.py` — `PowerPilotHub`: tracks mapped entities, re-reads prices

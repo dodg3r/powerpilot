@@ -9,7 +9,10 @@ from datetime import datetime
 import logging
 import time
 
+import inspect
+
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
 
 from .const import (
@@ -126,12 +129,36 @@ class CarChoice:
     priority: str = DEFAULT_PRIORITY     # v0.28.0
 
 
+
+# Home Assistant 2026.9 deprecates `via_device` (identifiers) for
+# `via_device_id` (the registry id); older versions only know `via_device`.
+VIA_DEVICE_ID_SUPPORTED = "via_device_id" in inspect.signature(
+    dr.DeviceRegistry.async_get_or_create
+).parameters
+
+
+def via_link(
+    entry_id: str, parent_id: str | None, supported: bool | None = None
+) -> dict:
+    """The device info key that hangs a device under PowerPilot's own."""
+    if supported is None:
+        supported = VIA_DEVICE_ID_SUPPORTED
+    if supported and parent_id:
+        return {"via_device_id": parent_id}
+    if supported:
+        return {}
+    return {"via_device": (DOMAIN, entry_id)}
+
+
 class Device:
     """One configured device and its latest reading."""
 
     def __init__(self, hass: HomeAssistant, config: dict) -> None:
         self.hass = hass
         self.config = config
+        # PowerPilot's own device id in the registry, set at setup (the
+        # devices hang under it, `via_device_id`).
+        self.parent_id: str | None = None
         self.slug: str = config[CONF_DEVICE_SLUG]
         self.name: str = config[CONF_DEVICE_NAME]
         self.type: str = config[CONF_DEVICE_TYPE]
@@ -528,5 +555,5 @@ class Device:
             manufacturer=MANUFACTURER,
             model=_TYPE_MODELS.get(self.type, "Device"),
             sw_version=VERSION,
-            via_device=(DOMAIN, entry_id),
+            **via_link(entry_id, self.parent_id),
         )
