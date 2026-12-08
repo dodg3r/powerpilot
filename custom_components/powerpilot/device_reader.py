@@ -20,6 +20,7 @@ from .const import (
     CONF_BATTERY_SOC,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
+    CONF_SOLAR_ENERGY_TODAY,
     CONF_SOLAR_POWER,
     DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_SOLAR,
@@ -83,6 +84,9 @@ class DeviceSnapshot:
     # EV charger (v0.29.0): the power per phase (W) from L2 / L3 sensors or
     # the power sensor's L1 / L2 / L3 attributes, None without.
     phase_power_w: list[float | None] | None = None
+    # Solar (v0.86.0): the daily energy sensor's reading (kWh, starts over
+    # each day), None without one.
+    energy_daily_kwh: float | None = None
 
 
 # Below this the charger draws nothing: its phase attributes may be stale.
@@ -306,4 +310,7 @@ class DeviceReader(HeatPumpReader):
             energy_kwh=energy,
             forecast_today_kwh=self._forecast(CONF_SOLAR_FORECAST_TODAY),
             forecast_tomorrow_kwh=self._forecast(CONF_SOLAR_FORECAST_TOMORROW),
+            energy_daily_kwh=energy_to_kwh(
+                self._value(CONF_SOLAR_ENERGY_TODAY), self._unit(CONF_SOLAR_ENERGY_TODAY)
+            ),
         )

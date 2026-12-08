@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from .battery_energy import stored_kwh, usable_kwh, with_energy
 from .entity_names import localize_entities
 from .const import (
+    CONF_SOLAR_ENERGY_TODAY,
     CONF_HP_ECO_CONTROL,
     CONF_HP_POWER_CONTROL,
     CONF_BATTERY_POWER,
@@ -354,7 +355,12 @@ class BatteryPlanSensor(PowerPilotEntity, RestoreEntity):
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
-        if last is not None and self.hub.planner is not None:
+        # Since v0.86.0 the history file brings the planner back; the
+        # attributes only for an update from an older version.
+        if (
+            last is not None and self.hub.planner is not None
+            and not self.hub.planner_restored
+        ):
             self.hub.planner.restore(
                 last.attributes.get("load_average_kw", last.attributes.get("load_kw")),
                 last.attributes.get("history"),
@@ -524,6 +530,9 @@ class DeviceStatusSensor(DeviceEntity):
         elif self.device.type == "solar":
             attributes["forecast_today_kwh"] = snap.forecast_today_kwh
             attributes["forecast_tomorrow_kwh"] = snap.forecast_tomorrow_kwh
+            # Produced today and in all (v0.86.0, ``solar_meters``).
+            attributes["produced_today_kwh"] = self.device.produced_today_kwh
+            attributes["produced_total_kwh"] = self.device.produced_total_kwh
         else:
             attributes["charger_status"] = snap.charger_status
         attributes.update(
@@ -607,6 +616,16 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         meter = snap.energy_kwh if snap else None
         now = dt_util.now()
         value = self._day.step(meter, now.date(), self._meter_entity())
+        # Solar with a daily energy sensor (v0.86.0): its value as it is.
+        daily = (
+            self.device.produced_today_kwh
+            if self.device.config.get(CONF_SOLAR_ENERGY_TODAY) else None
+        )
+        if daily is not None:
+            self._attr_native_value = daily
+            self._attr_last_reset = _start_of_day(now)
+            self._attr_extra_state_attributes = self._day.dump()
+            return
         if meter is None:
             self._attr_native_value = None
             return

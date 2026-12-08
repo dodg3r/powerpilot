@@ -58,6 +58,7 @@ from .const import (
     battery_powers,
     entity_list,
     CONF_DEVICE_ENERGY,
+    CONF_SOLAR_ENERGY_TODAY,
     CONF_DEVICE_NAME,
     CONF_DEVICE_POWER,
     CONF_DEVICE_SLUG,
@@ -286,7 +287,10 @@ def device_errors(device_type: str, entities: dict) -> dict[str, str]:
             return {CONF_HP_RUNNING: "running_required"}
         return {}
     if device_type == DEVICE_TYPE_SOLAR:
-        if not entities.get(CONF_SOLAR_POWER) and not entities.get(CONF_DEVICE_ENERGY):
+        if not any(
+            entities.get(k)
+            for k in (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY, CONF_SOLAR_ENERGY_TODAY)
+        ):
             return {CONF_SOLAR_POWER: "power_or_energy_required"}
         return {}
     if device_type == DEVICE_TYPE_BATTERY:

@@ -530,7 +530,7 @@ const TEXT = {
     unsupportedFix: "To fix it, install the Nord Pool integration on this Home Assistant and pick its sensor under Configure, or pick a sensor with today / tomorrow attributes (such as Nord Pool from HACS, which also works when synced). PowerPilot keeps trying in the meantime.",
     debugTitle: "Troubleshooting",
     debugLog: "Debug log to file",
-    debugNote: "Writes everything PowerPilot logs to custom_components/powerpilot/logs/, one file per day. The last 14 days are kept.",
+    debugNote: "Writes everything PowerPilot logs to powerpilot_logs/ in the config folder, one file per day. The last 14 days are kept.",
     wipe: {
       title: "Delete history",
       intro: "Deletes PowerPilot's own plans and what was worked out from them, for a fresh start. Settings, devices and Home Assistant's statistics are kept.",
@@ -1232,7 +1232,7 @@ const TEXT = {
     unsupportedFix: "Åtgärd: installera Nord Pool-integrationen i den här Home Assistant och välj dess sensor under Konfigurera, eller välj en sensor med attributen today / tomorrow (till exempel Nord Pool från HACS, som även fungerar när den synkas). PowerPilot fortsätter att försöka under tiden.",
     debugTitle: "Felsökning",
     debugLog: "Felsökningslogg till fil",
-    debugNote: "Skriver allt som PowerPilot loggar till custom_components/powerpilot/logs/, en fil per dag. De senaste 14 dagarna sparas.",
+    debugNote: "Skriver allt som PowerPilot loggar till powerpilot_logs/ i config-mappen, en fil per dag. De senaste 14 dagarna sparas.",
     wipe: {
       title: "Radera historik",
       intro: "Raderar PowerPilots egna planer och det som räknats fram ur dem, för att börja om. Inställningar, enheter och Home Assistants statistik behålls.",
@@ -2940,11 +2940,16 @@ class PowerPilotPanel extends HTMLElement {
     };
     const today = sum("forecast_today_kwh");
     const tomorrow = sum("forecast_tomorrow_kwh");
-    // The meter's reading needs every solar device to have one.
-    const total = sum("energy_kwh", true);
+    // The meter's reading needs every solar device to have one. Since
+    // v0.86.0 each solar device gives produced today / in all from its
+    // daily and / or lifetime sensor (the missing one worked out).
+    const totalOwn = sum("produced_total_kwh", true);
+    const total = totalOwn !== null ? totalOwn : sum("energy_kwh", true);
     const day = a.solar_today;
-    const made = day && (this._hasPrice(day.self_use_kwh) || this._hasPrice(day.export_kwh))
-      ? Number(day.self_use_kwh || 0) + Number(day.export_kwh || 0) : null;
+    const madeOwn = sum("produced_today_kwh", true);
+    const made = madeOwn !== null ? madeOwn
+      : day && (this._hasPrice(day.self_use_kwh) || this._hasPrice(day.export_kwh))
+        ? Number(day.self_use_kwh || 0) + Number(day.export_kwh || 0) : null;
     if (made === null && today === null && tomorrow === null && total === null) return "";
     const s = t.solarStrip;
     const kwh = (v, digits) => `<b>${this._num(v, digits)}</b> <small>kWh</small>`;

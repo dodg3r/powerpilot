@@ -536,11 +536,19 @@ one battery device from the same integration.
 | Role | Entity | Required |
 | --- | --- | --- |
 | Solar power (W or kW) | sensor | Power or energy |
-| Energy (kWh, increasing production meter) | sensor | Power or energy |
+| Energy today (kWh, starts over each day, 0.86) | sensor | Power or energy |
+| Total energy (kWh, lifetime production meter) | sensor | Power or energy |
 | Solar forecast today / tomorrow (kWh for the whole day, e.g. Forecast.Solar or Solcast) | one sensor per roof direction, added up | No |
 
 Status: `producing` (above 30 W), `idle` or `unknown`, with
-`forecast_today_kwh` and `forecast_tomorrow_kwh`. The solar tab shows the
+`forecast_today_kwh`, `forecast_tomorrow_kwh` and (0.86)
+`produced_today_kwh` / `produced_total_kwh`. The daily sensor gives
+"Produced today" under the house picture at once (a total built from the
+Energy dashboard's statistics only moves once an hour). With only one of
+the two the other is worked out: only the total, today is its increase
+since midnight; only the daily sensor, PowerPilot counts the total itself,
+started from the sensor's statistics sum where Home Assistant has one. For
+the energy counting the total wins, else the daily sensor. The solar tab shows the
 forecast and the solar used at home now (what is sold is on the Overview).
 
 ### Home battery
@@ -844,22 +852,45 @@ services). Each kind can be turned off on the Settings tab
 Nothing is sent for the state found at start, and texts follow Home
 Assistant's language (English or Swedish).
 
-## Kept over a restart
+## Kept over a restart, a reinstall and a backup
 
-Since 0.22 PowerPilot keeps what it has learnt and counted in Home
-Assistant's storage (`.storage/powerpilot.<entry>.history`, written at most
-once a minute and when Home Assistant stops): the house use per clock hour
-learnt without a battery planner (also the hour in progress), today's
-counters (solar and battery used at home, bought and sold; only on the same
-day), each heat pump's power when it runs and each charger's target
-reached. The battery planner keeps its own profile and plan against outcome
-in its sensor, as before.
+PowerPilot keeps what it has learnt and counted in Home Assistant's storage
+under `/config/.storage`:
+
+- `powerpilot.history` (written at most once a minute and when Home
+  Assistant stops): the house use per clock hour, the battery planner's
+  load profile, plan against outcome and battery cost (since 0.86; before
+  only in the plan sensor's restored state), the inverter AI learning, the
+  solar forecast learning, the monthly savings, charging sessions, heat pump
+  Eco / on-off state, recent notices, today's counters and the meters' last
+  readings;
+- `powerpilot.days`: every finished hour for 365 days.
+
+Since 0.86 these files have fixed names. **Removing the integration and
+adding it again keeps them**: nothing is deleted on removal, and the new
+entry takes over the files (also the `powerpilot.<entry>.history` /
+`.days` files of 0.85 and older, which carried the entry's id; the newest
+is taken, the others are left alone and logged). Settings → Delete history
+deletes the history itself. The devices, prices and settings in Configure
+are Home Assistant's config entry and are set up again after a removal.
+
+Each file has a version; an older file is brought up to date when it is
+read. A file PowerPilot cannot read, or one written by a newer PowerPilot
+(after a downgrade), is copied to `<file>.broken.bak` / `<file>.v<N>.bak`
+before it is written over.
+
+A Home Assistant backup that includes the Home Assistant part (`/config`)
+holds all of it, the debug log files too; PowerPilot is an integration,
+not an add-on. Restoring such a backup on another machine brings
+everything along.
 
 ## Debug log
 
 `switch.powerpilot_debug_log` (PowerPilot page, Settings tab →
 Troubleshooting) writes everything PowerPilot logs, debug included, to
-`custom_components/powerpilot/logs/<YYYY-MM-DD>.log`: one file per day,
+`/config/powerpilot_logs/<YYYY-MM-DD>.log` (since 0.86; was
+`custom_components/powerpilot/logs`, which an update through HACS replaces,
+and old files are moved): one file per day,
 the last 14 days are kept. Home Assistant's own log is not flooded. When it
 was on before a restart, it is on again before the first price read, so the
 start is in the file too. The path of today's file is the switch's

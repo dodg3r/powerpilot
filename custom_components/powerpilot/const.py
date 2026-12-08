@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.85.0"
+VERSION = "0.86.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -274,6 +274,9 @@ DEVICE_TYPES = [
 # Entities of an EV charger or another device.
 CONF_DEVICE_POWER = "device_power"
 CONF_DEVICE_ENERGY = "device_energy"
+# Solar (v0.86.0): an energy sensor that starts over each day, beside the
+# lifetime total (``device_energy``); either or both (``solar_meters``).
+CONF_SOLAR_ENERGY_TODAY = "solar_energy_today"
 CONF_CHARGER_STATUS = "charger_status"
 # PowerPilot's own EV charging (v0.16.0): the charger's current setting and
 # on / off, and fixed facts. Since v0.17.0 (like EV Smart Charger) the
@@ -335,7 +338,7 @@ DEVICE_TYPE_KEYS = {
     ),
     DEVICE_TYPE_CAR: CAR_KEYS,
     DEVICE_TYPE_OTHER: (CONF_DEVICE_POWER, CONF_DEVICE_ENERGY),
-    DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_DEVICE_ENERGY),
+    DEVICE_TYPE_SOLAR: (CONF_SOLAR_POWER, CONF_SOLAR_ENERGY_TODAY, CONF_DEVICE_ENERGY),
     # The power sensor is the total or L1, then L2 and L3 (v0.29.0). The
     # first phase key is only kept for setups of v0.18.0-v0.28.0, which had
     # three phase sensors beside the total (shown only when it is set).

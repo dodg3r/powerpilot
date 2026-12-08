@@ -154,13 +154,15 @@
         "description": "Välj de entiteter som växelriktarens integration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
           "solar_power": "Soleffekt *",
-          "device_energy": "Energimätare *",
+          "solar_energy_today": "Energi i dag",
+          "device_energy": "Total energimätare *",
           "solar_forecast_today": "Solprognos i dag",
           "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
+          "solar_energy_today": "Valfri. Produktion i dag i kWh, en sensor som börjar om varje dag (de flesta växelriktare har en). Visas direkt som Producerat i dag; med bara den räknar PowerPilot totalen själv.",
+          "device_energy": "* Den här, energi i dag eller effekten behövs. Produktionsmätare för hela livslängden i kWh. Med bara den blir i dag dess ökning sedan midnatt.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per håll)."
         }
@@ -392,13 +394,15 @@
         "description": "Välj de entiteter som växelriktarens integration har. En effektsensor eller en energimätare behövs. Paneler på flera växelriktare kan vara flera enheter; en hybridväxelriktare är en solcellsenhet och en batterienhet.",
         "data": {
           "solar_power": "Soleffekt *",
-          "device_energy": "Energimätare *",
+          "solar_energy_today": "Energi i dag",
+          "device_energy": "Total energimätare *",
           "solar_forecast_today": "Solprognos i dag",
           "solar_forecast_tomorrow": "Solprognos i morgon"
         },
         "data_description": {
           "solar_power": "* Den här eller energimätaren behövs. W eller kW. Utan den räknas effekten fram ur energimätaren.",
-          "device_energy": "* Den här eller effekten behövs. Ökande produktionsmätare i kWh.",
+          "solar_energy_today": "Valfri. Produktion i dag i kWh, en sensor som börjar om varje dag (de flesta växelriktare har en). Visas direkt som Producerat i dag; med bara den räknar PowerPilot totalen själv.",
+          "device_energy": "* Den här, energi i dag eller effekten behövs. Produktionsmätare för hela livslängden i kWh. Med bara den blir i dag dess ökning sedan midnatt.",
           "solar_forecast_today": "Valfri. Förväntad produktion för hela dagen i kWh (t.ex. Forecast.Solar eller Solcast). Med paneler åt flera håll väljer du en sensor per håll; de läggs ihop.",
           "solar_forecast_tomorrow": "Valfri. Samma för i morgon (en sensor per håll)."
         }

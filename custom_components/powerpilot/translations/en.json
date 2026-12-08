@@ -154,13 +154,15 @@
         "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
         "data": {
           "solar_power": "Solar power *",
-          "device_energy": "Energy meter *",
+          "solar_energy_today": "Energy today",
+          "device_energy": "Total energy meter *",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
         "data_description": {
           "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "* This or the power is needed. Increasing production meter in kWh.",
+          "solar_energy_today": "Optional. Production today in kWh, a sensor that starts over each day (most inverters have one). Shown at once as Produced today; with only this one PowerPilot counts the total itself.",
+          "device_energy": "* This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
@@ -392,13 +394,15 @@
         "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
         "data": {
           "solar_power": "Solar power *",
-          "device_energy": "Energy meter *",
+          "solar_energy_today": "Energy today",
+          "device_energy": "Total energy meter *",
           "solar_forecast_today": "Solar forecast today",
           "solar_forecast_tomorrow": "Solar forecast tomorrow"
         },
         "data_description": {
           "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "* This or the power is needed. Increasing production meter in kWh.",
+          "solar_energy_today": "Optional. Production today in kWh, a sensor that starts over each day (most inverters have one). Shown at once as Produced today; with only this one PowerPilot counts the total itself.",
+          "device_energy": "* This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
           "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
           "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
         }
