@@ -31,7 +31,7 @@ losses, the same for all three.
 
 Usage::
 
-    python3 tools/battery_compare.py /config/.storage/powerpilot.<entry>.days \\
+    python3 tools/battery_compare.py /config/.storage/powerpilot.days \\
         --month 2026-11 --capacity 24 --charge-kw 12 --discharge-kw 12
 
 Without ``--capacity`` / ``--charge-kw`` / ``--discharge-kw`` they are
@@ -113,7 +113,8 @@ class Hour:
 
 def read_days(path: str | Path) -> dict:
     """The day log ``{"2026-11-27": {start_iso: hour}}`` from Home
-    Assistant's storage file (``.storage/powerpilot.<entry>.days``) or a
+    Assistant's storage file (``.storage/powerpilot.days``, before v0.86.0
+    ``powerpilot.<entry>.days``) or a
     plain ``{"days": ...}`` dump."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     if isinstance(data, dict) and isinstance(data.get("data"), dict):
@@ -893,7 +894,7 @@ def period(args) -> tuple[date, date, datetime | None]:
 
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("days_file", help=".storage/powerpilot.<entry>.days")
+    p.add_argument("days_file", help=".storage/powerpilot.days")
     p.add_argument("--month", help="YYYY-MM (else the last 30 days)")
     p.add_argument("--from", dest="start", help="YYYY-MM-DD or YYYY-MM-DDTHH:MM")
     p.add_argument("--to", help="YYYY-MM-DD (inclusive)")

@@ -284,7 +284,7 @@ class SolarLearningSwitch(SwitchEntity):
 
 class DebugLogSwitch(SwitchEntity, RestoreEntity):
     """Write PowerPilot's debug log to a file (v0.12.0, like EV Smart
-    Charger): custom_components/powerpilot/logs/<date>.log, 14 days kept.
+    Charger): <config>/powerpilot_logs/<date>.log (v0.86.0), 14 days kept.
     Off by default."""
 
     _attr_has_entity_name = True

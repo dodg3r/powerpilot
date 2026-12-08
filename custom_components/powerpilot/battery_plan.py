@@ -462,6 +462,29 @@ class BatteryPlanner:
         """The average cost per kWh of the energy in the battery (v0.58.0)."""
         return self._cost_avg
 
+    def dump(self) -> dict:
+        """What the planner has learnt, for PowerPilot's history file
+        (v0.86.0; was only in the plan sensor's restored attributes)."""
+        return {
+            "load_profile": self.load.as_dict(),
+            "history": list(self._history),
+            "days": list(self._days),
+            "hour_plan": self._hour_plan,
+            "battery_cost_per_kwh": (
+                None if self._cost_avg is None else round(self._cost_avg, 4)
+            ),
+        }
+
+    def restore_dump(self, data) -> bool:
+        """Back from ``dump``; False when there is nothing usable."""
+        if not isinstance(data, dict) or not isinstance(data.get("load_profile"), dict):
+            return False
+        self.restore(
+            None, data.get("history"), data.get("load_profile"), data.get("days"),
+            data.get("hour_plan"), data.get("battery_cost_per_kwh"),
+        )
+        return True
+
     def restore(
         self, load_kw, history, load_profile=None, days=None, hour_plan=None,
         battery_cost=None,

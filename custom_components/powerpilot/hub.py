@@ -14,7 +14,6 @@ import time
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
 from homeassistant.core import CoreState, Event, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
-from homeassistant.helpers.storage import Store
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
@@ -47,6 +46,7 @@ from .const import (
     CONF_BATTERY_CHARGE_ENERGY,
     CONF_BATTERY_DISCHARGE_ENERGY,
     CONF_DEVICE_ENERGY,
+    CONF_SOLAR_ENERGY_TODAY,
     CONF_PHASE_CURRENTS,
     DOMAIN,
     MANUFACTURER,
@@ -62,7 +62,9 @@ from .devices import (
     devices_from_config,
     effective_config,
 )
-from .day_history import DAY_LOG_VERSION, DayLog, HourMeter, add_plan
+from .data_files import DAYS, HISTORY
+from .data_store import async_open, new_store
+from .day_history import DayLog, HourMeter, add_plan
 from .lts_backfill import (
     DELAY_MINUTES as LTS_DELAY_MINUTES,
     apply_lts,
@@ -74,7 +76,7 @@ from .lts_backfill import (
 )
 from .energy_flow import day_flows
 from .battery_cycles import DAYS_SHOWN, average_cycles, cycle_days
-from .history import HISTORY_VERSION, HistoryParts
+from .history import HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
 from .history_wipe import wipe_day_log, wipe_timed
@@ -89,7 +91,7 @@ from .charger_priority import (
 )
 from .heat_pump import HeatPumpSnapshot
 from .house import HouseReader, HouseSnapshot
-from .debug_log import DEBUG_LOG
+from .debug_log import DEBUG_LOG, LOG_DIR_NAME, move_logs
 from .heat_pump import _number, energy_to_kwh
 from .grid_energy import GridMeters
 from .energy_meters import MeterSet, power_parts
@@ -223,15 +225,20 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         self.energy_meters = {k: MeterSet() for k in ("solar", "charge", "discharge")}
         self._energy_delta: dict[str, float | None] = {}
         # What is learnt and counted, kept over a restart (v0.22.0).
-        self._store = Store(hass, HISTORY_VERSION, f"{DOMAIN}.{entry_id}.history")
+        # Fixed names since v0.86.0 (``data_files``): a new entry adopts
+        # what an earlier one left, nothing is deleted on removal.
+        self._store = new_store(hass, HISTORY)
         self._history_asked: float | None = None
+        # The battery planner came back from the history file (v0.86.0);
+        # else the plan sensor restores it from its attributes, as before.
+        self.planner_restored = False
         # Heat pump Control waits a moment after setup (v0.41.1).
         self._started_mono: float | None = None
         self._ev_started_mono: float | None = None
         # Every finished hour per day, ~365 days, to browse back (v0.24.0).
         self.day_log = DayLog()
         self._hour_meter = HourMeter()
-        self._day_store = Store(hass, DAY_LOG_VERSION, f"{DOMAIN}.{entry_id}.days")
+        self._day_store = new_store(hass, DAYS)
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
         self.recent_notices = RecentNotices()
@@ -402,6 +409,9 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         self.refresh()
         # Old days for the solar learning from the recorder (v0.85.0).
         self.hass.async_create_task(self._async_backfill_solar())
+        # A solar total from only a daily sensor starts from its statistics
+        # sum (v0.86.0).
+        self.hass.async_create_task(self._async_seed_solar_totals())
         if self.price_entity and not self._raw_prices:
             self._start_price_retry()
         entities = self.tracked_entities()
@@ -640,7 +650,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
     async def async_set_debug_log(self, enabled: bool) -> None:
         """Switch the debug file on or off (``switch.powerpilot_debug_log``)."""
         if enabled:
-            directory = self.hass.config.path("custom_components", DOMAIN, "logs")
+            # In the config folder since v0.86.0, so an update through HACS
+            # (which replaces the integration's folder) keeps the files.
+            directory = self.hass.config.path(LOG_DIR_NAME)
+            await self.hass.async_add_executor_job(
+                move_logs, self.hass.config.path("custom_components", DOMAIN, "logs"), directory
+            )
             if DEBUG_LOG.enable(directory):
                 _LOGGER.info("Debug log on: %s", DEBUG_LOG.path)
                 self._logged.clear()
@@ -808,8 +823,14 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         battery's charged and discharged meters each on their own."""
         out: dict[str, list[str]] = {"solar": [], "charge": [], "discharge": []}
         solars = [d for d in self.devices if d.type == DEVICE_TYPE_SOLAR]
-        if solars and all(d.config.get(CONF_DEVICE_ENERGY) for d in solars):
-            out["solar"] = [d.config[CONF_DEVICE_ENERGY] for d in solars]
+        # A solar device's lifetime total, else its daily sensor (v0.86.0;
+        # a drop at the start of the day is a reset in ``MeterDelta``).
+        found = [
+            d.config.get(CONF_DEVICE_ENERGY) or d.config.get(CONF_SOLAR_ENERGY_TODAY)
+            for d in solars
+        ]
+        if solars and all(found):
+            out["solar"] = found
         battery = next((d for d in self.devices if d.type == DEVICE_TYPE_BATTERY), None)
         if battery is not None:
             for part, key in (
@@ -1068,16 +1089,31 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         )
 
     def _history_data(self) -> dict:
-        return dump_history(self._history_parts())
+        data = dump_history(self._history_parts())
+        # The battery planner's learning (v0.86.0): load profile, plan
+        # history, days and battery cost, kept in the file rather than only
+        # in the plan sensor's restored state.
+        if self.planner is not None:
+            data["planner"] = self.planner.dump()
+        data["solar_meters"] = {
+            d.slug: d.solar_meter.dump() for d in self.devices if d.solar_meter is not None
+        }
+        return data
 
     async def _async_restore_history(self) -> None:
         try:
-            data = await self._store.async_load()
+            data = await async_open(self._store, self.entry_id)
         except Exception:  # noqa: BLE001 - a broken file is a fresh start
             _LOGGER.exception("Reading the history failed")
             return
         if data:
-            self._hourly_load = load_history(self._history_parts(), data, dt_util.now().date())
+            today = dt_util.now().date()
+            self._hourly_load = load_history(self._history_parts(), data, today)
+            if self.planner is not None:
+                self.planner_restored = self.planner.restore_dump(data.get("planner"))
+            for device in self.devices:
+                if device.solar_meter is not None:
+                    device.solar_meter.load((data.get("solar_meters") or {}).get(device.slug), today)
             _LOGGER.debug("History restored: %s", sorted(data))
 
     # ---------- History per day (v0.24.0) ----------
@@ -1197,6 +1233,37 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             "discharge": list(meters["discharge"]),
         }
         return {k: v for k, v in out.items() if v}
+
+    async def _async_seed_solar_totals(self) -> None:
+        """Seed each solar device's own lifetime count (daily sensor only,
+        ``solar_meters``) once from the daily sensor's long-term statistics
+        sum. Best effort: without the recorder or a sum it counts from now."""
+        wanted = [
+            d for d in self.devices
+            if d.solar_meter is not None and not d.solar_meter.seeded
+            and d.config.get(CONF_SOLAR_ENERGY_TODAY) and not d.config.get(CONF_DEVICE_ENERGY)
+        ]
+        if not wanted or "recorder" not in self.hass.config.components:
+            return
+        try:
+            from homeassistant.components.recorder import get_instance
+            from homeassistant.components.recorder.statistics import get_last_statistics
+        except ImportError:  # pragma: no cover - no recorder
+            return
+        for device in wanted:
+            entity_id = device.config[CONF_SOLAR_ENERGY_TODAY]
+            try:
+                stats = await get_instance(self.hass).async_add_executor_job(
+                    get_last_statistics, self.hass, 1, entity_id, True, {"sum"}
+                )
+            except Exception:  # noqa: BLE001 - the seed is a bonus
+                _LOGGER.debug("No statistics sum for %s", entity_id)
+                continue
+            rows = (stats or {}).get(entity_id) or []
+            total = _number(rows[0].get("sum")) if rows else None
+            if device.solar_meter.seed(total):
+                _LOGGER.debug("Solar total of %s seeded with %.1f kWh", device.slug, total)
+                self.schedule_history_save()
 
     async def _async_backfill_solar(self) -> None:
         try:
@@ -1350,7 +1417,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
 
     async def _async_restore_day_log(self) -> None:
         try:
-            data = await self._day_store.async_load()
+            data = await async_open(self._day_store, self.entry_id)
         except Exception:  # noqa: BLE001 - a broken file is a fresh start
             _LOGGER.exception("Reading the day log failed")
             return

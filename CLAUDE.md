@@ -128,12 +128,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   re-reads every 30 s (up to 10 min), on Home Assistant started and on the
   Nord Pool service registered while it has no prices at start
 - `debug_log.py` — pure debug log to a file (like EV Smart
-  Charger): `custom_components/powerpilot/logs/<date>.log`, 14 days, written
+  Charger): `<config>/powerpilot_logs/<date>.log` (v0.86.0, `move_logs`
+  moves the old `custom_components/powerpilot/logs` files), 14 days, written
   from a `QueueListener` thread, HA's log keeps its level;
   `switch.powerpilot_debug_log` turns it on (restored before the first
   price read)
 - `load_profile.py` — pure house-use estimate per clock hour (24 values
-  plus a shared average), kept in the plan sensor over restarts. It also keeps the outdoor temperature each hour was learnt at and
+  plus a shared average), kept in the history file over restarts (v0.86.0; was the plan sensor). It also keeps the outdoor temperature each hour was learnt at and
   one heating slope (kW per °C colder, fitted on each hour's surprise,
   fading, only once enough varied hours are seen); `estimate(hour, temp)`
 - `weather.py` — pure: outdoor temperature per hour ahead from a weather
@@ -149,12 +150,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   and `BatteryDay` (the battery used at home / sold today).
   The forecast spread is `battery_plan.solar_by_hour`
 - `history.py` — pure: what is learnt and counted, kept over a
-  restart in HA storage (`Store`, `powerpilot.<entry>.history`): the hub's
+  restart in HA storage (`powerpilot.history`, see `data_files.py`; since
+  v0.86.0 also the battery planner's learning, key `planner`, and the solar
+  meters, `solar_meters`): the hub's
   `HourlyLoad` (with the hour in progress), the day counters (solar /
   battery / grid, same day only), each heat pump's `PowerWhileRunning` and
   each charger's `TargetLatch`. The hub asks for a save at most once a
   minute (a delayed save restarts its timer on every call) and saves on
   unload
+- `data_files.py` — pure (v0.86.0): PowerPilot's storage files have fixed
+  names (`store_key`: `powerpilot.history` / `powerpilot.days`; was
+  `legacy_key` with the entry id), `pick_legacy` (this entry's old file,
+  else the newest an earlier entry left), `VERSIONS` / `MIGRATIONS` /
+  `migrate` (a newer file raises `NewerFile`), `backup_name`.
+  `data_store.py` — HA glue: `PowerPilotStore` (migrates, copies a newer or
+  unreadable file to `.bak` before writing over it), `new_store`,
+  `async_open` (adopts and removes the old file). Nothing is deleted on
+  removing the integration; a new entry adopts the files. A test or code
+  that reads the storage uses `store_key`
 - `day_history.py` — pure: history per day. `HourMeter`
   measures the hour in progress (bought / sold kWh and money, solar, house,
   battery, level), `DayLog` keeps every finished hour per local day for 365
@@ -256,6 +269,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   status sensor, booked only in Control), Eco's estimate per hour
   (`_note_eco_hours`, `_book_eco_hour`), `month_report`, `month_saving` and
   the 1st-of-month notice (`_send_month_notice`)
+- `solar_meters.py` — pure (v0.86.0): `SolarMeter`, a solar device's
+  produced today / in all from the daily sensor (`solar_energy_today`) and
+  / or the lifetime total (`device_energy`), the missing one worked out
+  (today = the total's increase since midnight, `DayEnergy`; total =
+  the daily sensor's increases reading to reading, seeded once from its
+  statistics sum, `hub._async_seed_solar_totals`). `Device.solar_meter`,
+  status attributes `produced_today_kwh` / `produced_total_kwh`, the
+  panel's `_solarStrip`; kept in the history store (`solar_meters`)
 - `ev_saving.py` — pure (v0.85.0): a charging session against charging at
   once from the plug-in at full power (`EvSession`, `at_once`,
   `session_saving`; solar surplus = export + the car's draw, at most the
@@ -474,7 +495,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the running average cost per kWh of the energy in the battery,
   across days (`cost_after`: a charge mixes in, discharging keeps it;
   `hour_value`), which values each hour's battery energy in the day
-  (`stored_value`, `cost_basis`); kept in the plan sensor as
+  (`stored_value`, `cost_basis`); kept in the history file (`planner`, v0.86.0) and shown in the plan sensor as
   `battery_cost_per_kwh`
 - `sensor.py` — house (with the `devices` list), price, battery plan, and
   per device (its own HA device) `sensor.powerpilot_<slug>_status` /

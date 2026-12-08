@@ -1,7 +1,9 @@
 """Debug log to a file (v0.12.0, like EV Smart Charger's file logging).
 
 When switched on, everything PowerPilot logs (debug and up) is also written
-to ``custom_components/powerpilot/logs/<YYYY-MM-DD>.log``: one file per day,
+to ``<config>/powerpilot_logs/<YYYY-MM-DD>.log`` (v0.86.0; was
+``custom_components/powerpilot/logs``, which an update through HACS
+replaces with the integration's folder): one file per day,
 the last ``KEEP_DAYS`` days are kept. Home Assistant's own log keeps its own
 level, so it is not flooded. The file is written from a background thread
 (``QueueListener``), never from the event loop.
@@ -43,6 +45,37 @@ def old_log_files(names, today: date, keep_days: int = KEEP_DAYS) -> list[str]:
         if day < first_kept:
             old.append(name)
     return sorted(old)
+
+
+LOG_DIR_NAME = "powerpilot_logs"
+
+
+def move_logs(old_dir: str, new_dir: str) -> int:
+    """Move the day files from the folder before v0.86.0 to the new one
+    (a file already there is left); the old folder is removed when empty.
+    Returns how many files were moved."""
+    try:
+        names = os.listdir(old_dir)
+    except OSError:
+        return 0
+    moved = 0
+    for name in names:
+        if not _NAME.match(name):
+            continue
+        target = os.path.join(new_dir, name)
+        if os.path.exists(target):
+            continue
+        try:
+            os.makedirs(new_dir, exist_ok=True)
+            os.replace(os.path.join(old_dir, name), target)
+            moved += 1
+        except OSError:
+            continue
+    try:
+        os.rmdir(old_dir)
+    except OSError:
+        pass
+    return moved
 
 
 class DailyFileHandler(logging.Handler):

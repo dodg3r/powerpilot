@@ -3,6 +3,34 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.86.0
+- **Learning survives a reinstall** (`data_files.py`, `data_store.py`):
+  PowerPilot's storage files have fixed names (`.storage/powerpilot.history`
+  and `powerpilot.days`, were `powerpilot.<entry id>.*`). A new entry takes
+  over this entry's old file on update, else the newest one an earlier entry
+  left (the integration removed and added again); others are left alone
+  and logged. Nothing is deleted on removal (Delete history still deletes).
+- **The battery planner's learning in the history file**: load profile,
+  plan history, days and battery cost (`BatteryPlanner.dump` /
+  `restore_dump`, history key `planner`); the plan sensor's restored
+  attributes are only read when the file has none (an update).
+- **Versions and migration**: each file has a version
+  (`data_files.VERSIONS`, `MIGRATIONS` step by step). A file from a newer
+  PowerPilot is read as it is and copied to `<file>.v<N>.bak` first; an
+  unreadable file to `<file>.broken.bak`, before anything writes over it.
+- **Debug log in `/config/powerpilot_logs`** (was
+  `custom_components/powerpilot/logs`, which an update through HACS
+  replaces); old day files are moved (`debug_log.move_logs`).
+- **Solar: energy today and total** (change backlog): a solar device has an
+  optional daily energy sensor (`solar_energy_today`, starts over each day)
+  beside the lifetime total. Produced today under the house picture comes
+  from it at once. With only one the other is worked out
+  (`solar_meters.SolarMeter`: today from the total's increase since
+  midnight, or the total counted from the daily sensor's increases, seeded
+  once from its statistics sum). Status attributes `produced_today_kwh` /
+  `produced_total_kwh`; the device's Energy today sensor uses the daily
+  sensor; the energy counting uses the total, else the daily sensor.
+
 ## v0.85.0
 - **Fewer Eco hours when it is cold** (heat pump tab, off by default):
   `switch.powerpilot_<slug>_eco_cold_limit` and

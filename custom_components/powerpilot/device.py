@@ -14,6 +14,7 @@ import inspect
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.entity import DeviceInfo
+from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_DEVICE_NAME,
@@ -22,6 +23,9 @@ from .const import (
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_TYPE_EV_CHARGER,
     DEVICE_TYPE_CAR,
+    DEVICE_TYPE_SOLAR,
+    CONF_DEVICE_ENERGY,
+    CONF_SOLAR_ENERGY_TODAY,
     DEVICE_MODE_CONTROL,
     DEVICE_MODE_READ,
     CONF_CHARGER_CURRENT,
@@ -40,6 +44,7 @@ from .const import (
     VERSION,
 )
 from .device_reader import DeviceReader, DeviceSnapshot
+from .solar_meters import SolarMeter
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
@@ -246,9 +251,21 @@ class Device:
             self.settings = CarSettings()
         # The heat pump's power when it runs, for the solar surplus (v0.15.0).
         self.running_power = PowerWhileRunning()
+        # Solar (v0.86.0): produced today and in all from the daily and / or
+        # lifetime energy sensor, the missing one worked out.
+        self.solar_meter = SolarMeter() if self.type == DEVICE_TYPE_SOLAR else None
+        self.produced_today_kwh: float | None = None
+        self.produced_total_kwh: float | None = None
 
     def read(self) -> None:
         self.snapshot = self.reader.read()
+        if self.solar_meter is not None and self.snapshot is not None:
+            self.produced_today_kwh, self.produced_total_kwh = self.solar_meter.read(
+                self.snapshot.energy_daily_kwh, self.snapshot.energy_kwh,
+                dt_util.now().date(),
+                self.config.get(CONF_SOLAR_ENERGY_TODAY) or None,
+                self.config.get(CONF_DEVICE_ENERGY) or None,
+            )
         if self.type == DEVICE_TYPE_HEAT_PUMP and self.snapshot is not None:
             if getattr(self.snapshot, "power_source", None) == "sensor":
                 self.running_power.add(self.snapshot.power_w, HP_RUNNING_W)

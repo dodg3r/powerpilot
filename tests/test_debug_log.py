@@ -56,3 +56,20 @@ def test_debug_log_on_and_off(tmp_path):
     files = list(tmp_path.glob("*.log"))
     assert len(files) == 1
     assert "prices read" in files[0].read_text()
+
+
+def test_move_logs_to_the_config_folder(tmp_path):
+    """v0.86.0: the day files leave the integration's folder (an update
+    through HACS replaces it)."""
+    from custom_components.powerpilot.debug_log import move_logs
+
+    old, new = tmp_path / "old", tmp_path / "new"
+    old.mkdir()
+    (old / "2026-12-07.log").write_text("a")
+    (old / "2026-12-08.log").write_text("b")
+    new.mkdir()
+    (new / "2026-12-08.log").write_text("kept")
+    assert move_logs(str(old), str(new)) == 1
+    assert (new / "2026-12-07.log").read_text() == "a"
+    assert (new / "2026-12-08.log").read_text() == "kept"
+    assert move_logs(str(tmp_path / "missing"), str(new)) == 0
