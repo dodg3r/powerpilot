@@ -96,7 +96,7 @@ from .heat_pump import _number, energy_to_kwh
 from .grid_energy import GridMeters
 from .energy_meters import MeterSet, power_parts
 from .energy_flow import flow_worth
-from .weather import forecast_temps, temps_ahead
+from .weather import current_temp, forecast_temps, temps_ahead
 from .solar_surplus import (
     BatteryDay,
     GridDay,
@@ -1669,7 +1669,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
 
     def outdoor_temp(self) -> float | None:
         """The outdoor temperature now: the mapped sensor, else the first
-        heat pump's outdoor sensor."""
+        heat pump's outdoor sensor, else the weather entity (v0.87.1: its
+        temperature now, else the forecast for this hour)."""
         entity_id = self.config.get(CONF_OUTDOOR_TEMP)
         state = self.hass.states.get(entity_id) if entity_id else None
         if state is not None:
@@ -1680,6 +1681,13 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             value = getattr(device.snapshot, "outdoor_c", None)
             if value is not None:
                 return value
+        weather_id = self.config.get(CONF_WEATHER)
+        if weather_id:
+            weather = self.hass.states.get(weather_id)
+            return current_temp(
+                weather.attributes if weather is not None else None,
+                self._temp_forecast.get(hour_start(dt_util.now())),
+            )
         return None
 
     async def _async_price_interval(self, now) -> None:

@@ -794,6 +794,22 @@ async def test_plan_follows_the_outdoor_temperature(hass):
     assert hours[2]["temp"] == -7            # the forecast
 
 
+async def test_house_shows_the_weather_temperature(hass):
+    """v0.87.1: with only a weather entity picked the house view still has
+    the outdoor temperature now (its temperature attribute)."""
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    hass.states.async_set(
+        "weather.home", "cloudy", {"temperature": -3.2, "temperature_unit": "°C"}
+    )
+    await _setup(hass, {
+        "name": "PowerPilot",
+        CONF_GRID_POWER: "sensor.grid",
+        "weather_entity": "weather.home",
+    })
+    house = hass.states.get("sensor.powerpilot_house")
+    assert house.attributes["outdoor_now"] == -3.2
+
+
 async def test_history_is_kept_over_a_restart(hass, hass_storage):
     """v0.22.0: today's counters come back from the storage."""
     from homeassistant.util import dt as dt_util
