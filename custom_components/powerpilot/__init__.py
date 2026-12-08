@@ -21,6 +21,7 @@ from .const import (
     DEVICE_TYPE_HEAT_PUMP,
     DOMAIN,
     FRONTEND_URL_BASE,
+    MANUFACTURER,
     PANEL_COMPONENT,
     PANEL_FILENAME,
     PANEL_ICON,
@@ -42,6 +43,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub = PowerPilotHub(hass, entry.entry_id, {**entry.data, **entry.options})
     await hub.async_setup()
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = hub
+    _create_main_device(hass, entry, hub)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_reload))
     async_register_day_view(hass)
@@ -61,6 +63,23 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hub.async_unload()
         _remove_panel(hass)
     return unloaded
+
+
+def _create_main_device(
+    hass: HomeAssistant, entry: ConfigEntry, hub: PowerPilotHub
+) -> None:
+    """Create PowerPilot's own device first, so the devices can name it by
+    its registry id (`via_device_id`, Home Assistant 2026.9 and later)."""
+    main = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={(DOMAIN, entry.entry_id)},
+        name=entry.title,
+        manufacturer=MANUFACTURER,
+        model="PowerPilot",
+        sw_version=VERSION,
+    )
+    for device in hub.devices:
+        device.parent_id = main.id
 
 
 def _remove_stale_devices(

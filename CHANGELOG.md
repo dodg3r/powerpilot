@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.83.1
+- No more `via_device` deprecation warning in Home Assistant 2026.9 and
+  later. PowerPilot's own device is created first (`_create_main_device`
+  in `__init__.py`) and each device hangs under it by its registry id
+  (`via_device_id`, `device.via_link`). Older Home Assistant versions,
+  which have no `via_device_id`, keep `via_device`. The old way stops
+  working in Home Assistant 2027.8.
+
 ## v0.83.0
 - The home battery's **level in the house picture**: Neon glass and the 3D
   house draw it as a gauge on the battery's box (`levelGauge`: filled to

@@ -117,10 +117,23 @@ async def test_old_heat_pump_keeps_its_ids_as_a_device(hass):
     entry = await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: "switch.hp"})
     entity = er.async_get(hass).async_get("sensor.powerpilot_heat_pump_status")
     assert entity.unique_id == f"{entry.entry_id}_heat_pump_status"
-    device = dr.async_get(hass).async_get(entity.device_id)
+    registry = dr.async_get(hass)
+    device = registry.async_get(entity.device_id)
     assert device.name == "Heat pump"
+    main = registry.async_get_device({(DOMAIN, entry.entry_id)})
+    assert device.via_device_id == main.id
     house = hass.states.get("sensor.powerpilot_house")
     assert house.attributes["devices"][0]["slug"] == "heat_pump"
+
+
+def test_via_link_follows_home_assistant():
+    from custom_components.powerpilot.device import via_link
+
+    # Home Assistant 2026.9 and later: the registry id, never identifiers.
+    assert via_link("e1", "abc", supported=True) == {"via_device_id": "abc"}
+    assert via_link("e1", None, supported=True) == {}
+    # Older versions only know identifiers.
+    assert via_link("e1", "abc", supported=False) == {"via_device": (DOMAIN, "e1")}
 
 
 async def test_removed_device_leaves_home_assistant(hass):
