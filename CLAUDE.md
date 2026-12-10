@@ -305,7 +305,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   from the day log's `saving_actual`, devices from the ledger, solar worth
   from `flow_worth`, never in the total), `months_offered`, `notice_due`.
   `sensor.powerpilot_month_saving`, websocket `powerpilot/month`
-  (`day_view.py`), the Overview's `_monthCard`, the Simple view's
+  (`day_view.py`; each day with `seen`, `battery`, `devices`, v0.89.0),
+  the Overview's `_monthCard` (v0.89.0: Month / Year with arrows,
+  `_monthCalendar` a day grid Monday to Sunday with the day's amount,
+  green / red, tap or mouse reads the day; `_yearCard` the months'
+  totals), the Simple view's
   `_simpleMonthCard`, notice `monthly_report`
 - `battery_energy.py` — pure: kWh in the home battery from its
   level and size (`stored_kwh`, `usable_kwh`, `with_energy`)

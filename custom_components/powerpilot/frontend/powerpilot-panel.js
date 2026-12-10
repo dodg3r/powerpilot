@@ -477,6 +477,19 @@ const TEXT = {
       reportNote: "Saved per device, bought and sold, solar and the battery, in all and per day.",
       close: "Close",
       simple: "PowerPilot has saved {kr} in {month}",
+      viewMonth: "Month",
+      viewYear: "Year",
+      previous: "Previous",
+      next: "Next",
+      savedYear: "saved this year",
+      today: "Today, still counting",
+      yearNote: "Each month's total; tap a month to open its calendar. The year shows the months PowerPilot keeps (the last 12).",
+      legendSaved: "saved",
+      legendLost: "cost more than without PowerPilot",
+      daySaved: "saved",
+      dayLost: "cost more",
+      dayNothing: "nothing counted",
+      barsNote: "Each day shows what PowerPilot saved that day; tap a day to see its parts. The stronger the colour, the larger the amount. The home battery is counted hour by hour: an hour it charges costs, an hour it is used saves. A day it mostly fills up for the next day can therefore turn red, and the saving shows on the day the energy is used.",
       note: "Home battery: the measured saving per hour (the hour with the battery against the same hour without). EV chargers in Control: each session against charging at once from the plug-in at full power; on both sides solar surplus costs what it would have sold for, the rest the buy price. Heat pumps: Eco's estimate (less use during Eco, the extra use after it, each at its hour's price). Shadow is what it would have saved and is not in the total. Solar's worth (used at home at the buy price, sold at the sell price) is shown on its own.",
     },
     // The weather in the battery plan (v0.85.0, battery tab).
@@ -1230,6 +1243,19 @@ const TEXT = {
       reportNote: "Sparat per enhet, köpt och sålt, sol och batteriet, totalt och per dag.",
       close: "Stäng",
       simple: "PowerPilot har sparat {kr} i {month}",
+      viewMonth: "Månad",
+      viewYear: "År",
+      previous: "Föregående",
+      next: "Nästa",
+      savedYear: "sparat i år",
+      today: "I dag, räknas fortfarande",
+      yearNote: "Varje månads summa; tryck på en månad för att öppna dess kalender. Året visar de månader PowerPilot sparar (de senaste 12).",
+      legendSaved: "sparat",
+      legendLost: "kostade mer än utan PowerPilot",
+      daySaved: "sparat",
+      dayLost: "kostade mer",
+      dayNothing: "inget räknat",
+      barsNote: "Varje dag visar vad PowerPilot sparade den dagen; tryck på en dag för att se vad den består av. Ju starkare färg, desto större belopp. Hembatteriet räknas timme för timme: en timme det laddar kostar, en timme det används sparar. En dag det mest laddar upp inför nästa dag kan därför bli röd, och besparingen syns den dag energin används.",
       note: "Hembatteri: den uppmätta besparingen per timme (timmen med batteriet mot samma timme utan). Elbilsladdare i Styra: varje laddning mot att ladda direkt vid inkoppling med full ström; på båda sidor kostar solöverskott det den hade sålts för, resten köppriset. Värmepumpar: Ecos uppskattning (mindre förbrukning under Eco, den extra förbrukningen efter, var och en till sin timmes pris). Skugga är vad den hade sparat och ingår inte i summan. Solelens värde (använd hemma till köppris, såld till säljpris) visas för sig.",
     },
     weather: {
@@ -2717,6 +2743,18 @@ class PowerPilotPanel extends HTMLElement {
       chart.addEventListener("pointermove", follow);
       chart.addEventListener("pointerup", stop);
       chart.addEventListener("pointercancel", stop);
+      // v0.89.0: a mouse leaving the chart takes the readout back to the
+      // hour (or quarter) now; a finger lifted leaves it where it was.
+      chart.addEventListener("pointerleave", (ev) => {
+        if (ev.pointerType !== "mouse" || !this._cols) return;
+        const home = cols.find((n) => Number(n.dataset.idx) === this._cols.home);
+        this._sel = null;
+        if (!home) return;
+        this.shadowRoot.querySelectorAll("[data-idx]").forEach((n) => n.classList.toggle("sel", n === home));
+        const out = this.shadowRoot.querySelector("[data-readout]");
+        const col = this._cols.cols[this._cols.home];
+        if (out && col) out.innerHTML = this._readout(this._t(), col, this._cols.unit);
+      });
     });
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
       node.addEventListener("click", () => {
@@ -2741,14 +2779,50 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-open-device]").forEach((node) => {
       node.addEventListener("click", () => this._openDevice(node.dataset.openDevice, devices));
     });
-    const monthPick = this.shadowRoot.querySelector("[data-month-select]");
-    if (monthPick) {
-      monthPick.addEventListener("change", () => {
-        this._month = monthPick.value;
-        this._key = "";
-        this._render();
+    // The monthly report's bars (v0.89.0): tap (or hover with a mouse) a
+    // day to read it; the mouse leaving the bars goes back to the last day,
+    // a tapped day stays.
+    const readDay = (idx, pick) => {
+      const got = this._monthDays;
+      const d = got && got.days[idx];
+      if (!d) return;
+      if (pick) this._monthDay = d.date;
+      this.shadowRoot.querySelectorAll("[data-month-day]").forEach((n) => n.classList.toggle("sel", Number(n.dataset.monthDay) === idx));
+      const out = this.shadowRoot.querySelector("[data-month-readout]");
+      if (out) out.innerHTML = this._monthReadout(this._t(), idx);
+    };
+    this.shadowRoot.querySelectorAll("[data-month-day]").forEach((node) => {
+      node.addEventListener("click", () => readDay(Number(node.dataset.monthDay), true));
+      node.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") readDay(Number(node.dataset.monthDay), false); });
+    });
+    this.shadowRoot.querySelectorAll("[data-month-bars]").forEach((bars) => {
+      bars.addEventListener("pointerleave", (ev) => {
+        const got = this._monthDays;
+        if (ev.pointerType !== "mouse" || !got) return;
+        const idx = got.days.findIndex((d) => d.date === this._monthDay);
+        readDay(idx >= 0 ? idx : got.home, false);
       });
-    }
+    });
+    const monthRedraw = () => { this._key = ""; this._render(); };
+    this.shadowRoot.querySelectorAll("[data-month-view]").forEach((node) => {
+      node.addEventListener("click", () => { this._monthView = node.dataset.monthView; monthRedraw(); });
+    });
+    this.shadowRoot.querySelectorAll("[data-month-step]").forEach((node) => {
+      node.addEventListener("click", () => {
+        const to = node.dataset.monthStep;
+        if (this._monthView === "year") this._monthYear = to;
+        else { this._month = to; this._monthDay = null; }
+        monthRedraw();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-month-go]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._month = node.dataset.monthGo;
+        this._monthDay = null;
+        this._monthView = "month";
+        monthRedraw();
+      });
+    });
     const picker = this.shadowRoot.querySelector("[data-device-select]");
     if (picker) {
       picker.addEventListener("change", () => {
@@ -6243,7 +6317,7 @@ class PowerPilotPanel extends HTMLElement {
   // are kept for the readout a tap shows.
   _selected(cols, unit, fallback) {
     const idx = cols.findIndex((c) => c.start === this._sel);
-    this._cols = { cols, unit };
+    this._cols = { cols, unit, home: fallback };
     return idx >= 0 ? idx : fallback;
   }
 
@@ -6812,7 +6886,7 @@ class PowerPilotPanel extends HTMLElement {
     } catch (err) {
       this._months[key] = { data: null, error: true };
     }
-    if (this._month === key) {
+    if (this._month === key || this._monthView === "year") {
       this._key = "";
       this._render();
     }
@@ -6835,12 +6909,32 @@ class PowerPilotPanel extends HTMLElement {
     const st = this._hass.states[MONTH];
     const money = (report && report.unit) || (st && st.attributes.unit_of_measurement) || "";
     const kr = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 0)}${money ? ` ${money}` : ""}` : "–");
-    const picker = months.length > 1 ? `
-      <select class="device-select month-select" data-month-select aria-label="${m.title}">
-        ${months.map((k) => `<option value="${k}" ${k === key ? "selected" : ""}>${this._monthName(k)}</option>`).join("")}
-      </select>` : `<span class="muted">${this._monthName(key)}</span>`;
+    // v0.89.0: Month / Year, and arrows through the months offered
+    // (newest first) in place of the dropdown.
+    const year = this._monthView === "year";
+    const toggle = `
+      <div class="segmented month-view">
+        <button data-month-view="month" class="${year ? "" : "on"}">${m.viewMonth}</button>
+        <button data-month-view="year" class="${year ? "on" : ""}">${m.viewYear}</button>
+      </div>`;
+    const years = [...new Set(months.map((k) => k.slice(0, 4)))];
+    const yearKey = this._monthYear && years.includes(this._monthYear) ? this._monthYear : key.slice(0, 4);
+    const pos = year ? years.indexOf(yearKey) : months.indexOf(key);
+    const list = year ? years : months;
+    const arrow = (step, icon, label) => {
+      const to = list[pos - step];
+      return `<button class="month-step" ${to ? `data-month-step="${to}"` : "disabled"} aria-label="${label}"><ha-icon icon="${icon}"></ha-icon></button>`;
+    };
+    const nav = `
+      <div class="month-nav">
+        ${arrow(-1, "mdi:chevron-left", m.previous)}
+        <b>${year ? yearKey : this._monthName(key)}</b>
+        ${arrow(1, "mdi:chevron-right", m.next)}
+      </div>`;
+    const head = `<div class="price-head"><h2>${m.title}</h2></div>${toggle}${nav}`;
+    if (year) return this._yearCard(t, months, yearKey, head);
     if (!report) {
-      return `<div class="card"><div class="price-head"><h2>${m.title}</h2>${picker}</div><p class="muted">${m.loading}</p></div>`;
+      return `<div class="card" data-part="month">${head}<p class="muted">${m.loading}</p></div>`;
     }
     const tiles = [];
     if (report.battery !== null && report.battery !== undefined) {
@@ -6858,22 +6952,14 @@ class PowerPilotPanel extends HTMLElement {
       tiles.push(`<div class="tile month-solar"><span>${m.solar}</span><b>${kr(report.solar_value)}</b><small class="muted">${m.notSaving}</small></div>`);
     }
     const days = Array.isArray(report.days) ? report.days : [];
-    let bars = "";
-    if (days.some((d) => Number(d.total))) {
-      const top = Math.max(0.01, ...days.map((d) => Math.abs(Number(d.total) || 0)));
-      bars = `<div class="month-bars" aria-hidden="true">${days.map((d) => {
-        const v = Number(d.total) || 0;
-        const h = Math.max(v ? 3 : 0, (Math.abs(v) / top) * 100);
-        return `<i class="${v < 0 ? "neg" : ""}" style="height:${h.toFixed(1)}%" title="${d.date}: ${kr(v)}"></i>`;
-      }).join("")}</div>`;
-    }
+    const bars = days.length ? this._monthCalendar(t, report, key, days, kr) : "";
     const first = `${key}-01`;
     const since = report.since && report.since > first
       ? `<p class="muted small">${m.since.replace("{date}", this._dateOf(report.since).toLocaleDateString((this._hass && this._hass.language) || "en", { day: "numeric", month: "long" }))}</p>` : "";
     const empty = !tiles.length || (!Number(report.total) && !report.since);
     return `
       <div class="card" data-part="month">
-        <div class="price-head"><h2>${m.title}</h2>${picker}</div>
+        ${head}
         ${empty ? `<p class="muted">${m.empty}</p>` : `
         <div class="month-total"><b>${kr(report.total)}</b> <span class="muted">${m.saved}</span></div>
         ${bars}
@@ -6882,6 +6968,155 @@ class PowerPilotPanel extends HTMLElement {
         ${this._reportForm(t)}
         <p class="muted small xp">${m.note}</p>
       </div>`;
+  }
+
+  // The month as a calendar (v0.89.0): weeks Monday to Sunday, each day
+  // with its amount, green when it saved, red when it cost more (stronger
+  // the larger the amount); a tap (or a mouse over it) reads the day and
+  // its parts. Days still to come are empty.
+  _monthCalendar(t, report, key, days, kr) {
+    const m = t.month;
+    const [y, mo] = String(key).split("-").map(Number);
+    if (!y || !mo) return "";
+    const vals = days.map((d) => Number(d.total) || 0);
+    const top = Math.max(0.01, ...vals.map((v) => Math.abs(v)));
+    const names = new Map((report.devices || []).map((d) => [d.slug, d]));
+    this._monthDays = { days, kr, names, home: this._monthHome(days) };
+    const sel = this._monthPick(days);
+    const lang = (this._hass && this._hass.language) || "en";
+    // Monday 2026-01-05 and on: the weekday heads in the user's language.
+    const heads = [...Array(7)].map((_, i) => new Date(2026, 0, 5 + i)
+      .toLocaleDateString(lang, { weekday: "short" }).replace(".", ""));
+    const count = new Date(y, mo, 0).getDate();
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;
+    const cells = [];
+    for (let i = 0; i < lead; i += 1) cells.push(`<span class="mc-cell mc-pad"></span>`);
+    for (let day = 1; day <= count; day += 1) {
+      const idx = day - 1;
+      const d = days[idx];
+      if (!d) {
+        cells.push(`<span class="mc-cell mc-future"><span class="mc-day">${day}</span></span>`);
+        continue;
+      }
+      const v = vals[idx];
+      const seen = d.seen !== false;
+      const r = Math.round(v);
+      const tone = !seen || !r ? "" : v < 0 ? " neg" : " pos";
+      const strength = tone ? (0.18 + 0.62 * Math.min(1, Math.abs(v) / top)).toFixed(2) : 0;
+      cells.push(`
+        <button class="mc-cell${tone}${idx === sel ? " sel" : ""}" data-month-day="${idx}" style="--mc-a:${strength}"
+          aria-label="${this._esc(`${this._monthDayName(d.date)}: ${seen ? kr(v) : m.dayNothing}`)}">
+          <span class="mc-day">${day}</span>${d.date === today ? `<i class="mc-today" title="${m.today}"></i>` : ""}
+          <span class="mc-val">${seen ? this._monthAmount(v) : "–"}</span>
+        </button>`);
+    }
+    return `
+      <div class="month-readout" data-month-readout>${this._monthReadout(t, sel)}</div>
+      <div class="month-cal" data-month-bars>
+        ${heads.map((h) => `<span class="mc-head">${this._esc(h)}</span>`).join("")}
+        ${cells.join("")}
+      </div>
+      <p class="muted small month-legend"><span><i class="mb-key"></i>${m.legendSaved}</span><span><i class="mb-key neg"></i>${m.legendLost}</span>${
+        days.some((d) => d.date === today) ? `<span><i class="mb-key today"></i>${m.today}</span>` : ""}</p>
+      <p class="muted small xp">${m.barsNote}</p>`;
+  }
+
+  // The Year view (v0.89.0): each month of the year with its total, green
+  // when it saved, red when it cost more; a tap opens the month. Months
+  // before the counting began or still to come are empty.
+  _yearCard(t, months, yearKey, head) {
+    const m = t.month;
+    const st = this._hass.states[MONTH];
+    const unit = (st && st.attributes.unit_of_measurement) || "";
+    const totals = {};
+    let loading = false;
+    for (const k of months.filter((k) => k.startsWith(yearKey))) {
+      if (st && k === st.attributes.month) {
+        totals[k] = Number(st.state) || 0;
+        continue;
+      }
+      const known = (this._months || {})[k];
+      if (!known || (!known.data && !known.loading && !known.error)) this._loadMonth(k);
+      if (known && known.data) totals[k] = Number(known.data.total) || 0;
+      else if (!known || known.loading) loading = true;
+    }
+    const top = Math.max(0.01, ...Object.values(totals).map((v) => Math.abs(v)));
+    const lang = (this._hass && this._hass.language) || "en";
+    const sum = Object.values(totals).reduce((a, v) => a + v, 0);
+    const cells = [...Array(12)].map((_, i) => {
+      const k = `${yearKey}-${String(i + 1).padStart(2, "0")}`;
+      const name = new Date(Number(yearKey), i, 1).toLocaleDateString(lang, { month: "short" }).replace(".", "");
+      if (!(k in totals)) {
+        return `<span class="mc-cell mc-future mc-month"><span class="mc-day">${this._esc(name)}</span></span>`;
+      }
+      const v = totals[k];
+      const tone = Math.round(v) ? (v < 0 ? " neg" : " pos") : "";
+      const strength = tone ? (0.18 + 0.62 * Math.min(1, Math.abs(v) / top)).toFixed(2) : 0;
+      return `
+        <button class="mc-cell mc-month${tone}" data-month-go="${k}" style="--mc-a:${strength}">
+          <span class="mc-day">${this._esc(name)}</span>
+          <span class="mc-val">${this._monthAmount(v)}</span>
+        </button>`;
+    }).join("");
+    return `
+      <div class="card" data-part="month">
+        ${head}
+        <div class="month-total"><b>${this._num(sum, 0)}${unit ? ` ${unit}` : ""}</b> <span class="muted">${m.savedYear}</span></div>
+        <div class="month-cal year">${cells}</div>
+        ${loading ? `<p class="muted small">${m.loading}</p>` : ""}
+        <p class="muted small month-legend"><span><i class="mb-key"></i>${m.legendSaved}</span><span><i class="mb-key neg"></i>${m.legendLost}</span></p>
+        <p class="muted small xp">${m.yearNote}</p>
+      </div>`;
+  }
+
+  // The day the readout shows when nothing is picked: the last day counted.
+  _monthHome(days) {
+    for (let i = days.length - 1; i >= 0; i -= 1) {
+      if (days[i].seen !== false && Number(days[i].total)) return i;
+    }
+    return Math.max(0, days.length - 1);
+  }
+
+  _monthPick(days) {
+    const idx = days.findIndex((d) => d.date === this._monthDay);
+    return idx >= 0 ? idx : this._monthHome(days);
+  }
+
+  // A bar's amount: whole money, a minus for a loss, nothing for 0.
+  _monthAmount(v) {
+    const r = Math.round(v);
+    if (!r) return "0";
+    return r < 0 ? `−${this._num(-r, 0)}` : this._num(r, 0);
+  }
+
+  _monthDayName(date) {
+    const lang = (this._hass && this._hass.language) || "en";
+    const text = this._dateOf(date).toLocaleDateString(lang, { weekday: "short", day: "numeric", month: "short" });
+    return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  }
+
+  // The readout over the bars: the day, saved or cost more, and its parts.
+  _monthReadout(t, idx) {
+    const got = this._monthDays;
+    const d = got && got.days[idx];
+    if (!d) return "";
+    const m = t.month;
+    const v = Number(d.total) || 0;
+    if (d.seen === false) {
+      return `<b>${this._monthDayName(d.date)}</b> <span class="muted">${m.dayNothing}</span>`;
+    }
+    const parts = [];
+    if (d.battery !== null && d.battery !== undefined) parts.push(`${m.battery} ${got.kr(d.battery)}`);
+    for (const [slug, saving] of Object.entries(d.devices || {})) {
+      const dev = got.names.get(slug);
+      parts.push(`${this._esc(dev ? dev.name : slug)} ${got.kr(saving)}`);
+    }
+    const word = v < 0 ? m.dayLost : m.daySaved;
+    return `<b>${this._monthDayName(d.date)}</b>
+      <span class="mr-sum${v < 0 ? " neg" : ""}">${got.kr(Math.abs(v))} ${word}</span>
+      ${parts.length > 1 || (parts.length && v < 0) ? `<span class="muted mr-parts">${parts.join(" · ")}</span>` : ""}`;
   }
 
   // The Simple view's one line (v0.85.0).
@@ -7408,13 +7643,45 @@ const STYLE = `
   .dot.slf, .dot.sla { width: 10px; }
   .month-total { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 8px; }
   .month-total b { font-size: 2rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .month-bars { display: flex; align-items: flex-end; gap: 2px; height: 48px; margin: 4px 0 10px;
-    border-bottom: 1px solid color-mix(in srgb, var(--evsc-fg) 12%, transparent); }
-  .month-bars i { flex: 1; min-width: 0; background: var(--pp-green); border-radius: 2px 2px 0 0; opacity: 0.85; }
-  .month-bars i.neg { background: var(--evsc-sys-red, #ff453a); opacity: 0.6; }
+  .month-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; min-height: 1.4em; margin: 2px 0 6px; font-size: 0.86rem; }
+  .month-readout .mr-sum { font-weight: 600; color: var(--pp-green); font-variant-numeric: tabular-nums; }
+  .month-readout .mr-sum.neg { color: var(--evsc-sys-red, #ff453a); }
+  .month-readout .mr-parts { flex-basis: 100%; font-size: 0.78rem; }
+  .month-cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 4px 0 6px; }
+  .mc-head { text-align: center; font-size: 0.68rem; color: var(--evsc-fg-mid); text-transform: capitalize; padding-bottom: 2px; }
+  .mc-cell { appearance: none; position: relative; display: flex; flex-direction: column; justify-content: space-between; min-height: 48px;
+    padding: 5px 6px; border: 1px solid color-mix(in srgb, var(--evsc-fg) 10%, transparent); border-radius: 10px;
+    background: color-mix(in srgb, var(--evsc-fg) 4%, transparent); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .mc-cell.pos { background: color-mix(in srgb, var(--pp-green) calc(var(--mc-a) * 100%), transparent); border-color: color-mix(in srgb, var(--pp-green) 45%, transparent); }
+  .mc-cell.neg { background: color-mix(in srgb, var(--evsc-sys-red, #ff453a) calc(var(--mc-a) * 100%), transparent); border-color: color-mix(in srgb, var(--evsc-sys-red, #ff453a) 45%, transparent); }
+  .mc-cell.sel { outline: 2px solid var(--evsc-fg); outline-offset: 1px; }
+  .mc-pad { visibility: hidden; }
+  .mc-future { cursor: default; opacity: 0.45; background: none; border-style: dashed; }
+  .mc-day { font-size: 0.68rem; color: var(--evsc-fg-mid); line-height: 1; }
+  .mc-cell.pos .mc-day, .mc-cell.neg .mc-day { color: inherit; opacity: 0.8; }
+  .mc-val { align-self: flex-end; font-size: 0.95rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; white-space: nowrap; }
+  @media (max-width: 600px) {
+    .month-cal { gap: 3px; }
+    .mc-cell { min-height: 42px; padding: 4px; border-radius: 8px; }
+    .mc-val { font-size: 0.8rem; align-self: center; }
+  }
+  .month-legend { display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; margin: 2px 0 10px; }
+  .month-legend span { display: inline-flex; align-items: center; gap: 6px; }
+  .mb-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--pp-green); }
+  .mb-key.neg { background: var(--evsc-sys-red, #ff453a); }
   .tile.month-solar b { color: #f5a623; }
   .tile small { display: block; margin-top: 2px; font-size: 0.72rem; }
-  .month-select { width: auto; max-width: 60%; }
+  .month-view { margin: 2px 0 8px; gap: 4px; }
+  .month-view button { padding: 5px 14px; font-size: 12px; }
+  .month-nav { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 0 0 8px; }
+  .month-nav b { min-width: 9em; text-align: center; font-weight: 600; }
+  .month-step { appearance: none; display: inline-flex; padding: 4px; border: 0; border-radius: 50%; background: none; color: var(--evsc-fg); cursor: pointer; }
+  .month-step:disabled { opacity: 0.25; cursor: default; }
+  .month-step ha-icon { --mdc-icon-size: 20px; }
+  .month-cal.year { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .mc-cell.mc-month { min-height: 54px; }
+  .mc-today { position: absolute; top: 5px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--evsc-aurora-violet, #a78bfa); box-shadow: 0 0 6px var(--evsc-aurora-violet, #a78bfa); }
+  .mb-key.today { background: var(--evsc-aurora-violet, #a78bfa); border-radius: 50%; width: 8px; height: 8px; }
   .month-simple { display: flex; align-items: center; gap: 10px; }
   .month-simple ha-icon { color: var(--pp-green); }
   .np-temp { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }

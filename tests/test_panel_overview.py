@@ -184,8 +184,16 @@ def test_monthly_report_card_and_simple_line():
     assert 'const MONTH = "sensor.powerpilot_month_saving";' in PANEL
     assert "${this._monthCard(t)}" in PANEL and "${this._simpleMonthCard(t)}" in PANEL
     card = PANEL[PANEL.index("  _monthCard(t) {"):PANEL.index("  // The Simple view's one line (v0.85.0).")]
-    assert "data-month-select" in card and "callService" not in card
+    assert "data-month-step" in card and "data-month-view" in card and "callService" not in card
+    # v0.89.0: the days as a calendar (Month) and the months (Year).
+    assert "data-month-day" in card and "data-month-go" in card and "data-month-select" not in card
+    assert 'viewYear: "Year"' in PANEL and 'viewYear: "År"' in PANEL
+    assert 'legendLost: "cost more than without PowerPilot"' in PANEL
     assert 'type: "powerpilot/month"' in PANEL
+    # A mouse leaving a price chart takes its readout back to now; touch stays.
+    wire = PANEL[PANEL.index("  _wire(devices) {"):PANEL.index("  _selected(cols, unit, fallback) {")]
+    assert 'chart.addEventListener("pointerleave"' in wire and 'ev.pointerType !== "mouse"' in wire
+    assert "home: fallback" in PANEL
     assert 'title: "Monthly report"' in PANEL and 'title: "Månadsrapport"' in PANEL
     assert '"monthly_report"]' in PANEL
 
