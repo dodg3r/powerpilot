@@ -27,6 +27,7 @@ NAMES_SV = {
     "Main fuse": "Huvudsäkring",
     "House picture": "Husbild",
     "Price chart resolution": "Prisgrafens upplösning",
+    "Price chart ceiling": "Prisgrafens tak",
     "Battery mode": "Batteriläge",
     "Battery covers EV charging": "Batteriet täcker elbilsladdning",
     "Debug log to file": "Felsökningslogg till fil",

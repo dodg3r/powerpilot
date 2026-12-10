@@ -198,3 +198,52 @@ def test_solar_learning_card_and_weather():
     assert "${this._weatherCard(t)}" in PANEL
     assert "this._tempLine(t, price, hourCols)" in PANEL
     assert '["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"]' in PANEL
+
+
+def test_price_charts_share_a_fixed_axis():
+    """v0.88.0: every price chart is drawn from 0 to the ceiling, raised in
+    whole steps only by a higher price; Today and Tomorrow share it."""
+    assert 'const CEILING = "number.powerpilot_price_chart_ceiling";' in PANEL
+    scale = PANEL[PANEL.index("  _priceScale(cols, scaleCols = cols) {"):PANEL.index("  _barStyle(scale, price) {")]
+    assert "chartScale(known.concat(prices(scaleCols))" in scale
+    assert '"raised"' in scale and "▲" in scale
+    # No more min-to-max axis.
+    assert "18 + ((v - min) / (max - min)) * 82" not in PANEL
+    # Every chart goes through the one scale; Today and Tomorrow together.
+    assert "this._priceScale(cols, cols.concat(other))" in PANEL
+    assert "this._priceScale(cols, all)" in PANEL
+    assert PANEL.count('style="height:${h}%"') == 0
+    # The Settings card and the redraw list.
+    assert "${this._ceilingCard(t)}" in PANEL
+    assert "RESOLUTION, CEILING, COVERS_EV" in PANEL
+    assert 'ceilingTitle: "Price chart"' in PANEL and 'ceilingTitle: "Prisgraf"' in PANEL
+    cards = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
+             / "powerpilot-cards.js").read_text(encoding="utf-8")
+    assert cards.count("CEILING]") == 3
+
+
+def test_chart_scale_math():
+    """The pure axis, run in node where it is installed."""
+    import json
+    import re
+    import shutil
+    import subprocess
+
+    import pytest
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node not installed")
+    func = re.search(r"const DEFAULT_CEILING[\s\S]*?\n}\n", PANEL).group(0)
+    cases = [([0.5, 2.1], 3), ([0.5, 3.4], 3), ([-0.2, 1], 3), ([0.4, 7.2], 3), ([50, 410], 300), ([], 3)]
+    script = func + f"console.log(JSON.stringify({json.dumps(cases)}.map(([v, c]) => {{" \
+        "const r = chartScale(v, c); return [r.top, r.floor, r.raised, r.lines]; })));"
+    out = json.loads(subprocess.run([node, "-e", script], capture_output=True, text=True, check=True).stdout)
+    assert out == [
+        [3, 0, False, [0, 1, 2, 3]],
+        [4, 0, True, [0, 1, 2, 3, 4]],
+        [3, -0.5, False, [0, 1, 2, 3]],
+        [8, 0, True, [0, 2, 4, 6, 8]],
+        [500, 0, True, [0, 100, 200, 300, 400, 500]],
+        [3, 0, False, [0, 1, 2, 3]],
+    ]
