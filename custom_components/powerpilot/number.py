@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from homeassistant.components.number import NumberEntity, NumberMode
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.entity import EntityCategory
+from homeassistant.helpers.entity import DeviceInfo, EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
@@ -22,10 +22,18 @@ from .const import (
     CONF_BATTERY_RESERVE_SOC,
     CONF_BATTERY_WEAR_COST,
     DOMAIN,
+    MANUFACTURER,
+    VERSION,
 )
 from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_pumps
 from .device import Device
 from .hub import PowerPilotHub
+
+
+# The price charts' ceiling (v0.88.0), in the price sensor's unit.
+PRICE_CEILING_DEFAULT = 3.0
+PRICE_CEILING_MIN = 0.5
+PRICE_CEILING_MAX = 1000.0
 
 
 @dataclass(frozen=True)
@@ -149,7 +157,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[NumberEntity] = []
+    entities: list[NumberEntity] = [PriceCeilingNumber(hub, entry)]
     if hub.planner is not None:
         entities += [PlannerSettingNumber(hub, entry, d) for d in SETTINGS]
     for device in heat_pumps(hub):
@@ -245,3 +253,55 @@ class DeviceNumber(DeviceSettingEntity, NumberEntity):
         if self.native_min_value <= value <= self.native_max_value:
             return value
         return None
+
+
+class PriceCeilingNumber(NumberEntity, RestoreEntity):
+    """The price charts' ceiling (v0.88.0): every price chart on the page
+    and the dashboard cards is drawn from 0 to this price, raised only by a
+    higher price. Only the page reads it; nothing else changes."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_mode = NumberMode.BOX
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_name = "Price chart ceiling"
+    _attr_icon = "mdi:chart-bar"
+    _attr_native_min_value = PRICE_CEILING_MIN
+    _attr_native_max_value = PRICE_CEILING_MAX
+    _attr_native_step = 0.5
+    _key = "price_chart_ceiling"
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        self.hub = hub
+        self._attr_unique_id = f"{entry.entry_id}_{self._key}"
+        self.entity_id = f"number.{DOMAIN}_{self._key}"
+        self._attr_native_value = PRICE_CEILING_DEFAULT
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self.hub.price_unit  # the price's own unit, e.g. SEK/kWh
+
+    async def async_set_native_value(self, value: float) -> None:
+        self._attr_native_value = min(
+            self.native_max_value, max(self.native_min_value, float(value))
+        )
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None:
+            try:
+                value = float(last.state)
+            except (TypeError, ValueError):
+                value = None
+            if value is not None and self.native_min_value <= value <= self.native_max_value:
+                self._attr_native_value = value
+        self.async_write_ha_state()

@@ -132,6 +132,7 @@ const TEXT = {
       minSpread: "Min price spread",
       reserve: "Reserve for own use",
       wearCost: "Wear cost per sold kWh",
+      ceiling: "Ceiling",
     },
     strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
@@ -324,6 +325,9 @@ const TEXT = {
       phoneOff: "Not sent to the phones: turned off for this kind.",
     },
     houseStyleTitle: "House picture",
+    ceilingTitle: "Price chart",
+    ceilingNote: "Every price chart (the Overview, the device tabs and the dashboard cards) is drawn from 0 to this price, so a bar's height means the same every day. A day with a higher price raises the scale in whole steps; the top line then turns orange with an arrow. Today and Tomorrow share one scale.",
+    scaleRaised: "Scale raised to {v}: a price is above the ceiling",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
     houseStyleNote: "The house drawn on the Overview. Neon glass: a glass house on a lit floor with flows of light; 3D house: the same house in daylight colours.",
     devices: "Devices",
@@ -886,6 +890,7 @@ const TEXT = {
       minSpread: "Minsta prisskillnad",
       reserve: "Reserv för egen användning",
       wearCost: "Slitagekostnad per såld kWh",
+      ceiling: "Tak",
     },
     strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
@@ -1078,6 +1083,9 @@ const TEXT = {
       phoneOff: "Inte skickad till mobilen: avstängd för det här slaget.",
     },
     houseStyleTitle: "Husbild",
+    ceilingTitle: "Prisgraf",
+    ceilingNote: "Alla prisgrafer (Översikt, enheternas flikar och dashboard-korten) ritas från 0 till detta pris, så att en stapels höjd betyder samma sak varje dag. En dag med högre pris höjer skalan i hela steg; topplinjen blir då orange med en pil. I dag och I morgon har samma skala.",
+    scaleRaised: "Skalan höjd till {v}: ett pris ligger över taket",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
     houseStyleNote: "Huset som ritas på fliken Översikt. Neonglas: ett glashus på ett upplyst golv med flöden av ljus; 3D-hus: samma hus i dagsljusfärger.",
     devices: "Enheter",
@@ -1655,6 +1663,37 @@ const HOUSE_STYLE = "select.powerpilot_house_style";
 const RESOLUTION = "select.powerpilot_price_resolution";
 // PowerPilot's own selects the page may set (besides each device's).
 const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
+// The price charts' ceiling (v0.88.0): every price chart is drawn from 0 to
+// this price (the price sensor's unit), so a bar's height means the same
+// every day. Only the page reads it.
+const CEILING = "number.powerpilot_price_chart_ceiling";
+const DEFAULT_CEILING = 3;
+
+// The price axis (v0.88.0, pure): 0 to the ceiling; a higher price raises
+// the top in whole steps (1 kr for a ceiling of 1-9.5 kr, 10 for 10-95, 0.1
+// below 1); a negative price adds room below 0 in half steps, only then.
+// ``lines``: the axis lines (whole steps, the top always one of them).
+function chartScale(values, ceiling) {
+  const round = (v) => Math.round(v * 1e6) / 1e6 + 0;  // + 0: no -0
+  const cap = Number.isFinite(ceiling) && ceiling > 0 ? ceiling : DEFAULT_CEILING;
+  const hi = values.length ? Math.max(...values) : 0;
+  const lo = values.length ? Math.min(...values) : 0;
+  const unit = 10 ** Math.floor(Math.log10(cap));
+  const raised = hi > cap + 1e-9;
+  const top = raised ? round(Math.ceil(round(hi / unit)) * unit) : cap;
+  const floor = lo < 0 ? round(-Math.ceil(round(-lo / (unit / 2))) * (unit / 2)) : 0;
+  const span = top - floor;
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100].map((f) => f * unit).find((x) => span / x <= 5) || span;
+  const lines = [];
+  for (let k = Math.ceil(round(floor / step)); round(k * step) < top; k += 1) {
+    const v = round(k * step);
+    // No line crowding the top one.
+    if (top - v >= step * 0.6) lines.push(v);
+  }
+  lines.push(top);
+  const pct = (v) => Math.max(0, Math.min(100, ((v - floor) / span) * 100));
+  return { top, floor, raised, lines, pct, zero: pct(0), ceiling: cap };
+}
 // Simple / Advanced view (v0.66.0): kept per Home Assistant user in the
 // frontend's user data (frontend/set_user_data), with a copy per user in
 // the browser so the first draw is right. Without a choice, administrators
@@ -1862,7 +1901,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
+      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, CEILING, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -3997,6 +4036,8 @@ class PowerPilotPanel extends HTMLElement {
   // a quarter's fill: the plan's action, else purple on the cheapest ones.
   _quarterLine(cols, scale, nowIdx, kindOf = () => "") {
     const y = (v) => (100 - scale.pct(Number(v))).toFixed(2);
+    // Filled to the zero line (v0.88.0), above or below it.
+    const zy = 100 - scale.zero;
     const runs = [];
     let run = [];
     cols.forEach((c, i) => {
@@ -4006,13 +4047,14 @@ class PowerPilotPanel extends HTMLElement {
     if (run.length) runs.push(run);
     const marks = cols.map((c, i) => {
       const kind = this._hasPrice(c.price) ? kindOf(c) : "";
-      return kind ? `<rect class="q-${kind}" x="${i}" y="${y(c.price)}" width="1.02" height="${(100 - Number(y(c.price))).toFixed(2)}"/>` : "";
+      const yv = Number(y(c.price));
+      return kind ? `<rect class="q-${kind}" x="${i}" y="${Math.min(yv, zy).toFixed(2)}" width="1.02" height="${Math.abs(zy - yv).toFixed(2)}"/>` : "";
     }).join("");
     const lines = runs.map((r) => r.map(([i, v], k) => `${k ? "L" : "M"}${i},${v} L${i + 1},${v}`).join(" "));
     const fills = runs.map((r, k) => {
       const first = r[0][0];
       const lastX = r[r.length - 1][0] + 1;
-      return `<path class="fill" d="${lines[k]} L${lastX},100 L${first},100 Z"/>`;
+      return `<path class="fill" d="${lines[k]} L${lastX},${zy.toFixed(2)} L${first},${zy.toFixed(2)} Z"/>`;
     }).join("");
     const strokes = lines.map((d) => `<path class="line" d="${d}" vector-effect="non-scaling-stroke"/>`).join("");
     // The past dimmed like the past bars, the quarter now marked.
@@ -4049,7 +4091,10 @@ class PowerPilotPanel extends HTMLElement {
     const quarters = this._quarterMode(price);
     const cols = quarters ? this._quarterFrame(price, hourCols) : hourCols;
     const unit = (plan && plan.attributes.unit) || (price && price.attributes.unit_of_measurement) || "";
-    const scale = this._priceScale(cols);
+    // Today and Tomorrow on one scale (v0.88.0).
+    const otherHours = this._tomorrowOk && live.cols.length ? this._dayFrame(price, live.cols, !this._priceTomorrow) : [];
+    const other = quarters && otherHours.length ? this._quarterFrame(price, otherHours) : otherHours;
+    const scale = this._priceScale(cols, cols.concat(other));
     const { known, min, max } = scale;
     if (!known.length) {
       return `<div class="card"><h2>${t.price}</h2>${simple ? "" : this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
@@ -4075,7 +4120,7 @@ class PowerPilotPanel extends HTMLElement {
           <div class="np-barbox"></div>
           ${planned ? `<i class="${cls}"></i>` : ""}
           ${this._laneMarks(lanes, c.hour)}`;
-    }) : this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has) => {
+    }) : this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has, style) => {
       const isNow = idx === nowIdx;
       // Every bar shows what the plan wanted; for a past hour the strip under
       // it shows what the battery really did, red-edged when that did not
@@ -4091,7 +4136,7 @@ class PowerPilotPanel extends HTMLElement {
         isNow ? "now" : "",
       ].filter(Boolean).join(" ");
       return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
-          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>
+          <div class="np-barbox"><div class="${cls}" style="${style}"></div></div>
           ${this._laneMarks(lanes, c)}`;
     });
 
@@ -4343,7 +4388,7 @@ class PowerPilotPanel extends HTMLElement {
     const tot = data.totals || {};
     const selIdx = this._selected(cols, unit, Math.max(0, cols.findIndex((c) => this._hasPrice(c.price))));
     const planned = cols.some((c) => c.action || c.actual);
-    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has) => {
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has, style) => {
       const shown = c.action || c.actual;
       const cls = [
         "np-bar",
@@ -4352,7 +4397,7 @@ class PowerPilotPanel extends HTMLElement {
         has ? "" : "unknown",
       ].filter(Boolean).join(" ");
       return `${planned ? `<span class="np-top">${this._outcomeStrip(t, c)}</span>` : ""}
-          <div class="np-barbox"><div class="${cls}" style="height:${h}%"></div></div>`;
+          <div class="np-barbox"><div class="${cls}" style="${style}"></div></div>`;
     });
     const legend = planned
       ? this._actionKeys(cols).map((k) =>
@@ -4617,7 +4662,7 @@ class PowerPilotPanel extends HTMLElement {
       </div>` : "";
     // Simple (v0.66.0): only the view.
     if (this._simple()) return this._viewCard(t);
-    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
+    return `${this._viewCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -4699,6 +4744,17 @@ class PowerPilotPanel extends HTMLElement {
             <button data-select-entity="${HOUSE_STYLE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.houseStyles[o]}</button>`).join("")}
         </div>
         <p class="muted small xp">${t.houseStyleNote}</p>
+      </div>`;
+  }
+
+  // The price charts' ceiling (v0.88.0, PowerPilot's own number).
+  _ceilingCard(t) {
+    if (!this._hass.states[CEILING]) return "";
+    return `
+      <div class="card">
+        <h2>${t.ceilingTitle}</h2>
+        ${this._settingRow(t, { id: CEILING, key: "ceiling", digits: 1 })}
+        <p class="muted small xp">${t.ceilingNote}</p>
       </div>`;
   }
 
@@ -5551,7 +5607,7 @@ class PowerPilotPanel extends HTMLElement {
   // One step up or down, rounded to the step's decimals (0.01 steps add
   // float noise), kept inside min / max. Only PowerPilot's own settings.
   async _stepSetting(entityId, direction) {
-    if (!this._hass || !(SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
+    if (!this._hass || !(entityId === CEILING || SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     const current = Number(st.state);
@@ -6094,6 +6150,8 @@ class PowerPilotPanel extends HTMLElement {
   // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
   _planChart(t, cols, legend, ready = null) {
+    // One scale over every day the plan has (v0.88.0), also when cut.
+    const all = cols;
     // A dashboard card set to today only (v0.53.0): the hours left today.
     if (this._range === "today") {
       const today = this._isoDay(new Date());
@@ -6102,7 +6160,7 @@ class PowerPilotPanel extends HTMLElement {
     if (!cols.length) return "";
     const priceState = this._hass.states[PRICE];
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
-    const scale = this._priceScale(cols);
+    const scale = this._priceScale(cols, all);
     const selIdx = this._selected(cols, unit, 0);
     const step = cols.length > 24 ? 4 : 3;
     const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked" };
@@ -6117,12 +6175,12 @@ class PowerPilotPanel extends HTMLElement {
       }
     }
     const tick = (c) => new Date(c.start).getHours() % step === 0;
-    const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice) => {
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice, style) => {
       const cls = [
         "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
         hasPrice ? "" : "unknown", idx === 0 ? "now" : "",
       ].filter(Boolean).join(" ");
-      return `<div class="${cls}" style="height:${height}%"></div>
+      return `<div class="${cls}" style="${style}"></div>
           ${c.eco ? `<i class="np-eco"${c.ecoColor ? ` style="background:${c.ecoColor}"` : ""}></i>` : ""}
           ${idx === readyIdx ? `<div class="np-ready${readyIdx > cols.length * 0.7 ? " flip" : ""}"
             style="left:calc(${(readyFrac * 100).toFixed(1)}% - ${readyFrac === 0 ? 2.5 : readyFrac === 1 ? -0.5 : 1}px)"
@@ -6139,17 +6197,46 @@ class PowerPilotPanel extends HTMLElement {
   // like and what sits around it.
 
   // The bars' scale: the known prices, their range and a bar's height (%).
-  _priceScale(cols) {
-    const known = cols.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+  // v0.88.0: a fixed axis from 0 to the ceiling (``CEILING``), raised in
+  // whole steps only by a higher price in ``scaleCols`` (the columns shown
+  // and the other day, so Today and Tomorrow share one scale); the raised
+  // top line is orange with an arrow. Before, the axis ran from the day's
+  // lowest to its highest price, so a cheap day looked as tall as a dear one.
+  _priceScale(cols, scaleCols = cols) {
+    const prices = (list) => list.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
+    const known = prices(cols);
     const min = known.length ? Math.min(...known) : 0;
     const max = known.length ? Math.max(...known) : 0;
-    const pct = (v) => (max > min ? 18 + ((v - min) / (max - min)) * 82 : 59);
-    const lines = !known.length ? [] : max > min ? [max, (max + min) / 2, min] : [max];
-    const axis = lines.map((v) => `
-      <div class="np-gridline" style="bottom:${pct(v).toFixed(1)}%">
-        <span class="np-axis">${this._num(v, 2)}</span>
-      </div>`).join("");
-    return { known, min, max, pct, axis };
+    const st = this._hass && this._hass.states[CEILING];
+    const scale = chartScale(known.concat(prices(scaleCols)), st ? Number(st.state) : NaN);
+    const t = this._t ? this._t() : TEXT.en;
+    const digits = (v) => (Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1e6) / 1e5) ? 1 : 2);
+    const axis = !known.length ? "" : scale.lines.map((v) => {
+      const raised = scale.raised && v === scale.top;
+      const cls = ["np-gridline", raised ? "raised" : "", v === 0 && scale.floor < 0 ? "zero" : ""].filter(Boolean).join(" ");
+      const label = this._num(v, digits(v));
+      return `
+      <div class="${cls}" style="bottom:${scale.pct(v).toFixed(1)}%">
+        <span class="np-axis"${raised ? ` title="${t.scaleRaised.replace("{v}", label)}"` : ""}>${raised ? `▲ ${label}` : label}</span>
+      </div>`;
+    }).join("");
+    return { ...scale, known, min, max, axis };
+  }
+
+  // A bar from the zero line to its price (v0.88.0): up for a price above
+  // 0, down for one below; at least a sliver so a price near 0 shows. An
+  // hour without a price fills the column (its hatched placeholder).
+  _barStyle(scale, price) {
+    if (!this._hasPrice(price)) return "height:100%";
+    const v = Number(price);
+    const z = scale.zero;
+    const p = scale.pct(v);
+    if (v >= 0) {
+      const h = Math.max(v > 0 ? 2 : 1, p - z);
+      return `height:${h.toFixed(1)}%${z > 0 ? `;position:relative;bottom:${z.toFixed(1)}%` : ""}`;
+    }
+    const h = Math.max(2, z - p);
+    return `height:${h.toFixed(1)}%;position:relative;bottom:${Math.max(0, z - h).toFixed(1)}%;border-radius:2px 2px 4px 4px`;
   }
 
   // The tapped column (kept over redraws), else ``fallback``; the columns
@@ -6160,16 +6247,18 @@ class PowerPilotPanel extends HTMLElement {
     return idx >= 0 ? idx : fallback;
   }
 
-  // The columns: ``inner(c, idx, height, hasPrice)`` draws what is in a
-  // column, ``tick(c, idx)`` says whether it shows its hour.
+  // The columns: ``inner(c, idx, height, hasPrice, style)`` draws what is
+  // in a column (``style``: the bar's height and place, ``_barStyle``),
+  // ``tick(c, idx)`` says whether it shows its hour.
   _priceBars(t, cols, unit, selIdx, scale, tick, inner) {
     return cols.map((c, idx) => {
       const has = this._hasPrice(c.price);
       const height = has ? Math.round(scale.pct(Number(c.price))) : 100;
+      const style = this._barStyle(scale, c.price);
       return `
         <div class="np-col${idx === selIdx ? " sel" : ""}" data-idx="${idx}"
           title="${c.quarter ? this._clock(new Date(c.start)) : `${this._hourLabel(c.start)}:00`} · ${has ? this._priceText(c.price, unit) : t.priceUnknown}">
-          ${inner(c, idx, height, has)}
+          ${inner(c, idx, height, has, style)}
           <span class="np-tick">${tick(c, idx) ? this._hourLabel(c.start) : ""}</span>
         </div>`;
     }).join("");
@@ -7529,6 +7618,11 @@ const STYLE = `
     border-top: 1px dashed color-mix(in srgb, var(--primary-text-color) 18%, transparent); }
   .np-axis { position: absolute; left: calc(100% + 5px); top: -7px; font-size: 9px; font-weight: 600;
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  /* v0.88.0: the top line when a price raised the scale over the ceiling,
+     and the zero line on a day with negative prices. */
+  .np-gridline.raised { border-top: 1.5px solid var(--evsc-sys-orange, #ff9500); }
+  .np-gridline.raised .np-axis { color: var(--evsc-sys-orange, #ff9500); font-weight: 700; pointer-events: auto; }
+  .np-gridline.zero { border-top: 1px solid color-mix(in srgb, var(--primary-text-color) 40%, transparent); }
   .np-soc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .np-soc polyline { fill: none; stroke: var(--pp-soc); stroke-width: 2; stroke-linejoin: round; }
   .np-readout { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; min-height: 20px;

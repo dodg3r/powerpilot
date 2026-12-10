@@ -3,6 +3,24 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.88.0
+- **Fixed price axis in every price chart** (the Overview, a past day, the
+  heat pump and charge plan charts and the dashboard cards; one drawer,
+  `_priceScale`, pure `chartScale` in `powerpilot-panel.js`): the bars run
+  from 0 to a ceiling, `number.powerpilot_price_chart_ceiling` (Settings →
+  Price chart, default 3, in the price sensor's unit, kept over a restart,
+  only the page reads it). Before, the axis ran from the day's lowest to its
+  highest price, so a cheap day looked as tall as a dear one.
+- A price above the ceiling raises the top in whole steps (1 kr for a
+  ceiling of 1-9.5, 10 for 10-95, 0.1 below 1); the raised top line is
+  orange with an arrow. Today and Tomorrow share one scale (the Overview
+  takes both days, a plan chart all its hours, also when a card shows today
+  only).
+- Axis lines at whole steps (0, 1, 2, 3 kr) instead of the day's max / mid /
+  min. A negative price adds room below 0 in half steps, only on such a day:
+  a solid zero line, bars under it point down and the 15 min line is filled
+  to it (`_barStyle`, `_quarterLine`).
+
 ## v0.87.0
 - **Export / import** (Settings, administrators only; `data_transfer.py`,
   `data_transfer_view.py`): download "Settings only" or "Settings and

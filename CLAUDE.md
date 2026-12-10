@@ -39,7 +39,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `powerpilot/inverter_profiles`, v0.69.0; an EV charger's
   `switch.powerpilot_<slug>_quick_plan`, `switch.py`, v0.79.0 (a button in
   v0.77.0), which only sets the weekly planner's own settings;
-  `switch.powerpilot_solar_learning`, v0.85.0; an import of an export
+  `switch.powerpilot_solar_learning`, v0.85.0; `number.powerpilot_price_chart_ceiling`, v0.88.0; an import of an export
   file, v0.87.0, which sets only these and caps a device mode at Shadow)
   are not device control: the panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
@@ -504,7 +504,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   villa removed, a saved pick of them restores as neon; only the page reads
   it),
   `select.powerpilot_price_resolution` (v0.65.0: the price chart's hour /
-  quarter, only the page reads it), battery mode
+  quarter, only the page reads it), `number.powerpilot_price_chart_ceiling` (v0.88.0,
+  `number.PriceCeilingNumber`, on the main device, only the page reads it), battery mode
   (Read / Shadow), restored over restarts; the
   planner only plans in Shadow but keeps learning house use in Read. The
   battery mode, planner numbers and plan sensor keep their entity ids and
@@ -545,9 +546,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (like the EV Smart Charger dashboard). Texts EN / SV. The page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
   price on the right, tap to read, drag a finger to read (v0.65.3, touch pointers on `.np-chart` in `_wire`), purple glow). One chart drawer for all
-  of them: `_priceScale` (range, bar height, price lines), `_selected` (the
+  of them: `_priceScale` (v0.88.0: a fixed axis 0 to the ceiling
+  `number.powerpilot_price_chart_ceiling`, default 3, raised in whole steps
+  by a higher price in `scaleCols` (Today and Tomorrow share it), orange
+  top line when raised, room below 0 only for negative prices; pure
+  `chartScale`), `_selected` (the
   tapped column), `_priceBars` (the columns; the caller draws a column's
-  inside) and `_priceChart` (readout, chart, legend), used by `_priceCard`
+  inside; v0.88.0: `inner(..., style)`, the bar's `_barStyle`) and
+  `_priceChart` (readout, chart, legend), used by `_priceCard`
   (Overview), `_priceDayCard` (a past day) and `_planChart` (heat pump and
   charge plan, the dashboard cards). The Overview's 15 min view (v0.65.0,
   `_quarterMode`, `_quarterFrame`: each quarter with its hour's column in

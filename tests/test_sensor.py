@@ -558,6 +558,30 @@ async def test_removed_house_picture_restores_as_neon(hass, saved):
     assert hass.states.get("select.powerpilot_house_style").state == "neon"
 
 
+async def test_price_chart_ceiling_number(hass):
+    """v0.88.0: the price charts' ceiling, 3 by default, kept over a
+    restart, only read by the page."""
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    ceiling = hass.states.get("number.powerpilot_price_chart_ceiling")
+    assert float(ceiling.state) == 3.0
+    assert ceiling.attributes["min"] == 0.5 and ceiling.attributes["step"] == 0.5
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_price_chart_ceiling", "value": 4},
+        blocking=True,
+    )
+    assert float(hass.states.get("number.powerpilot_price_chart_ceiling").state) == 4.0
+
+
+async def test_price_chart_ceiling_restored(hass):
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    mock_restore_cache(hass, [State("number.powerpilot_price_chart_ceiling", "5.5")])
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    assert float(hass.states.get("number.powerpilot_price_chart_ceiling").state) == 5.5
+
+
 async def test_finished_hour_goes_into_the_day(hass):
     from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
     from custom_components.powerpilot.house import HouseSnapshot
