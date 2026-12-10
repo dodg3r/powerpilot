@@ -184,10 +184,11 @@ def summarize_days(
             device["kwh"] += entry.get("kwh", 0.0)
             day_total += entry.get("saving", 0.0)
             day_devices[slug] = round(entry.get("saving", 0.0), 2)
-        if records or ledger.days.get(day.isoformat()):
+        seen = bool(records or ledger.days.get(day.isoformat()))
+        if seen:
             first_seen = first_seen or day
         per_day.append({
-            "date": day.isoformat(), "total": round(day_total, 2),
+            "date": day.isoformat(), "total": round(day_total, 2), "seen": seen,
             "battery": round(day_battery, 2) if records else None,
             "devices": day_devices, "records": records,
         })
@@ -234,11 +235,23 @@ def month_summary(
         "battery": got["battery"],
         "devices": got["devices"],
         "solar_value": got["solar_value"],
-        "days": [{"date": d["date"], "total": d["total"]} for d in got["per_day"]],
+        # Per day (v0.89.0: with its parts and whether anything was counted,
+        # for the bars' readout).
+        "days": [_day_entry(d, has_battery) for d in got["per_day"]],
         "since": got["since"],
         "ledger_since": ledger.first_day,
         # The whole month is over.
         "complete": bool(month_days(key)) and today is not None and month_days(key)[-1] < today,
+    }
+
+
+def _day_entry(day: dict, has_battery: bool) -> dict:
+    """One day of the month report: its total, the battery's part (None
+    without a battery or an hour logged) and each device's saving."""
+    return {
+        "date": day["date"], "total": day["total"], "seen": day["seen"],
+        "battery": day["battery"] if has_battery else None,
+        "devices": dict(day["devices"]),
     }
 
 

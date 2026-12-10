@@ -58,7 +58,14 @@ def test_summary_adds_the_battery_devices_and_solar():
     assert out["solar_value"] == 2.0 * 2.0 + 1.0 * 1.0
     assert out["since"] == "2026-11-03"
     assert out["complete"]
-    assert out["days"][2] == {"date": "2026-11-03", "total": 4.0 + 40.0 + 1.5}
+    assert out["days"][2] == {
+        "date": "2026-11-03", "total": 4.0 + 40.0 + 1.5, "seen": True,
+        "battery": 4.0, "devices": {"garage": 40.0, "pump": 1.5},
+    }
+    # A day with only Shadow counted is seen, its saving 0.
+    assert out["days"][3]["seen"] and out["days"][3]["devices"] == {"pump": 0.0}
+    assert out["days"][0] == {"date": "2026-11-01", "total": 0.0, "seen": False,
+                              "battery": None, "devices": {}}
 
 
 def test_no_battery_no_solar():
@@ -67,6 +74,7 @@ def test_no_battery_no_solar():
     assert out["battery"] is None and out["solar_value"] is None
     assert out["total"] == 0.0 and out["since"] is None and not out["complete"]
     assert len(out["days"]) == 20
+    assert all(d["battery"] is None and not d["seen"] for d in out["days"])
 
 
 def test_ledger_round_trip_and_wipe():

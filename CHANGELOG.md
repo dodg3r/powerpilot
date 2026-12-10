@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.89.0
+- **Monthly report as a revenue calendar** (`_monthCard`,
+  `_monthCalendar`, `_yearCard` in `powerpilot-panel.js`), in place of the
+  thin daily bars: Month shows the weeks Monday to Sunday, each day with
+  its amount, green when it saved and red when it cost more, the colour
+  stronger the larger the amount; days still to come are empty and today
+  carries a dot. A tap (or a mouse over a day) reads the day above the
+  calendar: the date, saved or cost more, and its parts (home battery, each
+  device). Year shows each month's total (the months PowerPilot keeps); a
+  tap opens that month. Arrows step through the months (or years) in place
+  of the dropdown.
+- The report's days carry their parts (`month_report._day_entry`: `seen`,
+  `battery`, `devices`), in `sensor.powerpilot_month_saving`'s `days` and
+  the `powerpilot/month` websocket.
+- The info text explains a red day: the home battery is counted hour by
+  hour, so a day it mostly fills up for the next day can cost more, and the
+  saving shows on the day the energy is used.
+- **Price chart readout:** a mouse leaving a price chart takes the readout
+  back to the hour (or quarter) now; on touch it stays where the finger was
+  lifted, as before (`_wire`, `_selected` keeps the fallback as `home`).
+
 ## v0.88.0
 - **Fixed price axis in every price chart** (the Overview, a past day, the
   heat pump and charge plan charts and the dashboard cards; one drawer,
