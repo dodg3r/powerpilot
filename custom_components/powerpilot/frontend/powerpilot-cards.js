@@ -43,6 +43,8 @@ const PLAN = "sensor.powerpilot_battery_plan";
 const RESOLUTION = "select.powerpilot_price_resolution";
 // The price charts' ceiling (v0.88.0): a change redraws the chart cards.
 const CEILING = "number.powerpilot_price_chart_ceiling";
+// The price charts' green line (v0.90.0): a change redraws the chart cards.
+const GREEN_LINE = "number.powerpilot_price_chart_green_line";
 const HOUSE_STYLES = ["neon", "iso"];
 
 const CARD_TEXT = {
@@ -306,7 +308,7 @@ class PowerPilotHeatPumpCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-heat-pump-card"; }
   static get deviceType() { return "heat_pump"; }
   _cardBody(t, device) { return this._scheduleCard(t, device); }
-  _cardLiveIds(d) { return [this._scheduleId(d), this._statusId(d), PRICE, CEILING]; }
+  _cardLiveIds(d) { return [this._scheduleId(d), this._statusId(d), PRICE, CEILING, GREEN_LINE]; }
 }
 
 class PowerPilotChargePlanCard extends PowerPilotCardBase {
@@ -314,7 +316,7 @@ class PowerPilotChargePlanCard extends PowerPilotCardBase {
   static get deviceType() { return "ev_charger"; }
   // chart_only (v0.80.0): the chart alone, like the price card.
   _cardBody(t, device) { return this._evPlanCard(t, device, this._config.chart_only === true); }
-  _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE, CEILING]; }
+  _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE, CEILING, GREEN_LINE]; }
 }
 
 class PowerPilotEnergyCard extends PowerPilotCardBase {
@@ -355,7 +357,7 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
     return this._priceCard(t, this._hass.states[PRICE], plan);
   }
 
-  _cardLiveIds() { return [PRICE, PLAN, RESOLUTION, CEILING]; }
+  _cardLiveIds() { return [PRICE, PLAN, RESOLUTION, CEILING, GREEN_LINE]; }
 
   _render() {
     super._render();
