@@ -3,6 +3,19 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.90.0
+- **Green line in the price charts** (`number.powerpilot_price_chart_green_line`,
+  `number.PriceLineNumber`, on the main device; Settings → Price chart,
+  "Green line at", step 0.25, 0 = no line, the default): a clear green line
+  across every price chart (the Overview, a past day, the heat pump and
+  charge plan charts and the dashboard cards) at this price, so everyone at
+  home sees at a glance whether the price is under it. Drawn over the bars
+  with its price on the right in green (`_priceScale`, `_greenLine`,
+  `.np-gridline.green`); the grey whole-kr line at the same price is left
+  out; a line above the ceiling lifts the scale's top to it. Only the page
+  reads it; the dashboard cards redraw on a change. Included in export /
+  import like the other settings.
+
 ## v0.89.0
 - **Monthly report as a revenue calendar** (`_monthCard`,
   `_monthCalendar`, `_yearCard` in `powerpilot-panel.js`), in place of the

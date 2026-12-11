@@ -28,6 +28,7 @@ NAMES_SV = {
     "House picture": "Husbild",
     "Price chart resolution": "Prisgrafens upplösning",
     "Price chart ceiling": "Prisgrafens tak",
+    "Price chart green line": "Prisgrafens gröna linje",
     "Battery mode": "Batteriläge",
     "Battery covers EV charging": "Batteriet täcker elbilsladdning",
     "Debug log to file": "Felsökningslogg till fil",

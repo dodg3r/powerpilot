@@ -223,11 +223,11 @@ def test_price_charts_share_a_fixed_axis():
     assert PANEL.count('style="height:${h}%"') == 0
     # The Settings card and the redraw list.
     assert "${this._ceilingCard(t)}" in PANEL
-    assert "RESOLUTION, CEILING, COVERS_EV" in PANEL
+    assert "RESOLUTION, CEILING, GREEN_LINE, COVERS_EV" in PANEL
     assert 'ceilingTitle: "Price chart"' in PANEL and 'ceilingTitle: "Prisgraf"' in PANEL
     cards = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
              / "powerpilot-cards.js").read_text(encoding="utf-8")
-    assert cards.count("CEILING]") == 3
+    assert cards.count("CEILING, GREEN_LINE]") == 3
 
 
 def test_chart_scale_math():
@@ -255,3 +255,22 @@ def test_chart_scale_math():
         [500, 0, True, [0, 100, 200, 300, 400, 500]],
         [3, 0, False, [0, 1, 2, 3]],
     ]
+
+
+def test_price_charts_green_line():
+    """v0.90.0: a green line at the user's price across every price chart
+    (0 = none), drawn over the bars; a line above the ceiling lifts it."""
+    assert 'const GREEN_LINE = "number.powerpilot_price_chart_green_line";' in PANEL
+    scale = PANEL[PANEL.index("  _priceScale(cols, scaleCols = cols) {"):PANEL.index("  _barStyle(scale, price) {")]
+    assert "const green = this._greenLine();" in scale
+    assert "Math.max(base, green)" in scale
+    assert 'class="np-gridline green"' in scale
+    # The grey whole-kr line under the green one is left out.
+    assert "!near(v)" in scale
+    assert ".np-gridline.green {" in PANEL
+    # Settings → Price chart, the stepper may step it, "Off" at 0.
+    card = PANEL[PANEL.index("  _ceilingCard(t) {"):PANEL.index("  _debugCard(t) {")]
+    assert 'id: GREEN_LINE, key: "greenLine"' in card and "offAtZero: true" in card
+    assert "entityId === GREEN_LINE" in PANEL
+    assert 'greenLine: "Green line at"' in PANEL and 'greenLine: "Grön linje vid"' in PANEL
+    assert 'greenLineOff: "Off"' in PANEL and 'greenLineOff: "Av"' in PANEL

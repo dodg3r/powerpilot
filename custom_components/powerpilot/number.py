@@ -34,6 +34,10 @@ from .hub import PowerPilotHub
 PRICE_CEILING_DEFAULT = 3.0
 PRICE_CEILING_MIN = 0.5
 PRICE_CEILING_MAX = 1000.0
+# v0.90.0: a green line across every price chart at this price (0 = none).
+PRICE_LINE_DEFAULT = 0.0
+PRICE_LINE_MIN = 0.0
+PRICE_LINE_MAX = 1000.0
 
 
 @dataclass(frozen=True)
@@ -157,7 +161,7 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[NumberEntity] = [PriceCeilingNumber(hub, entry)]
+    entities: list[NumberEntity] = [PriceCeilingNumber(hub, entry), PriceLineNumber(hub, entry)]
     if hub.planner is not None:
         entities += [PlannerSettingNumber(hub, entry, d) for d in SETTINGS]
     for device in heat_pumps(hub):
@@ -270,12 +274,13 @@ class PriceCeilingNumber(NumberEntity, RestoreEntity):
     _attr_native_max_value = PRICE_CEILING_MAX
     _attr_native_step = 0.5
     _key = "price_chart_ceiling"
+    _default = PRICE_CEILING_DEFAULT
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
         self.hub = hub
         self._attr_unique_id = f"{entry.entry_id}_{self._key}"
         self.entity_id = f"number.{DOMAIN}_{self._key}"
-        self._attr_native_value = PRICE_CEILING_DEFAULT
+        self._attr_native_value = self._default
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
@@ -305,3 +310,17 @@ class PriceCeilingNumber(NumberEntity, RestoreEntity):
             if value is not None and self.native_min_value <= value <= self.native_max_value:
                 self._attr_native_value = value
         self.async_write_ha_state()
+
+
+class PriceLineNumber(PriceCeilingNumber):
+    """A green line across every price chart at this price (v0.90.0), so the
+    family sees at a glance whether the electricity is under it. 0 = no
+    line. Only the page reads it; nothing else changes."""
+
+    _attr_name = "Price chart green line"
+    _attr_icon = "mdi:minus"
+    _attr_native_min_value = PRICE_LINE_MIN
+    _attr_native_max_value = PRICE_LINE_MAX
+    _attr_native_step = 0.25
+    _key = "price_chart_green_line"
+    _default = PRICE_LINE_DEFAULT

@@ -133,6 +133,7 @@ const TEXT = {
       reserve: "Reserve for own use",
       wearCost: "Wear cost per sold kWh",
       ceiling: "Ceiling",
+      greenLine: "Green line at",
     },
     strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
@@ -328,6 +329,8 @@ const TEXT = {
     ceilingTitle: "Price chart",
     ceilingNote: "Every price chart (the Overview, the device tabs and the dashboard cards) is drawn from 0 to this price, so a bar's height means the same every day. A day with a higher price raises the scale in whole steps; the top line then turns orange with an arrow. Today and Tomorrow share one scale.",
     scaleRaised: "Scale raised to {v}: a price is above the ceiling",
+    greenLineNote: "Green line: a clear green line across every price chart at this price, so everyone at home sees at a glance whether the price is under it. 0 = no line.",
+    greenLineOff: "Off",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
     houseStyleNote: "The house drawn on the Overview. Neon glass: a glass house on a lit floor with flows of light; 3D house: the same house in daylight colours.",
     devices: "Devices",
@@ -904,6 +907,7 @@ const TEXT = {
       reserve: "Reserv för egen användning",
       wearCost: "Slitagekostnad per såld kWh",
       ceiling: "Tak",
+      greenLine: "Grön linje vid",
     },
     strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
@@ -1099,6 +1103,8 @@ const TEXT = {
     ceilingTitle: "Prisgraf",
     ceilingNote: "Alla prisgrafer (Översikt, enheternas flikar och dashboard-korten) ritas från 0 till detta pris, så att en stapels höjd betyder samma sak varje dag. En dag med högre pris höjer skalan i hela steg; topplinjen blir då orange med en pil. I dag och I morgon har samma skala.",
     scaleRaised: "Skalan höjd till {v}: ett pris ligger över taket",
+    greenLineNote: "Grön linje: ett tydligt grönt streck i alla prisgrafer vid detta pris, så att alla hemma direkt ser om priset ligger under. 0 = inget streck.",
+    greenLineOff: "Av",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
     houseStyleNote: "Huset som ritas på fliken Översikt. Neonglas: ett glashus på ett upplyst golv med flöden av ljus; 3D-hus: samma hus i dagsljusfärger.",
     devices: "Enheter",
@@ -1694,6 +1700,9 @@ const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
 // every day. Only the page reads it.
 const CEILING = "number.powerpilot_price_chart_ceiling";
 const DEFAULT_CEILING = 3;
+// A green line across every price chart at this price (v0.90.0; 0 = none),
+// so the family sees at a glance whether the price is under it.
+const GREEN_LINE = "number.powerpilot_price_chart_green_line";
 
 // The price axis (v0.88.0, pure): 0 to the ceiling; a higher price raises
 // the top in whole steps (1 kr for a ceiling of 1-9.5 kr, 10 for 10-95, 0.1
@@ -1927,7 +1936,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, CEILING, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
+      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, CEILING, GREEN_LINE, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
@@ -4829,6 +4838,8 @@ class PowerPilotPanel extends HTMLElement {
         <h2>${t.ceilingTitle}</h2>
         ${this._settingRow(t, { id: CEILING, key: "ceiling", digits: 1 })}
         <p class="muted small xp">${t.ceilingNote}</p>
+        ${this._settingRow(t, { id: GREEN_LINE, key: "greenLine", digits: 2, offAtZero: true })}
+        ${this._hass.states[GREEN_LINE] ? `<p class="muted small xp">${t.greenLineNote}</p>` : ""}
       </div>`;
   }
 
@@ -5665,8 +5676,9 @@ class PowerPilotPanel extends HTMLElement {
   _settingRow(t, def) {
     const st = this._hass.states[def.id];
     if (!st) return "";
-    const value = this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
-    const unit = st.attributes.unit_of_measurement || "";
+    const off = def.offAtZero && Number(st.state) === 0;
+    const value = off ? t.greenLineOff : this._hasPrice(st.state) ? this._num(Number(st.state), def.digits) : "–";
+    const unit = off ? "" : st.attributes.unit_of_measurement || "";
     return `
       <div class="setting">
         <span class="setting-name">${t.setting[def.key]}</span>
@@ -5681,7 +5693,7 @@ class PowerPilotPanel extends HTMLElement {
   // One step up or down, rounded to the step's decimals (0.01 steps add
   // float noise), kept inside min / max. Only PowerPilot's own settings.
   async _stepSetting(entityId, direction) {
-    if (!this._hass || !(entityId === CEILING || SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
+    if (!this._hass || !(entityId === CEILING || entityId === GREEN_LINE || SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     const current = Number(st.state);
@@ -6282,10 +6294,19 @@ class PowerPilotPanel extends HTMLElement {
     const min = known.length ? Math.min(...known) : 0;
     const max = known.length ? Math.max(...known) : 0;
     const st = this._hass && this._hass.states[CEILING];
-    const scale = chartScale(known.concat(prices(scaleCols)), st ? Number(st.state) : NaN);
+    const green = this._greenLine();
+    // v0.90.0: the green line always fits: a line above the ceiling lifts it.
+    const cap = st ? Number(st.state) : NaN;
+    const base = Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_CEILING;
+    const scale = chartScale(known.concat(prices(scaleCols)), Math.max(base, green));
     const t = this._t ? this._t() : TEXT.en;
     const digits = (v) => (Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1e6) / 1e5) ? 1 : 2);
-    const axis = !known.length ? "" : scale.lines.map((v) => {
+    const near = (v) => green > 0 && Math.abs(v - green) < 1e-6;
+    const greenLine = !known.length || !(green > 0) ? "" : `
+      <div class="np-gridline green" style="bottom:${scale.pct(green).toFixed(1)}%">
+        <span class="np-axis">${this._num(green, digits(green))}</span>
+      </div>`;
+    const axis = !known.length ? "" : scale.lines.filter((v) => !near(v) || (scale.raised && v === scale.top)).map((v) => {
       const raised = scale.raised && v === scale.top;
       const cls = ["np-gridline", raised ? "raised" : "", v === 0 && scale.floor < 0 ? "zero" : ""].filter(Boolean).join(" ");
       const label = this._num(v, digits(v));
@@ -6293,8 +6314,15 @@ class PowerPilotPanel extends HTMLElement {
       <div class="${cls}" style="bottom:${scale.pct(v).toFixed(1)}%">
         <span class="np-axis"${raised ? ` title="${t.scaleRaised.replace("{v}", label)}"` : ""}>${raised ? `▲ ${label}` : label}</span>
       </div>`;
-    }).join("");
-    return { ...scale, known, min, max, axis };
+    }).join("") + greenLine;
+    return { ...scale, known, min, max, axis, green };
+  }
+
+  // The green line's price (v0.90.0), 0 when none is set.
+  _greenLine() {
+    const st = this._hass && this._hass.states[GREEN_LINE];
+    const v = st ? Number(st.state) : 0;
+    return Number.isFinite(v) && v > 0 ? v : 0;
   }
 
   // A bar from the zero line to its price (v0.88.0): up for a price above
@@ -7889,6 +7917,10 @@ const STYLE = `
      and the zero line on a day with negative prices. */
   .np-gridline.raised { border-top: 1.5px solid var(--evsc-sys-orange, #ff9500); }
   .np-gridline.raised .np-axis { color: var(--evsc-sys-orange, #ff9500); font-weight: 700; pointer-events: auto; }
+  /* v0.90.0: the user's green line, over the bars. */
+  .np-gridline.green { border-top: 2.5px solid var(--evsc-sys-green, #34c759); z-index: 2;
+    box-shadow: 0 0 6px color-mix(in srgb, var(--evsc-sys-green, #34c759) 60%, transparent); }
+  .np-gridline.green .np-axis { color: var(--evsc-sys-green, #34c759); font-weight: 800; font-size: 10px; }
   .np-gridline.zero { border-top: 1px solid color-mix(in srgb, var(--primary-text-color) 40%, transparent); }
   .np-soc { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
   .np-soc polyline { fill: none; stroke: var(--pp-soc); stroke-width: 2; stroke-linejoin: round; }

@@ -582,6 +582,30 @@ async def test_price_chart_ceiling_restored(hass):
     assert float(hass.states.get("number.powerpilot_price_chart_ceiling").state) == 5.5
 
 
+async def test_price_chart_green_line_number(hass):
+    """v0.90.0: the price charts' green line, 0 (none) by default, kept
+    over a restart, only read by the page."""
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    mock_restore_cache(hass, [State("number.powerpilot_price_chart_green_line", "1.75")])
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    line = hass.states.get("number.powerpilot_price_chart_green_line")
+    assert float(line.state) == 1.75
+    assert line.attributes["min"] == 0 and line.attributes["step"] == 0.25
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_price_chart_green_line", "value": 2},
+        blocking=True,
+    )
+    assert float(hass.states.get("number.powerpilot_price_chart_green_line").state) == 2.0
+
+
+async def test_price_chart_green_line_default(hass):
+    await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: None})
+    assert float(hass.states.get("number.powerpilot_price_chart_green_line").state) == 0.0
+
+
 async def test_finished_hour_goes_into_the_day(hass):
     from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
     from custom_components.powerpilot.house import HouseSnapshot
