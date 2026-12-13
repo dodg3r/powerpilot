@@ -274,3 +274,28 @@ def test_price_charts_green_line():
     assert "entityId === GREEN_LINE" in PANEL
     assert 'greenLine: "Green line at"' in PANEL and 'greenLine: "Grön linje vid"' in PANEL
     assert 'greenLineOff: "Off"' in PANEL and 'greenLineOff: "Av"' in PANEL
+
+
+def test_no_redraw_while_a_finger_drags_a_price_chart():
+    """v0.90.1: a redraw replaced the chart under the finger after HOLD_MS
+    (3 s) and the drag stopped; now redraws wait while a finger drags."""
+    assert "const DRAG_HOLD_MS = 60000;" in PANEL
+    held = PANEL[PANEL.index("  _held() {"):PANEL.index("  // The listeners of what was just drawn")]
+    assert "now - this._drag < DRAG_HOLD_MS" in held and "now - this._pointer < HOLD_MS" in held
+    # Both the full redraw and the live patch ask the same question.
+    assert PANEL.count("if (this._held())") == 2
+    wire = PANEL[PANEL.index("    // v0.65.3: drag a finger along the chart"):PANEL.index("      // v0.89.0: a mouse leaving the chart")]
+    assert "this._drag = Date.now();" in wire and "this._drag = 0;" in wire
+    # A finger lifted anywhere (or the drag cancelled) lets the page catch up.
+    release = PANEL[PANEL.index("    this._release = () => {"):PANEL.index("    // v0.19.1: an open dropdown")]
+    assert "this._drag = 0;" in release and "this._catchUp();" in release
+
+
+def test_eco_line_always_in_the_price_readout():
+    """v0.90.1: a heat pump's Eco line stays in every readout, grey without Eco."""
+    lanes = PANEL[PANEL.index("  _chartLanes(t, cols) {"):PANEL.index("  // A column's lane marks")]
+    assert 'l.kind === "eco" || l.hours.get(at(c)) > 0' in lanes and "off: !(" in lanes
+    readout = PANEL[PANEL.index("  _readout(t, col, unit) {"):PANEL.index("  // Why there are no prices")]
+    assert 'class="dev-mark off"' in readout and "col.ecoShown" in readout
+    assert "c.ecoShown = true" in PANEL
+    assert ".dev-mark.off {" in PANEL

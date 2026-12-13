@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.90.1
+- **Dragging along a price chart no longer stops after a few seconds**
+  (the page and the dashboard cards): a redraw was held only 3 s
+  (`HOLD_MS`) after a finger went down, so Home Assistant's next state
+  update replaced the chart under the finger and the drag stopped until the
+  finger was lifted. Now no redraw happens while a finger drags along a
+  chart (`_drag`, `DRAG_HOLD_MS` 60 s as a safety limit, `_held`); the page
+  catches up on release.
+- **Heat pump Eco always in the price readout:** a chart with a heat pump's
+  Eco hours keeps its Eco line in every column's readout, with a grey dot
+  where the hour has no Eco and the heat pump's colour where it has
+  (`_chartLanes` `off`, `.dev-mark.off`; the heat pump chart: `ecoShown`),
+  so the readout no longer jumps while you drag.
+
 ## v0.90.0
 - **Green line in the price charts** (`number.powerpilot_price_chart_green_line`,
   `number.PriceLineNumber`, on the main device; Settings → Price chart,
