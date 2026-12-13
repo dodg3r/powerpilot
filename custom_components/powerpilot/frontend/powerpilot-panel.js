@@ -73,6 +73,10 @@ const LIVE_MS = 5000;
 const LIVE_STALE_MS = 15000;
 // Longest a render is held for a pressed pointer (ms).
 const HOLD_MS = 3000;
+// Longest a render is held while a finger drags along a price chart (ms,
+// v0.90.1): a redraw would replace the chart under the finger and the drag
+// would stop until the finger was lifted and put down again.
+const DRAG_HOLD_MS = 60000;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
 const SELECT_HOLD_MS = 30000;
 // History per day (v0.24.0): how far back the arrows go (the day log keeps
@@ -1884,6 +1888,7 @@ class PowerPilotPanel extends HTMLElement {
     // button and the click would be lost (tabs needing two taps): hold
     // renders while a pointer is down, catch up on release.
     this._pointer = 0;
+    this._drag = 0;
     this._pending = false;
     this.shadowRoot.addEventListener("pointerdown", () => { this._pointer = Date.now(); }, true);
     this._catchUp = () => {
@@ -1893,8 +1898,9 @@ class PowerPilotPanel extends HTMLElement {
       setTimeout(() => { if (this._hass) this.hass = this._hass; }, 0);
     };
     this._release = () => {
-      if (!this._pointer) return;
+      if (!this._pointer && !this._drag) return;
       this._pointer = 0;
+      this._drag = 0;
       this._catchUp();
     };
     // v0.19.1: an open dropdown closed by itself, because a state change
@@ -2038,8 +2044,7 @@ class PowerPilotPanel extends HTMLElement {
     if (!this._hass || !this.shadowRoot) return;
     const cards = this.shadowRoot.querySelectorAll("[data-live-card]");
     if (!cards.length) return;
-    if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
-      || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) return;
+    if (this._held()) return;
     const t = this._t();
     const devices = this._devices();
     for (const card of cards) {
@@ -2112,8 +2117,7 @@ class PowerPilotPanel extends HTMLElement {
       this._pending = true;
       return;
     }
-    if ((this._pointer && Date.now() - this._pointer < HOLD_MS)
-      || (this._select && Date.now() - this._select < SELECT_HOLD_MS)) {
+    if (this._held()) {
       this._pending = true;
       return;
     }
@@ -2251,9 +2255,13 @@ class PowerPilotPanel extends HTMLElement {
         .map((c) => [at(c), Number(c.ev)]));
       lanes.push({ slug: "", name: t.evCharging, color: "#58a6ff", kind: "ev", hours, plain: true });
     }
+    // v0.90.1: a heat pump's Eco line stays in every column's readout, a
+    // grey dot where the hour has no Eco, so the readout does not jump
+    // while a finger drags along the chart.
     cols.forEach((c) => {
-      c.devs = lanes.filter((l) => l.hours.get(at(c)) > 0)
-        .map((l) => ({ name: l.name, color: l.color, kind: l.kind, kwh: l.hours.get(at(c)), plain: l.plain }));
+      c.devs = lanes.filter((l) => l.kind === "eco" || l.hours.get(at(c)) > 0)
+        .map((l) => ({ name: l.name, color: l.color, kind: l.kind, kwh: l.hours.get(at(c)), plain: l.plain,
+          off: !(l.hours.get(at(c)) > 0) }));
     });
     return lanes;
   }
@@ -2708,6 +2716,15 @@ class PowerPilotPanel extends HTMLElement {
     this._wire(devices);
   }
 
+  // Whether a redraw waits: a pressed pointer (HOLD_MS), a finger dragging
+  // along a price chart (DRAG_HOLD_MS, v0.90.1) or an open dropdown.
+  _held() {
+    const now = Date.now();
+    return (this._pointer && now - this._pointer < HOLD_MS)
+      || (this._drag && now - this._drag < DRAG_HOLD_MS)
+      || (this._select && now - this._select < SELECT_HOLD_MS);
+  }
+
   // The listeners of what was just drawn (v0.53.0: shared with the
   // dashboard cards, which draw single cards with the same methods).
   _wire(devices) {
@@ -2743,10 +2760,17 @@ class PowerPilotPanel extends HTMLElement {
         const node = at(ev.clientX);
         if (node) readCol(node);
       };
-      const stop = (ev) => { if (active === ev.pointerId) active = null; };
+      const stop = (ev) => {
+        if (active !== ev.pointerId) return;
+        active = null;
+        this._drag = 0;
+      };
+      // v0.90.1: no redraw while the finger is on the chart (it would
+      // replace the chart under the finger); the page catches up on release.
       chart.addEventListener("pointerdown", (ev) => {
         if (ev.pointerType === "mouse") return;
         active = ev.pointerId;
+        this._drag = Date.now();
         follow(ev);
       });
       chart.addEventListener("pointermove", follow);
@@ -3921,6 +3945,10 @@ class PowerPilotPanel extends HTMLElement {
       // Each device's mark this hour, with its colour (v0.50.0).
       col.devs.forEach((m) => {
         const name = this._esc(m.name);
+        if (m.off) {
+          parts.push(`<span class="dev-mark off"><i></i>${t.laneEco.replace("{name}", name)}</span>`);
+          return;
+        }
         const text = m.plain ? `${t.evHour} ${this._num(Number(m.kwh), 1)} kWh`
           : m.kind === "eco" ? this._eco(t.laneEco.replace("{name}", name))
             : t.laneEvHour.replace("{name}", name).replace("{kwh}", this._num(Number(m.kwh), 1));
@@ -3928,8 +3956,14 @@ class PowerPilotPanel extends HTMLElement {
       });
     } else {
       if (!col.past && Number(col.ev) > 0) parts.push(`<span class="muted">${t.evHour} ${this._num(Number(col.ev), 1)} kWh</span>`);
-      // A heat pump goes to Eco this hour (v0.35.0).
-      if (!col.past && col.eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
+      // A heat pump goes to Eco this hour (v0.35.0). v0.90.1: on a chart
+      // with Eco hours the line is always there, a grey dot without Eco.
+      const eco = !col.past && col.eco;
+      if (col.ecoShown) {
+        parts.push(eco
+          ? `<span class="dev-mark"><i style="background:${col.ecoColor || "#2fbf71"}"></i><span class="eco-text">${t.ecoHour}</span></span>`
+          : `<span class="dev-mark off"><i></i>${t.ecoHour}</span>`);
+      } else if (eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
     }
     parts.push(`<span class="hint xp">${t.tapHint}</span>`);
     return parts.join("");
@@ -6220,6 +6254,7 @@ class PowerPilotPanel extends HTMLElement {
       };
     });
     const has = (k) => cols.some((c) => c.kind === k);
+    if (cols.some((c) => c.eco)) cols.forEach((c) => { c.ecoShown = true; });
     const legend = [
       usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
@@ -7985,6 +8020,8 @@ const STYLE = `
   .np-lanes i.none { background: none; }
   .dot.lane { height: 3px; width: 14px; vertical-align: 2px; }
   .dev-mark i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; }
+  .dev-mark.off { color: var(--evsc-fg-low); }
+  .dev-mark.off i { background: var(--evsc-fg-low); opacity: 0.5; }
   .cdot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-background-color, #000) 60%, transparent); }
   .cdot.none { background: none; box-shadow: none; }

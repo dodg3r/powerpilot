@@ -550,7 +550,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `switch.turn_off` on PowerPilot's own settings
   (like the EV Smart Charger dashboard). Texts EN / SV. The page uses EV Smart Charger's design (`STYLE`: its tokens on `.shell`, `.shell.dark` from `hass.themes.darkMode`; HA colour variables mapped to them) and `_heroCard` (level ring) for chargers, cars and the battery. The price chart follows the EV Smart
   Charger price chart design (readout, dashed max / mid / min lines with the
-  price on the right, tap to read, drag a finger to read (v0.65.3, touch pointers on `.np-chart` in `_wire`), purple glow). One chart drawer for all
+  price on the right, tap to read, drag a finger to read (v0.65.3, touch pointers on `.np-chart` in `_wire`; v0.90.1: no redraw while a finger drags, `_drag` / `DRAG_HOLD_MS` in `_held`, and a heat pump's Eco line always in the readout, a grey dot without Eco), purple glow). One chart drawer for all
   of them: `_priceScale` (v0.88.0: a fixed axis 0 to the ceiling
   `number.powerpilot_price_chart_ceiling`, default 3, raised in whole steps
   by a higher price in `scaleCols` (Today and Tomorrow share it), orange
