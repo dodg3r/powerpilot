@@ -1,6 +1,7 @@
 """The battery planner (pure)."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timedelta
 
 import pytest
@@ -323,7 +324,8 @@ def test_hour_start_plan_keeps_the_first_decision_of_the_hour():
     assert kept == {"start": h18.isoformat(), "action": ACTION_DISCHARGE,
                     "reason": "expensive_hour", "soc": 20.0,
                     "saving": None, "battery_kwh": None,
-                    "soc_start": None, "load_kwh": None, "solar_kwh": None}
+                    "soc_start": None, "load_kwh": None, "solar_kwh": None,
+                    "house_kwh": None, "sold_kwh": None}
     # What it was decided on (v0.64.0).
     based = hour_start_plan(
         None, h18, ACTION_DISCHARGE, basis={"soc_start": 42, "load_kwh": 1.23456}
@@ -348,6 +350,7 @@ def test_clean_hour_plan_after_a_restart():
     assert clean_hour_plan(good) == {
         **good, "soc": 20.0, "saving": None, "battery_kwh": None,
         "soc_start": None, "load_kwh": None, "solar_kwh": None,
+        "house_kwh": None, "sold_kwh": None,
     }
     assert clean_hour_plan({"start": h, "action": ACTION_IDLE})["reason"] is None
     assert clean_hour_plan({"start": h, "action": "fly"}) is None
@@ -521,3 +524,22 @@ def test_inverter_strategy_is_always_read():
 
 def test_inverter_strategy_never_sells():
     assert not BatterySpec(capacity_kwh=10, max_kw=5, strategy=STRATEGY_INVERTER).sells
+
+
+def test_battery_to_house_splits_an_hour_that_also_sells():
+    """v0.91.0: a big battery that sells most of an hour still covers the
+    house first; battery_to_house says how much went to the house."""
+    from custom_components.powerpilot.planner import battery_to_house
+
+    hours = _sell_hours([1.0, 1.0, 1.0], [0.2, 5.0, 0.2])
+    spec = BatterySpec(capacity_kwh=20, max_kw=11, min_soc=10, strategy=STRATEGY_PROFIT)
+    plan = plan_battery(hours, 100, spec)
+    sell = plan[1]
+    assert sell.action == ACTION_SELL
+    house = battery_to_house(sell, spec.efficiency)
+    assert house > 0.5
+    delivered = -sell.battery_kwh * spec.efficiency ** 0.5
+    assert house + sell.battery_export_kwh == pytest.approx(delivered, abs=0.01)
+    # Charging or resting gives the house nothing.
+    charging = replace(sell, battery_kwh=2.0, battery_export_kwh=0.0)
+    assert battery_to_house(charging, spec.efficiency) == 0.0

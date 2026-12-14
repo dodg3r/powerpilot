@@ -480,6 +480,7 @@ async def test_battery_strategy_select(hass):
     assert plan.attributes["reserve_soc"] == 40
     for h in plan.attributes["hours"]:
         assert "battery_export_kwh" in h
+        assert h["battery_house_kwh"] >= 0
 
 
 async def test_no_main_mode_and_inverter_ai_is_read(hass):

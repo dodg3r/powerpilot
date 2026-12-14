@@ -324,7 +324,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   a quarter of the power each), each quarter costed at its own prices
   (`hour_flows`, `idle_cost`, `plan_cost`), `PlannedHour.quarter_kwh`,
   `remaining_quarters` for the hour now, `quarter_action` for the decision
-  now (the plan sensor's state)
+  now (the plan sensor's state). v0.91.0: `battery_to_house` (the battery's kWh to
+  the house in a planned hour; plan hours `battery_house_kwh`, history
+  `plan_house_kwh` / `plan_sold_kwh`); the page names an hour that does both
+  "Covers the house + sells" with a split bar (`_coversAndSells`, `_bothBar`)
 - `hour_lock.py` — pure: the hour's locked battery decision. The
   hour now is planned only for the minutes left (`planner.remaining_hour`,
   `plan_battery(first_fraction=)`); its first decision stands for the rest
