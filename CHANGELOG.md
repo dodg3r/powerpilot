@@ -3,6 +3,23 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.91.0
+- **An hour that covers the house and sells is named for both** (price
+  chart, readout, "Battery now", the battery's tab): the planner names an
+  hour Sell when more of the battery's energy goes to the grid than to the
+  house (`planner._label`), so a large battery (11 kW against a house using
+  1.5 kWh/h) showed only turquoise Sell hours and looked as if the house got
+  nothing, while a smaller battery in a house using more never showed Sell
+  although it sold some. Now an hour where the battery gives the house and
+  sells at least 0.1 kWh each (`BOTH_MIN_KWH`) is called "Covers the house +
+  sells", its bar is green for the house's share at the bottom and
+  turquoise above (`.np-bar.both`, `--both`), the readout says "To the
+  house X kWh · sold Y kWh" and the legend has the key. The plan itself is
+  unchanged. `planner.battery_to_house`; plan sensor hours
+  `battery_house_kwh`; the hour-start decision keeps `house_kwh` /
+  `sold_kwh` (history and day log `plan_house_kwh` / `plan_sold_kwh`), so
+  past hours and past days are drawn the same way.
+
 ## v0.90.1
 - **Dragging along a price chart no longer stops after a few seconds**
   (the page and the dashboard cards): a redraw was held only 3 s

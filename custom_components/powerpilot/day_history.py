@@ -32,7 +32,11 @@ MAX_GAP_SECONDS = 120.0
 MIN_LOG_SECONDS = 1800.0
 
 # Copied from the battery planner's history entry (v0.64.0).
-PLAN_BASIS_KEYS = ("planned_kwh", "plan_soc_start", "plan_load_kwh", "plan_solar_kwh")
+PLAN_BASIS_KEYS = (
+    "planned_kwh", "plan_soc_start", "plan_load_kwh", "plan_solar_kwh",
+    # v0.91.0: the battery's planned kWh to the house and sold.
+    "plan_house_kwh", "plan_sold_kwh",
+)
 
 # Measured per hour: power in W integrated to kWh.
 FLOWS = ("import", "export", "solar", "house", "battery")

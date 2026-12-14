@@ -617,6 +617,19 @@ def plan_battery(
     return plan
 
 
+def battery_to_house(planned: PlannedHour, efficiency: float = 0.9) -> float:
+    """kWh the battery gives the house (and a car it covers) in a planned
+    hour (v0.91.0): what it delivers less what it sells. An hour that both
+    covers the house and sells is named for both in the price chart, so a
+    large battery that sells most of an hour no longer looks as if the
+    house got nothing."""
+    if planned.battery_kwh >= 0:
+        return 0.0
+    eta_out = math.sqrt(max(0.5, min(1.0, efficiency)))
+    delivered = -planned.battery_kwh * eta_out
+    return round(max(0.0, delivered - planned.battery_export_kwh), 3)
+
+
 def _held(action: str, i: int, lo_j: int, hi_j: int) -> tuple[int, int]:
     """The first hour's levels when its direction is held (v0.56.0)."""
     if action in (ACTION_CHARGE, ACTION_SOLAR):
@@ -903,7 +916,9 @@ def with_followed(hours: list[dict] | None) -> list[dict]:
 
 
 # What an hour's decision was made on (v0.64.0, ``hour_start_plan``).
-BASIS_KEYS = ("soc_start", "load_kwh", "solar_kwh")
+# v0.91.0: also what the battery planned to give the house and to sell in
+# the hour, so a past hour that did both is named for both.
+BASIS_KEYS = ("soc_start", "load_kwh", "solar_kwh", "house_kwh", "sold_kwh")
 
 
 def hour_start_plan(

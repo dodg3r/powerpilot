@@ -88,6 +88,7 @@ from .planner import (
     no_plan_reason,
     BatterySpec,
     PlanHour,
+    battery_to_house,
     classify_actual,
     clean_hour_plan,
     distribute_solar,
@@ -1026,6 +1027,9 @@ class BatteryPlanner:
                 # (v0.43.0; only Balanced Energy / Profit Max sell from it).
                 "export_kwh": p.export_kwh,
                 "battery_export_kwh": p.battery_export_kwh,
+                # What the battery gives the house (v0.91.0): an hour that
+                # also sells is named for both in the price chart.
+                "battery_house_kwh": battery_to_house(p, spec.efficiency),
                 "level": price_level(h.price, values),
                 "action": p.action,
                 "reason": p.reason,
@@ -1079,6 +1083,8 @@ class BatteryPlanner:
                     "soc_start": float(soc),
                     "load_kwh": hours[0].load_kwh,
                     "solar_kwh": hours[0].solar_kwh,
+                    "house_kwh": battery_to_house(plan[0], spec.efficiency),
+                    "sold_kwh": plan[0].battery_export_kwh,
                 },
             )
             snap.hour_plan = self._hour_plan

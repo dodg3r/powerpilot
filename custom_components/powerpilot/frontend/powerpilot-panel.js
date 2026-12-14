@@ -77,6 +77,9 @@ const HOLD_MS = 3000;
 // v0.90.1): a redraw would replace the chart under the finger and the drag
 // would stop until the finger was lifted and put down again.
 const DRAG_HOLD_MS = 60000;
+// v0.91.0: the least kWh to the house and to the grid for an hour to be
+// named "Covers the house + sells".
+const BOTH_MIN_KWH = 0.1;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
 const SELECT_HOLD_MS = 30000;
 // History per day (v0.24.0): how far back the arrows go (the day log keeps
@@ -209,6 +212,7 @@ const TEXT = {
     strategyNow: "Strategy",
     strategyChange: "Change under Settings",
     batterySold: "Battery sells {kwh} kWh",
+    batteryBoth: "To the house {house} kWh · sold {sold} kWh",
     house: "House",
     solar: "Solar",
     grid: "Grid",
@@ -682,6 +686,7 @@ const TEXT = {
       solar: "Charge from solar",
       discharge: "Cover the house",
       sell: "Sell to the grid",
+      both: "Covers the house + sells",
       idle: "Rest",
     },
     reason: {
@@ -983,6 +988,7 @@ const TEXT = {
     strategyNow: "Strategi",
     strategyChange: "Ändra under Inställningar",
     batterySold: "Batteriet säljer {kwh} kWh",
+    batteryBoth: "Till huset {house} kWh · säljs {sold} kWh",
     house: "Hus",
     solar: "Sol",
     grid: "Nät",
@@ -1447,6 +1453,7 @@ const TEXT = {
       solar: "Laddar med sol",
       discharge: "Täcker huset",
       sell: "Säljer till nätet",
+      both: "Täcker huset + säljer",
       idle: "Vilar",
     },
     reason: {
@@ -3830,12 +3837,13 @@ class PowerPilotPanel extends HTMLElement {
           actual: h.actual, soc: h.soc, socKwh: h.soc_kwh, followed: h.followed, lasted: h.lasted_longer,
           actualQ: Array.isArray(h.actual_q) ? h.actual_q : null, also: h.also || null,
           socQ: Array.isArray(h.soc_q) ? h.soc_q : null,
+          batHouse: h.plan_house_kwh, batSold: h.plan_sold_kwh,
           suggested,
         }));
       const upcoming = planHours.map((h) => ({
         start: h.start, price: h.price, level: h.level, action: h.action,
         reason: h.reason, soc: h.soc, socKwh: h.soc_kwh, socStart: h.soc_start, load: h.load_kwh, ecoCut: h.eco_cut_kwh, solar: h.solar_kwh, ev: evAt(h.start, h.ev_kwh), temp: this._hasPrice(h.temp) ? h.temp : tempAt(h.start),
-        eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh,
+        eco: ecoAt(h.start), sell: sellAt(h.start), batSold: h.battery_export_kwh, batHouse: h.battery_house_kwh,
         qKwh: Array.isArray(h.quarter_kwh) ? h.quarter_kwh : null,
         suggested,
       }));
@@ -3854,7 +3862,39 @@ class PowerPilotPanel extends HTMLElement {
     const st = this._hass && this._hass.states[STRATEGY];
     const sells = (st && st.state !== "self_use" && st.state in { balanced: 1, profit: 1 })
       || (cols || []).some((c) => c.action === "sell");
-    return sells ? ["charge", "solar", "discharge", "sell", "idle"] : ["charge", "solar", "discharge", "idle"];
+    const keys = sells ? ["charge", "solar", "discharge", "sell", "idle"] : ["charge", "solar", "discharge", "idle"];
+    // v0.91.0: hours that cover the house and sell, when any is shown.
+    if ((cols || []).some((c) => this._coversAndSells(c.action, c))) keys.splice(keys.indexOf("idle"), 0, "both");
+    return keys;
+  }
+
+  // v0.91.0: a planned hour where the battery both covers the house and
+  // sells (each at least BOTH_MIN_KWH) is named for both; the rule that
+  // names an hour Sell (more to the grid than to the house) made a large
+  // battery look as if the house got nothing.
+  _coversAndSells(action, hour) {
+    return (action === "sell" || action === "discharge") && !!hour
+      && Number(hour.batHouse) >= BOTH_MIN_KWH && Number(hour.batSold) >= BOTH_MIN_KWH;
+  }
+
+  // The bar of an hour that covers the house and sells (v0.91.0): green for
+  // the house's share at the bottom, turquoise for the sold part above it.
+  _bothBar(action, hour) {
+    if (!this._coversAndSells(action, hour)) return null;
+    const house = Number(hour.batHouse), sold = Number(hour.batSold);
+    const pct = Math.round(Math.min(85, Math.max(15, (house / (house + sold)) * 100)));
+    return { cls: "both", style: `--both:${pct}%;` };
+  }
+
+  _actionName(t, action, hour) {
+    if (this._coversAndSells(action, hour)) return t.action.both;
+    return t.action[action] || action;
+  }
+
+  // The plan's hour now as a readout column (for the "Battery now" line).
+  _hourNow(a) {
+    const h = a && Array.isArray(a.hours) ? a.hours[0] : null;
+    return h ? { batHouse: h.battery_house_kwh, batSold: h.battery_export_kwh } : null;
   }
 
   _hourLabel(start) {
@@ -3902,7 +3942,7 @@ class PowerPilotPanel extends HTMLElement {
       if (Number(col.exp) > 0) parts.push(`<span>${d2.sold} ${this._num(Number(col.exp), 2)} kWh</span>`);
     }
     if (col.past) {
-      if (col.action) parts.push(`<span class="act a-${col.action}">${col.suggested ? t.suggestion : t.planShort}: ${t.action[col.action] || col.action}</span>`);
+      if (col.action) parts.push(`<span class="act a-${col.action}">${col.suggested ? t.suggestion : t.planShort}: ${this._actionName(t, col.action, col)}</span>`);
       if (col.actual) parts.push(`<span class="act a-${col.actual}">${t.outcome}: ${t.action[col.actual] || col.actual}</span>`);
       const also = this._alsoText(t, col);
       if (also) parts.push(`<span class="act a-${col.also.action}">${also}</span>`);
@@ -3910,7 +3950,7 @@ class PowerPilotPanel extends HTMLElement {
       if (col.followed === false) parts.push(`<span class="missed">✕ ${t.missed}</span>`);
     } else if (col.action) {
       // The inverter's own AI (v0.70.0): PowerPilot's suggestion, named.
-      parts.push(`<span class="act a-${col.action}">${col.suggested ? `${t.suggestion}: ` : ""}${t.action[col.action] || col.action}</span>`);
+      parts.push(`<span class="act a-${col.action}">${col.suggested ? `${t.suggestion}: ` : ""}${this._actionName(t, col.action, col)}</span>`);
     }
     // A device plan hour (v0.31.0): what the device does in it.
     if (col.planLabel) {
@@ -3940,7 +3980,11 @@ class PowerPilotPanel extends HTMLElement {
     }
     // Planned EV charging, also without Details (v0.30.0).
     // What the battery sells this hour with the plan (v0.43.0).
-    if (!col.past && Number(col.batSold) > 0) parts.push(`<span class="act a-sell">${t.batterySold.replace("{kwh}", this._num(Number(col.batSold), 1))}</span>`);
+    // v0.91.0: an hour that both covers the house and sells says how much
+    // goes each way.
+    if (!col.past && this._coversAndSells(col.action, col)) {
+      parts.push(`<span class="act a-sell">${t.batteryBoth.replace("{house}", this._num(Number(col.batHouse), 1)).replace("{sold}", this._num(Number(col.batSold), 1))}</span>`);
+    } else if (!col.past && Number(col.batSold) > 0) parts.push(`<span class="act a-sell">${t.batterySold.replace("{kwh}", this._num(Number(col.batSold), 1))}</span>`);
     if (Array.isArray(col.devs)) {
       // Each device's mark this hour, with its colour (v0.50.0).
       col.devs.forEach((m) => {
@@ -4244,9 +4288,12 @@ class PowerPilotPanel extends HTMLElement {
       // follow the plan (v0.30.0; v0.20.0-v0.29.0 coloured past bars by the
       // outcome too, so the plan could not be seen).
       const shown = c.past ? c.action || c.actual : c.action;
+      const both = planned && c.action === shown ? this._bothBar(shown, c) : null;
+      if (both) style = `${style};${both.style}`;
       const cls = [
         "np-bar",
         planned && shown ? `a-${shown}` : "",
+        both ? both.cls : "",
         !planned && c.level === "low" ? "cheap" : "",
         has ? "" : "unknown",
         c.past ? "past" : "",
@@ -4304,14 +4351,14 @@ class PowerPilotPanel extends HTMLElement {
 
     let summary = "";
     if (plan) {
-      const action = plan.state && t.action[plan.state];
+      const action = plan.state && t.action[plan.state] && this._actionName(t, plan.state, this._hourNow(a));
       const reason = a.reason && t.reason[a.reason];
       summary = `
         <div class="plan-now">
           <span class="plan-label">${t.batteryNow}</span>
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
           ${reason && !simple ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
-          ${a.suggestion && t.action[a.suggestion_action] ? `<span class="muted" title="${t.suggestionNote}">· ${t.suggestion}: <b class="act a-${a.suggestion_action}">${t.action[a.suggestion_action]}</b></span>` : ""}
+          ${a.suggestion && t.action[a.suggestion_action] ? `<span class="muted" title="${t.suggestionNote}">· ${t.suggestion}: <b class="act a-${a.suggestion_action}">${this._actionName(t, a.suggestion_action, this._hourNow(a))}</b></span>` : ""}
           ${simple ? "" : a.mode === "shadow"
             ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
             : `<span class="shadow">${t.readBadge}</span>`}
@@ -4499,6 +4546,7 @@ class PowerPilotPanel extends HTMLElement {
       action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
       actualQ: Array.isArray(h.actual_q) ? h.actual_q : null, also: h.also || null,
       imp: h.import_kwh, exp: h.export_kwh, sell: h.sell,
+      batHouse: h.plan_house_kwh, batSold: h.plan_sold_kwh,
     }));
     const scale = this._priceScale(cols);
     if (!scale.known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
@@ -4507,9 +4555,12 @@ class PowerPilotPanel extends HTMLElement {
     const planned = cols.some((c) => c.action || c.actual);
     const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has, style) => {
       const shown = c.action || c.actual;
+      const both = planned && c.action === shown ? this._bothBar(shown, c) : null;
+      if (both) style = `${style};${both.style}`;
       const cls = [
         "np-bar",
         planned && shown ? `a-${shown}` : "",
+        both ? both.cls : "",
         !planned && c.level === "low" ? "cheap" : "",
         has ? "" : "unknown",
       ].filter(Boolean).join(" ");
@@ -6641,7 +6692,7 @@ class PowerPilotPanel extends HTMLElement {
       // With the strategy (v0.43.0).
       const strat = this._hass.states[STRATEGY];
       const name = strat && t.strategies[strat.state] ? t.strategies[strat.state] : "";
-      if (plan && t.action[plan.state]) return { text: `${t.planNow}: ${t.action[plan.state]}${name ? ` · ${name}` : ""}` };
+      if (plan && t.action[plan.state]) return { text: `${t.planNow}: ${this._actionName(t, plan.state, this._hourNow(plan.attributes))}${name ? ` · ${name}` : ""}` };
       // v0.69.0: the inverter's AI with the profile in use.
       const profile = this._hass.states[PROFILE];
       if (strat && strat.state === "inverter") {
@@ -7401,7 +7452,7 @@ class PowerPilotPanel extends HTMLElement {
       // What the house can still take from it before the plan's lowest level (v0.36.0).
       if (this._hasPrice(a.usable_kwh)) tiles.push([t.usableEnergy, kwhOf(a.usable_kwh)]);
       const plan = this._hass.states[PLAN];
-      if (plan && t.action[plan.state]) tiles.push([t.planNow, t.action[plan.state]]);
+      if (plan && t.action[plan.state]) tiles.push([t.planNow, this._actionName(t, plan.state, this._hourNow(plan.attributes))]);
       // The house use estimate follows the outdoor temperature (v0.14.0).
       const pa = plan ? plan.attributes : {};
       if (this._hasPrice(pa.outdoor_temperature)) tiles.push([t.outdoorNow, `${this._num(Number(pa.outdoor_temperature), 1)} °C`]);
@@ -8006,6 +8057,9 @@ const STYLE = `
     color-mix(in srgb, var(--pp-solar) 35%, transparent) 0 3px, transparent 3px 6px); }
   .dot.plan-cheap { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
     box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--pp-purple) 70%, transparent); }
+  /* v0.91.0: covers the house (green, bottom) and sells (turquoise). */
+  .np-bar.both { background: linear-gradient(0deg, var(--pp-green) 0 var(--both, 50%), var(--pp-sell) var(--both, 50%) 100%); }
+  .dot.a-both { background: linear-gradient(0deg, var(--pp-green) 0 50%, var(--pp-sell) 50% 100%); }
   .np-bar.past { opacity: 0.4; }
   .np-bar.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
   .np-col.sel .np-bar { outline: 2px solid var(--pp-purple); outline-offset: 1px; }
