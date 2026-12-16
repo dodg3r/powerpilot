@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.91.1
+- **Charts no longer jump when you read another hour or day.** The text
+  over a chart (the price chart's readout in every price chart, the
+  monthly report's day line) took as many lines as the hour or day needed,
+  so moving the mouse or a finger over the chart pushed it up and down.
+  Now the readout keeps the height of its tallest text (`_fitReadouts`,
+  called from `_wire`: every text it can show is measured once in a hidden
+  copy of the same width, cached per width and texts, and sets its
+  `min-height`; a `ResizeObserver` measures again on a new width). Also on
+  the dashboard cards.
+
 ## v0.91.0
 - **An hour that covers the house and sells is named for both** (price
   chart, readout, "Battery now", the battery's tab): the planner names an
