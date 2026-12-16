@@ -1265,6 +1265,7 @@ def _sun(hass: HomeAssistant, day: date) -> tuple[datetime | None, datetime | No
         sunrise = get_astral_event_date(hass, SUN_EVENT_SUNRISE, day)
         sunset = get_astral_event_date(hass, SUN_EVENT_SUNSET, day)
     except Exception:  # noqa: BLE001 - no location: no solar in the plan
+        _LOGGER.debug("No sunrise / sunset for %s: no solar spread", day, exc_info=True)
         return None, None
     if sunrise is None or sunset is None:
         return None, None

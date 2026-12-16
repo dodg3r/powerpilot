@@ -449,6 +449,7 @@ class EvControlMixin:
             info.sunset_eve = event("sunset", day - timedelta(days=1))
             info.forecast_kwh = self._forecast_kwh(which)
         except Exception:  # noqa: BLE001 - no sun: no reserve, no sunset rule
+            _LOGGER.debug("No sunrise / sunset: no solar reserve or sunset rule", exc_info=True)
             return SunInfo()
         return info
 

@@ -3,6 +3,50 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.92.0
+- **Plan against outcome for the whole house** (`day_outcome.py`, the
+  Overview's `_outcomeCard` under Energy statistics, the same day,
+  websocket `powerpilot/outcome`): the home battery's planned against
+  measured saving, the solar and house use the battery plan counted on
+  (the hour-start basis, without chargers that have a plan) against what
+  came, each EV charger's planned kWh and cost against what it charged,
+  each heat pump's Eco hours planned against held (known in Control), and
+  why the day differed (`reasons`, the effect in money at each hour's price,
+  the largest first: solar less / more than the forecast, the house more /
+  less than estimated, a charger more / less than planned or in other hours,
+  Eco hours not held or outside the plan). `DeviceHours` measures each
+  charger and heat pump per hour (its power over time, its plan when the
+  hour began, Eco held); the day log keeps it under `devices` (merged over
+  a restart, its plan removed by Delete history's plan category). Advanced
+  only.
+- **Health card on the Settings tab** (`health.py`, `_healthCard`, websocket
+  `powerpilot/health`, Advanced): picked entities missing or unavailable
+  (15 min; unknown 60 min; the price sensor an error), no price sensor, no
+  price for the hour now, tomorrow's prices missing from 14:30, a weather
+  entity without a forecast, a picked phone whose notify service is gone,
+  an energy meter that stands still while its power says 1 kWh went through
+  (`MeterWatch`; until it moves that energy counts as zero), and parts of
+  PowerPilot that keep failing. Nothing about entities or prices in the
+  first 5 minutes after a start. Read only.
+- **A failing part is logged once, not every refresh** (`problems.py`,
+  `hub._guard`): each part of a refresh (meters, solar, schedules, cars, EV
+  charging, the battery plan, Eco, the day log, notices, ...) runs in a
+  guard; its first failure is logged with the traceback, a part that keeps
+  failing again once an hour with its count, and a part that works again
+  once at info level. Before, the traceback was written on every refresh
+  (every 2 s) for as long as it failed. Price reads, the logbook and the
+  phones are counted the same way; failures that were silent (sunrise /
+  sunset, the weather service, the Energy dashboard suggestion, the
+  registry lookup for Nord Pool) now say so in the debug log.
+- **The page in modules** (no build step): `powerpilot-panel.js` keeps the
+  panel's core (setup, drawing, wiring, live values) and loads its parts
+  from `frontend/panel/` (`core.js` constants and pure helpers, `text.js`,
+  `style.js`, `house.js`, `prices.js`, `settings.js`, `devices.js`,
+  `month.js`, `device-tab.js`, `outcome.js`), each with the panel's own
+  `?v=&h=` query so a new version is always loaded; the panel hash covers
+  every file. The page draws exactly as before. Tests read every file
+  through `tests/panel_source.py`.
+
 ## v0.91.1
 - **Charts no longer jump when you read another hour or day.** The text
   over a chart (the price chart's readout in every price chart, the

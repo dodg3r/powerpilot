@@ -5,13 +5,14 @@ import json
 from pathlib import Path
 
 from custom_components.powerpilot.const import VERSION
+from .panel_source import panel_text
 
 ROOT = Path(__file__).parent.parent / "custom_components" / "powerpilot"
 
 
 def test_cards_file_reuses_the_panel():
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert "export { PowerPilotPanel" in panel
     for tag in ("powerpilot-heat-pump-card", "powerpilot-charge-plan-card", "powerpilot-energy-card",
                 "powerpilot-price-card"):
@@ -36,7 +37,7 @@ def test_cards_follow_the_theme_unless_asked():
     """v0.65.2: the cards follow the Home Assistant theme by default; the
     editor's appearance: powerpilot keeps the page's design."""
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert '.shell.embed.ha {' in cards and "--ppx-accent: var(--primary-color" in cards
     assert 'this._config.appearance === "powerpilot" ? "" : " ha"' in cards
     assert 'data-key="appearance"' in cards
@@ -49,7 +50,7 @@ def test_simple_and_advanced_view():
     """v0.66.0: the view is kept per user in the frontend's user data, the
     lock is PowerPilot's own switch and the cards can follow or pick it."""
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert '"frontend/get_user_data"' in panel and '"frontend/set_user_data"' in panel
     assert 'const VIEW_LOCK = "switch.powerpilot_simple_view_lock"' in panel
     # The page may only switch the lock for an administrator.
@@ -63,7 +64,7 @@ def test_house_card():
     """v0.78.0: the Overview's house picture as a card, live like the page,
     with the house style the page's or its own."""
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert '"powerpilot-house-card"' in cards and '"powerpilot-house-card-editor"' in cards
     house = cards.split("class PowerPilotHouseCard")[1].split("\nclass ")[0]
     assert "_wantsLive() { return true; }" in house
@@ -80,7 +81,7 @@ def test_house_card():
 
 def test_charge_plan_action_line_is_short():
     """v0.78.0: "Laddare av" instead of "Ställer in laddaren på av"."""
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert 'sets: "Laddare {a}",' in panel and 'sets: "Charger {a}",' in panel
     assert "Ställer in laddaren" not in panel
 
@@ -88,7 +89,7 @@ def test_charge_plan_action_line_is_short():
 def test_charge_plan_card_chart_only():
     """v0.80.0: the charge plan card can show its chart alone."""
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     plan = cards.split("class PowerPilotChargePlanCard")[1].split("\nclass ")[0]
     assert 'this._config.chart_only === true' in plan
     assert 'data-key="chart_only"' in cards

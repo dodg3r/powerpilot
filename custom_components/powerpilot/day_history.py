@@ -19,6 +19,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone, tzinfo
 
+from .day_outcome import clean_devices, merge_devices
 from .energy_meters import PARTS as METER_PARTS, choose
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, FlowMeter, day_flows, hour_flows
 from .planner import classify_actual
@@ -58,6 +59,9 @@ HOUR_KEYS = (
     # the word per quarter, charged and discharged kWh (gross) and moving
     # the other way inside the hour.
     *("actual_q", "charged_kwh", "discharged_kwh", "also"),
+    # Each EV charger's and heat pump's energy, its plan for the hour and
+    # Eco held (v0.92.0, ``day_outcome.DeviceHours``).
+    "devices",
 )
 # Copied from the battery planner's history entry with the outcome (v0.71.0).
 QUARTER_KEYS = ("actual_q", "charged_kwh", "discharged_kwh", "also")
@@ -349,6 +353,8 @@ def clean_hour(value) -> dict | None:
             )
         elif key == "also":
             out[key] = clean_also(v)
+        elif key == "devices":
+            out[key] = clean_devices(v)
         else:
             out[key] = _number(v)
     return out
@@ -387,7 +393,9 @@ def merge_hours(old: dict | None, new: dict) -> dict:
         new = _with_flows(new)
     out = dict(old)
     for key, value in new.items():
-        if key in SUMMED_KEYS:
+        if key == "devices":
+            out[key] = merge_devices(old.get(key), value)
+        elif key in SUMMED_KEYS:
             a, b = _number(old.get(key)), _number(value)
             out[key] = None if a is None and b is None else round((a or 0.0) + (b or 0.0), 3)
         elif value is not None:

@@ -1,0 +1,292 @@
+/*
+ * PowerPilot panel constants and pure helpers (v0.92.0, were at the top of
+ * powerpilot-panel.js).
+ */
+const HOUSE = "sensor.powerpilot_house";
+const PRICE = "sensor.powerpilot_price";
+const DEVICE_KEY = "powerpilot-device";
+const MAX_DEVICE_TABS = 3;
+const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"];
+// A heat pump's own settings (v0.9.0): [domain, entity key].
+const HP_SETTINGS = [
+  ["select", "mode"], ["select", "schedule_mode"], ["select", "control_type"], ["number", "run_hours"],
+  ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
+  ["switch", "eco_expensive"], ["number", "eco_max_hours"],
+  ["number", "eco_during_kwh"], ["number", "eco_rebound_kwh"], ["number", "eco_rebound_hours"],
+  ["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"],
+  ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
+];
+// An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
+const EV_SETTINGS = [
+  ["select", "mode"], ["select", "profile"], ["select", "car"],
+  ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
+  ["number", "solar_start_offset"], ["number", "battery_first"], ["sensor", "charged_today"],
+  ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"],
+  ["number", "solar_max_amps"], ["number", "solar_drop_delay"], ["number", "spike_delay"],
+  ["number", "import_threshold"],
+  ...DAYS.flatMap((d) => [["switch", `${d}_ready`], ["select", `${d}_ready_time`], ["number", `${d}_target`]]),
+];
+// A car's own settings (v0.28.0): its priority at the main fuse.
+const CAR_SETTINGS = [["select", "priority"]];
+// The car profile without sensors (v0.17.0), as the integration names it.
+const GUEST_CAR = "Guest";
+const FUSE = "sensor.powerpilot_main_fuse";
+// Live values (power, plan, prices) draw the page again at most this often
+// (ms, v0.56.0); a changed setting draws it at once.
+const LIVE_MS = 5000;
+// The house view's powers (v0.57.0) come from `powerpilot/live` on every
+// change of a meter, at most once a second, and change only the numbers and
+// flows in place. A live message older than this gives way to the sensor.
+const LIVE_STALE_MS = 15000;
+// Longest a render is held for a pressed pointer (ms).
+const HOLD_MS = 3000;
+// Longest a render is held while a finger drags along a price chart (ms,
+// v0.90.1): a redraw would replace the chart under the finger and the drag
+// would stop until the finger was lifted and put down again.
+const DRAG_HOLD_MS = 60000;
+// v0.91.0: the least kWh to the house and to the grid for an hour to be
+// named "Covers the house + sells".
+const BOTH_MIN_KWH = 0.1;
+// Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
+const SELECT_HOLD_MS = 30000;
+// History per day (v0.24.0): how far back the arrows go (the day log keeps
+// 365 days) and when a fetched day is asked for again.
+const DAYS_BACK = 364;
+const DAY_REFRESH_MS = 10 * 60 * 1000;
+const PLAN = "sensor.powerpilot_battery_plan";
+const MODE = "select.powerpilot_battery_mode";
+// The battery strategy (v0.43.0): Self-use First / Balanced Energy / Profit Max.
+const STRATEGY = "select.powerpilot_battery_strategy";
+// The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
+// The inverter profile in use (v0.69.0): the user's own name for the mode
+// the inverter's AI runs, and the PowerPilot strategy it is compared with.
+const PROFILE = "select.powerpilot_inverter_profile";
+const PROFILE_STRATEGIES = ["self_use", "balanced", "profit"];
+// The settings a suggestion from the inverter's AI changes (v0.69.0).
+const LEARN_SETTINGS = {
+  min_spread: "number.powerpilot_min_price_spread",
+  max_cycles: "number.powerpilot_max_battery_cycles",
+  wear_cost: "number.powerpilot_battery_wear_cost",
+};
+const TAB_KEY = "powerpilot-tab";
+// Which cards show their explanations (v0.45.0), per browser.
+const EXPLAIN_KEY = "powerpilot-explain";
+// The mode a device had before automation was turned off on the Overview.
+const AUTO_MODE_KEY = "powerpilot-auto-mode-";
+const COVERS_EV = "switch.powerpilot_battery_covers_ev";
+const DEBUG_LOG = "switch.powerpilot_debug_log";
+// What "Delete history" can delete (v0.68.0, history_wipe.CATEGORIES).
+const WIPE_CATEGORIES = ["plan", "measured", "battery_cost", "load_profile", "notices"];
+// Notifications to the mobile app (v0.22.0): one switch per kind.
+const NOTIFY_PREFIX = "switch.powerpilot_notify_";
+const NOTICES_REFRESH_MS = 30000;
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload", "monthly_report"];
+// Planner settings (PowerPilot's own number entities).
+const SETTINGS = [
+  { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
+  { id: "number.powerpilot_max_battery_cycles", key: "maxCycles", digits: 1 },
+  { id: "number.powerpilot_min_price_spread", key: "minSpread", digits: 2 },
+  // Strategy settings (v0.43.0): shown only where the strategy uses them.
+  { id: "number.powerpilot_battery_reserve_level", key: "reserve", digits: 0, strategies: ["balanced"] },
+  { id: "number.powerpilot_battery_wear_cost", key: "wearCost", digits: 2, strategies: ["balanced", "profit"] },
+];
+const IDLE_W = 30;
+// The grid node says buying / selling only from this much (v0.15.1).
+const GRID_IDLE_W = 50;
+
+const COLORS = {
+  solar: "#f5a623",
+  gridIn: "#e5534b",
+  gridOut: "#3fb950",
+  battery: "#a371f7",
+  idle: "var(--disabled-text-color, #9e9e9e)",
+};
+
+const DEVICE_COLORS = { heat_pump: "#ff7b54", ev_charger: "#58a6ff", car: "#a371f7", solar: "#f5a623", battery: "#3fb950", other: "#8b949e" };
+// Each heat pump's and EV charger's own colour (v0.50.0), the same table as
+// ``device_colors.PALETTE``: a dot by its name and its row under the price
+// chart's bars. Leaves out the colours the bars use (purple, yellow, green,
+// turquoise, red) and the blue battery level line.
+const DEVICE_PALETTE = { orange: "#ff8c42", pink: "#f472b6", blue: "#5b8def", sand: "#c8a46e", lime: "#a3d13f", grey: "#b0b8c4" };
+const COLOR_TYPES = ["heat_pump", "ev_charger"];
+// The outcome row above the bars and each device row below them, in px
+// (kept in step with .np-top and .np-lanes i).
+const NP_TOP_PX = 10;
+const NP_LANE_PX = 5;
+const DEVICE_ICONS = { heat_pump: "mdi:heat-pump", ev_charger: "mdi:ev-station", car: "mdi:car", solar: "mdi:solar-power-variant",
+  battery: "mdi:home-battery", other: "mdi:power-plug" };
+// Solar and the battery are drawn as their own nodes in the house view; a
+// car draws no power of its own (its charger does), so it is not drawn.
+const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
+
+// House styles (v0.21.0): where each part sits in the house view and where
+// its flow runs to the house's hub. Paths run from the part to the hub.
+// Since v0.84.0 only the 3D house (iso) and Neon glass (neon, default).
+const HOUSE_STYLE = "select.powerpilot_house_style";
+// The price chart's resolution (v0.65.0): hour or quarter (15 min).
+const RESOLUTION = "select.powerpilot_price_resolution";
+// PowerPilot's own selects the page may set (besides each device's).
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
+// The price charts' ceiling (v0.88.0): every price chart is drawn from 0 to
+// this price (the price sensor's unit), so a bar's height means the same
+// every day. Only the page reads it.
+const CEILING = "number.powerpilot_price_chart_ceiling";
+const DEFAULT_CEILING = 3;
+// A green line across every price chart at this price (v0.90.0; 0 = none),
+// so the family sees at a glance whether the price is under it.
+const GREEN_LINE = "number.powerpilot_price_chart_green_line";
+
+// The price axis (v0.88.0, pure): 0 to the ceiling; a higher price raises
+// the top in whole steps (1 kr for a ceiling of 1-9.5 kr, 10 for 10-95, 0.1
+// below 1); a negative price adds room below 0 in half steps, only then.
+// ``lines``: the axis lines (whole steps, the top always one of them).
+function chartScale(values, ceiling) {
+  const round = (v) => Math.round(v * 1e6) / 1e6 + 0;  // + 0: no -0
+  const cap = Number.isFinite(ceiling) && ceiling > 0 ? ceiling : DEFAULT_CEILING;
+  const hi = values.length ? Math.max(...values) : 0;
+  const lo = values.length ? Math.min(...values) : 0;
+  const unit = 10 ** Math.floor(Math.log10(cap));
+  const raised = hi > cap + 1e-9;
+  const top = raised ? round(Math.ceil(round(hi / unit)) * unit) : cap;
+  const floor = lo < 0 ? round(-Math.ceil(round(-lo / (unit / 2))) * (unit / 2)) : 0;
+  const span = top - floor;
+  const step = [0.5, 1, 2, 5, 10, 20, 50, 100].map((f) => f * unit).find((x) => span / x <= 5) || span;
+  const lines = [];
+  for (let k = Math.ceil(round(floor / step)); round(k * step) < top; k += 1) {
+    const v = round(k * step);
+    // No line crowding the top one.
+    if (top - v >= step * 0.6) lines.push(v);
+  }
+  lines.push(top);
+  const pct = (v) => Math.max(0, Math.min(100, ((v - floor) / span) * 100));
+  return { top, floor, raised, lines, pct, zero: pct(0), ceiling: cap };
+}
+// Simple / Advanced view (v0.66.0): kept per Home Assistant user in the
+// frontend's user data (frontend/set_user_data), with a copy per user in
+// the browser so the first draw is right. Without a choice, administrators
+// see Advanced and other users Simple. The lock (PowerPilot's own switch)
+// keeps users who are not administrators on Simple.
+const VIEW_LOCK = "switch.powerpilot_simple_view_lock";
+// v0.85.0: correct the solar forecast by what was learnt, and the monthly
+// report (what PowerPilot saved this month; any month over the websocket).
+const SOLAR_LEARNING = "switch.powerpilot_solar_learning";
+const MONTH = "sensor.powerpilot_month_saving";
+const VIEW_DATA_KEY = "powerpilot_view";
+const VIEW_KEY = "powerpilot-view-";
+const VIEW_EVENT = "powerpilot-view";
+const VIEWS = ["simple", "advanced"];
+// Shared by the page and the dashboard cards in one browser window.
+const VIEW_STATE = { user: undefined, value: null, loading: null };
+// The house styles (filled in below); the gabled house and the villa were
+// removed in v0.84.0, a saved pick of them draws Neon glass.
+const HOUSE_LAYOUTS = {};
+const HOUSE_STYLE_KEYS = ["neon", "iso"];
+
+// The 3D house (v0.72.0): an isometric picture drawn from points in 3D
+// (x to the right and back, y to the left and front, z up; 17 px a unit),
+// with a label at each part instead of text under it. Paths run from the
+// part to the house, like the other styles.
+const ISO = { S: 17, OX: 160, OY: 128, W: 338, H: 364, TOP: 40 };
+function isoPt(x, y, z) {
+  const c = Math.cos(Math.PI / 6);
+  return [ISO.OX + (x - y) * c * ISO.S, ISO.OY + (x + y) * 0.5 * ISO.S - z * ISO.S];
+}
+function isoPath(...pts) {
+  return `M ${pts.map((q) => isoPt(...q).map((v) => v.toFixed(1)).join(" ")).join(" L ")}`;
+}
+// The home battery's level colour (v0.83.0): its own purple, red when it
+// is nearly empty.
+const LEVEL_LOW = 15;
+function levelColor(soc) {
+  return soc !== null && soc !== undefined && soc <= LEVEL_LOW ? "#ff6b5b" : COLORS.battery;
+}
+// The home battery's level as a gauge on one face of its box in the 3D
+// houses (v0.83.0): a window from z0 to z1 on the wall from (xa, ya) to
+// (xb, yb), filled to the level, a bright line at the top, quarter marks,
+// and while it charges (dir 1) or discharges (dir -1) light running up or
+// down inside the fill. `o`: track, frame, glow (a filter id), id (unique
+// clip path id), still.
+function levelGauge(xa, ya, xb, yb, z0, z1, soc, dir, o) {
+  const P = isoPt;
+  const pts = (a) => a.map((q) => P(...q).map((v) => v.toFixed(1)).join(",")).join(" ");
+  const face = (za, zb) => pts([[xa, ya, za], [xb, yb, za], [xb, yb, zb], [xa, ya, zb]]);
+  const color = levelColor(soc);
+  const glow = o.glow ? ` filter="url(#${o.glow})"` : "";
+  let g = `<polygon points="${face(z0, z1)}" fill="${o.track}" stroke="${o.frame}" stroke-width=".8"/>`;
+  for (const q of [0.25, 0.5, 0.75]) {
+    const z = z0 + (z1 - z0) * q;
+    const [p, r] = [P(xa, ya, z), P(xa + (xb - xa) * 0.3, ya + (yb - ya) * 0.3, z)];
+    g += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${r[0].toFixed(1)}" y2="${r[1].toFixed(1)}" stroke="${o.frame}" stroke-width=".7"/>`;
+  }
+  if (soc === null || soc === undefined) return g;
+  const zf = z0 + (z1 - z0) * Math.max(0, Math.min(100, soc)) / 100;
+  if (zf - z0 < 0.01) return g;
+  g += `<clipPath id="${o.id}"><polygon points="${face(z0, zf)}"/></clipPath>`;
+  g += `<polygon points="${face(z0, zf)}" fill="${color}" fill-opacity=".9"${glow}/>`;
+  if (dir !== 0 && !o.still) {
+    // Light running through the fill: up while it charges, down while it
+    // discharges; z is straight up on the screen.
+    const h = (P(xa, ya, z0)[1] - P(xa, ya, zf)[1]).toFixed(1);
+    const band = Math.min(0.1, (zf - z0) / 2);
+    const start = dir > 0 ? [z0 - band, z0] : [zf, zf + band];
+    for (let k = 0; k < 2; k += 1) {
+      g += `<g clip-path="url(#${o.id})"><polygon points="${face(...start)}" fill="#fff" fill-opacity=".35">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="${dir > 0 ? `0 -${h}` : `0 ${h}`}" dur="1.8s" begin="${(k * 0.9).toFixed(1)}s" repeatCount="indefinite"/></polygon></g>`;
+    }
+  }
+  const [p, r] = [P(xa, ya, zf), P(xb, yb, zf)];
+  g += `<line x1="${p[0].toFixed(1)}" y1="${p[1].toFixed(1)}" x2="${r[0].toFixed(1)}" y2="${r[1].toFixed(1)}" stroke="#fff" stroke-opacity=".9" stroke-width="1.1"${glow}/>`;
+  return g;
+}
+const ISO_PYLON = [-0.2, 4.6];
+HOUSE_LAYOUTS.iso = {
+  iso: true,
+  width: ISO.W,
+  paths: {
+    grid: isoPath([ISO_PYLON[0], ISO_PYLON[1], 4.9], [1.4, 4.9, 3.6], [2.2, 5.0, 2.5]),
+    solar: isoPath([4.5, 4.0, 4.0], [4.5, 4.4, 2.6], [4.5, 5.1, 1.5]),
+    battery: isoPath([7.75, 2.42, 1.3], [7.75, 2.9, 1.3], [7.0, 2.9, 1.3]),
+    pump: isoPath([7.9, 3.85, 1.05], [7.9, 3.85, 1.6], [7.0, 3.85, 1.6]),
+    ev: isoPath([1.8, 6.5, 0.95], [2.2, 5.8, 0.9], [2.6, 5.05, 0.85]),
+  },
+  // Each label's centre; the charger's label is a box from its top left.
+  labels: {
+    grid: [78, 130], solar: [250, 70], battery: [292, 124], pump: [290, 236],
+    house: [206, 300], ev: [8, 282],
+  },
+};
+// Neon glass (v0.82.0, default): the 3D house's places drawn as a glass
+// house on a lit floor; the flows run along the floor to a core inside
+// the house (NEON_HUB), so they show through the glass.
+const NEON_HUB = [4.5, 3.0, 0];
+HOUSE_LAYOUTS.neon = {
+  iso: true,
+  neon: true,
+  width: ISO.W,
+  paths: {
+    grid: isoPath([ISO_PYLON[0], ISO_PYLON[1], 4.9], [ISO_PYLON[0], ISO_PYLON[1], 0], [1.2, ISO_PYLON[1], 0], [1.2, 3.0, 0], NEON_HUB),
+    solar: isoPath([4.5, 4.1, 3.85], [4.5, 4.1, 0], NEON_HUB),
+    battery: isoPath([7.75, 2.4, 0], [7.75, 2.7, 0], [4.5, 2.7, 0], NEON_HUB),
+    pump: isoPath([7.35, 3.85, 0], [5.2, 3.85, 0], [5.2, 3.0, 0], NEON_HUB),
+    ev: isoPath([1.5, 7.95, 0.7], [1.3, 6.2, 0], [2.6, 5.05, 0.8], [2.6, 5.0, 0], [2.6, 3.0, 0], NEON_HUB),
+  },
+  labels: HOUSE_LAYOUTS.iso.labels,
+};
+// The charger's status on the Overview (v0.72.0): its colour.
+const CHARGER_TONES = { charging: "#00d35a", waiting: "#ffb547", complete: "#58a6ff" };
+
+
+export {
+  HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, DAYS, HP_SETTINGS,
+  EV_SETTINGS, CAR_SETTINGS, GUEST_CAR, FUSE, LIVE_MS, LIVE_STALE_MS,
+  HOLD_MS, DRAG_HOLD_MS, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
+  PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
+  TAB_KEY, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
+  NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, SETTINGS, IDLE_W, GRID_IDLE_W,
+  COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
+  DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
+  DEFAULT_CEILING, GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
+  VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, HOUSE_LAYOUTS,
+  HOUSE_STYLE_KEYS, ISO, isoPt, isoPath, LEVEL_LOW, levelColor,
+  levelGauge, ISO_PYLON, NEON_HUB, CHARGER_TONES,
+};

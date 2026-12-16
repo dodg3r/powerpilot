@@ -1,0 +1,144 @@
+"""The health card (v0.92.0, ``health.py``)."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.util import dt as dt_util
+
+from custom_components.powerpilot.const import (
+    CONF_GRID_IMPORT_ENERGY,
+    CONF_GRID_POWER,
+    CONF_NOTIFY_SERVICES,
+    CONF_PRICE_SENSOR,
+    DOMAIN,
+)
+from custom_components.powerpilot.health import (
+    STALL_KWH,
+    EntityCheck,
+    HealthInput,
+    MeterWatch,
+    check,
+    tomorrow_known,
+)
+
+NOW = datetime(2026, 12, 16, 15, 0, tzinfo=timezone(timedelta(hours=1)))
+
+
+def _input(**kw):
+    base = {"now": NOW, "started_at": NOW - timedelta(hours=2)}
+    base.update(kw)
+    return HealthInput(**base)
+
+
+def test_nothing_wrong():
+    assert check(_input(entities=[EntityCheck("sensor.grid", "120", NOW - timedelta(minutes=1))])) == []
+
+
+def test_entities_missing_and_unavailable():
+    found = check(_input(entities=[
+        EntityCheck("sensor.gone", None, device="garage"),
+        EntityCheck("sensor.off", "unavailable", NOW - timedelta(minutes=20)),
+        EntityCheck("sensor.blip", "unavailable", NOW - timedelta(minutes=3)),
+        EntityCheck("sensor.none", "unknown", NOW - timedelta(minutes=30)),
+        EntityCheck("sensor.none_long", "unknown", NOW - timedelta(minutes=90)),
+        EntityCheck("sensor.price", "unavailable", NOW - timedelta(minutes=20), role="price"),
+    ]))
+    codes = [(f["code"], f["entity"], f["level"]) for f in found]
+    assert ("entity_missing", "sensor.gone", "error") in codes
+    assert ("entity_unavailable", "sensor.off", "warning") in codes
+    assert ("entity_unavailable", "sensor.none_long", "warning") in codes
+    assert ("entity_unavailable", "sensor.price", "error") in codes
+    assert all(c[1] not in ("sensor.blip", "sensor.none") for c in codes)
+    # Errors first.
+    assert [f["level"] for f in found] == sorted((f["level"] for f in found), key=lambda x: x != "error")
+    assert next(f for f in found if f["entity"] == "sensor.gone")["device"] == "garage"
+
+
+def test_nothing_checked_right_after_a_start():
+    found = check(_input(
+        started_at=NOW - timedelta(minutes=2),
+        entities=[EntityCheck("sensor.gone", None)], has_price_now=False,
+    ))
+    assert found == []
+
+
+def test_unavailable_counts_from_the_start_at_the_latest():
+    found = check(_input(
+        started_at=NOW - timedelta(minutes=10),
+        entities=[EntityCheck("sensor.off", "unavailable", NOW - timedelta(days=2))],
+    ))
+    assert found == []
+
+
+def test_prices():
+    assert [f["code"] for f in check(_input(price_sensor=False))] == ["no_price_sensor"]
+    assert [f["code"] for f in check(_input(has_price_now=False))] == ["prices_missing"]
+    assert [f["code"] for f in check(_input(has_tomorrow=False))] == ["tomorrow_missing"]
+    assert check(_input(has_tomorrow=False, now=NOW.replace(hour=13))) == []
+
+
+def test_weather_phones_meters_and_failures():
+    found = check(_input(
+        weather="weather.home", weather_hours=0, notify_missing=["mobile_app_old"],
+        stalled=[{"part": "import", "entities": ["sensor.imp"], "kwh": 1.4, "since": NOW.isoformat()}],
+        problems=[{"area": "ev", "error": "ValueError: x", "since": NOW.isoformat(), "last": NOW.isoformat(), "count": 3}],
+    ))
+    assert [f["code"] for f in found] == ["failing", "weather_no_forecast", "notify_missing", "meter_stalled"]
+    assert found[2]["service"] == "notify.mobile_app_old"
+    assert check(_input(weather="weather.home", weather_hours=24)) == []
+
+
+def test_meter_watch():
+    watch = MeterWatch()
+    meters = {"import": ["sensor.imp"], "solar": []}
+    t = NOW
+    watch.step(t, {"import": 3000.0}, {"import": 0.0}, meters)
+    for _ in range(30):  # 3 kW for 30 minutes with a meter standing still
+        t += timedelta(minutes=1)
+        watch.step(t, {"import": 3000.0}, {"import": 0.0}, meters)
+    [stalled] = watch.stalled(meters)
+    assert stalled["part"] == "import" and stalled["kwh"] >= STALL_KWH
+    assert stalled["entities"] == ["sensor.imp"]
+    # The meter moves: the count starts again.
+    t += timedelta(minutes=1)
+    watch.step(t, {"import": 3000.0}, {"import": 0.05}, meters)
+    assert watch.stalled(meters) == []
+    # A long gap (a restart) is no energy.
+    watch.step(t + timedelta(hours=5), {"import": 3000.0}, {"import": 0.0}, meters)
+    assert watch.stalled(meters) == []
+    # A meter that is not read is not held against it.
+    for _ in range(60):
+        t += timedelta(minutes=1)
+        watch.step(t, {"import": 3000.0}, {"import": None}, meters)
+    assert watch.stalled(meters) == []
+
+
+def test_tomorrow_known():
+    starts = [NOW + timedelta(hours=h) for h in range(5)]
+    assert not tomorrow_known(starts, NOW, lambda d: d)
+    assert tomorrow_known(starts + [NOW + timedelta(hours=12)], NOW, lambda d: d)
+
+
+async def test_health_over_the_websocket(hass, hass_ws_client):
+    hass.states.async_set("sensor.grid", "1000", {"unit_of_measurement": "W"})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_GRID_POWER: "sensor.grid", CONF_PRICE_SENSOR: "sensor.nordpool",
+        CONF_GRID_IMPORT_ENERGY: "sensor.gone_meter", CONF_NOTIFY_SERVICES: ["mobile_app_gone"],
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    hub.started_at = dt_util.now() - timedelta(hours=1)
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "powerpilot/health"})
+    msg = await client.receive_json()
+    assert msg["success"], msg
+    found = {(f["code"], f.get("entity") or f.get("service")) for f in msg["result"]["findings"]}
+    assert ("entity_missing", "sensor.nordpool") in found
+    assert ("entity_missing", "sensor.gone_meter") in found
+    assert ("prices_missing", None) in found
+    assert ("notify_missing", "notify.mobile_app_gone") in found
+    assert ("entity_missing", "sensor.grid") not in found

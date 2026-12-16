@@ -58,7 +58,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery strategy ("PowerPilot AI") is on the Settings tab (v0.44.0). The Settings
   tab holds only what spans devices (view, battery strategy, house picture,
   battery covers EV, notifications, debug log, export / import (v0.87.0)
-  and delete history (v0.68.0), both administrators only).
+  and delete history (v0.68.0), both administrators only, and the health
+  card on top, v0.92.0).
 - Simple / Advanced view (v0.66.0): per Home Assistant user (frontend user
   data `powerpilot_view`; no choice = Advanced for admins, Simple else).
   Simple: house, each EV charger's card, price chart (60 min; the price now
@@ -110,7 +111,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   cars, the main fuse, Control's charger steps) and `heat_pump_control.py`
   (`HeatPumpControlMixin`: Eco hours, Eco and on / off Control,
   `CONTROL_STARTUP_GRACE_SECONDS`). `PowerPilotHub` keeps setup, prices,
-  refresh, history, day log, statistics correction and notices. A test
+  refresh, history, day log, statistics correction and notices. Each part
+  of a refresh runs in `hub._guard(area, what)` (v0.92.0): a failure never
+  stops the others and is logged once, then once an hour (`problems.py`);
+  `_problem` / `_solved` for failures caught elsewhere. A test
   that fakes the clock patches `time` in all four modules
 - `house.py` — grid / solar / battery reader and flow math (pure helpers)
 - `price.py` — buy and sell prices from their parts
@@ -128,6 +132,26 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `quarter_price`; tests in `tests/test_quarter_prices.py`). The hub
   re-reads every 30 s (up to 10 min), on Home Assistant started and on the
   Nord Pool service registered while it has no prices at start
+- `problems.py` — pure (v0.92.0): `ProblemLog`, one entry per failing
+  area (`failed` → `"first"` log in full / `"repeat"` once per
+  `REPEAT_SECONDS` / None; `ok`; `active` for the health card)
+- `health.py` — pure (v0.92.0): the Settings tab's health card.
+  `check(HealthInput)` → findings (`entity_missing`, `entity_unavailable`,
+  `no_price_sensor`, `prices_missing`, `tomorrow_missing`,
+  `weather_no_forecast`, `notify_missing`, `meter_stalled`, `failing`;
+  `STARTUP_GRACE_MINUTES`), `MeterWatch` (a metered part whose meters stand
+  still while its power adds up to `STALL_KWH`). `hub.health`,
+  `hub._watch_meters`, websocket `powerpilot/health` (`day_view.py`), the
+  panel's `_healthCard` (`panel/outcome.js`)
+- `day_outcome.py` — pure (v0.92.0): plan against outcome for the whole
+  house per day. `DeviceHours` (each EV charger's / heat pump's hour: kWh
+  from its power, the plan when the hour began (`plan_kwh` / `plan_eco`),
+  Eco held in Control; `hub._device_readings`), kept in the day log under
+  `devices` (`clean_devices`, `merge_devices`, `without_plan`);
+  `summarize` (battery saving, solar / house against the hour-start basis,
+  devices, `reasons` by money). `hub.day_outcome`, websocket
+  `powerpilot/outcome`, the Overview's `_outcomeCard` under Energy
+  statistics (the same day)
 - `debug_log.py` — pure debug log to a file (like EV Smart
   Charger): `<config>/powerpilot_logs/<date>.log` (v0.86.0, `move_logs`
   moves the old `custom_components/powerpilot/logs` files), 14 days, written
@@ -535,7 +559,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the schedule sensor says `eco` / `normal` with Eco only, `schedule_state`). `__init__.py` removes the HA device of a
   device removed in Configure
 - `frontend/powerpilot-panel.js` — the sidebar panel (plain web component,
-  no build step). The house view is a drawn SVG house with
+  no build step). v0.92.0: split in modules: the entry file keeps the
+  class's core (setup, `_render`, `_wire`, live values, view) and loads
+  `frontend/panel/*.js` with its own `?v=&h=` query (top-level `await
+  import`; a part imports another only with `${Q}`): `core.js` (constants,
+  pure helpers, house layouts), `text.js` (`TEXT`), `style.js` (`STYLE`)
+  and the methods by area as classes whose methods are copied onto
+  `PowerPilotPanel.prototype` (`house.js`, `prices.js` (with the shared
+  chart drawer), `settings.js`, `devices.js`, `month.js`, `device-tab.js`,
+  `outcome.js`). A new part goes in `PARTS` and `tests/panel_source.py`
+  (`PANEL_FILES`); `__init__._panel_hash` covers every file. Tests read the
+  page with `panel_text()`. The house view is a drawn SVG house with
   animated flows (only the devices that exist) and the Overview's
   Energy statistics card has the day's cost tiles on top (v0.73.0,
   `_costTiles`, was the card "Bought and sold": `grid_today`, `GridDay` in

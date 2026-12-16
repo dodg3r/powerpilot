@@ -135,6 +135,13 @@ PowerPilot adds its own page to the sidebar:
   average price paid and battery saving. PowerPilot keeps a day log from
   0.24 on; older days come from Home Assistant's long-term statistics
   (estimated from hourly means).
+- **Plan against outcome** (0.92): under Energy statistics, for the same
+  day: what PowerPilot planned against what happened for the whole house
+  (the home battery's saving, the solar and house use the battery plan
+  counted on, each EV charger's planned charging and cost, each heat pump's
+  Eco hours) and why the day differed, the largest effect in money first
+  ("Solar gave 3.8 kWh less than the forecast −4.07 kr"). Today counts the
+  finished hours so far.
 - **Monthly report** (0.85): what PowerPilot saved per month and device,
   on the Overview and in `sensor.powerpilot_month_saving`: the home battery
   (measured), EV chargers in Control (each session against charging at once
@@ -166,7 +173,12 @@ PowerPilot adds its own page to the sidebar:
   **Devices** tab with a dropdown instead. Solar and the battery are drawn
   in the house view only when they exist.
 - **Settings**: only what spans devices (view, house picture, battery covers
-  EV, notifications, debug log).
+  EV, notifications, debug log). Since 0.92 a **Health** card on top says
+  what is wrong now: a picked entity that is missing or unavailable, no
+  price for the hour now or tomorrow's prices late, a weather entity
+  without a forecast, a phone whose notify service is gone, an energy meter
+  that stands still while the power runs, or a part of PowerPilot that
+  keeps failing (logged once in Home Assistant's log, then once an hour).
 
 Only what you map is shown.
 

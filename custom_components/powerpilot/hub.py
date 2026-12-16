@@ -6,7 +6,8 @@ backstop), builds snapshots and calls its listeners. The battery planner
 """
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 import logging
 import time
@@ -40,6 +41,8 @@ from .const import (
     DEVICE_TYPE_SOLAR,
     DEVICE_TYPE_CAR,
     DEVICE_MODE_CONTROL,
+    DEVICE_MODE_SHADOW,
+    DEVICE_TYPE_EV_CHARGER,
     CONF_HP_ECO_CONTROL,
     CONF_CHARGER_STATUS,
     FUSE_BATTERY_BALANCE_GRACE_SECONDS,
@@ -83,6 +86,9 @@ from .history_wipe import wipe_day_log, wipe_timed
 from .notices import EVENTS as NOTIFY_EVENTS
 from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
 from .notices import BatteryView, ChargerView, HouseView, Notifier, RecentNotices
+from .problems import ProblemLog
+from .day_outcome import KIND_EV, KIND_HEAT_PUMP, DeviceHours, summarize as summarize_outcome
+from .health import EntityCheck, HealthInput, MeterWatch, check as check_health, tomorrow_known
 from .planner import quarter_windows
 from .cars import CarAutoSelect
 from .fuse_math import FuseLimit
@@ -206,6 +212,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         self._logged: dict[str, tuple] = {}
         # Outdoor temperature ahead from the weather forecast (v0.14.0).
         self._temp_forecast: dict[datetime, float] = {}
+        # What keeps failing (v0.92.0, ``problems.py``): logged once, then
+        # once an hour, shown on the Settings tab's health card.
+        self.problems = ProblemLog()
+        # Energy meters that stand still while the power runs (v0.92.0).
+        self.meter_watch = MeterWatch()
+        self.started_at = dt_util.now()
         # The mean outdoor temperature per local day ahead (v0.85.0).
         self.day_mean_temps: dict = {}
         # Solar surplus ahead and solar's worth today (v0.15.0). Without a
@@ -238,6 +250,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         # Every finished hour per day, ~365 days, to browse back (v0.24.0).
         self.day_log = DayLog()
         self._hour_meter = HourMeter()
+        # Each charger's and heat pump's hour in progress (v0.92.0).
+        self._device_hours = DeviceHours()
         self._day_store = new_store(hass, DAYS)
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
@@ -498,6 +512,102 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
 
         return remove
 
+    # ---------- Failures (v0.92.0) ----------
+
+    @contextmanager
+    def _guard(self, area: str, what: str) -> Iterator[None]:
+        """Run one part of a refresh so that its failure never stops the
+        hub: the first failure is logged with its traceback, a part that
+        keeps failing once an hour with its count (``problems.py``)."""
+        try:
+            yield
+        except Exception as err:  # noqa: BLE001 - one part must never stop the hub
+            self._problem(area, what, err)
+        else:
+            self._solved(area, what)
+
+    def _problem(self, area: str, what: str, err: Exception, quiet: bool = False) -> None:
+        """Note a failure; ``quiet`` keeps it at debug level (a failure that
+        is common and harmless, such as prices not out yet)."""
+        verdict = self.problems.failed(area, err, dt_util.now())
+        if verdict == "first" and not quiet:
+            _LOGGER.error("%s", what, exc_info=err)
+        elif verdict == "repeat" and not quiet:
+            problem = self.problems.get(area)
+            _LOGGER.warning(
+                "%s again (%d times since %s): %s", what, problem.count,
+                dt_util.as_local(problem.first).strftime("%Y-%m-%d %H:%M"), problem.error,
+            )
+        else:
+            _LOGGER.debug("%s: %s", what, err, exc_info=verdict == "first")
+
+    def _solved(self, area: str, what: str) -> None:
+        problem = self.problems.ok(area)
+        if problem is not None and problem.count > 1:
+            _LOGGER.info("Works again after %d failures: %s", problem.count, what)
+
+    # ---------- Health (v0.92.0) ----------
+
+    def _watched_meters(self) -> dict[str, list[str]]:
+        entities = {
+            "import": [self.config[CONF_GRID_IMPORT_ENERGY]] if self.config.get(CONF_GRID_IMPORT_ENERGY) else [],
+            "export": [self.config[CONF_GRID_EXPORT_ENERGY]] if self.config.get(CONF_GRID_EXPORT_ENERGY) else [],
+        }
+        entities.update(self.energy_meter_entities())
+        return entities
+
+    def _watch_meters(self, now: datetime) -> None:
+        house = self.house_snapshot
+        grid = house.grid_w if house else None
+        power = power_parts({
+            "solar": house.solar_w if house else None,
+            "battery": house.battery_w if house else None,
+            "import": None if grid is None else max(0.0, grid),
+            "export": None if grid is None else max(0.0, -grid),
+        })
+        d_imp, d_exp = self._grid_delta
+        meters = {"import": d_imp, "export": d_exp, **(self._energy_delta or {})}
+        self.meter_watch.step(now, power, meters, self._watched_meters())
+
+    def health(self) -> list[dict]:
+        """What is wrong now (``health.py``), for the Settings tab."""
+        now = dt_util.now()
+        owner: dict[str, str] = {}
+        for device in self.devices:
+            for entity_id in device.reader.entities():
+                owner.setdefault(entity_id, device.slug)
+        entities = list(self.tracked_entities())
+        for key in (CONF_PRICE_SENSOR, CONF_WEATHER, CONF_OUTDOOR_TEMP):
+            if self.config.get(key):
+                entities.append(self.config[key])
+        checks = []
+        for entity_id in dict.fromkeys(entities):
+            state = self.hass.states.get(entity_id)
+            checks.append(EntityCheck(
+                entity_id,
+                None if state is None else state.state,
+                None if state is None else state.last_changed,
+                owner.get(entity_id),
+                "price" if entity_id == self.price_entity else None,
+            ))
+        local = dt_util.as_local(now)
+        weather = self.config.get(CONF_WEATHER) or None
+        return check_health(HealthInput(
+            now=local,
+            started_at=dt_util.as_local(self.started_at),
+            entities=checks,
+            price_sensor=bool(self.price_entity),
+            has_price_now=hour_start(now) in self._raw_prices,
+            has_tomorrow=tomorrow_known(self._raw_prices, local, dt_util.as_local),
+            weather=weather,
+            weather_hours=len(self._temp_forecast),
+            notify_missing=[
+                s for s in self.notify_services if not self.hass.services.has_service("notify", s)
+            ],
+            stalled=self.meter_watch.stalled(self._watched_meters()),
+            problems=self.problems.active(),
+        ))
+
     def _set_raw_prices(
         self, prices: dict[datetime, float], quarters: dict[datetime, float] | None = None
     ) -> None:
@@ -535,9 +645,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             prices, quarters, source = await async_read_price_points(
                 self.hass, self.price_entity
             )
-        except Exception:  # noqa: BLE001 - a broken price sensor must not stop the hub
-            _LOGGER.debug("Reading prices failed", exc_info=True)
+        except Exception as err:  # noqa: BLE001 - a broken price sensor must not stop the hub
+            # Common before the price integration has started: debug level,
+            # but on the health card while it lasts (v0.92.0).
+            self._problem("prices", "Reading prices failed", err, quiet=True)
             return
+        self._solved("prices", "Reading prices failed")
         kept_prices, kept = keep_known_prices(
             self._raw_prices, prices, hour_start(dt_util.now())
         )
@@ -643,6 +756,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             data = await RestoreStateData.async_get_instance(self.hass)
             stored = data.last_states.get(f"switch.{DOMAIN}_debug_log")
         except Exception:  # noqa: BLE001 - best effort
+            _LOGGER.debug("The debug log switch's last state was not read", exc_info=True)
             return
         if stored is not None and stored.state.state == "on":
             await self.async_set_debug_log(True)
@@ -935,10 +1049,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         starts = sorted(s for s in prices if s >= current_hour)
         if not starts:
             starts = [current_hour + timedelta(hours=i) for i in range(24)]
-        try:
+        with self._guard("solar_learning", "Solar learning failed"):
             self._update_solar_learning(now)
-        except Exception:  # noqa: BLE001 - learning must never stop the hub
-            _LOGGER.exception("Solar learning failed")
         solar = self.solar_forecast_by_hour(starts)
         profile = self.planner.load if self.planner is not None else self._hourly_load.profile
         temps = temps_ahead(starts, self._temp_forecast, outdoor)
@@ -981,25 +1093,19 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             "Price snapshot: source %s, %d hours ahead, now %s",
             self._price_source, len(self.price_snapshot.hours), self.price_snapshot.current,
         )
-        try:
+        self._grid_delta = (None, None)
+        with self._guard("grid_meters", "Reading the grid energy meters failed"):
             self._grid_delta = self._read_grid_meters(now)
-        except Exception:  # noqa: BLE001 - the meters must never stop the hub
-            self._grid_delta = (None, None)
-            _LOGGER.exception("Reading the grid energy meters failed")
-        try:
+        self._energy_delta = {}
+        with self._guard("energy_meters", "Reading the solar / battery energy meters failed"):
             self._energy_delta = self._read_energy_meters(now)
-        except Exception:  # noqa: BLE001 - the meters must never stop the hub
-            self._energy_delta = {}
-            _LOGGER.exception("Reading the solar / battery energy meters failed")
-        try:
+        with self._guard("meter_watch", "Watching the energy meters failed"):
+            self._watch_meters(now)
+        with self._guard("solar", "Solar surplus failed"):
             self._update_solar(now, current_hour, prices)
-        except Exception:  # noqa: BLE001 - solar must never stop the hub
-            _LOGGER.exception("Solar surplus failed")
         for device in self.devices:
-            try:
+            with self._guard(f"schedule:{device.slug}", "Heat pump schedule failed"):
                 device.update_plan(current_hour, prices, self.surplus, self._sell_prices)
-            except Exception:  # noqa: BLE001 - a schedule must never stop the hub
-                _LOGGER.exception("Heat pump schedule failed")
             plan = device.plan
             if plan is not None:
                 self._log_change(
@@ -1008,21 +1114,15 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                     device.slug, plan.state, plan.reason, plan.planned_hours,
                     plan.planned_until,
                 )
-        try:
+        with self._guard("cars", "Car selection failed"):
             self._update_cars()
-        except Exception:  # noqa: BLE001 - car selection must never stop the hub
-            _LOGGER.exception("Car selection failed")
-        try:
+        with self._guard("ev", "EV charging failed"):
             self._update_ev(now, current_hour, prices)
-        except Exception:  # noqa: BLE001 - EV charging must never stop the hub
-            _LOGGER.exception("EV charging failed")
-        try:
+        with self._guard("ev_sessions", "EV sessions failed"):
             self._update_ev_sessions(now)
-        except Exception:  # noqa: BLE001 - the report must never stop the hub
-            _LOGGER.exception("EV sessions failed")
         if self.planner is not None:
             ev_kwh, ev_w = self._ev_charging()
-            try:
+            with self._guard("battery_plan", "Battery plan failed"):
                 self.planner.update(
                     now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w,
                     self.outdoor_temp(), self._temp_forecast,
@@ -1032,8 +1132,6 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                     quarters=self._price_cache.buy_quarters,
                     sell_quarters=self._price_cache.sell_quarters,
                 )
-            except Exception:  # noqa: BLE001 - the plan must never stop the hub
-                _LOGGER.exception("Battery plan failed")
             snap = self.planner.snapshot
             if snap is not None:
                 self._log_change(
@@ -1042,18 +1140,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                     current_hour.strftime("%H:%M"), snap.action, snap.reason,
                     len(snap.hours), snap.saving, snap.ev_kwh,
                 )
-        try:
+        with self._guard("eco", "Heat pump Eco failed"):
             self._update_eco(current_hour, prices)
-        except Exception:  # noqa: BLE001 - Eco must never stop the hub
-            _LOGGER.exception("Heat pump Eco failed")
-        try:
+        with self._guard("eco_estimate", "Eco estimate failed"):
             self._note_eco_hours(current_hour)
-        except Exception:  # noqa: BLE001 - the report must never stop the hub
-            _LOGGER.exception("Eco estimate failed")
-        try:
+        with self._guard("day_log", "Day log failed"):
             self._update_day_log(now, current_hour, prices)
-        except Exception:  # noqa: BLE001 - the day log must never stop the hub
-            _LOGGER.exception("Day log failed")
         # Keep what was learnt and counted: at most once a minute (a delayed
         # save restarts its timer on every call, so it is only asked for
         # once a minute) and when Home Assistant stops.
@@ -1061,10 +1153,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         if self._history_asked is None or mono - self._history_asked >= HISTORY_SAVE_DELAY_SECONDS:
             self._history_asked = mono
             self._store.async_delay_save(self._history_data, 1)
-        try:
+        with self._guard("notices", "Notifications failed"):
             self._send_notices(now)
-        except Exception:  # noqa: BLE001 - notifications must never stop the hub
-            _LOGGER.exception("Notifications failed")
         for listener in list(self._listeners):
             listener()
 
@@ -1141,6 +1231,7 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
             "battery": house.battery_w if house else None,
         }
         start = self._hour_meter.start
+        devices_done = self._device_hours.add(now, current_hour, self._device_readings(current_hour))
         # Energy bought / sold costs / earns the quarter's price (v0.65.0).
         local = dt_util.as_local(now)
         quarter = local.replace(minute=local.minute - local.minute % 15, second=0, microsecond=0)
@@ -1168,13 +1259,46 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                         plan_hour = h
                 except (TypeError, ValueError):
                     continue
+        if devices_done is not None and devices_done[0] == start and devices_done[1]:
+            done = {**done, "devices": devices_done[1]}
         self.day_log.add(dt_util.as_local(start), add_plan(done, plan_hour))
         self.day_log.prune(dt_util.as_local(now).date())
-        try:
+        with self._guard("savings", "Booking the hour's savings failed"):
             self._book_hour_savings(start, done)
-        except Exception:  # noqa: BLE001 - the report must never stop the hub
-            _LOGGER.exception("Booking the hour's savings failed")
         self._day_store.async_delay_save(self.day_log.dump, 5)
+
+    def _device_readings(self, current_hour: datetime) -> dict[str, dict]:
+        """What each EV charger and heat pump does now and was planned to
+        do this hour, for plan against outcome (v0.92.0)."""
+        out: dict[str, dict] = {}
+        for device in self.devices:
+            snap = device.snapshot
+            power = getattr(snap, "power_w", None) if snap is not None else None
+            if device.type == DEVICE_TYPE_EV_CHARGER:
+                plan = device.ev_plan
+                planned = None
+                if plan is not None and plan.state is not None:
+                    planned = plan.kwh_by_hour().get(current_hour, 0.0)
+                out[device.slug] = {"kind": KIND_EV, "power_w": power, "plan_kwh": planned}
+            elif device.type == DEVICE_TYPE_HEAT_PUMP:
+                settings = device.settings
+                mode = settings.mode if settings is not None else None
+                eco = device.eco_plan
+                out[device.slug] = {
+                    "kind": KIND_HEAT_PUMP, "power_w": power,
+                    "plan_eco": bool(eco.now) if eco is not None and mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL) else None,
+                    # Eco held is only known where PowerPilot sends it.
+                    "eco": device.eco_actual if mode == DEVICE_MODE_CONTROL else None,
+                }
+        return out
+
+    def day_outcome(self, day: date) -> dict:
+        """Plan against outcome for the whole house on ``day`` (v0.92.0,
+        ``day_outcome.summarize``): its finished hours."""
+        names = {d.slug: d.name for d in self.devices}
+        result = summarize_outcome(self.day_log.hours(day), names)
+        result.update({"date": day.isoformat(), "today": day == dt_util.now().date(), "unit": self.money_unit})
+        return result
 
     def _today_records(self) -> list[dict]:
         """Today's day log hours and the hour in progress."""
@@ -1274,16 +1398,12 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                 self.schedule_history_save()
 
     async def _async_backfill_solar(self) -> None:
-        try:
+        with self._guard("solar_history", "Solar learning from the history failed"):
             await self.async_backfill_solar_learning()
-        except Exception:  # noqa: BLE001 - the history is a bonus
-            _LOGGER.exception("Solar learning from the history failed")
 
     async def _async_backfill(self, now=None) -> None:
-        try:
+        with self._guard("backfill", "Correcting hours from the statistics failed"):
             await self.async_backfill()
-        except Exception:  # noqa: BLE001 - a correction must never stop the hub
-            _LOGGER.exception("Correcting hours from the statistics failed")
 
     async def async_backfill(self) -> int:
         """Correct the recent hours that are missing or short in the day log
@@ -1525,10 +1645,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
 
     def _send_notices(self, now: datetime) -> None:
         self._deliver(self.notifier.check(self._house_view(now)), now)
-        try:
+        with self._guard("month_notice", "Monthly report notice failed"):
             self._send_month_notice(now)
-        except Exception:  # noqa: BLE001 - a notice must never stop the hub
-            _LOGGER.exception("Monthly report notice failed")
 
     def _deliver(self, notices: list, now: datetime) -> None:
         services = self.notify_services
@@ -1562,19 +1680,25 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                 "logbook", "log", {"name": LOGBOOK_NAME, "message": message, "domain": DOMAIN},
                 blocking=False,
             )
-        except Exception:  # noqa: BLE001 - the logbook must not stop the hub
-            _LOGGER.exception("Writing to the logbook failed")
+        except Exception as err:  # noqa: BLE001 - the logbook must not stop the hub
+            self._problem("logbook", "Writing to the logbook failed", err)
+        else:
+            self._solved("logbook", "Writing to the logbook failed")
 
     async def _async_notify(self, service: str, title: str, message: str) -> None:
         if not self.hass.services.has_service("notify", service):
+            # Shown on the health card too (``health.py``).
             _LOGGER.warning("Notify service notify.%s is missing", service)
             return
+        what = f"Sending to notify.{service} failed"
         try:
             await self.hass.services.async_call(
                 "notify", service, {"title": title, "message": message}, blocking=False
             )
-        except Exception:  # noqa: BLE001 - a failing phone must not stop the hub
-            _LOGGER.exception("Sending to notify.%s failed", service)
+        except Exception as err:  # noqa: BLE001 - a failing phone must not stop the hub
+            self._problem(f"notify:{service}", what, err)
+        else:
+            self._solved(f"notify:{service}", what)
 
     @callback
     def _async_state_changed(self, event: Event) -> None:
@@ -1640,7 +1764,8 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
                         blocking=True,
                         return_response=True,
                     )
-                except Exception:  # noqa: BLE001 - kind not offered, or older HA
+                except Exception as err:  # noqa: BLE001 - kind not offered, or older HA
+                    _LOGGER.debug("Weather %s: no %s forecast (%s)", entity_id, kind, err)
                     continue
                 entries = ((response or {}).get(entity_id) or {}).get("forecast")
                 if entries:
