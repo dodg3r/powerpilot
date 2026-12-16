@@ -299,3 +299,14 @@ def test_eco_line_always_in_the_price_readout():
     assert 'class="dev-mark off"' in readout and "col.ecoShown" in readout
     assert "c.ecoShown = true" in PANEL
     assert ".dev-mark.off {" in PANEL
+
+
+def test_readouts_keep_their_tallest_height():
+    """v0.91.1: reading another hour or day never moves the chart."""
+    wire = PANEL[PANEL.index("  _wire(devices) {"):PANEL.index("  _fitReadouts() {")]
+    assert "this._fitReadouts();" in wire
+    fit = PANEL[PANEL.index("  _fitReadouts() {"):]
+    fit = fit[:fit.index("\n  }\n") + 4]
+    assert "[data-readout]" in fit and "[data-month-readout]" in fit
+    assert "this._readout(t, null, unit)" in fit and "this._monthReadout(t, i)" in fit
+    assert "node.style.minHeight" in fit and "ResizeObserver" in fit

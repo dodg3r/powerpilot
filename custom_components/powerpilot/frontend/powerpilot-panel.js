@@ -1942,6 +1942,8 @@ class PowerPilotPanel extends HTMLElement {
     window.removeEventListener(VIEW_EVENT, this._onView);
     window.removeEventListener("pointerup", this._release, true);
     window.removeEventListener("pointercancel", this._release, true);
+    if (this._readoutSize) this._readoutSize.disconnect();
+    this._readoutSize = null;
   }
 
   // What the page shows that is a setting (v0.56.0): every PowerPilot
@@ -2923,6 +2925,63 @@ class PowerPilotPanel extends HTMLElement {
         this._render();
       });
     }
+    this._fitReadouts();
+  }
+
+  // v0.91.1: a chart's readout keeps the height of its tallest text, so
+  // reading another hour or day never moves the chart under the pointer.
+  // Every text the readout can show is measured once (in a hidden copy of
+  // the same width) and the tallest sets its min-height; a new width (the
+  // window, a phone turned) measures again.
+  _fitReadouts() {
+    const t = this._t();
+    const fit = [];
+    const price = this.shadowRoot.querySelector("[data-readout]");
+    if (price && this._cols) {
+      const { cols, unit } = this._cols;
+      fit.push([price, () => [this._readout(t, null, unit), ...cols.map((c) => this._readout(t, c, unit))]]);
+    }
+    const month = this.shadowRoot.querySelector("[data-month-readout]");
+    if (month && this._monthDays) {
+      fit.push([month, () => this._monthDays.days.map((_, i) => this._monthReadout(t, i))]);
+    }
+    if (!this._readoutFit) this._readoutFit = new Map();
+    if (this._readoutSize) this._readoutSize.disconnect();
+    this._readoutSize = null;
+    if (!fit.length) return;
+    const measure = (node, texts) => {
+      const width = node.clientWidth;
+      if (!width) return;
+      const inner = getComputedStyle(node).width;
+      const all = texts();
+      const key = `${width}|${all.join("\u0001")}`;
+      let tallest = this._readoutFit.get(key);
+      if (tallest === undefined) {
+        const probe = node.cloneNode(false);
+        probe.removeAttribute("data-readout");
+        probe.removeAttribute("data-month-readout");
+        probe.style.cssText = `position:absolute;visibility:hidden;pointer-events:none;left:0;top:0;width:${inner};min-height:0;margin:0`;
+        node.parentNode.appendChild(probe);
+        tallest = 0;
+        for (const html of all) {
+          probe.innerHTML = html;
+          tallest = Math.max(tallest, probe.getBoundingClientRect().height);
+        }
+        probe.remove();
+        if (this._readoutFit.size > 40) this._readoutFit.clear();
+        this._readoutFit.set(key, tallest);
+      }
+      node.style.minHeight = tallest ? `${Math.ceil(tallest)}px` : "";
+      node.dataset.fitWidth = String(width);
+    };
+    fit.forEach(([node, texts]) => measure(node, texts));
+    if (typeof ResizeObserver === "undefined") return;
+    this._readoutSize = new ResizeObserver(() => {
+      fit.forEach(([node, texts]) => {
+        if (node.isConnected && String(node.clientWidth) !== node.dataset.fitWidth) measure(node, texts);
+      });
+    });
+    fit.forEach(([node]) => this._readoutSize.observe(node));
   }
 
   // Explanations, help texts and legends (class "xp") are hidden behind an
