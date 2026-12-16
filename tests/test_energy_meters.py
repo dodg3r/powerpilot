@@ -37,6 +37,7 @@ from custom_components.powerpilot.energy_meters import MeterSet, choose, power_p
 from custom_components.powerpilot.house import HouseSnapshot
 from custom_components.powerpilot.price import PriceSettings
 from custom_components.powerpilot.solar_surplus import HourlyLoad
+from .panel_source import panel_text
 
 TZ = timezone.utc
 H10 = datetime(2026, 11, 30, 10, 0, tzinfo=TZ)
@@ -262,7 +263,7 @@ def test_battery_meter_fields_have_texts():
 
 
 def test_panel_separates_pump_and_eco():
-    panel = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert "_hpParts(status, eco)" in panel
     assert 'eco_off: "Eco · Av"' not in panel
     assert 'eco_off: "Pump står still · Eco på"' in panel

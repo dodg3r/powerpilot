@@ -196,8 +196,13 @@ async def _async_register_panel(hass: HomeAssistant, title: str) -> None:
 
 
 def _panel_hash() -> str:
-    """Changes whenever the panel file changes, so browsers load the new one."""
-    return _file_hash(PANEL_FILENAME)
+    """Changes whenever a file of the panel changes (the entry module and its
+    parts under ``panel/``, v0.92.0), so browsers load the new ones."""
+    digest = hashlib.sha256()
+    for path in [FRONTEND_DIR / PANEL_FILENAME, *sorted((FRONTEND_DIR / "panel").glob("*.js"))]:
+        digest.update(path.name.encode())
+        digest.update(path.read_bytes())
+    return digest.hexdigest()[:8]
 
 
 def _file_hash(name: str) -> str:

@@ -38,6 +38,8 @@ from custom_components.powerpilot.price_source import (
     quarter_prices,
 )
 
+from .panel_source import panel_text
+
 TZ = timezone(timedelta(hours=1))
 SPEC = BatterySpec(
     capacity_kwh=15.6, max_kw=7.4, max_charge_kw=7.4, max_discharge_kw=5.2, min_soc=10,
@@ -229,8 +231,7 @@ def test_the_page_may_set_the_resolution():
     from pathlib import Path
     import re
 
-    panel = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
-             / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     own = re.search(r"const SELECTS_OWN = \[([^\]]*)\]", panel).group(1)
     assert "RESOLUTION" in own and "HOUSE_STYLE" in own
     assert "SELECTS_OWN.includes(entityId)" in panel
@@ -242,8 +243,7 @@ def test_a_finger_drag_reads_the_chart():
     """v0.65.3: a touch pointer dragged along the chart moves the readout."""
     from pathlib import Path
 
-    panel = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
-             / "powerpilot-panel.js").read_text(encoding="utf-8")
+    panel = panel_text()
     assert 'querySelectorAll(".np-chart").forEach' in panel
     assert 'chart.addEventListener("pointermove", follow)' in panel
     assert "touch-action: pan-y" in panel

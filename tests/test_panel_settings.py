@@ -2,9 +2,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+from .panel_source import panel_text
 
-PANEL = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
-         / "powerpilot-panel.js").read_text(encoding="utf-8")
+PANEL = panel_text()
 
 
 def test_recent_notices_keep_their_scroll_position():
