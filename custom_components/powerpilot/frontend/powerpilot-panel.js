@@ -38,7 +38,7 @@
 // The panel is split in modules (v0.92.0): constants and helpers
 // (panel/core.js), texts (panel/text.js), styles (panel/style.js) and the
 // methods by area (panel/house.js, prices.js, settings.js, devices.js,
-// month.js, device-tab.js), each loaded with this module's own query.
+// month.js, device-tab.js, outcome.js), each loaded with this module's own query.
 const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, HP_SETTINGS, EV_SETTINGS,
@@ -58,6 +58,7 @@ const PARTS = await Promise.all([
   import(`./panel/devices.js${Q}`),
   import(`./panel/month.js${Q}`),
   import(`./panel/device-tab.js${Q}`),
+  import(`./panel/outcome.js${Q}`),
 ]);
 
 class PowerPilotPanel extends HTMLElement {
@@ -884,6 +885,7 @@ class PowerPilotPanel extends HTMLElement {
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}
           ${this._flowCard(t, true, true)}
+          ${this._outcomeCard(t)}
           ${this._monthCard(t)}
           ${this._fuseCard(t)}
           ${this._autoCard(t, devices)}

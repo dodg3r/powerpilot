@@ -8,6 +8,9 @@ Since v0.27.0 also ``powerpilot/notices``: the latest notices, newest first.
 Since v0.69.0 ``powerpilot/inverter_profiles``: add / change / remove / pick
 an inverter profile (PowerPilot's own setting).
 
+Since v0.92.0 ``powerpilot/health`` (the Settings tab's health card) and
+``powerpilot/outcome`` (plan against outcome for the whole house per day).
+
 Since v0.68.0 ``powerpilot/delete_history`` (administrators only): deletes
 PowerPilot's own history (``history_wipe.py``), never a setting, a device
 or Home Assistant's statistics.
@@ -49,6 +52,8 @@ WS_NOTICES = f"{DOMAIN}/notices"
 WS_DELETE_HISTORY = f"{DOMAIN}/delete_history"
 WS_INVERTER_PROFILES = f"{DOMAIN}/inverter_profiles"
 WS_MONTH = f"{DOMAIN}/month"
+WS_HEALTH = f"{DOMAIN}/health"
+WS_OUTCOME = f"{DOMAIN}/outcome"
 
 
 @callback
@@ -63,6 +68,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_inverter_profiles)
     websocket_api.async_register_command(hass, ws_live)
     websocket_api.async_register_command(hass, ws_month)
+    websocket_api.async_register_command(hass, ws_health)
+    websocket_api.async_register_command(hass, ws_outcome)
     async_register_transfer(hass)
     data["_ws_registered"] = True
 
@@ -217,6 +224,51 @@ def ws_month(hass: HomeAssistant, connection, msg: dict) -> None:
         connection.send_error(msg["id"], "invalid_format", "month must be YYYY-MM")
         return
     connection.send_result(msg["id"], hub.month_report(month))
+
+
+def _hub(hass: HomeAssistant, msg: dict):
+    hubs = {k: v for k, v in hass.data.get(DOMAIN, {}).items() if not k.startswith("_")}
+    return hubs.get(msg.get("entry_id")) if msg.get("entry_id") else next(iter(hubs.values()), None)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_HEALTH,
+        vol.Optional("entry_id"): str,
+    }
+)
+@callback
+def ws_health(hass: HomeAssistant, connection, msg: dict) -> None:
+    """What is wrong now (v0.92.0, ``health.py``): the Settings tab's
+    health card."""
+    hub = _hub(hass, msg)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    connection.send_result(msg["id"], {"findings": hub.health()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): WS_OUTCOME,
+        vol.Required("date"): str,
+        vol.Optional("entry_id"): str,
+    }
+)
+@callback
+def ws_outcome(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Plan against outcome for the whole house on one day (v0.92.0,
+    ``day_outcome.py``): the day log's finished hours."""
+    hub = _hub(hass, msg)
+    if hub is None:
+        connection.send_error(msg["id"], "not_found", "PowerPilot is not set up")
+        return
+    try:
+        day = date.fromisoformat(msg["date"])
+    except ValueError:
+        connection.send_error(msg["id"], "invalid_format", "date must be YYYY-MM-DD")
+        return
+    connection.send_result(msg["id"], hub.day_outcome(day))
 
 
 @websocket_api.websocket_command(

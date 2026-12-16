@@ -210,6 +210,7 @@ async def _async_core_nordpool_points(
 
         registry_entry = er.async_get(hass).async_get(entity_id)
     except Exception:  # noqa: BLE001 - registry lookup is best effort
+        _LOGGER.debug("No registry entry for %s", entity_id, exc_info=True)
         registry_entry = None
     if registry_entry is None or not registry_entry.config_entry_id:
         return []

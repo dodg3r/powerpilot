@@ -681,6 +681,24 @@ const STYLE = `
     border: 1px solid rgba(245,166,35,.55); background: rgba(245,166,35,.10); color: var(--evsc-fg-mid); line-height: 1.45; }
   .price-warn b { color: var(--evsc-fg, inherit); }
   .notice-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
+  /* Health card and plan against outcome (v0.92.0). */
+  .health-ok { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .health-list { display: flex; flex-direction: column; gap: 8px; }
+  .health-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--evsc-glass-2, rgba(127,127,127,.08)); }
+  .health-row .dot, .health-ok .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; margin-top: 4px; }
+  .health-ok .dot { margin-top: 0; }
+  .health-title { font-weight: 600; }
+  .oc-table { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; align-items: baseline; margin: 6px 0 4px; }
+  .oc-col { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--evsc-fg-low); text-align: right; }
+  .oc-name { color: var(--evsc-fg-mid); }
+  .oc-val { text-align: right; font-variant-numeric: tabular-nums; }
+  .oc-sub { display: block; font-size: 12px; color: var(--evsc-fg-low); }
+  .oc-plus { color: var(--evsc-sys-green); }
+  .oc-minus { color: var(--evsc-sys-red); }
+  .oc-why { font-size: 13px; margin: 14px 0 6px; color: var(--evsc-fg-mid); font-weight: 600; }
+  .oc-reasons { display: flex; flex-direction: column; gap: 6px; }
+  .oc-reason { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; border-radius: 12px; background: var(--evsc-glass-2, rgba(127,127,127,.08)); }
+  .oc-money { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
   .notice-row { padding: 10px 12px; border-radius: 12px; background: var(--evsc-glass-2, rgba(127,127,127,.08)); }
   .notice-head { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
   .notice-title { font-weight: 600; }

@@ -11,7 +11,7 @@ FRONTEND = Path(__file__).parent.parent / "custom_components" / "powerpilot" / "
 PANEL_FILES = (
     "panel/core.js", "panel/text.js", "powerpilot-panel.js", "panel/house.js",
     "panel/prices.js", "panel/settings.js", "panel/devices.js", "panel/month.js",
-    "panel/device-tab.js", "panel/style.js",
+    "panel/device-tab.js", "panel/outcome.js", "panel/style.js",
 )
 
 

@@ -27,6 +27,7 @@ from datetime import date, datetime
 from typing import Callable, Iterable
 
 from .day_history import PLAN_BASIS_KEYS
+from .day_outcome import clean_devices, without_plan
 
 CATEGORIES = ("plan", "measured", "battery_cost", "load_profile", "notices")
 # Categories a date applies to; the others go as a whole.
@@ -79,10 +80,17 @@ def wipe_day_log(
             continue
         kept = {}
         for start, record in hours.items():
-            if isinstance(record, dict) and any(
+            devices = clean_devices(record.get("devices")) if isinstance(record, dict) else None
+            device_plan = any(
+                e["plan_kwh"] is not None or e["plan_eco"] is not None for e in (devices or {}).values()
+            )
+            if isinstance(record, dict) and (device_plan or any(
                 record.get(k) is not None for k in PLAN_HOUR_KEYS
-            ):
+            )):
                 record = {**record, **{k: None for k in PLAN_HOUR_KEYS}}
+                if devices:
+                    # The chargers' and heat pumps' plan too (v0.92.0).
+                    record["devices"] = without_plan(devices)
                 changed += 1
             kept[start] = record
         out[day] = kept

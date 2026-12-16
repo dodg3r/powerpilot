@@ -13,6 +13,7 @@ The options flow opens with a menu: Devices (only the list) or All settings
 """
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -265,6 +266,8 @@ _LABELS = {
 # label and say so in their description (strings / translations).
 REQUIRED_KEYS = (CONF_HP_RUNNING,)
 
+_LOGGER = logging.getLogger(__name__)
+
 
 def _entity_field(key: str, current: dict, domains: list[str], required: bool = False) -> tuple:
     value = current.get(key)
@@ -338,6 +341,7 @@ async def async_energy_prefill(hass, current: dict) -> dict:
         manager = await async_get_manager(hass)
         imp, exp = energy_dashboard_grid(manager.data)
     except Exception:  # noqa: BLE001 - a suggestion only
+        _LOGGER.debug("The Energy dashboard's grid meters were not read", exc_info=True)
         return current
     out = dict(current)
     for key, value in ((CONF_GRID_IMPORT_ENERGY, imp), (CONF_GRID_EXPORT_ENERGY, exp)):
