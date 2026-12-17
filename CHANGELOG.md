@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.3
+- **Main fuse row says less.** The load balancing mode line ("Load
+  balancing: shows and limits") is gone from the row under the house
+  picture, and "Free for the chargers" is now "Headroom" ("Fritt
+  utrymme" in Swedish). The `mode` attribute stays on the fuse sensor.
+
 ## v0.93.2
 - **The battery plan comes back with the battery level.** When the level
   is missing at a plan (after a restart, before the sensor has a value, or
