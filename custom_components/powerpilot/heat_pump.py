@@ -35,6 +35,7 @@ from .const import (
     HP_STATE_ON,
     HP_STATE_UNKNOWN,
 )
+from .values import state_number as _number
 
 _MISSING = {"", "unknown", "unavailable", "none"}
 _ON = {"on", "true", "yes", "1", "heat", "heating", "running", "active", "run"}
@@ -48,18 +49,6 @@ def _norm(state: Any) -> str | None:
     text = str(state).strip().lower().replace("-", "_").replace(" ", "_")
     return None if text in _MISSING else text
 
-
-def _number(state: Any) -> float | None:
-    # Not _norm: it turns "-" into "_", which breaks negative numbers.
-    if state is None:
-        return None
-    text = str(state).strip()
-    if text.lower() in _MISSING:
-        return None
-    try:
-        return float(text.replace(",", "."))
-    except ValueError:
-        return None
 
 
 def is_on_state(state: Any) -> bool | None:

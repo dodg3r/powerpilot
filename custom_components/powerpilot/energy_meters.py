@@ -27,15 +27,11 @@ from __future__ import annotations
 from datetime import date
 
 from .grid_energy import MeterDelta
+from .values import number as _number
 
 # The parts an hour or a 5-minute bucket counts.
 PARTS = ("solar", "charge", "discharge", "import", "export")
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 class MeterSet:

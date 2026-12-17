@@ -10,8 +10,8 @@ home battery's power.
 """
 from __future__ import annotations
 
-import math
 from typing import Any, Mapping
+from .values import state_number as _number
 
 # Attribute names tried, in order, for each phase (EV Smart Charger's
 # ``FUSE_CHARGER_PHASE_ATTRIBUTES`` plus the power names).
@@ -24,15 +24,6 @@ PHASE_ATTRIBUTES = (
 # Three phases at the nominal voltage (V): a phase's power over it is its current.
 PHASE_VOLTAGE = 230.0
 
-
-def _number(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        number = float(str(value).strip().replace(",", "."))
-    except ValueError:
-        return None
-    return number if math.isfinite(number) else None
 
 
 def phase_attributes(

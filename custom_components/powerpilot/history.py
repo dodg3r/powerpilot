@@ -14,7 +14,7 @@ anything broken falls back to a fresh start.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date
 
 from .const import DEFAULT_HOUSE_LOAD_KW, LOAD_AVERAGE_WEIGHT
 from .ev_charge import TargetLatch
@@ -22,24 +22,11 @@ from .grid_energy import GridMeters
 from .load_profile import LoadProfile
 from .notices import RecentNotices
 from .solar_surplus import HourlyLoad, PowerWhileRunning, SolarDay
+from .values import iso_time as _when, number as _number
 
 HISTORY_VERSION = 1
 DAY_KEYS = ("self_use_kwh", "export_kwh", "self_use_value", "export_value")
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
-
-
-def _when(value) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 def dump_day(day: SolarDay) -> dict | None:

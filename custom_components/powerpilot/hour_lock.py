@@ -11,7 +11,7 @@ plan may only change it when
 
 - the battery is full or empty (the new plan says so, or the locked
   direction is no longer possible),
-- the battery mode, the main mode, the strategy or a planner setting
+- the battery mode, the strategy or a planner setting
   changed (``settings`` differs),
 - the price of the hour now changed, or
 - the new decision saves clearly more than keeping the locked one

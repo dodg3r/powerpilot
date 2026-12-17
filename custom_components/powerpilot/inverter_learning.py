@@ -44,6 +44,7 @@ from .planner import (
     STRATEGY_SELF_USE,
     BatterySpec,
 )
+from .values import iso_time as _when, number as _num
 
 # The strategies a profile may be compared with.
 PROFILE_STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT)
@@ -74,31 +75,12 @@ PATTERN_CHARGED = "charged"              # it charged, PowerPilot would not
 PATTERN_SKIPPED_CHARGE = "skipped_charge"
 PATTERN_DISCHARGED = "discharged"        # it covered the house, PowerPilot held
 PATTERN_HELD = "held"                    # it held, PowerPilot would discharge
-PATTERNS = (
-    PATTERN_SOLD, PATTERN_SKIPPED_SELL, PATTERN_CHARGED,
-    PATTERN_SKIPPED_CHARGE, PATTERN_DISCHARGED, PATTERN_HELD,
-)
 
 SETTING_MIN_SPREAD = "min_spread"
 SETTING_MAX_CYCLES = "max_cycles"
 SETTING_WEAR_COST = "wear_cost"
 SETTING_STRATEGY = "strategy"
 
-
-def _num(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    value = float(value)
-    return value if math.isfinite(value) else None
-
-
-def _when(value) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 # ---------- one hour ----------

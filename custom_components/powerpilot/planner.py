@@ -91,26 +91,6 @@ STRATEGY_INVERTER = "inverter"
 REASON_INVERTER = "inverter_ai"
 STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT, STRATEGY_INVERTER)
 
-# The main mode (v0.44.0): PowerPilot AI plans; Manual leaves it to the user.
-MAIN_MODE_AI = "ai"
-MAIN_MODE_MANUAL = "manual"
-MAIN_MODES = (MAIN_MODE_AI, MAIN_MODE_MANUAL)
-DEFAULT_MAIN_MODE = MAIN_MODE_AI
-REASON_MANUAL = "manual"
-
-
-def no_plan_reason(main_mode: str, strategy: str) -> str | None:
-    """Why the battery gets no plan from the main mode (v0.44.0), or None
-    when PowerPilot plans it. Manual: the user steers. The inverter's own
-    AI (v0.69.0): no plan is shown, one is made in the background to learn
-    from."""
-    if main_mode == MAIN_MODE_MANUAL:
-        return REASON_MANUAL
-    if strategy == STRATEGY_INVERTER:
-        return REASON_INVERTER
-    return None
-
-
 def battery_mode(mode: str, strategy: str) -> str:
     """The battery's mode in effect (v0.44.0): with the inverter's own AI
     always Read since v0.69.0 (Shadow before; Read / Shadow is not offered
@@ -368,25 +348,6 @@ def hour_flows(
         sold += s_
         cost += q.price * g - q.sell_price * e + wear_cost * s_
     return grid, from_grid, export, sold, cost, split
-
-
-def _hour_flows(
-    hour: PlanHour,
-    delta: float,
-    eta_in: float,
-    eta_out: float,
-    covers_ev: bool = False,
-    sell: bool = False,
-    charge_kw: float | None = None,
-    discharge_kw: float | None = None,
-) -> tuple[float, float, float, float]:
-    """(grid kWh, grid kWh used for charging, exported kWh, of it from the
-    battery) for a change of ``delta``. Without ``sell`` the battery only
-    covers the house (what it sends beyond is not counted)."""
-    return hour_flows(
-        hour, delta, eta_in, eta_out, covers_ev, sell,
-        charge_kw=charge_kw, discharge_kw=discharge_kw,
-    )[:4]
 
 
 def surplus_export(hour: PlanHour) -> float:

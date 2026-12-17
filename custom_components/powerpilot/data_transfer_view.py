@@ -31,7 +31,6 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN, VERSION
-from .data_files import DAYS, HISTORY
 from .data_store import new_store
 from .data_transfer import (
     CONTENT_LEARNING,

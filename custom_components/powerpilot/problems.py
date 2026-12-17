@@ -30,7 +30,6 @@ class Problem:
     last: datetime
     count: int = 1
     logged: datetime | None = None
-    logged_count: int = 0
 
 
 def error_text(err: BaseException) -> str:
@@ -53,7 +52,7 @@ class ProblemLog:
         text = error_text(err)
         problem = self._problems.get(area)
         if problem is None:
-            self._problems[area] = Problem(area, text, now, now, logged=now, logged_count=1)
+            self._problems[area] = Problem(area, text, now, now, logged=now)
             return "first"
         problem.count += 1
         problem.last = now
@@ -61,11 +60,9 @@ class ProblemLog:
             # Another error in the same part: worth its own traceback.
             problem.error = text
             problem.logged = now
-            problem.logged_count = problem.count
             return "first"
         if problem.logged is None or (now - problem.logged).total_seconds() >= REPEAT_SECONDS:
             problem.logged = now
-            problem.logged_count = problem.count
             return "repeat"
         return None
 

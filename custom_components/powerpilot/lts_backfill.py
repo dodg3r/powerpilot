@@ -27,6 +27,7 @@ from datetime import datetime, timedelta
 
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, split
 from .energy_meters import PARTS, choose
+from .values import number as _num
 
 # Minutes after an hour's end before its statistics are read: Home
 # Assistant compiles the hourly statistics just after the hour.
@@ -51,11 +52,6 @@ _TARGETS = {
     "export": ("solar_grid", "battery_grid"),
 }
 
-
-def _num(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def _round(value: float | None, digits: int = 3) -> float | None:

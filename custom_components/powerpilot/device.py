@@ -91,7 +91,7 @@ from .charger_priority import (
 from .heat_pump import HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseSnapshot
-from .heat_pump import _number
+from .values import state_number as _number
 from .solar_surplus import (
     PowerWhileRunning,
     effective_prices,

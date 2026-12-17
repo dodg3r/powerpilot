@@ -23,12 +23,8 @@ that discharges. The hours of a day add up to the day's value.
 from __future__ import annotations
 
 from typing import Any
+from .values import number as _number
 
-
-def _number(value: Any) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def cost_after(

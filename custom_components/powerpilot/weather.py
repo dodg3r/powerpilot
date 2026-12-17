@@ -9,21 +9,12 @@ Hours the forecast does not reach use the temperature now.
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from .values import iso_time as _when
 
 # An hourly forecast entry is used for up to this long after its time
 # (3-hourly forecasts fill the hours between).
 _HOURLY_REACH = timedelta(hours=3)
 
-
-def _when(value) -> datetime | None:
-    if isinstance(value, datetime):
-        return value
-    if isinstance(value, str):
-        try:
-            return datetime.fromisoformat(value.replace("Z", "+00:00"))
-        except ValueError:
-            return None
-    return None
 
 
 def _num(value) -> float | None:

@@ -57,7 +57,6 @@ const PLAN = "sensor.powerpilot_battery_plan";
 const MODE = "select.powerpilot_battery_mode";
 // The battery strategy (v0.43.0): Self-use First / Balanced Energy / Profit Max.
 const STRATEGY = "select.powerpilot_battery_strategy";
-// The main mode (v0.44.0): PowerPilot AI / Manual, chosen on the Overview.
 // The inverter profile in use (v0.69.0): the user's own name for the mode
 // the inverter's AI runs, and the PowerPilot strategy it is compared with.
 const PROFILE = "select.powerpilot_inverter_profile";

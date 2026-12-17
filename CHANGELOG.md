@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.92.1
+- **Cleanup, nothing changes on the page or in the plans.**
+- The main mode PowerPilot AI / Manual (removed in v0.73.0) left the
+  battery planner and the hub: `planner.MAIN_MODE_*`, `REASON_MANUAL`,
+  `no_plan_reason`, `BatteryPlanner.main_mode` / `set_main_mode` and its
+  Manual branch, `hub.main_mode`, the panel's "manual, no plan" reason.
+- Dead code removed: `planner._hour_flows`, `history_wipe.DATED`,
+  `inverter_learning.PATTERNS`, `Problem.logged_count`, unused imports,
+  four panel texts never shown (`strategyTitle`, `ecoMark`,
+  `ev.readyTime`, `ev.readyDay`). The EV import threshold default comes
+  from `solar_charge.IMPORT_THRESHOLD_W` (one 50 W, was two).
+- `values.py`: the small value readers that were copied into many modules
+  (about 20 `_number` / `_num`, `_when`, `_stat_time`, `parse_time`) live
+  once, with tests (`tests/test_values.py`). A stored NaN or infinity now
+  reads as missing everywhere, and a state of "nan" as no number.
+- CLAUDE.md describes the code as it is now (the history is here) and the
+  README lost its version table and the "since 0.xx" notes; stale parts
+  fixed (the price chart, the Simple view, Energy statistics, the house
+  picture, the Overview's controls).
+
 ## v0.92.0
 - **Plan against outcome for the whole house** (`day_outcome.py`, the
   Overview's `_outcomeCard` under Energy statistics, the same day,

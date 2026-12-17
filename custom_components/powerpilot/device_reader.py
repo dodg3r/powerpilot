@@ -53,7 +53,7 @@ from .devices import (
     device_status,
     solar_status,
 )
-from .heat_pump import _number
+from .values import state_number as _number
 from .phases import currents_from_powers, phase_attributes
 from .heat_pump import HeatPumpReader, energy_to_kwh, power_to_w
 

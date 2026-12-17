@@ -60,7 +60,9 @@ import math
 from .charge_planner import build_plan, energy_needed_kwh, window_hours
 from .charger import amp_levels, level_at_or_below
 from .const import CHARGER_MODEL_GENERIC, GUEST_HOURS
+from .solar_charge import IMPORT_THRESHOLD_W as DEFAULT_IMPORT_THRESHOLD_W
 from .solar_surplus import effective_prices
+from .values import parse_time
 
 VOLTAGE = 230.0
 DEFAULT_TARGET_SOC = 80.0
@@ -76,7 +78,6 @@ DEFAULT_EFFICIENCY = 0.9
 DEFAULT_SOLAR_MAX_A = 16           # EV Smart Charger v2.36.0
 DEFAULT_SOLAR_DROP_DELAY_S = 30
 DEFAULT_SPIKE_DELAY_S = 10         # 0 = no fast response to a sudden load
-DEFAULT_IMPORT_THRESHOLD_W = 50
 SOLAR_SKIP_MIN_HOURS = 2           # sun hours needed before the deadline
 DISCONNECT_GRACE_S = 60.0          # a running session survives a blink this long
 STARTUP_GRACE_S = 600.0            # no price-less plan this long after a start
@@ -110,21 +111,6 @@ REASON_STOPPED = "stopped"        # Stop charging is on
 REASON_BOOST = "boost"
 REASON_BOOST_DONE = "boost_done"  # Boost reached its target (the hub turns it off)
 
-
-def parse_time(text) -> int | None:
-    """Minutes after midnight for "HH:MM" (or "HH:MM:SS"), or None."""
-    if not isinstance(text, str):
-        return None
-    parts = text.strip().split(":")
-    if len(parts) < 2:
-        return None
-    try:
-        hours, minutes = int(parts[0]), int(parts[1])
-    except ValueError:
-        return None
-    if not (0 <= hours < 24 and 0 <= minutes < 60):
-        return None
-    return hours * 60 + minutes
 
 
 def _clamp(value, low: float, high: float) -> float:
