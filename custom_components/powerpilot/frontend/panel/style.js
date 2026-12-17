@@ -264,20 +264,21 @@ const STYLE = `
   .iso-v { font-size: 13px; font-weight: 700; fill: var(--evsc-fg); }
   .iso-s { font-size: 9.5px; font-weight: 600; fill: var(--evsc-fg-mid); }
   .iso-p { font-size: 10px; font-weight: 700; text-anchor: start !important; }
-  /* Neon glass (v0.82.0): always dark, its own glass labels and flows. */
-  .card.neon-card {
+  /* Neon glass (v0.82.0): the picture always dark, its own glass labels
+     and flows. Since v0.93.1 only the picture sits on the dark stage; the
+     card around it (heading, solar and fuse rows) is like every other card. */
+  .neon-card .scene.iso {
     --evsc-solid: #0c122c; --evsc-stroke: rgba(140, 170, 255, 0.14); --evsc-stroke-strong: rgba(140, 170, 255, 0.22);
     --evsc-fg: #eef1ff; --evsc-fg-mid: rgba(200, 210, 255, 0.68); --evsc-fg-low: rgba(200, 210, 255, 0.45);
     --primary-text-color: var(--evsc-fg); --secondary-text-color: var(--evsc-fg-mid);
     color: var(--evsc-fg);
-    background: radial-gradient(120% 70% at 50% 0%, #16204a 0%, #0a0f24 48%, #05070f 100%);
+    border-radius: 18px;
+    background: radial-gradient(120% 80% at 50% 10%, #16204a 0%, #0a0f24 55%, #05070f 100%);
     border: 1px solid rgba(120, 160, 255, 0.16); }
-  .neon-card h2 { color: #8d97c8; }
   .neon-card .iso-chip rect { fill: rgba(12, 18, 44, 0.78); fill-opacity: 1; stroke: rgba(140, 170, 255, 0.24); }
   .neon-card .iso-chip rect.iso-pill { fill-opacity: 0.16; }
   .iso-accent { display: none; }
   .neon-card .iso-accent { display: inline; filter: drop-shadow(0 0 3px currentColor); }
-  .neon-card .sc-chip { background: rgba(255, 255, 255, 0.06); border-color: rgba(140, 170, 255, 0.2); color: var(--evsc-fg); }
   .nx-idle { fill: none; stroke: rgba(140, 160, 220, 0.3); stroke-width: 1.1; stroke-dasharray: 2 5; }
   .nx-glow { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.16; filter: blur(2.4px); }
   .nx-core { fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }

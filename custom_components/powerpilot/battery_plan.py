@@ -555,7 +555,7 @@ class BatteryPlanner:
             or price_key != self._price_key
             or self._last_plan is None
             or (now - self._last_plan).total_seconds() >= PLAN_INTERVAL_SECONDS
-            # The level came back (v0.93.1): after a restart or a moment
+            # The level came back (v0.93.2): after a restart or a moment
             # without it, plan at once instead of waiting for the timer.
             or (
                 self.snapshot.reason == REASON_NO_SOC

@@ -1,4 +1,4 @@
-"""v0.93.1: the battery plan comes back as soon as the battery level does,
+"""v0.93.2: the battery plan comes back as soon as the battery level does,
 instead of waiting up to five minutes for the timer (after a restart the
 level can come a moment after the first plan)."""
 from __future__ import annotations
