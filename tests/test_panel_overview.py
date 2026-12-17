@@ -344,3 +344,10 @@ def test_main_fuse_row_under_the_house_picture():
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
     assert 'f.perPhase.replace("{a}"' in row and "this._fuseOrder(t, a)" in row
     assert 'perPhase: "{a} A per phase"' in PANEL and 'perPhase: "{a} A per fas"' in PANEL
+
+
+def test_neon_dark_only_behind_the_picture():
+    """v0.93.1: the neon card follows the theme; the dark stage is the
+    picture's own."""
+    text = panel_text()
+    assert ".neon-card .scene.iso {" in text and ".card.neon-card {" not in text
