@@ -17,7 +17,7 @@ const { TEXT } = await import(`./text.js${Q}`);
 export class SettingsPart {
   // System-wide settings only; a device's own settings are on its tab.
   // Only what spans devices (v0.13.0): battery covers EV, the debug log.
-  _settingsTab(t) {
+  _settingsTab(t, devices = this._devices()) {
     // Battery covers EV only where it means something (v0.74.0): a home
     // battery that PowerPilot plans (not Read, not the inverter's own AI)
     // and an EV charger. Hidden, the switch keeps its value.
@@ -36,7 +36,9 @@ export class SettingsPart {
       </div>` : "";
     // Simple (v0.66.0): only the view.
     if (this._simple()) return this._viewCard(t);
-    return `${this._viewCard(t)}${this._healthCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
+    // The automation on / off per device first (v0.93.0, was on the
+    // Overview).
+    return `${this._autoCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the

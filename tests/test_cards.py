@@ -98,3 +98,10 @@ def test_charge_plan_card_chart_only():
     only = body.split("if (chartOnly) {")[1].split("\n    }")[0]
     # The chart (readout and legend live in it), no stats tiles.
     assert "${chart" in only and "stats" not in only
+
+
+def test_house_card_leaves_out_the_fuse_row():
+    """v0.93.0: the main fuse row belongs to the page's house card only."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    card = cards[cards.index("class PowerPilotHouseCard"):]
+    assert '_fuseRow() { return ""; }' in card

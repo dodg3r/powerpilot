@@ -49,15 +49,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - Panel layout: a device's tab holds everything for that device (heat
   pump: mode, Auto / Manual, schedule, outdoor limit, run hours; home
   battery: mode, planner settings, plan against outcome) and its planned
-  run. The Overview shows only whole-house results (flows, price chart,
-  energy statistics, when each device is planned to run); its only
-  controls are the automation on / off switch per device and each EV
-  charger's card with Force charging, its current and target. PowerPilot
+  run. The Overview, top to bottom: the house (with the main fuse row under
+  the picture), each EV charger's card, energy statistics, plan against
+  outcome, the price chart, the devices. Controls are allowed there where
+  the user wants them (today each charger's card with Force charging, its
+  current and target); picking a day or month is navigation. PowerPilot
   always plans (no main mode); Stop charging is on the charger's tab. The
-  Settings tab holds only what spans devices: view, the health card,
-  battery strategy, house picture, price chart, battery covers EV,
-  notifications, debug log, and, for administrators only, export / import
-  and delete history.
+  Reports tab (Advanced) holds the monthly report (Month / Year) and the
+  report on demand. The Settings tab holds what spans devices: the
+  automation on / off per device (first), view, the health card, battery
+  strategy, house picture, price chart, battery covers EV, notifications,
+  debug log, and, for administrators only, export / import and delete
+  history.
 - Simple / Advanced view per Home Assistant user (frontend user data
   `powerpilot_view`; no choice = Advanced for admins, Simple else). Simple:
   house, each EV charger's card, price chart (60 min; the price now green /
@@ -340,7 +343,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `shadow`, `kwh`), `month_summary` (battery from the day log's
   `saving_actual`, devices from the ledger, solar worth never in the
   total), `months_offered`, `notice_due`. `sensor.powerpilot_month_saving`,
-  the Overview's `_monthCard` (Month / Year with arrows, `_monthCalendar`
+  the Reports tab's `_monthCard` (Month / Year with arrows, `_monthCalendar`
   a Monday-to-Sunday grid, `_yearCard`), the Simple view's
   `_simpleMonthCard`, notice `monthly_report`.
 - `period_report.py` — pure: the report on demand (`period_bounds`,
@@ -499,10 +502,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `device-tab.js`, `outcome.js`). A new part goes in `PARTS` and
   `tests/panel_source.py` (`PANEL_FILES`). Tests read the page with
   `panel_text()`.
-- Tabs: Overview (house, EV charger cards, price chart, energy statistics
-  with cost tiles (`_costTiles`) and Sankey, plan against outcome, month
-  card, devices), one per device (or one Devices tab with a dropdown above
-  three devices) and Settings. Texts EN / SV, language from the HA user.
+- Tabs: Overview (house with the main fuse row `_fuseRow`, EV charger
+  cards, energy statistics with cost tiles (`_costTiles`) and Sankey, plan
+  against outcome, price chart, devices), one per device (or one Devices
+  tab with a dropdown above three devices), Reports (Advanced: month card)
+  and Settings (automation card `_autoCard` first). Texts EN / SV, language from the HA user.
   The page uses EV Smart Charger's design (`STYLE` tokens on `.shell`,
   `.shell.dark` from `hass.themes.darkMode`) and `_heroCard` (level ring)
   for chargers, cars and the battery.
@@ -546,7 +550,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `powerpilot-heat-pump-card`, `powerpilot-charge-plan-card`
   (`chart_only`), `powerpilot-energy-card`, `powerpilot-price-card`
   (`show_plan`, its own 60 / 15 min), `powerpilot-house-card` (live,
-  `style` over the page's, a device tap opens the page at its tab).
+  `style` over the page's, a device tap opens the page at its tab, no
+  main fuse row).
   `_range === "today"` cuts `_planChart` to today. The cards follow the
   Home Assistant theme (`.shell.embed.ha`, `--ppx-*`) unless
   `appearance: powerpilot`; option `view` (simple / advanced / follow the

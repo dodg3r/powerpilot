@@ -398,6 +398,9 @@ class PowerPilotHouseCard extends PowerPilotCardBase {
 
   _cardBody(t) { return this._houseCard(t, this._hass.states[HOUSE], this._devices()); }
 
+  // The main fuse row under the picture (v0.93.0) is the page's only.
+  _fuseRow() { return ""; }
+
   // A device on the card opens its tab on the PowerPilot page.
   _openDevice(slug, devices) {
     this._device = slug;

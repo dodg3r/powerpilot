@@ -392,7 +392,7 @@ const TEXT = {
       switch: "Correct the solar forecast",
       note: "Each day PowerPilot compares the forecast the night's plan used with what the panels produced, and learns how much the forecast misses on dull, mixed and clear days and how the sun spreads over the hours (shade, roof direction). The battery plan, the solar surplus and the heat pumps use the corrected forecast; from 10:00 today's rest also follows how the day has gone. Starts after 7 days.",
     },
-    // The monthly report on the Overview (v0.85.0).
+    // The monthly report (v0.85.0; on the Reports tab since v0.93.0).
     month: {
       title: "Monthly report",
       saved: "saved",
@@ -632,7 +632,7 @@ const TEXT = {
       no_prices: "no prices yet",
       read_mode: "read mode, no plan",
     },
-    tabs: { overview: "Overview", settings: "Settings", devices: "Devices" },
+    tabs: { overview: "Overview", reports: "Reports", settings: "Settings", devices: "Devices" },
     // Simple / Advanced view (v0.66.0).
     view: {
       title: "View",
@@ -774,7 +774,8 @@ const TEXT = {
       title: "Main fuse",
       house: "House",
       chargers: "EV chargers",
-      room: "Room for automation",
+      room: "Free for the chargers",
+      perPhase: "{a} A per phase",
       order: "Priority when current runs short",
       orderNote: "The last one is lowered first, to its lowest current, then paused. The house is never lowered, the home battery gives up its grid charging first, and heat pumps are not touched.",
       excluded: "automation off, not balanced",
@@ -1452,7 +1453,7 @@ const TEXT = {
       no_prices: "inga priser än",
       read_mode: "läsläge, ingen plan",
     },
-    tabs: { overview: "Översikt", settings: "Inställningar", devices: "Enheter" },
+    tabs: { overview: "Översikt", reports: "Rapporter", settings: "Inställningar", devices: "Enheter" },
     // Enkelt / Avancerat läge (v0.66.0).
     view: {
       title: "Visning",
@@ -1594,7 +1595,8 @@ const TEXT = {
       title: "Huvudsäkring",
       house: "Huset",
       chargers: "Elbilsladdare",
-      room: "Utrymme för automatik",
+      room: "Ledigt för laddarna",
+      perPhase: "{a} A per fas",
       order: "Prioritet när strömmen inte räcker",
       orderNote: "Den sista sänks först, till sin lägsta ström, och pausas sedan. Huset sänks aldrig, hemmabatteriet släpper sin nätladdning först och värmepumpar rörs inte.",
       excluded: "automatik av, balanseras inte",

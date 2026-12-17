@@ -111,7 +111,7 @@ def test_charger_line_says_what_happens():
 
 
 def test_battery_covers_ev_only_when_it_applies():
-    tab = PANEL[PANEL.index("  _settingsTab(t) {"):PANEL.index("  _notifyCard(t) {")]
+    tab = PANEL[PANEL.index("  _settingsTab(t, devices = this._devices()) {"):PANEL.index("  _notifyCard(t) {")]
     assert 'mode.state !== "read" && !this._inverter()' in tab
     assert 'types.includes("battery") && types.includes("ev_charger")' in tab
 
@@ -180,9 +180,10 @@ def test_battery_level_in_the_house_picture():
 
 
 def test_monthly_report_card_and_simple_line():
-    """v0.85.0: the monthly report on the Overview, one line in Simple."""
+    """v0.85.0: the monthly report (on the Reports tab since v0.93.0), one
+    line in Simple."""
     assert 'const MONTH = "sensor.powerpilot_month_saving";' in PANEL
-    assert "${this._monthCard(t)}" in PANEL and "${this._simpleMonthCard(t)}" in PANEL
+    assert "body = this._monthCard(t) ||" in PANEL and "${this._simpleMonthCard(t)}" in PANEL
     card = PANEL[PANEL.index("  _monthCard(t) {"):PANEL.index("  // The Simple view's one line (v0.85.0).")]
     assert "data-month-step" in card and "data-month-view" in card and "callService" not in card
     # v0.89.0: the days as a calendar (Month) and the months (Year).
@@ -310,3 +311,36 @@ def test_readouts_keep_their_tallest_height():
     assert "[data-readout]" in fit and "[data-month-readout]" in fit
     assert "this._readout(t, null, unit)" in fit and "this._monthReadout(t, i)" in fit
     assert "node.style.minHeight" in fit and "ResizeObserver" in fit
+
+
+def test_overview_reports_and_settings_layout():
+    """v0.93.0: the Overview keeps the house (with the main fuse under the
+    picture), the chargers, energy statistics, plan against outcome, the
+    price and the devices; the monthly report has its own Reports tab and
+    the automation card opens Settings."""
+    body = PANEL[PANEL.index("    } else if (device || this._tab === \"devices\") {"):PANEL.index("    // The EV Smart Charger design (v0.25.0")]
+    order = ["_houseCard(", "_chargerCards(", "_flowCard(", "_outcomeCard(", "_priceCard(", "_devicesCard("]
+    places = [body.index(name) for name in order]
+    assert places == sorted(places)
+    for gone in ("_monthCard(", "_fuseCard(", "_autoCard("):
+        assert gone not in body
+    assert "_fuseCard(" not in PANEL
+    tabs = PANEL[PANEL.index("  _tabList(devices) {"):PANEL.index("  _tabDevice(devices) {")]
+    assert "tabs.push({ id: \"reports\" });\n    tabs.push({ id: \"settings\" });" in tabs
+    assert 'this._tab === "reports" && !this._simple()' in PANEL
+    assert 'reports: "Reports"' in PANEL and 'reports: "Rapporter"' in PANEL
+    settings = PANEL[PANEL.index("  _settingsTab(t, devices = this._devices()) {"):PANEL.index("  _notifyCard(t) {")]
+    assert "return `${this._autoCard(t, devices)}${this._viewCard(t)}" in settings
+    # The report form holds redraws on its own tab.
+    assert 'this._report.open && this._tab === "reports"' in PANEL
+
+
+def test_main_fuse_row_under_the_house_picture():
+    """v0.93.0: the main fuse is a row in the house card, not a card; the
+    room is per phase; not in Simple nor on the dashboard house card."""
+    iso = PANEL[PANEL.index("  _isoCard(t, a, s, flows, labels, others, style) {"):PANEL.index("  _isoPrice(t) {")]
+    assert "${this._fuseRow(t)}" in iso
+    row = PANEL[PANEL.index("  _fuseRow(t) {"):PANEL.index("  _fuseOrder(t, a) {")]
+    assert 'data-part="fuse-row"' in row and "this._simple()" in row
+    assert 'f.perPhase.replace("{a}"' in row and "this._fuseOrder(t, a)" in row
+    assert 'perPhase: "{a} A per phase"' in PANEL and 'perPhase: "{a} A per fas"' in PANEL

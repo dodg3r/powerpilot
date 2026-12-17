@@ -185,6 +185,7 @@ export class HousePart {
         ${chips ? `<div class="sc-chips">${chips}</div>` : ""}
         <p class="situation" data-part="situation">${situation}</p>
         ${this._solarStrip(t, a)}
+        ${this._fuseRow(t)}
       </div>`;
   }
 
