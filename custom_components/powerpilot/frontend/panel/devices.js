@@ -838,7 +838,6 @@ export class DevicesPart {
           <span><i class="dot a-charge"></i>${f.chargers}</span>
         </div>
         ${a.overloaded ? `<p class="small fuse-over">${f.status}: ${f.overloaded}</p>` : ""}
-        ${a.mode ? `<p class="muted small">${f.mode}: ${f.modes[a.mode] || this._esc(a.mode)}</p>` : ""}
         ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
         ${a.battery_self_balancing ? `<p class="muted small">${f.battery}</p>` : ""}
         ${this._fuseOrder(t, a)}
