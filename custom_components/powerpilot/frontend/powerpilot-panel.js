@@ -880,7 +880,6 @@ class PowerPilotPanel extends HTMLElement {
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
-      // The main mode AI / Manual is gone since v0.73.0.
       body = `
           ${this._houseCard(t, house, devices)}
           ${this._chargerCards(t, devices)}

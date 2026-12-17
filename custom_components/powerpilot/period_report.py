@@ -17,10 +17,10 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 import html
-import math
 
 from .energy_flow import hour_flows
 from .month_report import KIND_HEAT_PUMP, SavingsLedger, summarize_days
+from .values import number as _number
 
 PERIOD_THIS_MONTH = "this_month"
 PERIOD_LAST_MONTH = "last_month"
@@ -94,13 +94,6 @@ TEXTS = {
 def texts(lang: str | None) -> dict:
     return TEXTS["sv"] if str(lang or "").lower().startswith("sv") else TEXTS["en"]
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if math.isnan(value) or math.isinf(value):
-        return None
-    return float(value)
 
 
 def period_bounds(

@@ -44,7 +44,8 @@ from .const import (
     battery_powers,
     entity_list,
 )
-from .heat_pump import _number, energy_to_kwh
+from .heat_pump import energy_to_kwh
+from .values import state_number as _number
 from .heat_pump_eco import cover_share
 from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
@@ -78,14 +79,10 @@ from .load_profile import LoadProfile
 from .weather import temps_ahead
 from .planner import (
     ACTION_DISCHARGE,
-    DEFAULT_MAIN_MODE,
-    MAIN_MODE_MANUAL,
-    MAIN_MODES,
     REASON_INVERTER,
     STRATEGIES,
     STRATEGY_INVERTER,
     battery_mode,
-    no_plan_reason,
     BatterySpec,
     PlanHour,
     battery_to_house,
@@ -113,6 +110,7 @@ from .savings import (
     correct_stored,
     planned_saving,
 )
+from .values import iso_time as _parse
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -326,7 +324,6 @@ class BatteryPlanner:
         self._days: list[dict] = []
         # Read until the mode entity says otherwise (shadow plans).
         self.mode = DEFAULT_DEVICE_MODE
-        self.main_mode = DEFAULT_MAIN_MODE  # v0.44.0
         self._last_plan: datetime | None = None
         self._price_key: int | None = None
         self._ev_kwh: dict[datetime, float] = {}
@@ -418,8 +415,8 @@ class BatteryPlanner:
     @property
     def learns(self) -> bool:
         """The inverter's own AI runs the battery and PowerPilot learns from
-        it in the background (v0.69.0); not in Manual."""
-        return self.spec.strategy == STRATEGY_INVERTER and self.main_mode != MAIN_MODE_MANUAL
+        it in the background (v0.69.0)."""
+        return self.spec.strategy == STRATEGY_INVERTER
 
     @property
     def plan_spec(self) -> BatterySpec:
@@ -440,15 +437,6 @@ class BatteryPlanner:
     def changed_learning(self) -> None:
         """A profile was added, changed, removed or picked: plan again."""
         self._last_plan = None
-
-    def set_main_mode(self, main_mode: str) -> bool:
-        """PowerPilot AI / Manual (v0.44.0); True when it changed. The
-        strategy is kept, so it is back when AI is picked again."""
-        if main_mode not in MAIN_MODES or main_mode == self.main_mode:
-            return False
-        self.main_mode = main_mode
-        self._last_plan = None
-        return True
 
     def set_mode(self, mode: str) -> bool:
         """Read or shadow; True when it changed (plan again)."""
@@ -960,11 +948,7 @@ class BatteryPlanner:
         # PowerPilot's suggestion in the price chart (v0.70.0).
         spec = self.plan_spec
         learns = self.learns
-        if self.main_mode == MAIN_MODE_MANUAL:
-            # Manual (v0.44.0): no battery plan;
-            # the house use is still learnt.
-            snap.reason = no_plan_reason(self.main_mode, self.spec.strategy)
-        elif not learns and self.effective_mode != DEVICE_MODE_SHADOW:
+        if not learns and self.effective_mode != DEVICE_MODE_SHADOW:
             snap.reason = REASON_READ_MODE
         elif not upcoming:
             snap.reason = REASON_NO_PRICES
@@ -1120,7 +1104,7 @@ class BatteryPlanner:
 
     def _settings_key(self):
         """What a changed setting breaks the hour's lock on (v0.56.0)."""
-        return (self.effective_mode, self.main_mode, self.plan_spec)
+        return (self.effective_mode, self.plan_spec)
 
     def _locked(
         self,
@@ -1191,14 +1175,6 @@ def _clock_hour(start: datetime) -> int:
     """The local clock hour (0-23) an hour starts at."""
     return dt_util.as_local(start).hour
 
-
-def _parse(value) -> datetime | None:
-    if not isinstance(value, str):
-        return None
-    try:
-        return datetime.fromisoformat(value)
-    except ValueError:
-        return None
 
 
 # ---------- the solar forecast (also used without a battery, v0.15.0) ----------

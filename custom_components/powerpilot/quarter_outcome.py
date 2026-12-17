@@ -35,6 +35,7 @@ from .planner import (
     classify_actual,
 )
 from .savings import actual_saving
+from .values import number as _number
 
 QUARTERS = 4
 QUARTER_SECONDS = 900.0
@@ -50,11 +51,6 @@ ALSO_KWH = 0.1
 _UP = (ACTION_CHARGE, ACTION_SOLAR)
 _DOWN = (ACTION_DISCHARGE, ACTION_SELL)
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 @dataclass

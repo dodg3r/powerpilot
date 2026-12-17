@@ -46,7 +46,7 @@ from .charger_priority import (
     offered_room,
     rank_chargers,
 )
-from .heat_pump import _number
+from .values import state_number as _number
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .charger import press_pending, press_rejected, rejection_state
 from .device import CarChoice, Device

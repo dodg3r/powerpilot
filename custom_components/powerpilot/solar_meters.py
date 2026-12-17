@@ -20,7 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 
-from .grid_energy import MAX_STEP_KWH, RESET_SHARE, DayEnergy, _number
+from .grid_energy import MAX_STEP_KWH, RESET_SHARE, DayEnergy
+from .values import number as _number
 
 
 @dataclass

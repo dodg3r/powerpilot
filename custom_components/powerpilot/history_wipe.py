@@ -24,14 +24,12 @@ The cost and the profile have no date: they go as a whole.
 from __future__ import annotations
 
 from datetime import date, datetime
-from typing import Callable, Iterable
+from typing import Callable
 
 from .day_history import PLAN_BASIS_KEYS
 from .day_outcome import clean_devices, without_plan
 
 CATEGORIES = ("plan", "measured", "battery_cost", "load_profile", "notices")
-# Categories a date applies to; the others go as a whole.
-DATED = ("plan", "measured", "notices")
 # What a logged hour keeps of the battery plan (``day_history.add_plan``).
 PLAN_HOUR_KEYS = (
     "planned", "planned_reason", "saving_planned", "saving_actual", *PLAN_BASIS_KEYS,

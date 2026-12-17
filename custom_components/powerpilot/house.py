@@ -26,7 +26,8 @@ from .const import (
     CONF_SOLAR_POWER,
 )
 from .devices import battery_extra_phases
-from .heat_pump import _number, power_to_w
+from .heat_pump import power_to_w
+from .values import state_number as _number
 
 # Below this a flow is drawn as idle (meter noise).
 IDLE_W = 30.0

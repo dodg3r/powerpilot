@@ -11,15 +11,11 @@ battery energy when it was taken out (``battery_kwh`` below zero).
 from __future__ import annotations
 
 from datetime import date, timedelta
+from .values import number as _number
 
 DAYS_SHOWN = 30
 OUT_KEYS = ("flow_battery_load", "flow_battery_grid")
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def hour_discharge_kwh(hour) -> float | None:

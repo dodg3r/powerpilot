@@ -37,6 +37,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import math
 from typing import Callable
+from .values import number as _number
 
 DAYS_KEPT = 60
 DECAY = 0.93
@@ -64,13 +65,6 @@ INTRADAY_MIN_KWH = 0.5
 # The days shown on the solar tab.
 DAYS_SHOWN = 14
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if math.isnan(value) or math.isinf(value):
-        return None
-    return float(value)
 
 
 def sun_weight(start: datetime, sunrise: datetime, sunset: datetime) -> float:

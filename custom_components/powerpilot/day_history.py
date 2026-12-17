@@ -24,6 +24,7 @@ from .energy_meters import PARTS as METER_PARTS, choose
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, FlowMeter, day_flows, hour_flows
 from .planner import classify_actual
 from .price import PriceSettings, price_level
+from .values import number as _number, stat_time as _stat_time
 
 DAYS_KEPT = 365
 DAY_LOG_VERSION = 1
@@ -70,11 +71,6 @@ TOTAL_KEYS = (
     "solar_kwh", "house_kwh", "saving_planned", "saving_actual",
 )
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def _round(value: float | None, digits: int = 3) -> float | None:
@@ -499,20 +495,6 @@ class StatIds:
         ids = [self.price, self.house, self.grid, self.grid_export, self.battery, *self.solar]
         return sorted({i for i in ids if i})
 
-
-def _stat_time(value) -> datetime | None:
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        seconds = value / 1000 if value > 1e11 else value
-        return datetime.fromtimestamp(seconds, timezone.utc)
-    if isinstance(value, str):
-        try:
-            when = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
-    return None
 
 
 def _means(rows) -> dict[datetime, float]:

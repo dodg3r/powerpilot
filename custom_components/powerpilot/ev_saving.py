@@ -22,7 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-import math
+from .values import number as _number
 
 # The longest gap between two readings that counts (Home Assistant down).
 MAX_GAP_SECONDS = 120.0
@@ -31,13 +31,6 @@ MAX_SESSION_HOURS = 24 * 7
 # Below this a session saved nothing worth telling.
 MIN_SESSION_KWH = 0.2
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if math.isnan(value) or math.isinf(value):
-        return None
-    return float(value)
 
 
 def hour_of(moment: datetime) -> datetime:

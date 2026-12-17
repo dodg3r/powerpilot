@@ -14,7 +14,6 @@ const TEXT = {
       ceiling: "Ceiling",
       greenLine: "Green line at",
     },
-    strategyTitle: "Strategy",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
       inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot only reads the battery: no plan notices and nothing is sent to it. In the background it plans the battery with your inverter profile's strategy, shows that plan in the price chart as PowerPilot's suggestion next to what the battery really did, and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
@@ -628,7 +627,6 @@ const TEXT = {
       battery_full: "battery full",
       cycle_limit: "cycles for the day used",
       sell_hour: "selling pays more than keeping it",
-      manual: "manual, no plan",
       inverter_ai: "run by the inverter's own AI",
       no_soc: "the battery level is missing",
       no_prices: "no prices yet",
@@ -663,7 +661,6 @@ const TEXT = {
     controlsDevices: "Controls devices",
     controlsHp: "Controls the heat pump",
     ecoHour: "Heat pump Eco",
-    ecoMark: "Heat pump Eco",
     ev: {
       priority: {
         title: "Priority",
@@ -708,7 +705,6 @@ const TEXT = {
       today: "Today",
       dayInitials: ["M", "T", "W", "T", "F", "S", "S"],
       carReady: "Car ready",
-      readyTime: "Ready time",
       weekNote: "Car ready on: the charge plan charges during the cheapest hours before the ready time, day or night, up to the EV target. Off: no planned charging; the car charges on solar surplus only.",
       plan: "Charge plan",
       profile: "Charging profile",
@@ -730,7 +726,6 @@ const TEXT = {
         no_ready_day: "no car-ready day, solar only", no_car: "no car plugged in",
         stopped: "Stop charging is on", boost: "Force charging", boost_done: "Force charging target reached",
       },
-      readyDay: "Ready day",
       reserve: "Night before a sunny day: reserve only",
       charger: "Charger",
       noCar: "No car plugged in",
@@ -848,7 +843,6 @@ const TEXT = {
       ceiling: "Tak",
       greenLine: "Grön linje vid",
     },
-    strategyTitle: "Strategi",
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
       inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot läser bara batteriet: inga plannotiser och inget skickas till det. I bakgrunden planerar den batteriet med din växelriktarprofils strategi, visar den planen i prisgrafen som PowerPilots förslag bredvid vad batteriet faktiskt gjorde, och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
@@ -1453,7 +1447,6 @@ const TEXT = {
       battery_full: "batteriet fullt",
       cycle_limit: "dagens cykler är förbrukade",
       sell_hour: "det lönar sig mer att sälja än att spara",
-      manual: "manuellt, ingen plan",
       inverter_ai: "styrs av växelriktarens AI",
       no_soc: "batterinivån saknas",
       no_prices: "inga priser än",
@@ -1488,7 +1481,6 @@ const TEXT = {
     controlsDevices: "Styr enheter",
     controlsHp: "Styr värmepumpen",
     ecoHour: "Värmepump Eco",
-    ecoMark: "Värmepump Eco",
     ev: {
       priority: {
         title: "Prioritet",
@@ -1533,7 +1525,6 @@ const TEXT = {
       today: "I dag",
       dayInitials: ["M", "T", "O", "T", "F", "L", "S"],
       carReady: "Bil klar",
-      readyTime: "Klartid",
       weekNote: "Bil klar på: laddplanen laddar under de billigaste timmarna före klartiden, dag som natt, upp till bilens mål. Av: ingen planerad laddning; bilen laddas bara med solöverskott.",
       plan: "Laddplan",
       profile: "Laddprofil",
@@ -1555,7 +1546,6 @@ const TEXT = {
         no_ready_day: "ingen dag med bil klar, bara sol", no_car: "ingen bil inkopplad",
         stopped: "Stoppa laddning är på", boost: "Tvinga laddning", boost_done: "Målet för tvingad laddning nått",
       },
-      readyDay: "Klardag",
       reserve: "Natten före en solig dag: bara reserv",
       charger: "Laddare",
       noCar: "Ingen bil inkopplad",

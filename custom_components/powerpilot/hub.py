@@ -98,7 +98,8 @@ from .charger_priority import (
 from .heat_pump import HeatPumpSnapshot
 from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG, LOG_DIR_NAME, move_logs
-from .heat_pump import _number, energy_to_kwh
+from .heat_pump import energy_to_kwh
+from .values import state_number as _number
 from .grid_energy import GridMeters
 from .energy_meters import MeterSet, power_parts
 from .energy_flow import flow_worth
@@ -256,8 +257,6 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         # Notifications to the mobile app (v0.22.0); each kind can be off.
         self.notifier = Notifier(getattr(hass.config, "language", "en"))
         self.recent_notices = RecentNotices()
-        # PowerPilot AI / Manual (v0.44.0), PowerPilot's own select.
-        self._main_mode = "ai"
         self.notify_enabled: dict[str, bool] = {
             e: e not in NOTIFY_OFF_BY_DEFAULT for e in NOTIFY_EVENTS
         }
@@ -808,12 +807,6 @@ class PowerPilotHub(EvControlMixin, HeatPumpControlMixin, ReportMixin):
         """The battery's mode changed (select entity): plan again at once."""
         if self.planner is not None and self.planner.set_mode(mode):
             self.refresh()
-
-    @property
-    def main_mode(self) -> str:
-        """Always PowerPilot AI since v0.73.0 (the main mode AI / Manual of
-        v0.44.0 is gone); the planner keeps its Manual for its tests."""
-        return self._main_mode
 
     @property
     def battery_strategy(self) -> str | None:

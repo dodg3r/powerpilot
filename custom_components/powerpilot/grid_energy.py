@@ -15,7 +15,8 @@ for past days.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
+from datetime import date, datetime, timedelta
+from .values import number as _number, stat_time as _stat_time
 
 # A drop to below this share of the last reading is a meter reset (a new
 # cycle); a smaller drop is noise and ignored.
@@ -24,11 +25,6 @@ RESET_SHARE = 0.9
 # unit, a swapped sensor): the reading becomes the new starting point.
 MAX_STEP_KWH = 200.0
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 @dataclass
@@ -181,20 +177,6 @@ class GridMeters:
         self.imp.load(data.get("import"), today)
         self.exp.load(data.get("export"), today)
 
-
-def _stat_time(value) -> datetime | None:
-    if isinstance(value, datetime):
-        return value if value.tzinfo else value.replace(tzinfo=timezone.utc)
-    if isinstance(value, (int, float)) and not isinstance(value, bool):
-        seconds = value / 1000 if value > 1e11 else value
-        return datetime.fromtimestamp(seconds, timezone.utc)
-    if isinstance(value, str):
-        try:
-            when = datetime.fromisoformat(value)
-        except ValueError:
-            return None
-        return when if when.tzinfo else when.replace(tzinfo=timezone.utc)
-    return None
 
 
 def energy_changes(rows) -> dict[datetime, float]:

@@ -23,6 +23,7 @@ plan, negative worse. A deviation counts from ``MIN_KWH`` (or ``MIN_MONEY``).
 from __future__ import annotations
 
 from datetime import datetime
+from .values import number as _number
 
 KIND_EV = "ev_charger"
 KIND_HEAT_PUMP = "heat_pump"
@@ -34,11 +35,6 @@ MIN_MONEY = 0.5
 # An Eco hour counts as held when Eco was on for at least half of it.
 ECO_HELD = 0.5
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 class DeviceHours:

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from .values import number as _num
 
 BUCKET_SECONDS = 300
 
@@ -36,11 +37,6 @@ PARTS = ("solar", "charge", "discharge", "import", "export")
 
 _EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
 
-
-def _num(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    return float(value)
 
 
 def split(

@@ -20,9 +20,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-import math
 
 from .energy_flow import flow_worth
+from .values import number as _number
 
 KIND_EV = "ev"
 KIND_HEAT_PUMP = "heat_pump"
@@ -34,13 +34,6 @@ MONTHS_SHOWN = 12
 # The notice about last month goes out on the 1st from this hour.
 NOTICE_HOUR = 8
 
-
-def _number(value) -> float | None:
-    if isinstance(value, bool) or not isinstance(value, (int, float)):
-        return None
-    if math.isnan(value) or math.isinf(value):
-        return None
-    return float(value)
 
 
 def month_key(day: date) -> str:

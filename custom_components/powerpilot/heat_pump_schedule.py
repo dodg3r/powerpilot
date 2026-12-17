@@ -31,6 +31,7 @@ from .heat_pump_eco import (
     DEFAULT_ECO_MIN_OUTDOOR_C,
 )
 from .heat_pump_power import CONTROL_TYPES, DEFAULT_CONTROL_TYPE
+from .values import parse_time
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 SCHEDULE_AUTO = "auto"
@@ -54,21 +55,6 @@ REASON_NO_PRICES = "no_prices"
 REASON_AUTO = "auto"
 REASON_MANUAL = "manual"
 
-
-def parse_time(text) -> int | None:
-    """Minutes after midnight for "HH:MM", or None."""
-    if not isinstance(text, str):
-        return None
-    parts = text.strip().split(":")
-    if len(parts) < 2:
-        return None
-    try:
-        hours, minutes = int(parts[0]), int(parts[1])
-    except ValueError:
-        return None
-    if not (0 <= hours < 24 and 0 <= minutes < 60):
-        return None
-    return hours * 60 + minutes
 
 
 @dataclass(frozen=True)

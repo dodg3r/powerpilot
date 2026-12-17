@@ -493,26 +493,12 @@ def test_sell_is_followed_by_discharging():
     assert followed_plan(ACTION_SELL, ACTION_IDLE) is False
 
 
-# ---------- main mode and the inverter's own AI (v0.44.0) ----------
+# ---------- the inverter's own AI ----------
 
 from custom_components.powerpilot.planner import (  # noqa: E402
-    MAIN_MODE_AI,
-    MAIN_MODE_MANUAL,
-    REASON_MANUAL,
     STRATEGY_INVERTER,
     battery_mode,
-    no_plan_reason,
 )
-
-
-def test_no_plan_reason():
-    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_SELF_USE) is None
-    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_PROFIT) is None
-    # v0.69.0: the inverter's own AI shows no plan (one is made in the
-    # background to learn from).
-    assert no_plan_reason(MAIN_MODE_AI, STRATEGY_INVERTER) == "inverter_ai"
-    assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_PROFIT) == REASON_MANUAL
-    assert no_plan_reason(MAIN_MODE_MANUAL, STRATEGY_INVERTER) == REASON_MANUAL
 
 
 def test_inverter_strategy_is_always_read():
