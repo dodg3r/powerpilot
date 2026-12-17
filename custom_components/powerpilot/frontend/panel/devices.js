@@ -800,11 +800,12 @@ export class DevicesPart {
     return parts.length ? `<p class="muted small">${parts.join(" · ")}</p>` : "";
   }
 
-  // Overview (v0.16.0): the current per phase against the main fuse and the
-  // room left for the chargers. Read only.
-  _fuseCard(t) {
+  // The main fuse under the house picture (v0.93.0, its own Overview card
+  // since v0.16.0): the current per phase against the fuse and the room
+  // left for the chargers. Read only. Not in the Simple view.
+  _fuseRow(t) {
     const st = this._hass.states[FUSE];
-    if (!st) return "";
+    if (!st || this._simple()) return "";
     const f = t.fuse;
     const a = st.attributes;
     const fuse = Number(a.fuse_a) || 0;
@@ -825,20 +826,19 @@ export class DevicesPart {
           <b>${known ? `${this._num(grid, 1)} A` : "–"}</b>
         </div>`;
     }).join("");
-    const room = a.room_a === null || a.room_a === undefined ? "–" : `${this._num(Number(a.room_a), 0)} A`;
+    // The room is per phase (the weakest phase's), so a three-phase
+    // charger gets it on each phase.
+    const room = a.room_a === null || a.room_a === undefined ? "–" : f.perPhase.replace("{a}", this._num(Number(a.room_a), 0));
     return `
-      <div class="card">
-        <h2>${f.title} <span class="shadow">${this._num(fuse, 0)} A</span></h2>
-        ${a.valid ? rows : `<p class="muted">${f.noData}</p>`}
+      <div class="fuse-row" data-part="fuse-row">
+        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span><span>${f.room} <b>${room}</b></span></div>
+        ${a.valid ? rows : `<p class="muted small">${f.noData}</p>`}
         <div class="np-legend xp">
           <span><i class="dot fuse-house"></i>${f.house}</span>
           <span><i class="dot a-charge"></i>${f.chargers}</span>
         </div>
-        <div class="stats">
-          <div><span>${f.room}</span><b>${room}</b></div>
-          ${a.overloaded ? `<div><span>${f.status}</span><b>${f.overloaded}</b></div>` : ""}
-          ${a.mode ? `<div><span>${f.mode}</span><b>${f.modes[a.mode] || a.mode}</b></div>` : ""}
-        </div>
+        ${a.overloaded ? `<p class="small fuse-over">${f.status}: ${f.overloaded}</p>` : ""}
+        ${a.mode ? `<p class="muted small">${f.mode}: ${f.modes[a.mode] || this._esc(a.mode)}</p>` : ""}
         ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
         ${a.battery_self_balancing ? `<p class="muted small">${f.battery}</p>` : ""}
         ${this._fuseOrder(t, a)}
@@ -1048,7 +1048,7 @@ export class DevicesPart {
     return null;
   }
 
-  // On / off for automation from the Overview (v0.20.0, the user's
+  // On / off for automation (v0.20.0 on the Overview, Settings since v0.93.0; the user's
   // exception to "no controls on the Overview"): off = Read, on = the mode
   // the device had before it was turned off (Shadow by default; a charger
   // that was in Control goes back to Control). Only PowerPilot's own mode

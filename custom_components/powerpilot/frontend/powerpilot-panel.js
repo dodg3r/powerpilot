@@ -16,7 +16,10 @@
  *   log).
  * - EV chargers (v0.16.0): mode Read / Shadow / Control, target level,
  *   ready by, solar charging and the charge plan on the charger's tab; the
- *   main fuse (current per phase, room for the chargers) on the Overview.
+ *   main fuse (current per phase, room for the chargers) under the house
+ *   picture (v0.93.0, was a card of its own).
+ * - Reports (v0.93.0): the monthly report (Month / Year) and the report on
+ *   demand. Settings opens with the automation on / off per device.
  *   The panel only changes PowerPilot's own settings; Control is carried
  *   out by the integration, never by the panel.
  * - Cars (v0.17.0): a car is a device of its own (level, charge limit,
@@ -181,7 +184,9 @@ class PowerPilotPanel extends HTMLElement {
   // only its own sensors (and the cars, for a charger), Settings only the
   // house and the plan.
   _liveIds(hass, devices) {
-    if (this._tab === "settings") return [HOUSE, PLAN];
+    // Settings shows the automation card (v0.93.0): each device's state.
+    if (this._tab === "settings") return [HOUSE, PLAN, ...devices.flatMap((d) => this._deviceLiveIds(d))];
+    if (this._tab === "reports") return [HOUSE, MONTH];
     const device = this._tabDevice(devices);
     const base = [HOUSE, PRICE, PLAN, FUSE, MONTH];
     if (device) {
@@ -324,12 +329,12 @@ class PowerPilotPanel extends HTMLElement {
     }
     // ... and so do an import in progress and the report form (v0.87.0).
     if ((this._xfer && (this._xfer.busy || this._xfer.reading) && this._tab === "settings")
-      || (this._report && this._report.open && this._tab === "overview")) {
+      || (this._report && this._report.open && this._tab === "reports")) {
       this._pending = true;
       return;
     }
     // ... and so does the inverter profile form (v0.69.0).
-    if (this._profileEdit && this._tab !== "overview" && this._tab !== "settings") {
+    if (this._profileEdit && !["overview", "reports", "settings"].includes(this._tab)) {
       this._pending = true;
       return;
     }
@@ -742,8 +747,9 @@ class PowerPilotPanel extends HTMLElement {
   }
 
 
-  // Tabs: overview, one per device (or one "devices" tab), settings.
-  // Simple: the overview and, unless locked, the settings (the view only).
+  // Tabs: overview, one per device (or one "devices" tab), reports
+  // (v0.93.0), settings. Simple: the overview and, unless locked, the
+  // settings (the view only).
   _tabList(devices) {
     const tabs = [{ id: "overview" }];
     if (this._simple()) {
@@ -755,6 +761,7 @@ class PowerPilotPanel extends HTMLElement {
     } else {
       devices.forEach((d) => tabs.push({ id: `device:${d.slug}`, name: d.name }));
     }
+    tabs.push({ id: "reports" });
     tabs.push({ id: "settings" });
     return tabs;
   }
@@ -868,7 +875,11 @@ class PowerPilotPanel extends HTMLElement {
     const device = this._tabDevice(devices);
     let body;
     if (this._tab === "settings") {
-      body = this._settingsTab(t);
+      body = this._settingsTab(t, devices);
+    } else if (this._tab === "reports" && !this._simple()) {
+      // Reports (v0.93.0): the month / year calendar and the report on
+      // demand.
+      body = this._monthCard(t) || `<div class="card"><h2>${t.month.title}</h2><p class="muted">${t.month.empty}</p></div>`;
     } else if (this._simple()) {
       // The Simple view (v0.66.0): the house, the price and the devices.
       body = `
@@ -885,9 +896,6 @@ class PowerPilotPanel extends HTMLElement {
           ${this._chargerCards(t, devices)}
           ${this._flowCard(t, true, true)}
           ${this._outcomeCard(t)}
-          ${this._monthCard(t)}
-          ${this._fuseCard(t)}
-          ${this._autoCard(t, devices)}
           ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
           ${this._devicesCard(t, devices)}`;
     }

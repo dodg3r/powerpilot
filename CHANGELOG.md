@@ -3,6 +3,24 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.0
+- **Reports tab** (Advanced, between the device tabs and Settings): the
+  monthly report (`_monthCard`, Month / Year, "Download report") moved off
+  the Overview. A missing month sensor shows "Nothing counted yet". The
+  report form holds redraws on this tab. Simple keeps `_simpleMonthCard`.
+- **Main fuse row under the house picture** (`_fuseRow`, `data-part`
+  `fuse-row` in the live house card): phases against the fuse, the room
+  for the chargers per phase (`fuse.perPhase`, label "Free for the
+  chargers"), status, load balancing mode as text lines, the priority
+  order. `_fuseCard` removed. Not in Simple, not on
+  `powerpilot-house-card`.
+- **Automation card first on Settings** (was on the Overview); Settings
+  follows each device's live sensors for it.
+- **Overview order**: house, charger cards, energy statistics, plan
+  against outcome, price chart, devices. The rule "no controls on the
+  Overview except on / off" is gone (user); the charger card's Force
+  charging stays.
+
 ## v0.92.2
 - **Cleanup, nothing changes on the page, in the plans or in control.**
 - `hub.py` (1 815 lines) split further like v0.61.0: `history_control.py`

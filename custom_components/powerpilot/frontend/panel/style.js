@@ -236,6 +236,12 @@ const STYLE = `
   /* Solar under the house picture (v0.81.0). */
   .sol-strip { display: grid; align-items: start; gap: 12px 16px; margin-top: 12px; padding-top: 12px;
     border-top: 1px solid var(--evsc-stroke); }
+  .fuse-row { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--evsc-stroke); }
+  .fuse-head { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: 13px;
+    color: var(--evsc-fg-mid); margin-bottom: 4px; }
+  .fuse-head b { color: var(--evsc-fg); }
+  .fuse-over { color: #f85149; font-weight: 600; }
+  .fuse-row p { margin: 4px 0 0; }
   .sol-label ha-icon { --mdc-icon-size: 16px; margin-right: 4px; vertical-align: -3px; }
   .sol-tile { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
   .sol-label { font-size: 12px; color: var(--evsc-fg-mid); }

@@ -101,7 +101,7 @@ PowerPilot adds its own page to the sidebar:
   ("Solar gave 3.8 kWh less than the forecast −4.07 kr"). Today counts the
   finished hours so far.
 - **Monthly report**: what PowerPilot saved per month and device,
-  on the Overview and in `sensor.powerpilot_month_saving`: the home battery
+  on the **Reports** tab and in `sensor.powerpilot_month_saving`: the home battery
   (measured), EV chargers in Control (each session against charging at once
   from the plug-in at full power, with solar counted on both sides) and
   heat pump Eco (an estimate). Solar's worth is shown on its own. A notice
@@ -119,13 +119,13 @@ PowerPilot adds its own page to the sidebar:
   hours (a strip under each bar; a past bar has the colour of what
   happened) and the estimated saving. Tapping an hour in Details also gives the battery
   level in kWh ("Battery after the hour: 65 % (6.5 kWh)").
-- **Automation**: a card on the Overview with the devices
+- **Automation**: the first card under Settings, with the devices
   PowerPilot can run on automation (heat pumps, the home battery, EV
   chargers), what the automated ones draw now in total and each one's
   planned run. Each has a switch: off = Read, on = the mode it
   had before (Shadow by default, Control for a device that was in
-  Control). These switches and the EV chargers' cards (Force charging) are
-  the Overview's only controls.
+  Control). On the Overview the EV chargers' cards (Force charging) are
+  the controls.
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
   for that device: status, power, energy today, its planned run and, for a
@@ -279,7 +279,8 @@ hourly sums from Home Assistant's long-term statistics.
 
 **Load balancing**: with a main fuse, `sensor.powerpilot_main_fuse`
 shows the highest phase current, each phase, the room left for the EV
-chargers and whether a phase is over the fuse. The chargers share the room
+chargers (per phase) and whether a phase is over the fuse; the page shows
+it as a row under the house picture. The chargers share the room
 by priority: when the current runs short the house is never lowered,
 the home battery first lets go of its grid charging, heat pumps are not
 touched and the charger with the lowest priority is lowered first (to its
