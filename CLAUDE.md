@@ -118,9 +118,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   price read (`price.PriceCache`, `_prices_version`). Each part of a
   refresh runs in `_guard(area, what)`: a failure never stops the others
   and is logged once, then once an hour (`problems.py`); `_problem` /
-  `_solved` for failures caught elsewhere. Also: history, day log,
-  long-term statistics correction, delete history, notices, health. The
-  hub is split in mixins:
+  `_solved` for failures caught elsewhere. Also: settings, meters, solar,
+  weather, health. The hub is split in mixins:
   - `ev_control.py` — `EvControlMixin`: EV chargers, cars, the main fuse,
     Control's charger steps.
   - `heat_pump_control.py` — `HeatPumpControlMixin`: Eco hours, Eco and
@@ -131,9 +130,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
     EV charger sessions (`_update_ev_sessions`, `_end_session`; only
     chargers with a status sensor, booked only in Control), Eco's estimate
     per hour, `month_report`, `month_saving`, the 1st-of-month notice.
+  - `history_control.py` — `HistoryMixin`: history over a restart (save at
+    most once a minute, restore), the day log (`_update_day_log`,
+    `_device_readings`, `day_outcome`, `worth_today`, `flows_today`,
+    `battery_cycles`), hours from the long-term statistics
+    (`async_backfill`, `_async_seed_solar_totals`) and `delete_history`.
+  - `notice_control.py` — `NoticeMixin`: `HouseView` / `BatteryView` for
+    `notices.Notifier`, delivery to the phones, the logbook
+    (`LOGBOOK_NAME`) and `RecentNotices`.
 
   A test that fakes the clock patches `time` in `hub`, `device`,
-  `ev_control` and `heat_pump_control`.
+  `ev_control`, `heat_pump_control` and `notice_control`.
 - `device.py` — `Device` (one device's reader, settings, plans and a
   charger's charging state; the platforms import it from here),
   `CarChoice`.

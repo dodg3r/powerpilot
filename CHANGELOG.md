@@ -3,6 +3,16 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.92.2
+- **Cleanup, nothing changes on the page, in the plans or in control.**
+- `hub.py` (1 815 lines) split further like v0.61.0: `history_control.py`
+  (`HistoryMixin`: history over a restart, the day log, hours from the
+  long-term statistics, delete history) and `notice_control.py`
+  (`NoticeMixin`: the notices' views, delivery to the phones, the logbook,
+  `LOGBOOK_NAME`). `hub.py` keeps setup, prices, refresh, meters, solar,
+  weather and health (1 250 lines). Tests that fake the clock also patch
+  `notice_control.time`.
+
 ## v0.92.1
 - **Cleanup, nothing changes on the page or in the plans.**
 - The main mode PowerPilot AI / Manual (removed in v0.73.0) left the
