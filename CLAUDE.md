@@ -513,7 +513,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - The house picture: `HOUSE_LAYOUTS` (where each part sits and where its
   flow runs) plus a drawing method per style, `HOUSE_STYLE_KEYS` `neon`
   (default: `_neonArt`, `_neonFlow` with `nx-*` classes, `_neonCar`,
-  battery `levelGauge`, `NEON_HUB`; `_isoCard` adds `neon-card`) and `iso`
+  battery `levelGauge`, `NEON_HUB`; `_isoCard` adds `neon-card`: only the
+  picture sits on a dark stage, the card follows the theme like the others) and `iso`
   (`isoPt` / `isoPath`, `_isoArt`, `_isoCar`, `_isoChip` /
   `_isoChargerChip`); `_houseStyle` turns anything else into `neon`. The
   heading shows the buy price and the sell price under it, coloured by

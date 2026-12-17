@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.1
+- **House card in Neon glass matches the other cards.** Only the picture
+  sits on its dark blue stage (a rounded frame); the heading, the solar
+  row and the main fuse row are on the card's own background, which
+  follows the theme like every other card (was dark blue all over, also in
+  a light theme). The other devices' chips under the picture use the
+  normal chip style.
+
 ## v0.93.0
 - **Reports tab** (Advanced, between the device tabs and Settings): the
   monthly report (`_monthCard`, Month / Year, "Download report") moved off
