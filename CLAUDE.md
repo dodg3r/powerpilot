@@ -164,7 +164,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   car, solar, home battery (one, with its size and powers), other). The
   options flow opens with a menu: Devices (the list only), Cars, All
   settings (`house`: grid → price), Prices (`prices` → `prices_sell`: the buy and sell parts
-  and the high-load window), Cars, Notifications; all store in
+  and the high-load window), Notifications; all store in
   `entry.options` (merged over `entry.data`), keeping what they did not
   touch. A field a device cannot do without is `vol.Required`
   (`REQUIRED_KEYS`); where one of two fields is needed both labels end in
