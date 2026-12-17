@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.2
+- **The battery plan comes back with the battery level.** When the level
+  is missing at a plan (after a restart, before the sensor has a value, or
+  for a moment), the plan sensor says `no_soc` and the price chart shows no
+  plan. It waited for the 5-minute timer even after the level came back;
+  now it plans again on the first reading with a level
+  (`BatteryPlanner.update`).
+- **The price card's footnote follows the battery mode**: the Shadow note
+  only in Shadow, the suggestion note with the inverter's own AI, none in
+  Read (it said "Shadow mode" next to the "Read mode" badge).
+
 ## v0.93.1
 - **House card in Neon glass matches the other cards.** Only the picture
   sits on its dark blue stage (a rounded frame); the heading, the solar
