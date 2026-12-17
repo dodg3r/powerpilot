@@ -621,7 +621,9 @@ export class PricesPart {
         ${plan && this._hasPrice(a.load_kw) ? stat(t.load, `${this._num(Number(a.load_kw), 1)} kW`) : ""}
         ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
       </div>
-      ${plan ? `<p class="muted small xp">${t.shadowNote}</p>` : `<p class="muted small">${t.planHint}</p>`}` : "";
+      ${!plan ? `<p class="muted small">${t.planHint}</p>`
+        : a.mode === "shadow" ? `<p class="muted small xp">${t.shadowNote}</p>`
+        : a.strategy === "inverter" ? `<p class="muted small xp">${t.suggestionNote}</p>` : ""}` : "";
 
     return `
       <div class="card">
