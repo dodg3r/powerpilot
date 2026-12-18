@@ -501,9 +501,10 @@ from custom_components.powerpilot.planner import (  # noqa: E402
 )
 
 
-def test_inverter_strategy_is_always_read():
-    # v0.69.0: Read (Shadow from v0.44.0).
-    assert battery_mode("shadow", STRATEGY_INVERTER) == "read"
+def test_inverter_strategy_is_always_shadow():
+    # v0.93.5: Shadow, learning from the AI (Read v0.69.0-v0.93.4).
+    assert battery_mode("read", STRATEGY_INVERTER) == "shadow"
+    assert battery_mode("shadow", STRATEGY_INVERTER) == "shadow"
     assert battery_mode("read", STRATEGY_PROFIT) == "read"
     assert battery_mode("shadow", STRATEGY_SELF_USE) == "shadow"
 

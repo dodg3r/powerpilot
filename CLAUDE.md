@@ -29,7 +29,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery uses `DEVICE_MODES_OFFERED` and never offers Control (its
   warranty). The panel never calls a device service itself; Control is
   carried out by the hub.
-- The battery strategy "Inverter's own AI" is Read: no plan decision, no
+- The battery strategy "Inverter's own AI" is Shadow ("learns from the
+  AI"; the battery's automation switch is disabled): no plan decision, no
   plan notices. PowerPilot plans in the background with the inverter
   profile's strategy, learns from it and shows that plan in the price
   chart as "PowerPilot's suggestion" (plan sensor `suggestion`,
@@ -362,7 +363,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   against its decision from when it began (`hour_start_plan`). Strategies
   `self_use` / `balanced` / `profit` (the selling ones may export battery
   energy at the sell price less `wear_cost`, Balanced only above
-  `reserve_soc`) and `inverter` (`battery_mode` → Read). Quarter prices:
+  `reserve_soc`) and `inverter` (`battery_mode` → Shadow). Quarter prices:
   one decision per hour, its energy split over the quarters
   (`split_quarters`), each quarter costed at its own prices (`hour_flows`,
   `idle_cost`, `plan_cost`), `remaining_quarters`, `quarter_action` (the

@@ -44,3 +44,17 @@ def test_solar_bar_has_its_own_column_and_a_forecast_marker():
     assert "grid-template-columns:repeat(${tiles.length}, minmax(0, 1fr))" in strip
     assert 'class="sol-mark"' in strip and 'class="sol-pct"' in strip
     assert ".sol-tile.sol-main { flex-grow: 2" not in PANEL
+
+
+def test_inverter_ai_battery_shows_as_shadow_that_learns():
+    """v0.93.5: with the inverter's own AI the battery shows as Shadow,
+    learning from the AI, with no on / off switch of its own (the strategy
+    decides)."""
+    assert 'learns: "Skugga (lär sig av AI:n)"' in PANEL
+    assert 'badge: "Skugga (lär sig av AI:n)"' in PANEL
+    assert 'const learnsOf = (d) => d.type === "battery" && this._inverter();' in PANEL
+    assert "if (learnsOf(d)) return a.learns;" in PANEL
+    assert '${learnsOf(d) ? ` disabled title=' in PANEL
+    assert "const toggle = toggles && st && !learns ?" in PANEL
+    assert '<h2>${v.title} <span class="shadow">${v.badge}</span></h2>' in PANEL
+    assert 'a.strategy === "inverter"\n            ? `<span class="shadow" title="${t.suggestionNote}">${t.inv.badge}</span>`' in PANEL

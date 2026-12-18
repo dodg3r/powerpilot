@@ -408,8 +408,8 @@ class BatteryPlanner:
 
     @property
     def effective_mode(self) -> str:
-        """Always Read with the inverter's own AI (v0.69.0; Shadow since
-        v0.44.0)."""
+        """Always Shadow with the inverter's own AI (v0.93.5; Read
+        v0.69.0-v0.93.4): its plan is only PowerPilot's suggestion."""
         return battery_mode(self.mode, self.spec.strategy)
 
     @property
@@ -1084,7 +1084,7 @@ class BatteryPlanner:
         ev_total = sum(h.ev_kwh for h in hours)
         snap.ev_kwh = round(ev_total, 2) if ev_total else None
         if learns:
-            # Read to the user (v0.69.0): no decision, so no plan notices and
+            # Shadow to the user (v0.93.5, Read before): no decision, so no plan notices and
             # nothing for the battery. The hours stay as PowerPilot's
             # suggestion for the price chart (v0.70.0).
             snap.suggestion = True

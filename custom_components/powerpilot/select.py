@@ -189,8 +189,8 @@ class BatteryModeSelect(SelectEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in DEVICE_MODES_OFFERED:
             self.hub.set_battery_mode(last.state)
-        # The mode in effect follows the strategy (Read with the inverter's
-        # own AI, v0.69.0).
+        # The mode in effect follows the strategy (Shadow with the
+        # inverter's own AI, v0.93.5).
         self.async_on_remove(self.hub.add_listener(self.async_write_ha_state))
         self.async_write_ha_state()
 

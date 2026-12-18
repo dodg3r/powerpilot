@@ -16,7 +16,7 @@ const TEXT = {
     },
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Inverter's own AI" },
     strategyNotes: {
-      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot only reads the battery: no plan notices and nothing is sent to it. In the background it plans the battery with your inverter profile's strategy, shows that plan in the price chart as PowerPilot's suggestion next to what the battery really did, and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
+      inverter: "Inverter's own AI: the battery is run by its manufacturer (for example Sigenergy's AI), as without PowerPilot. PowerPilot runs in Shadow: it only reads the battery, sends no plan notices and nothing to it. In the background it plans the battery with your inverter profile's strategy, shows that plan in the price chart as PowerPilot's suggestion next to what the battery really did, and learns, hour by hour, what the inverter's AI does better or worse. Everything else (EV charging, heat pumps) is planned as before.",
       self_use: "Self-use First: the battery only covers the house's own use on expensive hours and charges on cheap hours or from the sun. It never sells to the grid; only solar that does not fit is sold.",
       balanced: "Balanced Energy: the house comes first, but the battery may also sell to the grid when the sell price, less wear, clearly beats keeping the energy for later. It never sells below the reserve for own use.",
       profit: "Profit Max: the plan goes for the most money. The battery charges on cheap hours and discharges on the most profitable hours, to the house and to the grid, down to its lowest level.",
@@ -25,7 +25,8 @@ const TEXT = {
     // The inverter's own AI (v0.69.0): profiles and what was learnt.
     inv: {
       title: "The inverter's AI runs the battery",
-      intro: "PowerPilot only reads the battery here: no plan notices and nothing is sent to it. The price chart shows PowerPilot's suggestion with the profile's strategy. Pick the profile for the mode the inverter runs now; PowerPilot learns separately for each profile.",
+      badge: "Shadow (learns from the AI)",
+      intro: "Shadow, learning from the inverter's AI: PowerPilot only reads the battery, sends no plan notices and nothing to it. The price chart shows PowerPilot's suggestion with the profile's strategy. Pick the profile for the mode the inverter runs now; PowerPilot learns separately for each profile.",
       profile: "Inverter profile",
       comparedWith: "Compared with PowerPilot's {strategy}.",
       edit: "Change profile",
@@ -102,6 +103,8 @@ const TEXT = {
       none: "No device here can run on automation. Heat pumps, the home battery and EV chargers can (Configure → Devices).",
       control: "Auto (control)",
       shadow: "Auto (shadow)",
+      learns: "Shadow (learns from the AI)",
+      learnsNote: "The inverter's own AI runs the battery; PowerPilot learns from it. Change the strategy under PowerPilot AI to turn this off.",
       readOnly: "Read only",
       onSolar: "{h} h on solar",
       allOff: "Nothing is on automation now. Turn a device on with its switch.",
@@ -844,7 +847,7 @@ const TEXT = {
     },
     strategies: { self_use: "Self-use First", balanced: "Balanced Energy", profit: "Profit Max", inverter: "Växelriktarens AI" },
     strategyNotes: {
-      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot läser bara batteriet: inga plannotiser och inget skickas till det. I bakgrunden planerar den batteriet med din växelriktarprofils strategi, visar den planen i prisgrafen som PowerPilots förslag bredvid vad batteriet faktiskt gjorde, och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
+      inverter: "Växelriktarens AI: batteriet styrs av tillverkaren (till exempel Sigenergys AI), som utan PowerPilot. PowerPilot går i Skugga: den läser bara batteriet, skickar inga plannotiser och inget till det. I bakgrunden planerar den batteriet med din växelriktarprofils strategi, visar den planen i prisgrafen som PowerPilots förslag bredvid vad batteriet faktiskt gjorde, och lär sig, timme för timme, vad växelriktarens AI gör bättre eller sämre. Allt annat (elbilsladdning, värmepumpar) planeras som förut.",
       self_use: "Self-use First: batteriet täcker bara husets egen förbrukning på dyra timmar och laddas på billiga timmar eller av solen. Det säljer aldrig till nätet, bara sol som inte får plats säljs.",
       balanced: "Balanced Energy: huset går först, men batteriet får också sälja till nätet när säljpriset minus slitage klart slår att spara energin till senare. Det säljer aldrig under reserven för egen användning.",
       profit: "Profit Max: planen går efter mest pengar. Batteriet laddas på billiga timmar och laddar ur på de mest lönsamma timmarna, till huset och till nätet, ner till lägsta nivån.",
@@ -853,7 +856,8 @@ const TEXT = {
     // Växelriktarens AI (v0.69.0): profiler och vad som lärts.
     inv: {
       title: "Växelriktarens AI styr batteriet",
-      intro: "PowerPilot läser bara batteriet här: inga plannotiser och inget skickas till det. Prisgrafen visar PowerPilots förslag med profilens strategi. Välj profilen för läget växelriktaren kör nu; PowerPilot lär sig för varje profil för sig.",
+      badge: "Skugga (lär sig av AI:n)",
+      intro: "Skugga, lär sig av växelriktarens AI: PowerPilot läser bara batteriet, skickar inga plannotiser och inget till det. Prisgrafen visar PowerPilots förslag med profilens strategi. Välj profilen för läget växelriktaren kör nu; PowerPilot lär sig för varje profil för sig.",
       profile: "Växelriktarprofil",
       comparedWith: "Jämförs med PowerPilots {strategy}.",
       edit: "Ändra profil",
@@ -930,6 +934,8 @@ const TEXT = {
       none: "Ingen enhet här kan gå på automatik. Det kan värmepumpar, hemmabatteriet och elbilsladdare (Konfigurera → Enheter).",
       control: "Auto (styr)",
       shadow: "Auto (skugga)",
+      learns: "Skugga (lär sig av AI:n)",
+      learnsNote: "Växelriktarens AI styr batteriet; PowerPilot lär sig av den. Byt strategi under PowerPilot AI för att stänga av det.",
       readOnly: "Läser bara",
       onSolar: "{h} h på sol",
       allOff: "Inget går på automatik nu. Slå på en enhet med dess reglage.",

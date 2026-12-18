@@ -93,9 +93,10 @@ STRATEGIES = (STRATEGY_SELF_USE, STRATEGY_BALANCED, STRATEGY_PROFIT, STRATEGY_IN
 
 def battery_mode(mode: str, strategy: str) -> str:
     """The battery's mode in effect (v0.44.0): with the inverter's own AI
-    always Read since v0.69.0 (Shadow before; Read / Shadow is not offered
-    then), else its own."""
-    return "read" if strategy == STRATEGY_INVERTER else mode
+    always Shadow (v0.93.5; Read v0.69.0-v0.93.4): PowerPilot plans in the
+    background, shows its suggestion and learns from the AI, without plan
+    notices and without sending anything. Else its own."""
+    return "shadow" if strategy == STRATEGY_INVERTER else mode
 DEFAULT_STRATEGY = STRATEGY_SELF_USE
 DEFAULT_RESERVE_SOC = 50.0  # percent, Balanced Energy
 DEFAULT_WEAR_COST = 0.10    # per kWh the battery sells
