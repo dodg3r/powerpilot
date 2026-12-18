@@ -1082,7 +1082,11 @@ export class DevicesPart {
       const st = entityId && this._hass.states[entityId];
       return st ? st.state : null;
     };
+    // The inverter's own AI (v0.93.5): the battery is in Shadow and learns;
+    // its on / off follows the strategy, so it has no switch of its own.
+    const learnsOf = (d) => d.type === "battery" && this._inverter();
     const labelOf = (d) => {
+      if (learnsOf(d)) return a.learns;
       const mode = modeOf(d);
       if (mode === "control") return a.control;
       if (mode === "shadow") return a.shadow;
@@ -1129,7 +1133,7 @@ export class DevicesPart {
             <b>${this._power(d.power_w)}</b>
           </button>
           <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
-            aria-checked="${on}" aria-label="${this._esc(a.toggle.replace("{name}", d.name))}"><i></i></button>
+            aria-checked="${on}" aria-label="${this._esc(a.toggle.replace("{name}", d.name))}"${learnsOf(d) ? ` disabled title="${this._esc(a.learnsNote)}"` : ""}><i></i></button>
         </div>`;
     }).join("");
     return `

@@ -654,7 +654,7 @@ export class SettingsPart {
       : "";
     return `
       <div class="card">
-        <h2>${v.title}</h2>
+        <h2>${v.title} <span class="shadow">${v.badge}</span></h2>
         <p class="muted small">${v.intro}</p>
         <span class="setting-name block">${v.profile}</span>
         <div class="segmented">

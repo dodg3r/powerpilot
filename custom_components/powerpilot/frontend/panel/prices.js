@@ -599,7 +599,9 @@ export class PricesPart {
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
           ${reason && !simple ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
           ${a.suggestion && t.action[a.suggestion_action] ? `<span class="muted" title="${t.suggestionNote}">· ${t.suggestion}: <b class="act a-${a.suggestion_action}">${this._actionName(t, a.suggestion_action, this._hourNow(a))}</b></span>` : ""}
-          ${simple ? "" : a.mode === "shadow"
+          ${simple ? "" : a.strategy === "inverter"
+            ? `<span class="shadow" title="${t.suggestionNote}">${t.inv.badge}</span>`
+            : a.mode === "shadow"
             ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
             : `<span class="shadow">${t.readBadge}</span>`}
         </div>`;
@@ -622,8 +624,8 @@ export class PricesPart {
         ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
       </div>
       ${!plan ? `<p class="muted small">${t.planHint}</p>`
-        : a.mode === "shadow" ? `<p class="muted small xp">${t.shadowNote}</p>`
-        : a.strategy === "inverter" ? `<p class="muted small xp">${t.suggestionNote}</p>` : ""}` : "";
+        : a.strategy === "inverter" ? `<p class="muted small xp">${t.suggestionNote}</p>`
+        : a.mode === "shadow" ? `<p class="muted small xp">${t.shadowNote}</p>` : ""}` : "";
 
     return `
       <div class="card">

@@ -506,10 +506,11 @@ async def test_no_main_mode_and_inverter_ai_is_read(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
-    # v0.69.0: Read with the inverter's own AI: no decision, PowerPilot
-    # plans in the background with the default profile (Profit Max).
+    # v0.69.0: no decision with the inverter's own AI, PowerPilot plans in
+    # the background with the default profile (Profit Max).
     # v0.70.0: its hours are shown as PowerPilot's suggestion.
-    assert hass.states.get("select.powerpilot_battery_mode").state == "read"
+    # v0.93.5: shown as Shadow (Read before); still no decision.
+    assert hass.states.get("select.powerpilot_battery_mode").state == "shadow"
     plan = hass.states.get("sensor.powerpilot_battery_plan")
     assert plan.attributes["reason"] == "inverter_ai"
     assert plan.state in ("unknown", None)
@@ -947,7 +948,7 @@ async def test_inverter_ai_hour_teaches_a_lesson(hass):
 
     planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
     planner.set_strategy("inverter")
-    assert planner.effective_mode == "read"
+    assert planner.effective_mode == "shadow"
     assert planner.plan_spec.strategy == "profit"
     start = dt_util.as_local(dt_util.parse_datetime("2026-11-26T03:00:00+01:00"))
     hour = _HourAverage(start)

@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.5
+- **The inverter's own AI shows as Shadow.** With the battery strategy
+  "Inverter's own AI" the battery's mode in effect is now Shadow (Read
+  since v0.69.0): PowerPilot plans in the background, shows its
+  suggestion and learns from the AI. Nothing else changes: still no plan
+  decision, no plan notices and nothing sent to the battery
+  (`planner.battery_mode`). The panel says "Shadow (learns from the AI)"
+  on the automation card, the inverter card on the battery's tab and the
+  price chart; the battery's automation switch is disabled there (Simple
+  view: hidden), since the strategy decides.
+
 ## v0.93.4
 - **Outdoor temperature from the weather entity.** With only a weather
   entity picked (no outdoor temperature sensor and no heat pump outdoor

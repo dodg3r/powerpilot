@@ -716,7 +716,10 @@ class PowerPilotPanel extends HTMLElement {
       const entityId = this._autoModeEntity(d);
       const st = entityId && this._hass.states[entityId];
       const on = st ? st.state !== "read" : null;
-      const toggle = toggles && st ? `
+      // The inverter's own AI (v0.93.5): the battery's on / off follows
+      // the strategy, so no switch.
+      const learns = d.type === "battery" && this._inverter();
+      const toggle = toggles && st && !learns ? `
           <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
             aria-checked="${on}" aria-label="${this._esc(t.auto.toggle.replace("{name}", d.name))}"><i></i></button>` : "";
       return `
