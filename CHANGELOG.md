@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.93.4
+- **Outdoor temperature from the weather entity.** With only a weather
+  entity picked (no outdoor temperature sensor and no heat pump outdoor
+  sensor), the house picture showed no outdoor temperature. Now
+  `hub.outdoor_temp()` falls back to the weather entity's `temperature`
+  attribute (°F turned into °C), else the forecast for the hour now
+  (`weather.current_temp`). The same value reaches the house use estimate
+  and the plan. A picked sensor still wins.
+
 ## v0.93.3
 - **Main fuse row says less.** The load balancing mode line ("Load
   balancing: shows and limits") is gone from the row under the house
