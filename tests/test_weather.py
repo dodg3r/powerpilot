@@ -63,3 +63,12 @@ def test_day_means():
     }
     out = day_means(temps, lambda s: s.date())
     assert out == {datetime(2026, 12, 8).date(): -5.0, datetime(2026, 12, 9).date(): -10.0}
+
+
+def test_current_temp_from_the_weather_entity():
+    from custom_components.powerpilot.weather import current_temp
+
+    assert current_temp({"temperature": -3.24, "temperature_unit": "°C"}) == -3.2
+    assert current_temp({"temperature": 23, "temperature_unit": "°F"}) == -5.0
+    assert current_temp({"temperature": "unknown"}, -7.0) == -7.0
+    assert current_temp(None, None) is None
