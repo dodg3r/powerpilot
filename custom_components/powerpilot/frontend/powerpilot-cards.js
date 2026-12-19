@@ -373,6 +373,8 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   }
 
   _basisToggle(t) {
+    // v0.97.1: not in the Simple view (the card's option decides there).
+    if (this._simple()) return "";
     const spot = this._spotMode();
     const b = (key, on) => `<button data-card-basis="${key}" class="${on ? "on" : ""}">${t.basisShort[key]}</button>`;
     return `<div class="segmented res">${b("buy", !spot)}${b("spot", spot)}</div>`;

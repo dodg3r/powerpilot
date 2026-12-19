@@ -97,25 +97,27 @@ export class PricesPart {
       cols.push({ start: new Date(ms).toISOString(), price: h ? h.price : null, sell: h ? h.sell : undefined, past: ms < nowHour.getTime() });
     }
     cols = this._asSpot(cols, price);
-    const label = t.cheapestN.replace("{n}", n);
     cols.map((c, i) => [i, c]).filter(([, c]) => this._hasPrice(c.price))
       .sort(([i, x], [j, y]) => Number(x.price) - Number(y.price) || i - j)
       .slice(0, n)
-      .forEach(([i]) => { cols[i] = { ...cols[i], kind: "low", planLabel: label }; });
+      .forEach(([i]) => { cols[i] = { ...cols[i], kind: "low" }; });
     // Shown from the hour now on (v0.94.4).
     const first = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
     if (first > 0) cols = cols.slice(first);
     const nowIdx = first >= 0 ? 0 : -1;
     const now = nowIdx >= 0 ? cols[nowIdx] : null;
-    const legend = `<span><i class="dot cheap"></i>${label}</span>${this._unknownLegend(t, cols)}`;
+    // v0.97.1: no words in the readout (not every one of the n shows once
+    // they pass); the legend under the chart says what purple is, always
+    // shown. Buy / Spot sits in the heading row, so the card stays low.
+    const legend = `<span><i class="dot cheap"></i>${t.cheapestLegend}</span>${this._unknownLegend(t, cols)}`;
+    const toggle = this._basisToggle(t);
     return `
-      <div class="card">
+      <div class="card two-day">
         <div class="price-head">
           ${title}
-          <div class="price-now"><b>${now && this._hasPrice(now.price) ? this._num(Number(now.price), 2) : "–"}</b> ${unit}</div>
+          <div class="head-right">${toggle}<div class="price-now"><b>${now && this._hasPrice(now.price) ? this._num(Number(now.price), 2) : "–"}</b> ${unit}</div></div>
         </div>
-        <div class="price-tools"><span></span>${this._basisToggle(t)}</div>
-        ${this._planChart(t, cols, legend, null, { nowIdx })}
+        ${this._planChart(t, cols, legend, null, { nowIdx }).replace('class="np-legend xp"', 'class="np-legend"')}
       </div>`;
   }
 
