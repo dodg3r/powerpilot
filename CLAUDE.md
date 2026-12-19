@@ -218,7 +218,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   and `quarter_price`).
 - `price_source.py` (from EV Smart Charger) — reads the price sensor:
   hourly prices and, where the sensor has them, quarter-hour prices
-  (`quarter_prices`, `async_read_price_points`).
+  (`quarter_prices`, `async_read_price_points`); also a `forecast` list
+  from now on (1KOMMA5°, `forecast_points`; back to spot with the
+  sensor's `grid_costs` / `vat_rate`, `forecast_to_spot`), whose past prices
+  `price.keep_known_prices` keeps for the rest of today.
 
 ### House, energy and history
 

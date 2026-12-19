@@ -114,6 +114,7 @@ from .heat_pump_eco import (
 from .price_source import (
     PRICE_SOURCE_NORDPOOL,
     PRICE_SOURCE_NOT_MAPPED,
+    aggregate_hourly,
     async_read_price_points,
     hour_start,
 )
@@ -639,6 +640,11 @@ class PowerPilotHub(
         kept_quarters, _kept = keep_known_prices(
             self._raw_quarters, quarters, hour_start(dt_util.now())
         )
+        if quarters and not kept:
+            # An hour's price is the mean of its quarters, also of those
+            # kept from earlier reads (a source listing only from now on
+            # gives the hour now from its last quarters only, v0.95.0).
+            kept_prices = {**kept_prices, **aggregate_hourly(kept_quarters.items())}
         if kept:
             # The sensor is not ready (or briefly gone): keep what we know.
             _LOGGER.debug(

@@ -51,8 +51,15 @@ def test_keep_known_prices():
     now = datetime(2026, 11, 26, 20, tzinfo=timezone.utc)
     yesterday = now - timedelta(days=1)
     old = {yesterday: 9.0, now - timedelta(hours=2): 1.0, now: 2.0, now + timedelta(hours=5): 3.0}
-    # New prices always win.
-    assert keep_known_prices(old, {now: 5.0}, now) == ({now: 5.0}, False)
+    # New prices always win; today's earlier known prices stay with them
+    # (a source that lists only from now on, v0.95.0), yesterday's do not.
+    assert keep_known_prices(old, {now: 5.0}, now) == (
+        {now - timedelta(hours=2): 1.0, now: 5.0}, False
+    )
+    later = now + timedelta(hours=1)
+    assert keep_known_prices(old, {now - timedelta(hours=3): 4.0, later: 6.0}, now) == (
+        {now - timedelta(hours=3): 4.0, later: 6.0}, False
+    )
     # An empty read keeps today and later, not yesterday.
     kept, was_kept = keep_known_prices(old, {}, now)
     assert was_kept is True

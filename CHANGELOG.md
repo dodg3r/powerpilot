@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.95.0
+- **1KOMMA5° price sensor.** A price sensor with a `forecast` attribute
+  (a list of `{start, end, price}` from now on, as the 1KOMMA5° Heartbeat
+  integration's current electricity price has) is now read; before, the
+  page said the sensor has no price list PowerPilot can read. Only
+  today's and tomorrow's entries are used. Nord Pool's `raw_today` /
+  `today` lists win when a sensor has both. A weather-style forecast
+  (no price key) is not taken for prices.
+- **Today's past prices are kept between reads.** A read keeps today's
+  known prices before the first new one (`keep_known_prices`), so a
+  source that lists only from now on does not empty the chart's past
+  hours. With quarter prices an hour's price is the mean of all its
+  quarters, also those kept from earlier reads. After a restart such a
+  source has no earlier hours of today until the next day.
+- **Back to the spot price.** 1KOMMA5°'s price is
+  `(spot + grid_costs) × (1 + vat_rate)`, and the sensor shows
+  `grid_costs` and `vat_rate` for the price now. With both, the list is
+  turned back into spot prices (`forecast_to_spot`), so the price parts
+  under Configure → Prices, the sell price and the spot chart work as
+  with Nord Pool. Without them the price is read as it is.
+
 ## v0.94.5
 - **Only the learnt solar forecast is shown.** The solar row under the
   house picture no longer shows the raw forecast ("forecast 1.8 kWh")

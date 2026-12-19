@@ -273,10 +273,21 @@ def keep_known_prices(
     is not ready yet, or briefly gone) keeps the known prices of today and
     later, so the chart and the plans do not go blank. Returns the prices
     and whether the old ones were kept.
+
+    A source that lists only the prices from now on (1Komma5's
+    ``forecast``, v0.95.0) would drop today's past hours at each read:
+    today's known prices before the first new one are kept with the new
+    ones (that is not counted as kept).
     """
-    if new:
-        return new, False
     today = current_hour.date()
+    if new:
+        first = min(new)
+        earlier = {
+            start: price
+            for start, price in old.items()
+            if start.date() >= today and start < first
+        }
+        return {**earlier, **new}, False
     kept = {start: price for start, price in old.items() if start.date() >= today}
     return kept, bool(kept)
 
