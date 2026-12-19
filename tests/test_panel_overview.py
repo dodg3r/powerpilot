@@ -163,6 +163,24 @@ def test_house_picture_shows_a_solar_strip():
     assert 'madeToday: "Produced today"' in PANEL and 'forecastTomorrow: "Forecast tomorrow"' in PANEL
 
 
+def test_solar_forecasts_shown_are_the_learnt_ones():
+    """v0.94.5: the page never shows the raw solar forecast (user): every
+    forecast goes through _solarForecast, no "forecast X kWh" line under
+    the learnt figure."""
+    fix = PANEL[PANEL.index("  _solarForecast(raw, day) {"):]
+    fix = fix[:fix.index("\n  }\n")]
+    assert "solar_learning" in fix and "_raw`" in fix and "_corrected`" in fix and "L.enabled" in fix
+    strip = PANEL[PANEL.index("  _solarStrip(t, a) {"):PANEL.index("  _isoWidth(")]
+    assert 'this._solarForecast(sum("forecast_today_kwh"), "today")' in strip
+    assert 'this._solarForecast(sum("forecast_tomorrow_kwh"), "tomorrow")' in strip
+    assert "tomorrow_corrected" not in strip
+    assert 'raw: "forecast {kwh}"' not in PANEL and 'raw: "prognos {kwh}"' not in PANEL
+    assert "s.raw" not in PANEL and "solarLearn.raw" not in PANEL
+    for line in PANEL.splitlines():
+        if "forecast_today_kwh" in line or "forecast_tomorrow_kwh" in line:
+            assert "_solarForecast(" in line or "sum(" in line, line
+
+
 def test_battery_level_in_the_house_picture():
     """v0.83.0: the battery's level as a gauge and a bar in its label."""
     gauge = PANEL[PANEL.index("function levelGauge("):PANEL.index("const ISO_PYLON")]

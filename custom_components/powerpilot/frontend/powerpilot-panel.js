@@ -673,14 +673,28 @@ class PowerPilotPanel extends HTMLElement {
     }
     if (d.type === "solar") {
       const st = this._hass.states[this._statusId(d)];
-      const kwh = st ? st.attributes.forecast_today_kwh : null;
-      return this._hasPrice(kwh) ? `${state} · ${p.solarToday.replace("{kwh}", this._num(Number(kwh), 1))}` : state;
+      const kwh = this._solarForecast(st ? st.attributes.forecast_today_kwh : null, "today");
+      return kwh !== null ? `${state} · ${p.solarToday.replace("{kwh}", this._num(kwh, 1))}` : state;
     }
     if (d.type === "car") {
       const run = this._plannedRun(t, d);
       return run ? run.text : state;
     }
     return state;
+  }
+
+  // A solar forecast as the page shows it (v0.94.5): the learnt one,
+  // never the raw (user). The learning's correction for the day's total
+  // (`solar_learning` on the house sensor) scaled onto `raw`, a device's
+  // or the sum's; the forecast as it stands while nothing is learnt.
+  _solarForecast(raw, day) {
+    if (!this._hasPrice(raw)) return null;
+    const house = this._hass.states[HOUSE];
+    const L = house && house.attributes.solar_learning;
+    const r = L ? Number(L[`${day}_raw`]) : NaN;
+    const c = L ? Number(L[`${day}_corrected`]) : NaN;
+    if (!L || !L.enabled || !(r > 0) || !Number.isFinite(c)) return Number(raw);
+    return Number(raw) * (c / r);
   }
 
   // An EV charger's line in the automation and device cards (v0.74.0):

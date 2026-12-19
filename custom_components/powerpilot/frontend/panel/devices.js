@@ -986,8 +986,8 @@ export class DevicesPart {
     }
     if (d.type === "solar") {
       const st = this._hass.states[this._statusId(d)];
-      const v = st ? st.attributes.forecast_today_kwh : null;
-      return v === null || v === undefined ? null : { text: `${t.forecastToday}: ${this._num(Number(v), 1)} kWh` };
+      const v = this._solarForecast(st ? st.attributes.forecast_today_kwh : null, "today");
+      return v === null ? null : { text: `${t.forecastToday}: ${this._num(v, 1)} kWh` };
     }
     if (d.type === "heat_pump") {
       const st = this._hass.states[this._scheduleId(d)];
@@ -1236,11 +1236,10 @@ export class DevicesPart {
       verdict = Math.abs(pct) < 3 ? s.right
         : pct > 0 ? s.low.replace("{pct}", this._num(pct, 0)) : s.high.replace("{pct}", this._num(-pct, 0));
     }
+    // The learnt forecast only (v0.94.5, user: never the raw one).
     const tile = (label, corrected, raw) => {
       if (!this._hasPrice(raw)) return "";
-      const changed = this._hasPrice(corrected) && Math.abs(Number(corrected) - Number(raw)) >= 0.05;
-      return `<div class="tile"><span>${label}</span><b>${kwh(changed ? corrected : raw)}</b>${
-        changed ? `<small class="muted">${s.raw.replace("{kwh}", kwh(raw))}</small>` : ""}</div>`;
+      return `<div class="tile"><span>${label}</span><b>${kwh(this._hasPrice(corrected) ? corrected : raw)}</b></div>`;
     };
     const tiles = tile(s.today, L.today_corrected, L.today_raw) + tile(s.tomorrow, L.tomorrow_corrected, L.tomorrow_raw);
     return `
