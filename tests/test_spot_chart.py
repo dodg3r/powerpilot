@@ -104,3 +104,14 @@ def test_cards_pick_their_own_price_basis():
     assert "const CHART_IDS = [CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE];" in CARDS
     assert CARDS.count("...CHART_IDS]") == 3
     assert 'basisSpot: "Spotpris (utan moms)"' in CARDS
+
+
+def test_buy_spot_toggle_on_the_chart():
+    """v0.94.1: Buy / Spot by the price chart; a card's tap is its own."""
+    assert "const basisToggle = this._basisToggle(t);" in PANEL
+    assert "${this._resolutionToggle(t, price)}${basisToggle}" in PANEL
+    toggle = PANEL[PANEL.index("  _basisToggle(t) {"):PANEL.index("  _priceTitle(t) {")]
+    assert "this._simple()" in toggle and "PRICE_BASIS" in toggle
+    assert 'basisShort: { buy: "Köp", spot: "Spot" }' in PANEL
+    assert "this._basis || super._priceBasis()" in CARDS
+    assert "data-card-basis" in CARDS and "this._basis = node.dataset.cardBasis;" in CARDS
