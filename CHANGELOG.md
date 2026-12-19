@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.98.0
+- **Chart legends always shown.** The colour legend under every chart, in
+  the page and the dashboard cards, is always visible; the card's (i) now
+  shows or hides only explanatory text.
+- **No "Tap a bar".** The hint is gone from every chart's readout.
+- **Charge plan chart.** A cheapest hour no longer says "Cheapest hours"
+  after its time in the readout; the legend always names Planned charging
+  and Cheapest hours.
+- **Main fuse row.** "Headroom" becomes "The charger can get 14 A" ("The
+  chargers can get" with more than one; the room on the most loaded phase,
+  the chargers' own current not counted). The home battery's
+  self-balancing note sits behind the (i); the House / EV chargers legend
+  is always shown.
+- **Device settings in groups.** Heat pump: Mode and control, Schedule,
+  Outdoor temperature (the temperature only while the limit is on), Eco
+  (its settings only while Eco is on) and Eco in the battery plan. EV
+  charger: Force charging with its current and target in one box; Basics,
+  Charge plan and Solar charging (only with the Solar surplus profile).
+  Home battery: mode, strategy and the planner's settings in one card
+  instead of three.
+
 ## v0.97.1
 - **Two-day price card is lower and plainer.** The readout no longer
   says "The 5 cheapest hours" (once some of them have passed, fewer than

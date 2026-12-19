@@ -1218,8 +1218,9 @@ class PowerPilotPanel extends HTMLElement {
     fit.forEach(([node]) => this._readoutSize.observe(node));
   }
 
-  // Explanations, help texts and legends (class "xp") are hidden behind an
-  // (i) in their card's title (v0.45.0). Warnings, errors and states stay
+  // Explanations and help texts (class "xp") are hidden behind an (i) in
+  // their card's title (v0.45.0); since v0.98.0 a chart's colour legend is
+  // always shown. Warnings, errors and states stay
   // visible. The card's key is the tab and its title, so it stays open over
   // renders and visits.
   _mountExplain(t) {

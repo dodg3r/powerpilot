@@ -117,7 +117,7 @@ export class PricesPart {
           ${title}
           <div class="head-right">${toggle}<div class="price-now"><b>${now && this._hasPrice(now.price) ? this._num(Number(now.price), 2) : "–"}</b> ${unit}</div></div>
         </div>
-        ${this._planChart(t, cols, legend, null, { nowIdx }).replace('class="np-legend xp"', 'class="np-legend"')}
+        ${this._planChart(t, cols, legend, null, { nowIdx })}
       </div>`;
   }
 
@@ -287,7 +287,7 @@ export class PricesPart {
 
   // "1,23 kr/kWh · Now 14:00 · Charge from grid · Battery after the hour 65 %".
   _readout(t, col, unit) {
-    if (!col) return `<span class="hint xp">${t.tapHint}</span>`;
+    if (!col) return "";
     const d = new Date(col.start);
     const nowHour = new Date();
     nowHour.setMinutes(0, 0, 0);
@@ -384,7 +384,6 @@ export class PricesPart {
           : `<span class="dev-mark off"><i></i>${t.ecoHour}</span>`);
       } else if (eco) parts.push(`<span class="eco-text">${t.ecoHour}</span>`);
     }
-    parts.push(`<span class="hint xp">${t.tapHint}</span>`);
     return parts.join("");
   }
 
@@ -1304,7 +1303,7 @@ export class PricesPart {
         <div class="np-grid" aria-hidden="true"${grid ? ` style="${grid}"` : ""}>${scale.axis}${extra}</div>
         ${bars}
       </div>
-      <div class="np-legend xp">${legend}</div>`;
+      <div class="np-legend">${legend}</div>`;
   }
 
 }

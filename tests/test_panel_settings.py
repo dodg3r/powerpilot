@@ -58,3 +58,33 @@ def test_inverter_ai_battery_shows_as_shadow_that_learns():
     assert "const toggle = toggles && st && !learns ?" in PANEL
     assert '<h2>${v.title} <span class="shadow">${v.badge}</span></h2>' in PANEL
     assert 'a.strategy === "inverter"\n            ? `<span class="shadow" title="${t.suggestionNote}">${t.inv.badge}</span>`' in PANEL
+
+
+def test_no_tap_hint_and_charge_plan_legend_always():
+    """v0.98.0: no "Tap a bar" in any chart; the charge plan's readout has no
+    words for a cheapest hour and its legend always names planned charging
+    and the cheapest hours."""
+    assert "tapHint" not in PANEL and "Tryck på en stapel" not in PANEL
+    ev = PANEL[PANEL.index("  _evChart(t, a) {"):PANEL.index("  _hpChart(t, a, color = null) {")]
+    assert 'kind === "cheap" ? e.legendCheap' not in ev
+    assert '`<span><i class="dot a-charge"></i>${e.legendCharge}</span>`,' in ev
+    assert '`<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>`,' in ev
+    assert 'class="np-legend xp"' not in PANEL
+
+
+def test_device_settings_in_groups():
+    """v0.98.0: a device's settings in groups; what does nothing now is left
+    out."""
+    hp = PANEL[PANEL.index("  _hpSettingsCard(t, d) {"):PANEL.index("  _hpControlType(t, d) {")]
+    assert "this._group(g.modeControl" in hp and "this._group(g.outdoor" in hp
+    assert "${limitOn ? `<div class=\"setting\">" in hp
+    eco = PANEL[PANEL.index("  _hpEcoSettings(t, d) {"):PANEL.index("  _ecoColdSettings(t, d, a) {")]
+    assert "this._group(this._eco(g.ecoPlan)" in eco and "ecoOn && hasBattery" in eco
+    ev = PANEL[PANEL.index("  _evSettingsCard(t, d) {"):PANEL.index("  _carSelect(t, entityId) {")]
+    assert "this._group(e.boost" in ev and "this._group(g.basics" in ev and "this._group(g.chargePlan" in ev
+    assert "${solar ? this._group(g.solar" in ev
+    bat = PANEL[PANEL.index("  _settingsCard(t) {"):PANEL.index("  _settingRow(t, def) {")]
+    assert "this._group(g.mode" in bat and "this._group(g.strategy" in bat and "this._group(g.planner" in bat
+    assert "_strategyLine" not in PANEL
+    assert 'planner: "Planeraren"' in PANEL and 'planner: "Planner"' in PANEL
+    assert ".setting-group {" in PANEL
