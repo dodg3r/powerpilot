@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.3
+- **Spot price now in the heading on Tomorrow.** With Spot and Tomorrow
+  picked, the price card's heading showed "–": it took the price from the
+  day shown, which has no column for now. It now comes from the price
+  sensor (`_spotNow`: the quarter's in the 15 min view, else the hour's).
+
 ## v0.94.2
 - **Price card: two days in one chart.** New card options `two_days`
   ("Today and tomorrow in one chart (like the charge plan)") and

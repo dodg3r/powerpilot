@@ -156,6 +156,21 @@ export class PricesPart {
     return sorted.length >= 3 && third > 0 ? sorted[third - 1] : null;
   }
 
+  // The spot price now (v0.94.3): the quarter's when ``quarter`` and the
+  // sensor has quarter spot prices, else the hour's; null when unknown.
+  _spotNow(price, quarter = false) {
+    const q = price && price.attributes ? price.attributes.quarters : null;
+    if (quarter && q && Array.isArray(q.spot)) {
+      const i = Math.round((this._quarterStart(new Date()) - new Date(q.start).getTime()) / 900000);
+      const v = i >= 0 && i < q.spot.length ? q.spot[i] : null;
+      if (this._hasPrice(v)) return Number(v);
+    }
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const v = this._spotMap(price).get(nowHour.getTime());
+    return v === undefined ? null : v;
+  }
+
   // The quarter series the charts show: the quarters' spot prices when the
   // charts show spot and the sensor has them, else the buy prices.
   _quarterSeries(q) {
@@ -732,9 +747,11 @@ export class PricesPart {
       current = this._num(Number(price.attributes.quarter_price), 2);
     }
     // The spot price now (v0.94.0): the quarter's in the 15 min view.
+    // v0.94.3: from the price sensor, not the day shown (Tomorrow has no
+    // column for now, so the heading showed "–").
     if (this._spotMode()) {
-      const nowCol = nowIdx >= 0 ? cols[nowIdx] : null;
-      current = nowCol && this._hasPrice(nowCol.price) ? this._num(Number(nowCol.price), 2) : "–";
+      const spot = this._spotNow(price, quarters);
+      current = spot === null ? "–" : this._num(spot, 2);
     }
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const basisToggle = this._basisToggle(t);
