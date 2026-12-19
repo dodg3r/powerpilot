@@ -381,6 +381,8 @@ const STYLE = `
   .dot.qstrip { height: 4px; width: 14px; vertical-align: 1px; background: linear-gradient(90deg, var(--pp-purple) 0 33%, var(--pp-solar) 33% 66%, var(--pp-green) 66%); }
   .price-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
   .segmented.res { gap: 4px; }
+  /* v0.94.1: 60 / 15 min and Buy / Spot side by side. */
+  .tool-group { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
   .wipe-btn.primary { background: var(--evsc-sys-blue); color: #fff; border-color: var(--evsc-sys-blue); }
   .setting-name.block { display: block; margin: 10px 0 6px; }
   .prof-edit { margin-top: 12px; display: grid; gap: 8px; }

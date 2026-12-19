@@ -61,6 +61,14 @@ export class PricesPart {
     return this._priceBasis() === "spot";
   }
 
+  // Buy / Spot above the price chart (v0.94.1): sets the page's select
+  // (Advanced only: it changes the page for everyone); a dashboard card
+  // keeps its own choice, also in the Simple view.
+  _basisToggle(t) {
+    if (this._simple() || !this._hass || !this._hass.states[PRICE_BASIS]) return "";
+    return this._segmented(PRICE_BASIS, t.basisShort).replace('class="segmented"', 'class="segmented res"');
+  }
+
   // The chart's title: "Spot price" when the charts show it.
   _priceTitle(t) {
     return this._spotMode() ? t.spotPrice : t.price;
@@ -683,6 +691,7 @@ export class PricesPart {
       current = nowCol && this._hasPrice(nowCol.price) ? this._num(Number(nowCol.price), 2) : "–";
     }
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
+    const basisToggle = this._basisToggle(t);
     const details = detailed ? `
       <div class="stats">
         ${stat(t.min, this._priceText(min, ""))}
@@ -703,8 +712,8 @@ export class PricesPart {
           <div class="price-now"><b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b> ${unit}</div>
         </div>
         ${simple
-          ? `${this._tomorrowOk ? `<div class="price-tools">${this._simpleDayNav(t)}</div>` : ""}`
-          : `<div class="price-tools">${this._dayNav(t, true)}${this._resolutionToggle(t, price)}</div>`}
+          ? `${this._tomorrowOk || basisToggle ? `<div class="price-tools">${this._tomorrowOk ? this._simpleDayNav(t) : "<span></span>"}${basisToggle}</div>` : ""}`
+          : `<div class="price-tools">${this._dayNav(t, true)}<div class="tool-group">${this._resolutionToggle(t, price)}${basisToggle}</div></div>`}
         ${summary}
         ${this._priceChart(t, cols, unit, selIdx, scale, {
           cls: (detailed ? " detailed" : "") + (quarters ? " quarters" : ""),

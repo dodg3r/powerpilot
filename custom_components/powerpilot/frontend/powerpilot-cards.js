@@ -355,6 +355,19 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   setConfig(config) {
     super.setConfig(config);
     this._res = null;
+    this._basis = null;
+  }
+
+  // Buy / Spot (v0.94.1): the card's own, a tap here does not change the
+  // page's; it starts from the card's option, else the page's.
+  _priceBasis() {
+    return this._basis || super._priceBasis();
+  }
+
+  _basisToggle(t) {
+    const spot = this._spotMode();
+    const b = (key, on) => `<button data-card-basis="${key}" class="${on ? "on" : ""}">${t.basisShort[key]}</button>`;
+    return `<div class="segmented res">${b("buy", !spot)}${b("spot", spot)}</div>`;
   }
 
   // 60 / 15 min: the card's own (a tap here does not change the page's).
@@ -386,6 +399,12 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
       node.addEventListener("click", () => {
         this._res = node.dataset.cardRes;
         this._sel = null;
+        this._render();
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-card-basis]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._basis = node.dataset.cardBasis;
         this._render();
       });
     });

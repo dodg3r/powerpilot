@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.1
+- **Buy / Spot on the price chart itself.** The price card on a dashboard
+  has a Buy / Spot toggle next to 60 / 15 min (also in the Simple view);
+  a tap changes only that card, which starts from its `price_basis`
+  option, else the page's choice (`_basisToggle`, `_basis`). The page's
+  price chart has the same toggle (Advanced), which sets
+  `select.powerpilot_price_chart_basis`.
+
 ## v0.94.0
 - **Spot price in the price charts.** New select
   `select.powerpilot_price_chart_basis` (Settings → Price chart, "Show price

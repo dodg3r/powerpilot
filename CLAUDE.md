@@ -533,6 +533,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `spot` series, `_quarterSeries`; a past day's `spot_price` from
   `price.with_spot_prices`), no sell price, own ceiling and green line,
   title "Spot price" (`_priceTitle`). Plans and costs keep the buy price.
+  Buy / Spot toggle by the price chart (`_basisToggle`: the page's select,
+  Advanced only; the price card's own `_basis`, also Simple).
 - The price chart: one drawer for all charts. `_priceScale` (a fixed axis
   0 to the ceiling, raised in whole steps by a higher price, Today and
   Tomorrow share it, orange top line when raised, room below 0 only for
