@@ -223,8 +223,9 @@ export class HousePart {
       }
       return total;
     };
-    const today = sum("forecast_today_kwh");
-    const tomorrow = sum("forecast_tomorrow_kwh");
+    // The learnt forecasts only (v0.94.5, user: never the raw one).
+    const today = this._solarForecast(sum("forecast_today_kwh"), "today");
+    const tomorrow = this._solarForecast(sum("forecast_tomorrow_kwh"), "tomorrow");
     // The meter's reading needs every solar device to have one. Since
     // v0.86.0 each solar device gives produced today / in all from its
     // daily and / or lifetime sensor (the missing one worked out).
@@ -256,14 +257,8 @@ export class HousePart {
         </div>`);
     }
     if (tomorrow !== null) {
-      // The learnt correction (v0.85.0): the corrected figure, the
-      // forecast as it stands under it.
-      const learn = a.solar_learning || {};
-      const fixed = learn.enabled && this._hasPrice(learn.tomorrow_corrected)
-        && Math.abs(Number(learn.tomorrow_corrected) - tomorrow) >= 0.05 ? Number(learn.tomorrow_corrected) : null;
       tiles.push(`<div class="sol-tile"><span class="sol-label">${s.forecastTomorrow}</span>
-          <span class="sol-value">${kwh(fixed !== null ? fixed : tomorrow, 1)}</span>${
-          fixed !== null ? `<span class="sol-sub">${t.solarLearn.raw.replace("{kwh}", `${this._num(tomorrow, 1)} kWh`)}</span>` : ""}</div>`);
+          <span class="sol-value">${kwh(tomorrow, 1)}</span></div>`);
     }
     if (total !== null) {
       tiles.push(`<div class="sol-tile"><span class="sol-label">${s.total}</span>

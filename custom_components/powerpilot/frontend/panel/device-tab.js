@@ -229,7 +229,8 @@ export class DeviceTabPart {
     if (device.type === "solar") {
       const house = this._hass.states[HOUSE];
       const h = house ? house.attributes : {};
-      tiles.push([t.forecastToday, kwhOf(a.forecast_today_kwh)], [t.forecastTomorrow, kwhOf(a.forecast_tomorrow_kwh)]);
+      tiles.push([t.forecastToday, kwhOf(this._solarForecast(a.forecast_today_kwh, "today"))],
+        [t.forecastTomorrow, kwhOf(this._solarForecast(a.forecast_tomorrow_kwh, "tomorrow"))]);
       // Sold is one figure for the whole house on the Overview (v0.20.0).
       if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)]);
     }

@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.5
+- **Only the learnt solar forecast is shown.** The solar row under the
+  house picture no longer shows the raw forecast ("forecast 1.8 kWh")
+  under tomorrow's learnt figure, and neither does the solar learning
+  card's Today / Tomorrow tiles. Every solar forecast on the page (the
+  solar row's today and tomorrow, the device lines, the solar tab's
+  tiles) now goes through `_solarForecast`: the learning's correction of
+  the day's total scaled onto the raw figure, the forecast as it stands
+  while nothing is learnt or learning is off. The learning card's
+  forecast-against-produced chart is unchanged.
+
 ## v0.94.4
 - **Two-day price card starts at the hour now** (was today 00), to the
   end of the last day with prices. The cheapest hours are still picked
