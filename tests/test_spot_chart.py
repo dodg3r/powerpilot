@@ -115,3 +115,16 @@ def test_buy_spot_toggle_on_the_chart():
     assert 'basisShort: { buy: "Köp", spot: "Spot" }' in PANEL
     assert "this._basis || super._priceBasis()" in CARDS
     assert "data-card-basis" in CARDS and "this._basis = node.dataset.cardBasis;" in CARDS
+
+
+def test_price_card_two_days_with_the_cheapest_hours():
+    """v0.94.2: today and tomorrow in one chart, the n cheapest of all the
+    hours shown (past ones too) marked."""
+    two = PANEL[PANEL.index("  _twoDayCard(t, price, n = 5) {"):PANEL.index("  _priceTitle(t) {")]
+    assert "cols = this._asSpot(cols, price);" in two
+    assert ".slice(0, n)" in two and 'kind: "low"' in two
+    assert "this._planChart(t, cols, legend, null, { nowIdx })" in two
+    assert 'low: "cheap"' in PANEL and 'c.past ? "past" : ""' in PANEL
+    assert 'cheapestN: "De {n} billigaste timmarna"' in PANEL
+    assert "this._config.two_days === true" in CARDS
+    assert 'data-key="cheapest_hours"' in CARDS

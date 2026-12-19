@@ -73,6 +73,8 @@ const CARD_TEXT = {
     basisPage: "As on the PowerPilot page",
     basisBuy: "Buy price",
     basisSpot: "Spot price (without VAT)",
+    twoDays: "Today and tomorrow in one chart (like the charge plan)",
+    cheapestHours: "Cheapest hours marked (over all hours shown)",
     noPowerPilot: "PowerPilot is not set up, or its house sensor is missing.",
     noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot." },
     pickDevice: "The device of this card is gone. Pick one in the card's settings.",
@@ -111,6 +113,8 @@ const CARD_TEXT = {
     basisPage: "Som på PowerPilot-sidan",
     basisBuy: "Köppris",
     basisSpot: "Spotpris (utan moms)",
+    twoDays: "I dag och i morgon i en graf (som laddplanen)",
+    cheapestHours: "Billigaste timmar som markeras (över alla timmar som visas)",
     noPowerPilot: "PowerPilot är inte installerat, eller så saknas dess hussensor.",
     noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot." },
     pickDevice: "Kortets enhet finns inte längre. Välj en i kortets inställningar.",
@@ -385,6 +389,11 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   }
 
   _cardBody(t) {
+    // Two days in one chart (v0.94.2) with the n cheapest hours.
+    if (this._config.two_days === true) {
+      const n = Math.round(Number(this._config.cheapest_hours));
+      return this._twoDayCard(t, this._hass.states[PRICE], Number.isFinite(n) && n >= 1 && n <= 48 ? n : 5);
+    }
     if (this._day && !this._simple()) return this._priceDayCard(t);
     const plan = this._config.show_plan === false ? null : this._hass.states[PLAN];
     return this._priceCard(t, this._hass.states[PRICE], plan);
@@ -458,7 +467,7 @@ const EDITOR_STYLE = `
   .form { display: grid; gap: 14px; padding: 4px 0; font-family: var(--paper-font-body1_-_font-family, inherit); }
   label { display: grid; gap: 6px; font-size: 14px; color: var(--primary-text-color); }
   label.check { display: flex; align-items: center; gap: 10px; }
-  select, input[type="text"] { font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 8px;
+  select, input[type="text"], input[type="number"] { font: inherit; font-size: 15px; padding: 10px 12px; border-radius: 8px;
     border: 1px solid var(--divider-color, rgba(0, 0, 0, 0.2)); color: var(--primary-text-color);
     background: var(--card-background-color, #fff); }
   input[type="checkbox"] { width: 18px; height: 18px; }
@@ -524,6 +533,11 @@ class PowerPilotCardEditor extends HTMLElement {
         fields.push(`<label class="check"><input type="checkbox" data-key="chart_only"${cfg.chart_only === true ? " checked" : ""}>${c.chartOnly}</label>`);
       }
     } else if (this.card.cardType === "powerpilot-price-card") {
+      // v0.94.2: today and tomorrow in one chart, the n cheapest in purple.
+      fields.push(`<label class="check"><input type="checkbox" data-key="two_days"${cfg.two_days === true ? " checked" : ""}>${c.twoDays}</label>`);
+      if (cfg.two_days === true) {
+        fields.push(`<label>${c.cheapestHours}<input type="number" min="1" max="48" step="1" data-key="cheapest_hours" value="${this._esc(cfg.cheapest_hours ?? 5)}"></label>`);
+      }
       fields.push(`<label class="check"><input type="checkbox" data-key="show_plan"${cfg.show_plan !== false ? " checked" : ""}>${c.showPlan}</label>`);
       const res = cfg.resolution || "";
       fields.push(`<label>${c.resolution}<select data-key="resolution">
@@ -566,6 +580,9 @@ class PowerPilotCardEditor extends HTMLElement {
     });
     this.shadowRoot.querySelectorAll("input[type=checkbox][data-key]").forEach((node) => {
       node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.checked }));
+    });
+    this.shadowRoot.querySelectorAll("input[type=number][data-key]").forEach((node) => {
+      node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.value === "" ? "" : Number(node.value) }));
     });
     this.shadowRoot.querySelectorAll("input[type=text][data-key]").forEach((node) => {
       node.addEventListener("input", () => this._changed({ [node.dataset.key]: node.value }));

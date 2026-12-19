@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.2
+- **Price card: two days in one chart.** New card options `two_days`
+  ("Today and tomorrow in one chart (like the charge plan)") and
+  `cheapest_hours` (default 5): today 00 to the end of the last day with
+  prices in one chart, the past hours dimmed, and the n cheapest of all
+  those hours (past ones too) in purple, so they only move when new prices
+  come (`_twoDayCard`). Buy / Spot works there too. `_planChart` takes
+  `nowIdx` and dims past columns.
+
 ## v0.94.1
 - **Buy / Spot on the price chart itself.** The price card on a dashboard
   has a Buy / Spot toggle next to 60 / 15 min (also in the Simple view);

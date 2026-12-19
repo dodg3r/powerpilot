@@ -562,7 +562,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   panel class that draws one card and wires it with `_wire`:
   `powerpilot-heat-pump-card`, `powerpilot-charge-plan-card`
   (`chart_only`), `powerpilot-energy-card`, `powerpilot-price-card`
-  (`show_plan`, its own 60 / 15 min), `powerpilot-house-card` (live,
+  (`show_plan`, its own 60 / 15 min; `two_days` + `cheapest_hours`:
+  `_twoDayCard`, today and tomorrow in one chart with the n cheapest of
+  all its hours), `powerpilot-house-card` (live,
   `style` over the page's, a device tap opens the page at its tab, no
   main fuse row).
   `_range === "today"` cuts `_planChart` to today. The cards follow the
