@@ -22,6 +22,8 @@ from .const import (
     HP_MODES_OFFERED,
     HOUSE_STYLE_NEON,
     HOUSE_STYLES,
+    PRICE_BASES,
+    PRICE_BASIS_BUY,
     PRICE_RESOLUTION_HOUR,
     PRICE_RESOLUTIONS,
     MANUFACTURER,
@@ -43,7 +45,7 @@ async def async_setup_entry(
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
     entities: list[SelectEntity] = [
-        HouseStyleSelect(entry), PriceResolutionSelect(entry),
+        HouseStyleSelect(entry), PriceResolutionSelect(entry), PriceBasisSelect(entry),
     ]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
@@ -154,6 +156,19 @@ class PriceResolutionSelect(HouseStyleSelect):
     _attr_options = list(PRICE_RESOLUTIONS)
     _key = "price_resolution"
     _default = PRICE_RESOLUTION_HOUR
+
+
+class PriceBasisSelect(HouseStyleSelect):
+    """What the price charts show (v0.94.0): the buy price (spot with VAT,
+    markup, grid fee and energy tax) or the plain spot price. Only the page
+    and the dashboard cards read it; plans and costs keep the buy price."""
+
+    _attr_name = "Price chart price"
+    _attr_translation_key = "price_chart_basis"
+    _attr_icon = "mdi:cash-multiple"
+    _attr_options = list(PRICE_BASES)
+    _key = "price_chart_basis"
+    _default = PRICE_BASIS_BUY
 
 
 class BatteryModeSelect(SelectEntity, RestoreEntity):

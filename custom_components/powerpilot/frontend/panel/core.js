@@ -124,8 +124,11 @@ const HOUSE_NODE_TYPES = ["solar", "battery", "car"];
 const HOUSE_STYLE = "select.powerpilot_house_style";
 // The price chart's resolution (v0.65.0): hour or quarter (15 min).
 const RESOLUTION = "select.powerpilot_price_resolution";
+// What the price charts show (v0.94.0): "buy" (the buy price with its
+// parts) or "spot" (the price sensor's plain spot price).
+const PRICE_BASIS = "select.powerpilot_price_chart_basis";
 // PowerPilot's own selects the page may set (besides each device's).
-const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, STRATEGY, PROFILE];
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE];
 // The price charts' ceiling (v0.88.0): every price chart is drawn from 0 to
 // this price (the price sensor's unit), so a bar's height means the same
 // every day. Only the page reads it.
@@ -134,6 +137,10 @@ const DEFAULT_CEILING = 3;
 // A green line across every price chart at this price (v0.90.0; 0 = none),
 // so the family sees at a glance whether the price is under it.
 const GREEN_LINE = "number.powerpilot_price_chart_green_line";
+// The ceiling and green line of the spot price charts (v0.94.0).
+const SPOT_CEILING = "number.powerpilot_price_chart_spot_ceiling";
+const DEFAULT_SPOT_CEILING = 1.5;
+const SPOT_GREEN_LINE = "number.powerpilot_price_chart_spot_green_line";
 
 // The price axis (v0.88.0, pure): 0 to the ceiling; a higher price raises
 // the top in whole steps (1 kr for a ceiling of 1-9.5 kr, 10 for 10-95, 0.1
@@ -284,7 +291,8 @@ export {
   NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, SETTINGS, IDLE_W, GRID_IDLE_W,
   COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
-  DEFAULT_CEILING, GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
+  DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,
+  SPOT_GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
   VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, HOUSE_LAYOUTS,
   HOUSE_STYLE_KEYS, ISO, isoPt, isoPath, LEVEL_LOW, levelColor,
   levelGauge, ISO_PYLON, NEON_HUB, CHARGER_TONES,

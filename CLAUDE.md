@@ -37,7 +37,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `suggestion_action`; the state stays unknown so no notice follows it).
 - PowerPilot's own settings are not device control: the planner and heat
   pump number entities (`number.py`, also
-  `number.powerpilot_price_chart_ceiling` / `_green_line`), the mode /
+  `number.powerpilot_price_chart_ceiling` / `_green_line` / `_spot_ceiling`
+  / `_spot_green_line`), the mode /
   schedule / time selects (`select.py`, also
   `select.powerpilot_inverter_profile` and the websocket
   `powerpilot/inverter_profiles`), the switches in `switch.py` (a heat
@@ -189,12 +190,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   plans again at once; `PriceCeilingNumber`
   (`number.powerpilot_price_chart_ceiling`, on the main device) and
   `PriceLineNumber` (`number.powerpilot_price_chart_green_line`, 0 = no
-  line), read only by the page.
+  line), and the spot charts' own `SpotCeilingNumber` / `SpotLineNumber`
+  (`_spot_ceiling`, `_spot_green_line`), read only by the page.
 - `select.py` — battery mode (Read / Shadow) and strategy,
   `select.powerpilot_house_style` (neon (default) / iso; anything else
   restores as neon; only the page reads it),
   `select.powerpilot_price_resolution` (hour / quarter, only the page reads
-  it), the inverter profile, device modes, schedules and times. The battery
+  it), `select.powerpilot_price_chart_basis` (buy / spot, only the page
+  reads it), the inverter profile, device modes, schedules and times. The battery
   mode, planner numbers and plan sensor keep their entity ids and sit on
   the battery device (`hub.battery_device_info`).
 - `switch.py` — a heat pump's outdoor limit and weekday switches, the EV
@@ -524,6 +527,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   charger under the house (`_chargerCard`, `_chargerInfo`, `_nextCharge`,
   `_chargeBadge`; Force charging = the charger's `boost` switch and
   numbers). Nothing moves with reduced motion.
+- Spot price charts: with `select.powerpilot_price_chart_basis` on spot
+  (a card: `price_basis`, `_priceBasis`) every chart's columns take the
+  price sensor's `spot` per hour (`_asSpot`, `_spotMap`; quarters'
+  `spot` series, `_quarterSeries`; a past day's `spot_price` from
+  `price.with_spot_prices`), no sell price, own ceiling and green line,
+  title "Spot price" (`_priceTitle`). Plans and costs keep the buy price.
 - The price chart: one drawer for all charts. `_priceScale` (a fixed axis
   0 to the ceiling, raised in whole steps by a higher price, Today and
   Tomorrow share it, orange top line when raised, room below 0 only for

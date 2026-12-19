@@ -1061,7 +1061,7 @@ class PowerPilotHub(
                 sell=self._sell_prices, spot=self._raw_prices,
             ),
             self._price_cache.buy_quarters, self._price_cache.sell_quarters,
-            dt_util.as_local(now),
+            dt_util.as_local(now), spot=self._raw_quarters,
         )
         self.price_parts = self.price_settings.parts(dt_util.as_local(current_hour))
         self._log_change(

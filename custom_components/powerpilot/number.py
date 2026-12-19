@@ -38,6 +38,9 @@ PRICE_CEILING_MAX = 1000.0
 PRICE_LINE_DEFAULT = 0.0
 PRICE_LINE_MIN = 0.0
 PRICE_LINE_MAX = 1000.0
+# v0.94.0: the same two for the spot price chart (spot is a lot lower).
+SPOT_CEILING_DEFAULT = 1.5
+SPOT_CEILING_MIN = 0.25
 
 
 @dataclass(frozen=True)
@@ -161,7 +164,10 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: ConfigEntry, async_add_entities: AddEntitiesCallback
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
-    entities: list[NumberEntity] = [PriceCeilingNumber(hub, entry), PriceLineNumber(hub, entry)]
+    entities: list[NumberEntity] = [
+        PriceCeilingNumber(hub, entry), PriceLineNumber(hub, entry),
+        SpotCeilingNumber(hub, entry), SpotLineNumber(hub, entry),
+    ]
     if hub.planner is not None:
         entities += [PlannerSettingNumber(hub, entry, d) for d in SETTINGS]
     for device in heat_pumps(hub):
@@ -324,3 +330,23 @@ class PriceLineNumber(PriceCeilingNumber):
     _attr_native_step = 0.25
     _key = "price_chart_green_line"
     _default = PRICE_LINE_DEFAULT
+
+
+class SpotCeilingNumber(PriceCeilingNumber):
+    """The price charts' ceiling when they show the spot price (v0.94.0,
+    ``select.powerpilot_price_chart_basis``). Only the page reads it."""
+
+    _attr_name = "Price chart spot ceiling"
+    _attr_native_min_value = SPOT_CEILING_MIN
+    _attr_native_step = 0.25
+    _key = "price_chart_spot_ceiling"
+    _default = SPOT_CEILING_DEFAULT
+
+
+class SpotLineNumber(PriceLineNumber):
+    """The green line when the price charts show the spot price (v0.94.0),
+    0 = no line. Only the page reads it."""
+
+    _attr_name = "Price chart spot green line"
+    _attr_native_step = 0.05
+    _key = "price_chart_spot_green_line"

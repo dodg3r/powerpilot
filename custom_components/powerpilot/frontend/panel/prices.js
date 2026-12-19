@@ -11,7 +11,8 @@ const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, BOTH_MIN_KWH, DAYS_BACK, DAY_REFRESH_MS, PLAN,
   STRATEGY, NP_TOP_PX, NP_LANE_PX, RESOLUTION, CEILING, DEFAULT_CEILING,
-  GREEN_LINE, chartScale,
+  GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING, SPOT_GREEN_LINE,
+  chartScale,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
 
@@ -46,6 +47,65 @@ export class PricesPart {
       a.eco_hours.forEach((x) => out.add(new Date(x).getTime()));
     }
     return out;
+  }
+
+  // Spot price charts (v0.94.0): what the price charts show, "buy" (the buy
+  // price with its parts) or "spot" (the price sensor's plain spot price,
+  // Nord Pool without VAT). A dashboard card may pick its own.
+  _priceBasis() {
+    const st = this._hass && this._hass.states[PRICE_BASIS];
+    return st && st.state === "spot" ? "spot" : "buy";
+  }
+
+  _spotMode() {
+    return this._priceBasis() === "spot";
+  }
+
+  // The chart's title: "Spot price" when the charts show it.
+  _priceTitle(t) {
+    return this._spotMode() ? t.spotPrice : t.price;
+  }
+
+  // Each known hour's spot price (ms -> price) from the price sensor.
+  _spotMap(price) {
+    const a = price && price.attributes ? price.attributes : {};
+    const out = new Map();
+    for (const h of [].concat(Array.isArray(a.earlier) ? a.earlier : [], Array.isArray(a.hours) ? a.hours : [])) {
+      if (this._hasPrice(h.spot)) out.set(new Date(h.start).getTime(), Number(h.spot));
+    }
+    return out;
+  }
+
+  // The columns with the spot price in the place of the buy price when the
+  // charts show spot (else as they are). No sell price then; "low" again
+  // for the cheapest third of the spot prices from the hour now on.
+  _asSpot(cols, price) {
+    if (!this._spotMode()) return cols;
+    const spot = this._spotMap(price);
+    const shown = cols.map((c) => {
+      const v = spot.get(new Date(c.start).getTime());
+      return { ...c, price: v === undefined ? null : v, sell: undefined, level: undefined };
+    });
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    const ahead = (c) => new Date(c.start).getTime() >= nowHour.getTime() && this._hasPrice(c.price);
+    const lowMax = this._lowMax(shown.filter(ahead).map((c) => Number(c.price)));
+    if (lowMax !== null) shown.forEach((c) => { if (ahead(c) && Number(c.price) <= lowMax) c.level = "low"; });
+    return shown;
+  }
+
+  // The highest price of the cheapest third (price.price_level), null with
+  // fewer than three prices.
+  _lowMax(values) {
+    const sorted = values.slice().sort((x, y) => x - y);
+    const third = Math.floor(sorted.length / 3);
+    return sorted.length >= 3 && third > 0 ? sorted[third - 1] : null;
+  }
+
+  // The quarter series the charts show: the quarters' spot prices when the
+  // charts show spot and the sensor has them, else the buy prices.
+  _quarterSeries(q) {
+    return this._spotMode() && Array.isArray(q.spot) ? q.spot : q.buy;
   }
 
   _columns(price, plan) {
@@ -336,7 +396,9 @@ export class PricesPart {
       const e = earlier.get(ms);
       const iso = new Date(ms).toISOString();
       cols.push(e
-        ? { start: e.start, price: e.price, sell: e.sell, past: true }
+        ? (this._spotMode()
+          ? { start: e.start, price: this._hasPrice(e.spot) ? e.spot : null, past: true }
+          : { start: e.start, price: e.price, sell: e.sell, past: true })
         : { start: iso, price: null, past: ms < nowHour.getTime() });
     }
     return cols;
@@ -399,18 +461,18 @@ export class PricesPart {
     const nowQ = this._quarterStart(new Date());
     // The cheapest third of the known quarters from now on is "low", like
     // the hours' level (price.price_level, v0.66.0); past quarters have none.
-    const ahead = q.buy.filter((v, i) => qStart + i * 900000 >= nowQ && this._hasPrice(v))
-      .map(Number).sort((x, y) => x - y);
-    const third = Math.floor(ahead.length / 3);
-    const lowMax = ahead.length >= 3 && third > 0 ? ahead[third - 1] : null;
+    // v0.94.0: the spot prices when the charts show spot.
+    const series = this._quarterSeries(q);
+    const spot = series !== q.buy;
+    const lowMax = this._lowMax(series.filter((v, i) => qStart + i * 900000 >= nowQ && this._hasPrice(v)).map(Number));
     const cols = [];
     for (let ms = start; ms < end; ms += 900000) {
       const at = new Date(ms);
       const hourMs = new Date(ms).setMinutes(0, 0, 0);
       const hour = byHour.get(hourMs) || { start: new Date(hourMs).toISOString() };
       const i = Math.round((ms - qStart) / 900000);
-      const buy = i >= 0 && i < q.buy.length ? q.buy[i] : null;
-      const sell = Array.isArray(q.sell) && i >= 0 && i < q.sell.length ? q.sell[i] : null;
+      const buy = i >= 0 && i < series.length ? series[i] : null;
+      const sell = !spot && Array.isArray(q.sell) && i >= 0 && i < q.sell.length ? q.sell[i] : null;
       let action = hour.action;
       if (!hour.past && Array.isArray(hour.qKwh) && action && action !== "idle") {
         const k = Math.floor(at.getMinutes() / 15);
@@ -485,6 +547,8 @@ export class PricesPart {
     const simple = this._simple();
     const detailed = this._details && !simple;
     const live = this._columns(price, plan);
+    // v0.94.0: the spot price in the place of the buy price.
+    live.cols = this._asSpot(live.cols, price);
     const planned = live.planned;
     this._tomorrowOk = this._hasTomorrow(live.cols);
     if (!this._tomorrowOk) this._priceTomorrow = false;
@@ -498,7 +562,7 @@ export class PricesPart {
     const scale = this._priceScale(cols, cols.concat(other));
     const { known, min, max } = scale;
     if (!known.length) {
-      return `<div class="card"><h2>${t.price}</h2>${simple ? "" : this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
+      return `<div class="card"><h2>${this._priceTitle(t)}</h2>${simple ? "" : this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     }
 
     const nowHour = new Date();
@@ -613,6 +677,11 @@ export class PricesPart {
     if (quarters && this._hasPrice(price.attributes.quarter_price)) {
       current = this._num(Number(price.attributes.quarter_price), 2);
     }
+    // The spot price now (v0.94.0): the quarter's in the 15 min view.
+    if (this._spotMode()) {
+      const nowCol = nowIdx >= 0 ? cols[nowIdx] : null;
+      current = nowCol && this._hasPrice(nowCol.price) ? this._num(Number(nowCol.price), 2) : "–";
+    }
     const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const details = detailed ? `
       <div class="stats">
@@ -630,7 +699,7 @@ export class PricesPart {
     return `
       <div class="card">
         <div class="price-head">
-          <h2>${t.price}</h2>
+          <h2>${this._priceTitle(t)}</h2>
           <div class="price-now"><b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b> ${unit}</div>
         </div>
         ${simple
@@ -782,19 +851,25 @@ export class PricesPart {
 
   _priceDayCard(t) {
     const { msg, data } = this._dayState(t);
-    const head = `<div class="price-head"><h2>${t.price}</h2></div>${this._dayNav(t)}`;
+    const head = `<div class="price-head"><h2>${this._priceTitle(t)}</h2></div>${this._dayNav(t)}`;
     if (msg) return `<div class="card">${head}<p class="muted">${msg}</p></div>`;
     const unit = data.unit || "";
+    // v0.94.0: the hour's spot price (worked back from its buy price).
+    const spot = this._spotMode();
     const cols = (data.hours || []).map((h) => ({
-      start: h.start, price: h.price, level: h.level, past: true, day: true,
+      start: h.start, price: spot ? h.spot_price : h.price, level: h.level, past: true, day: true,
       action: h.planned, actual: h.actual, followed: h.followed, lasted: h.lasted_longer, soc: h.soc,
       actualQ: Array.isArray(h.actual_q) ? h.actual_q : null, also: h.also || null,
-      imp: h.import_kwh, exp: h.export_kwh, sell: h.sell,
+      imp: h.import_kwh, exp: h.export_kwh, sell: spot ? undefined : h.sell,
       batHouse: h.plan_house_kwh, batSold: h.plan_sold_kwh,
     }));
     const scale = this._priceScale(cols);
     if (!scale.known.length) return `<div class="card">${head}<p class="muted">${t.day.empty}</p></div>`;
     const tot = data.totals || {};
+    // The spot prices' own lowest / average / highest.
+    const lo = spot ? scale.min : tot.price_min;
+    const avg = spot ? scale.known.reduce((x, y) => x + y, 0) / scale.known.length : tot.price_avg;
+    const hi = spot ? scale.max : tot.price_max;
     const selIdx = this._selected(cols, unit, Math.max(0, cols.findIndex((c) => this._hasPrice(c.price))));
     const planned = cols.some((c) => c.action || c.actual);
     const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has, style) => {
@@ -821,17 +896,17 @@ export class PricesPart {
     return `
       <div class="card">
         <div class="price-head">
-          <h2>${t.price}</h2>
-          <div class="price-now"><b>${this._priceText(tot.price_avg, "")}</b> ${unit}</div>
+          <h2>${this._priceTitle(t)}</h2>
+          <div class="price-now"><b>${this._priceText(avg, "")}</b> ${unit}</div>
         </div>
         ${this._dayNav(t)}
         ${this._priceChart(t, cols, unit, selIdx, scale, {
           cls: " detailed", grid: this._gridInset(planned, 0), bars, legend,
         })}
         <div class="stats">
-          ${stat(t.min, this._priceText(tot.price_min, ""))}
-          ${stat(t.avg, this._priceText(tot.price_avg, ""))}
-          ${stat(t.max, this._priceText(tot.price_max, ""))}
+          ${stat(t.min, this._priceText(lo, ""))}
+          ${stat(t.avg, this._priceText(avg, ""))}
+          ${stat(t.max, this._priceText(hi, ""))}
           ${this._hasPrice(tot.house_kwh) ? stat(t.day.house, kwh(tot.house_kwh)) : ""}
           ${Number(tot.solar_kwh) > 0 ? stat(t.day.solar, kwh(tot.solar_kwh)) : ""}
         </div>
@@ -1064,15 +1139,19 @@ export class PricesPart {
     const known = prices(cols);
     const min = known.length ? Math.min(...known) : 0;
     const max = known.length ? Math.max(...known) : 0;
-    const st = this._hass && this._hass.states[CEILING];
+    // v0.94.0: the spot price charts have their own ceiling.
+    const spot = this._spotMode();
+    const st = this._hass && this._hass.states[spot ? SPOT_CEILING : CEILING];
     const green = this._greenLine();
     // v0.90.0: the green line always fits: a line above the ceiling lifts it.
     const cap = st ? Number(st.state) : NaN;
-    const base = Number.isFinite(cap) && cap > 0 ? cap : DEFAULT_CEILING;
+    const base = Number.isFinite(cap) && cap > 0 ? cap : spot ? DEFAULT_SPOT_CEILING : DEFAULT_CEILING;
     const scale = chartScale(known.concat(prices(scaleCols)), Math.max(base, green));
     const t = this._t ? this._t() : TEXT.en;
     const digits = (v) => (Number.isInteger(v) ? 0 : Number.isInteger(Math.round(v * 1e6) / 1e5) ? 1 : 2);
-    const near = (v) => green > 0 && Math.abs(v - green) < 1e-6;
+    // v0.94.0: also a line so close that the labels would overlap (0,5
+    // under a green line at 0,6 on a spot chart).
+    const near = (v) => green > 0 && Math.abs(v - green) < Math.max(1e-6, (scale.top - scale.floor) * 0.1);
     const greenLine = !known.length || !(green > 0) ? "" : `
       <div class="np-gridline green" style="bottom:${scale.pct(green).toFixed(1)}%">
         <span class="np-axis">${this._num(green, digits(green))}</span>
@@ -1089,9 +1168,10 @@ export class PricesPart {
     return { ...scale, known, min, max, axis, green };
   }
 
-  // The green line's price (v0.90.0), 0 when none is set.
+  // The green line's price (v0.90.0), 0 when none is set; the spot price
+  // charts' own (v0.94.0).
   _greenLine() {
-    const st = this._hass && this._hass.states[GREEN_LINE];
+    const st = this._hass && this._hass.states[this._spotMode() ? SPOT_GREEN_LINE : GREEN_LINE];
     const v = st ? Number(st.state) : 0;
     return Number.isFinite(v) && v > 0 ? v : 0;
   }

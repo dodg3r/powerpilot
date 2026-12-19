@@ -45,6 +45,7 @@ from .history_wipe import clean_request
 from .data_transfer_view import async_register as async_register_transfer
 from .live_view import ws_live
 from .planner import with_followed
+from .price import with_spot_prices
 
 _LOGGER = logging.getLogger(__name__)
 WS_DAY = f"{DOMAIN}/day"
@@ -167,7 +168,7 @@ async def async_day(hass: HomeAssistant, hub, day: date) -> dict:
             energy["solar"] = total
     stat_hours = stats_hours(starts, rows, ids, hub.price_settings, energy)
     result = build_day(day, starts, hub.day_log.hours(day), stat_hours)
-    result["hours"] = with_followed(result.get("hours"))
+    result["hours"] = with_spot_prices(with_followed(result.get("hours")), hub.price_settings)
     today = dt_util.now().date()
     result.update(
         {
