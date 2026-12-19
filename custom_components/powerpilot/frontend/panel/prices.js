@@ -69,6 +69,52 @@ export class PricesPart {
     return this._segmented(PRICE_BASIS, t.basisShort).replace('class="segmented"', 'class="segmented res"');
   }
 
+  // Two days in one chart (v0.94.2, the price card's ``two_days``): today
+  // 00 to the end of the last day with prices, like the charge plan, and
+  // the ``n`` cheapest of all those hours (past ones too) in purple, so
+  // they stay put until new prices come.
+  _twoDayCard(t, price, n = 5) {
+    const a = price && price.attributes ? price.attributes : {};
+    const unit = a.unit_of_measurement || "";
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    const byMs = new Map();
+    for (const h of [].concat(Array.isArray(a.earlier) ? a.earlier : [], Array.isArray(a.hours) ? a.hours : [])) {
+      const ms = new Date(h.start).getTime();
+      if (ms >= start.getTime()) byMs.set(ms, h);
+    }
+    const title = `<h2>${this._priceTitle(t)}</h2>`;
+    if (!byMs.size) return `<div class="card">${title}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
+    const end = new Date(Math.max(...byMs.keys()));
+    end.setHours(24, 0, 0, 0);
+    const nowHour = new Date();
+    nowHour.setMinutes(0, 0, 0);
+    let cols = [];
+    // Hour by hour in real time, so a DST day gets its 23 or 25 hours.
+    for (let ms = start.getTime(); ms < end.getTime(); ms += 3600000) {
+      const h = byMs.get(ms);
+      cols.push({ start: new Date(ms).toISOString(), price: h ? h.price : null, sell: h ? h.sell : undefined, past: ms < nowHour.getTime() });
+    }
+    cols = this._asSpot(cols, price);
+    const label = t.cheapestN.replace("{n}", n);
+    cols.map((c, i) => [i, c]).filter(([, c]) => this._hasPrice(c.price))
+      .sort(([i, x], [j, y]) => Number(x.price) - Number(y.price) || i - j)
+      .slice(0, n)
+      .forEach(([i]) => { cols[i] = { ...cols[i], kind: "low", planLabel: label }; });
+    const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    const now = nowIdx >= 0 ? cols[nowIdx] : null;
+    const legend = `<span><i class="dot cheap"></i>${label}</span>${this._unknownLegend(t, cols)}`;
+    return `
+      <div class="card">
+        <div class="price-head">
+          ${title}
+          <div class="price-now"><b>${now && this._hasPrice(now.price) ? this._num(Number(now.price), 2) : "–"}</b> ${unit}</div>
+        </div>
+        <div class="price-tools"><span></span>${this._basisToggle(t)}</div>
+        ${this._planChart(t, cols, legend, null, { nowIdx })}
+      </div>`;
+  }
+
   // The chart's title: "Spot price" when the charts show it.
   _priceTitle(t) {
     return this._spotMode() ? t.spotPrice : t.price;

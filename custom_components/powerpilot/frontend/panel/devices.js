@@ -698,7 +698,9 @@ export class DevicesPart {
   // tap or hover to read. ``cols``: start, price, kind (charge / solar /
   // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
-  _planChart(t, cols, legend, ready = null) {
+  // ``nowIdx`` (v0.94.2): the column of the hour now when the chart starts
+  // earlier (the price card's two days); a plan starts at the hour now.
+  _planChart(t, cols, legend, ready = null, { nowIdx = 0 } = {}) {
     const priceState = this._hass.states[PRICE];
     // v0.94.0: the spot price in the place of the buy price.
     cols = this._asSpot(cols, priceState);
@@ -712,9 +714,9 @@ export class DevicesPart {
     if (!cols.length) return "";
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols, all);
-    const selIdx = this._selected(cols, unit, 0);
+    const selIdx = this._selected(cols, unit, Math.max(0, nowIdx));
     const step = cols.length > 24 ? 4 : 3;
-    const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked" };
+    const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", low: "cheap" };
     // The ready time's column and where in that hour it falls (v0.32.0).
     let readyIdx = -1;
     let readyFrac = 0;
@@ -729,7 +731,7 @@ export class DevicesPart {
     const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice, style) => {
       const cls = [
         "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
-        hasPrice ? "" : "unknown", idx === 0 ? "now" : "",
+        hasPrice ? "" : "unknown", idx === nowIdx ? "now" : "", c.past ? "past" : "",
       ].filter(Boolean).join(" ");
       return `<div class="${cls}" style="${style}"></div>
           ${c.eco ? `<i class="np-eco"${c.ecoColor ? ` style="background:${c.ecoColor}"` : ""}></i>` : ""}
