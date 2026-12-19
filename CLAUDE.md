@@ -72,6 +72,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   on / off switches. A new page part belongs to Advanced unless it is plain
   enough for the family.
 - No "cheap / expensive" words next to prices anywhere; colour only.
+- A chart's colour legend (`np-legend`) is always shown, in every card and
+  view; the card's "i" (class `xp`) shows or hides only explanatory text.
+- A device's settings sit in groups (`_group`: a box with a small heading,
+  `.setting-group`); a setting that does nothing in the current choice is
+  left out (e.g. the outdoor limit's temperature while the limit is off,
+  Solar charging outside the Solar surplus profile).
 - Text that appears or disappears must never move a chart: readouts
   reserve their tallest text's height (`_fitReadouts` in `_wire`). New
   readout-like text over a chart goes there too.

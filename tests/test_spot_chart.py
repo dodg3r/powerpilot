@@ -127,8 +127,9 @@ def test_price_card_two_days_with_the_cheapest_hours():
     assert 'low: "cheap"' in PANEL and 'c.past ? "past" : ""' in PANEL
     assert 'cheapestLegend: "Billigaste timmarna"' in PANEL
     assert "cheapestN" not in PANEL and "planLabel: label" not in two
-    # v0.97.1: legend always shown, Buy / Spot in the heading, not in Simple.
-    assert """.replace('class="np-legend xp"', 'class="np-legend"')""" in two
+    # v0.97.1: legend always shown (v0.98.0: every chart's), Buy / Spot in
+    # the heading, not in Simple.
+    assert 'class="np-legend xp"' not in PANEL
     assert '<div class="head-right">${toggle}' in two
     assert 'if (this._simple()) return "";' in CARDS
     assert "this._config.two_days === true" in CARDS

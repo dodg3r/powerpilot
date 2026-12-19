@@ -419,7 +419,6 @@ const STYLE = `
     margin: 8px 0 4px 6px; font-size: 12px; color: var(--secondary-text-color);
     font-variant-numeric: tabular-nums; }
   .np-readout strong { font-size: 15px; color: var(--primary-text-color); }
-  .np-readout .hint { margin-left: auto; font-size: 10px; opacity: 0.8; }
   .np-col { flex: 1 1 0; min-width: 0; height: 100%; display: flex; flex-direction: column;
     justify-content: flex-end; position: relative; cursor: pointer;
     -webkit-tap-highlight-color: transparent; }
@@ -937,6 +936,21 @@ const STYLE = `
   .flow-total b { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
   .flow-total span { color: var(--evsc-fg-mid); }
   .flow-total small { display: block; margin-top: 2px; color: var(--evsc-fg-mid); font-size: 0.8rem; }
+
+  /* Settings in groups (v0.98.0): one box with a small heading, the rows
+     inside without their own boxes. */
+  .setting-group { margin: 0 0 12px; padding: 4px 16px 6px; border: 1px solid var(--evsc-stroke);
+    border-radius: var(--evsc-radius); background: var(--evsc-surface-strong); }
+  .setting-group .group-title { margin: 10px 0 2px; font-size: 0.7rem; font-weight: 600; color: var(--evsc-fg-low);
+    text-transform: uppercase; letter-spacing: 0.12em; }
+  .setting-group .setting, .setting-group .setting-block { margin: 0; padding: 12px 0; border: none; border-radius: 0;
+    background: none; border-bottom: 1px solid var(--evsc-stroke); }
+  .setting-group > .setting:last-child, .setting-group > .setting-block:last-child,
+  .setting-group > .setting:last-of-type { border-bottom: none; }
+  .setting-group .setting { flex-wrap: nowrap; }
+  .setting-group .setting-name { flex: 1 1 auto; }
+  .setting-group .setting-block .muted.small { margin: 8px 0 0; }
+  .setting-group .week { padding: 8px 0; }
 `;
 
 export { STYLE };

@@ -131,7 +131,7 @@ export class DeviceTabPart {
       <div class="card">
         <h2>${c.title}</h2>
         <div class="hchart${many ? " many" : ""}">${cols}</div>
-        <div class="np-legend xp">
+        <div class="np-legend">
           <span><i class="dot cyc"></i>${c.legend}</span>
           ${limit ? `<span><i class="dot cyc-line"></i>${c.legendLimit}</span>` : ""}
         </div>
@@ -188,7 +188,7 @@ export class DeviceTabPart {
       // The battery's own mode, plan settings and plan against outcome (v0.13.0).
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._weatherCard(t)}${this._modeCard(t)}${this._learningCard(t)}${this._strategyLine(t)}${this._settingsCard(t)}${this._historyCard(t, plan, this._inverter())}`
+        ? `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}${this._weatherCard(t)}${this._inverter() ? this._modeCard(t) : ""}${this._settingsCard(t)}${this._learningCard(t)}${this._historyCard(t, plan, this._inverter())}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra;

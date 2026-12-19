@@ -838,20 +838,6 @@ export class SettingsPart {
     await this._hass.callService("number", "set_value", { entity_id: entityId, value: s.value });
   }
 
-  // The battery's tab names the strategy (v0.44.0) and links to Settings.
-  _strategyLine(t) {
-    const st = this._hass.states[STRATEGY];
-    if (!st) return "";
-    const text = `${t.strategyNow}: <b>${t.strategies[st.state] || st.state}</b>`;
-    return `
-      <div class="card">
-        <div class="setting">
-          <span class="setting-name">${text}</span>
-          <button class="link-btn" data-tab="settings">${t.strategyChange}</button>
-        </div>
-      </div>`;
-  }
-
   // Only PowerPilot's own mode entity, only the modes it offers.
   async _setMode(option) {
     const st = this._hass && this._hass.states[MODE];

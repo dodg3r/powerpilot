@@ -106,7 +106,7 @@ export class DevicesPart {
       <div class="card">
         <h2>${title}</h2>
         <div class="hchart${many ? " many" : ""}${negTop > 0 ? " split" : ""}">${cols}</div>
-        <div class="np-legend xp">
+        <div class="np-legend">
           ${onlyActual ? "" : `<span><i class="dot hplan"></i>${t.planned}</span>`}
           <span><i class="dot hout"></i>${t.actualSaving}</span>
           ${negTop > 0 ? `<span><i class="dot hneg-dot"></i>${h.below}</span>` : ""}
@@ -122,14 +122,29 @@ export class DevicesPart {
 
   /* ---------- planner settings ---------- */
 
+  // The battery's settings in one card (v0.98.0, were three): its mode,
+  // the strategy (changed on the Settings tab) with its own numbers, and the
+  // planner's. The inverter's own AI keeps its own card.
   _settingsCard(t) {
-    // The strategy settings live on the Settings tab since v0.44.0.
+    const g = t.groups;
     const rows = SETTINGS.filter((def) => !def.strategies).map((def) => this._settingRow(t, def)).join("");
-    if (!rows.trim()) return "";
+    const st = this._hass.states[MODE];
+    const strat = this._hass.states[STRATEGY];
+    const options = st ? (st.attributes.options || []).filter((o) => t.modes[o]) : [];
+    const srows = strat ? SETTINGS.filter((def) => def.strategies && def.strategies.includes(strat.state)).map((def) => this._settingRow(t, def)).join("") : "";
     return `
       <div class="card">
         <h2>${t.settings}</h2>
-        ${rows}
+        ${this._inverter() || !st ? "" : this._group(g.mode, `<div class="setting-block">
+          <div class="segmented">
+          ${options.map((o) => `<button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
+          </div>
+          <p class="muted small xp">${t.modeNote}</p></div>`)}
+        ${strat ? this._group(g.strategy, `<div class="setting">
+          <span class="setting-name"><b>${t.strategies[strat.state] || strat.state}</b></span>
+          <button class="link-btn" data-tab="settings">${t.strategyChange}</button>
+        </div>${srows}`) : ""}
+        ${this._group(g.planner, rows)}
         <p class="muted small xp">${t.settingsNote}</p>
       </div>`;
   }
@@ -217,13 +232,24 @@ export class DevicesPart {
     return !ctype || ["onoff", "both"].includes(ctype.state);
   }
 
+  // A group of settings in one box with a small heading (v0.98.0); an
+  // empty group is left out.
+  _group(title, body) {
+    return body.trim() ? `<div class="setting-group"><h3 class="group-title">${title}</h3>${body}</div>` : "";
+  }
+
+  // v0.98.0: the settings in groups (mode and control, schedule, outdoor
+  // temperature, Eco); what is not in use is left out.
   _hpSettingsCard(t, d) {
     const h = t.hp;
+    const g = t.groups;
     const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
     const manual = sched && sched.state === "manual";
     const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
     const onoffOnly = ctype && ctype.state === "onoff";
     const usesSchedule = this._hpUsesSchedule(d);
+    const limitSw = this._hpId(d, "switch", "outdoor_limit");
+    const limitOn = (this._hass.states[limitSw] || {}).state === "on";
     const today = DAYS[(new Date().getDay() + 6) % 7];
     const week = DAYS.map((day) => `
       <div class="day-row${day === today ? " today" : ""}">
@@ -233,16 +259,15 @@ export class DevicesPart {
         <span class="muted">–</span>
         ${this._timeSelect(this._hpId(d, "select", `${day}_stop`), `${h.days[day]} ${h.stop}`)}
       </div>`).join("");
-    return `
-      <div class="card">
-        <h2>${h.settingsTitle}</h2>
+    const modeGroup = this._group(g.modeControl, `
         <div class="setting-block">
           <span class="setting-name">${h.mode}</span>
           ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
           <p class="muted small xp">${this._eco(h.modeNote)}</p>
         </div>
-        ${this._hpControlType(t, d)}
-        ${usesSchedule ? `<div class="setting-block">
+        ${this._hpControlType(t, d)}`);
+    const schedGroup = usesSchedule ? this._group(g.schedule, `
+        <div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
           <p class="muted small xp">${manual ? h.manualNote : h.autoNote}</p>
@@ -251,15 +276,23 @@ export class DevicesPart {
           <div class="setting">
             <span class="setting-name">${h.runHours}</span>
             ${this._stepper(t, this._hpId(d, "number", "run_hours"), 0)}
-          </div>`}
+          </div>`}`) : "";
+    const outdoorGroup = usesSchedule ? this._group(g.outdoor, `
         <div class="setting">
           <span class="setting-name">${h.outdoorLimit}</span>
-          ${this._switchButton(this._hpId(d, "switch", "outdoor_limit"), h.outdoorLimit)}
+          ${this._switchButton(limitSw, h.outdoorLimit)}
         </div>
-        <div class="setting">
+        ${limitOn ? `<div class="setting">
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
-        </div>` : `<p class="muted small xp">${this._eco(h.noScheduleNote)}</p>`}
+        </div>` : ""}`) : "";
+    return `
+      <div class="card">
+        <h2>${h.settingsTitle}</h2>
+        ${modeGroup}
+        ${schedGroup}
+        ${outdoorGroup}
+        ${usesSchedule ? "" : `<p class="muted small xp">${this._eco(h.noScheduleNote)}</p>`}
         ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
   }
@@ -301,31 +334,37 @@ export class DevicesPart {
   }
 
   // Eco on the day's most expensive hours (v0.35.0, v0.41.0).
+  // v0.98.0: the Eco hours' own settings only while Eco is on, and the
+  // battery plan's Eco numbers in a group of their own.
   _hpEcoSettings(t, d) {
     const h = t.hp;
+    const g = t.groups;
     const sched = this._hass.states[this._scheduleId(d)];
     const a = sched ? sched.attributes : {};
     const mode = this._hass.states[this._hpId(d, "select", "mode")];
     const control = mode && mode.state === "control";
     const hasBattery = this._devices().some((x) => x.type === "battery");
+    const ecoSw = this._hpId(d, "switch", "eco_expensive");
+    const ecoOn = (this._hass.states[ecoSw] || {}).state === "on";
     let entityNote = "";
     if (a.eco_entity) {
       entityNote = `<p class="muted small">${this._eco(h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity))))}</p>`;
     } else if (control) {
       entityNote = `<p class="small warn-text">${this._eco(h.ecoEntityMissing)}</p>`;
     }
-    return `
+    const eco = this._group(this._eco(g.eco), `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoTitle)}</span>
-          ${this._switchButton(this._hpId(d, "switch", "eco_expensive"), h.ecoTitle)}
+          ${this._switchButton(ecoSw, h.ecoTitle)}
         </div>
-        <div class="setting">
+        ${ecoOn ? `<div class="setting">
           <span class="setting-name">${this._eco(h.ecoMax)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
         <p class="muted small xp">${this._eco(h.ecoNote)}</p>
-        ${this._ecoColdSettings(t, d, a)}
-        ${hasBattery ? `
+        ${this._ecoColdSettings(t, d, a)}` : ""}
+        ${entityNote}`);
+    const load = ecoOn && hasBattery ? this._group(this._eco(g.ecoPlan), `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoDuring)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
@@ -338,8 +377,8 @@ export class DevicesPart {
           <span class="setting-name">${this._eco(h.ecoReboundHours)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_rebound_hours"), 0)}
         </div>
-        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : ""}
-        ${entityNote}`;
+        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>`) : "";
+    return eco + load;
   }
 
   // Fewer Eco hours when it is cold (v0.85.0): the switch, the limit and
@@ -456,13 +495,23 @@ export class DevicesPart {
       </div>`;
   }
 
+  // v0.98.0: Force charging with its current and target in one group; the
+  // settings in Basics, Charge plan and Solar charging (only with the Solar
+  // surplus profile, the only one that uses them).
   _evSettingsCard(t, d) {
     const e = t.ev;
+    const g = t.groups;
     const id = (dom, key) => this._hpId(d, dom, key);
     const mode = this._hass.states[id("select", "mode")];
     const m = mode ? mode.state : "read";
-    // Force charging (v0.72.0: the former Boost) with its current and
-    // target always shown; the old Force and the Boost schedule are gone.
+    const prof = this._hass.states[id("select", "profile")];
+    const solar = prof && prof.state === "solar_surplus";
+    const step = (key, name, note, digits = 0) => (this._hass.states[id("number", key)] ? `
+        <div class="setting">
+          <span class="setting-name">${name}</span>
+          ${this._stepper(t, id("number", key), digits)}
+        </div>
+        ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "");
     return `
       <div class="card">
         <h2>${e.controls}</h2>
@@ -470,23 +519,19 @@ export class DevicesPart {
           <span class="setting-name">${e.stop}</span>
           ${this._switchButton(id("switch", "stop"), e.stop, "red")}
         </div>
+        ${this._group(e.boost, `
         <div class="setting">
           <span class="setting-name">${e.boost}</span>
           ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
         </div>
-        <div class="setting">
-          <span class="setting-name">${e.boostAmps}</span>
-          ${this._stepper(t, id("number", "boost_amps"), 0)}
-        </div>
-        <div class="setting">
-          <span class="setting-name">${e.boostTarget}</span>
-          ${this._stepper(t, id("number", "boost_target"), 0)}
-        </div>
+        ${step("boost_amps", g.current)}
+        ${step("boost_target", g.target)}`)}
         <p class="muted small xp">${e.controlsNote}</p>
       </div>
       ${this._weeklyPlanner(t, d)}
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>
+        ${this._group(g.basics, `
         <div class="setting-block">
           <span class="setting-name">${t.hp.mode}</span>
           ${this._segmented(id("select", "mode"), t.modes)}
@@ -497,45 +542,26 @@ export class DevicesPart {
           <span class="setting-name">${e.car}</span>
           ${this._carSelect(t, id("select", "car"))}
         </div>
-        <p class="muted small xp">${e.carNote}</p>` : ""}
+        <p class="muted small xp">${e.carNote}</p>` : ""}`)}
+        ${this._group(g.chargePlan, `
         <div class="setting-block">
           <span class="setting-name">${e.profile}</span>
           ${this._segmented(id("select", "profile"), e.profiles)}
         </div>
-        <div class="setting">
-          <span class="setting-name">${e.nightAmps}</span>
-          ${this._stepper(t, id("number", "night_amps"), 0)}
-        </div>
+        ${step("night_amps", e.nightAmps)}
         <div class="setting">
           <span class="setting-name">${e.keepWeekly}</span>
           ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
         </div>
         <p class="muted small xp">${e.keepWeeklyNote}</p>
-        <div class="setting">
-          <span class="setting-name">${e.solarSkip}</span>
-          ${this._stepper(t, id("number", "solar_skip_kwh"), 0)}
-        </div>
-        <p class="muted small xp">${e.solarSkipNote}</p>
-        ${this._hass.states[id("number", "solar_start_offset")] ? `
-        <div class="setting">
-          <span class="setting-name">${e.solarStart}</span>
-          ${this._stepper(t, id("number", "solar_start_offset"), 1)}
-        </div>
-        <p class="muted small xp">${e.solarStartNote}</p>` : ""}
-        ${[["solar_max_amps", e.solarMax, e.solarMaxNote], ["solar_drop_delay", e.solarDrop, e.solarDropNote],
-           ["spike_delay", e.spikeDelay, e.spikeDelayNote], ["import_threshold", e.importThreshold, e.importThresholdNote]]
-          .filter(([k]) => this._hass.states[id("number", k)]).map(([k, name, note]) => `
-        <div class="setting">
-          <span class="setting-name">${name}</span>
-          ${this._stepper(t, id("number", k), 0)}
-        </div>
-        <p class="muted small xp">${note}</p>`).join("")}
-        ${this._hass.states[id("number", "battery_first")] ? `
-        <div class="setting">
-          <span class="setting-name">${e.batteryFirst}</span>
-          ${this._stepper(t, id("number", "battery_first"), 0)}
-        </div>
-        <p class="muted small xp">${e.batteryFirstNote}</p>` : ""}
+        ${step("solar_skip_kwh", e.solarSkip, e.solarSkipNote)}
+        ${step("battery_first", e.batteryFirst, e.batteryFirstNote)}`)}
+        ${solar ? this._group(g.solar, `
+        ${step("solar_start_offset", e.solarStart, e.solarStartNote, 1)}
+        ${step("solar_max_amps", e.solarMax, e.solarMaxNote)}
+        ${step("solar_drop_delay", e.solarDrop, e.solarDropNote)}
+        ${step("spike_delay", e.spikeDelay, e.spikeDelayNote)}
+        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}`) : ""}
         <p class="muted small xp">${e.settingsNote}</p>
       </div>`;
   }
@@ -647,14 +673,17 @@ export class DevicesPart {
       const kind = h.charge ? (Number(h.surplus_kwh) > 0 ? "solar" : "charge") : h.cheapest ? "cheap" : "";
       return {
         start: h.start, price: h.price, ev: h.charge ? kwhAt(h.start) : 0, kind, reserve: !!h.reserve,
-        planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : kind === "cheap" ? e.legendCheap : "",
+        // v0.98.0: a cheapest hour gets no words in the readout; the
+        // legend under the chart says what the colour is.
+        planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : "",
       };
     });
     const has = (k) => cols.some((c) => c.kind === k);
     const legend = [
-      has("charge") || !has("solar") ? `<span><i class="dot a-charge"></i>${e.legendCharge}</span>` : "",
+      // Planned charging and the cheapest hours always (v0.98.0).
+      `<span><i class="dot a-charge"></i>${e.legendCharge}</span>`,
       has("solar") ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : "",
-      has("cheap") ? `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>` : "",
+      `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>`,
       a.deadline ? `<span><i class="dot ready"></i>${e.chartEnds.replace("{at}", this._untilLabel(a.deadline))}</span>` : "",
       this._unknownLegend(t, cols),
     ].join("");
@@ -831,20 +860,23 @@ export class DevicesPart {
           <b>${known ? `${this._num(grid, 1)} A` : "–"}</b>
         </div>`;
     }).join("");
-    // The room is per phase (the weakest phase's), so a three-phase
-    // charger gets it on each phase.
-    const room = a.room_a === null || a.room_a === undefined ? "–" : f.perPhase.replace("{a}", this._num(Number(a.room_a), 0));
+    // The room is per phase (the most loaded phase's), so a three-phase
+    // charger gets it on each phase. v0.98.0: said as what the chargers can
+    // get (their own current not counted as load); none without a charger.
+    const chargers = this._devices().filter((x) => x.type === "ev_charger").length;
+    const amps = a.room_a === null || a.room_a === undefined ? "–" : `${this._num(Number(a.room_a), 0)} A`;
+    const room = chargers ? `<span>${(chargers > 1 ? f.roomMany : f.roomOne).replace("{a}", `<b>${amps}</b>`)}</span>` : "";
     return `
       <div class="fuse-row" data-part="fuse-row">
-        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span><span>${f.room} <b>${room}</b></span></div>
+        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span>${room}</div>
         ${a.valid ? rows : `<p class="muted small">${f.noData}</p>`}
-        <div class="np-legend xp">
+        <div class="np-legend">
           <span><i class="dot fuse-house"></i>${f.house}</span>
           <span><i class="dot a-charge"></i>${f.chargers}</span>
         </div>
         ${a.overloaded ? `<p class="small fuse-over">${f.status}: ${f.overloaded}</p>` : ""}
         ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
-        ${a.battery_self_balancing ? `<p class="muted small">${f.battery}</p>` : ""}
+        ${a.battery_self_balancing ? `<p class="muted small xp">${f.battery}</p>` : ""}
         ${this._fuseOrder(t, a)}
       </div>`;
   }

@@ -360,8 +360,15 @@ def test_main_fuse_row_under_the_house_picture():
     assert "${this._fuseRow(t)}" in iso
     row = PANEL[PANEL.index("  _fuseRow(t, always = false) {"):PANEL.index("  _fuseOrder(t, a) {")]
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
-    assert 'f.perPhase.replace("{a}"' in row and "this._fuseOrder(t, a)" in row
-    assert 'perPhase: "{a} A per phase"' in PANEL and 'perPhase: "{a} A per fas"' in PANEL
+    assert "this._fuseOrder(t, a)" in row
+    # v0.98.0: what the chargers can get, not "Headroom"; the battery's
+    # self-balancing note behind the (i), the legend always shown.
+    assert 'chargers > 1 ? f.roomMany : f.roomOne' in row
+    assert 'roomOne: "Laddaren kan få {a}"' in PANEL and 'roomMany: "Laddarna kan få {a}"' in PANEL
+    assert 'roomOne: "The charger can get {a}"' in PANEL
+    assert "perPhase" not in PANEL and "Fritt utrymme" not in PANEL
+    assert '<p class="muted small xp">${f.battery}</p>' in row
+    assert '<div class="np-legend">' in row
 
 
 def test_neon_dark_only_behind_the_picture():
