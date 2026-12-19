@@ -88,7 +88,7 @@ from .charger_priority import (
     ChargerNeed,
     Ranked,
 )
-from .heat_pump import HeatPumpReader, HeatPumpSnapshot
+from .heat_pump import MEASURED_SOURCES, HeatPumpReader, HeatPumpSnapshot
 from .heat_pump_schedule import HeatPumpPlan, ScheduleSettings, plan_heat_pump
 from .house import HouseSnapshot
 from .values import state_number as _number
@@ -267,7 +267,8 @@ class Device:
                 self.config.get(CONF_DEVICE_ENERGY) or None,
             )
         if self.type == DEVICE_TYPE_HEAT_PUMP and self.snapshot is not None:
-            if getattr(self.snapshot, "power_source", None) == "sensor":
+            # Power measured now: a power sensor or a current (v0.97.0).
+            if getattr(self.snapshot, "power_source", None) in MEASURED_SOURCES:
                 self.running_power.add(self.snapshot.power_w, HP_RUNNING_W)
 
     def update_plan(

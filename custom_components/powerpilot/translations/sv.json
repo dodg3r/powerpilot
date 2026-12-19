@@ -78,9 +78,12 @@
           "heat_pump_indoor_temp": "Innetemperatur",
           "heat_pump_outdoor_temp": "Utetemperatur",
           "heat_pump_power": "Effekt",
+          "heat_pump_current": "Ström (A)",
           "heat_pump_energy": "Energimätare",
           "heat_pump_eco_control": "Eco-styrning (för Styra)",
           "heat_pump_power_control": "På/av-styrning (för Styra)",
+          "heat_pump_phases": "Faser",
+          "heat_pump_power_factor": "Effektfaktor (cos φ)",
           "color": "Färg"
         },
         "data_description": {
@@ -88,10 +91,13 @@
           "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
           "heat_pump_indoor_temp": "Valfri.",
           "heat_pump_outdoor_temp": "Valfri.",
-          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur strömsensorn, annars ur energimätaren.",
+          "heat_pump_current": "Valfri. För en värmepump utan effektsensor: strömmen den drar (A; mA räknas om), per fas. En sensor med attributen L1, L2 och L3 ger varje fas för sig. Effekten blir ström × 230 V × faser × effektfaktor. En energimätare vinner ändå för energin och effektsensorn för effekten.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
           "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
           "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco.",
+          "heat_pump_phases": "1 eller 3. Används bara med strömsensorn.",
+          "heat_pump_power_factor": "Används bara med strömsensorn. 0,95 passar de flesta värmepumpar med varvtalsstyrd kompressor.",
           "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },
@@ -318,9 +324,12 @@
           "heat_pump_indoor_temp": "Innetemperatur",
           "heat_pump_outdoor_temp": "Utetemperatur",
           "heat_pump_power": "Effekt",
+          "heat_pump_current": "Ström (A)",
           "heat_pump_energy": "Energimätare",
           "heat_pump_eco_control": "Eco-styrning (för Styra)",
           "heat_pump_power_control": "På/av-styrning (för Styra)",
+          "heat_pump_phases": "Faser",
+          "heat_pump_power_factor": "Effektfaktor (cos φ)",
           "color": "Färg"
         },
         "data_description": {
@@ -328,10 +337,13 @@
           "heat_pump_eco": "Valfri. På/av, eller ett läge vars värde innehåller 'eco'.",
           "heat_pump_indoor_temp": "Valfri.",
           "heat_pump_outdoor_temp": "Valfri.",
-          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur energimätaren.",
+          "heat_pump_power": "Valfri. W eller kW. Utan den räknas effekten fram ur strömsensorn, annars ur energimätaren.",
+          "heat_pump_current": "Valfri. För en värmepump utan effektsensor: strömmen den drar (A; mA räknas om), per fas. En sensor med attributen L1, L2 och L3 ger varje fas för sig. Effekten blir ström × 230 V × faser × effektfaktor. En energimätare vinner ändå för energin och effektsensorn för effekten.",
           "heat_pump_energy": "Valfri. Ökande mätare i kWh (Wh och MWh räknas om).",
           "heat_pump_eco_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot ställer på Eco i läget Styra, under dygnets dyraste timmar (högst det valda antalet Eco-timmar): en brytare eller input_boolean (på = Eco), en select med ett val som innehåller 'eco', eller en climate-entitet med en Eco-förinställning. Efteråt ställer PowerPilot tillbaka den som den var. Utöver detta och på/av-styrningen skickas inget till värmepumpen.",
           "heat_pump_power_control": "Valfri. Entiteten från värmepumpens egen integration som PowerPilot stänger av utanför drifttimmarna och slår på igen när en drifttimme kommer, i läget Styra med styrningen På/av eller Båda: en brytare eller input_boolean, eller en climate-entitet (HVAC-läge av och tillbaka). Lämna den tom för en värmepump som måste gå på vintern och använd bara Eco.",
+          "heat_pump_phases": "1 eller 3. Används bara med strömsensorn.",
+          "heat_pump_power_factor": "Används bara med strömsensorn. 0,95 passar de flesta värmepumpar med varvtalsstyrd kompressor.",
           "color": "Enhetens färg på PowerPilot-sidan: en punkt vid namnet och enhetens rad under prisdiagrammets staplar (Eco-timmar, planerad laddning). En ny enhet får första färgen som ingen annan enhet har."
         }
       },

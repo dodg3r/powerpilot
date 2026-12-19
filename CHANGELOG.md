@@ -3,6 +3,24 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.97.0
+- **Current sensor for a heat pump.** A heat pump without a power sensor
+  or energy meter can now be given a current sensor (A; mA is converted)
+  in its device setup, with its phases (1 or 3, default 3) and power
+  factor (cos φ, default 0.95). The power is current × 230 V × phases ×
+  power factor; on three phases the current is per phase, and a sensor
+  with L1 / L2 / L3 attributes gives each phase on its own. The power
+  sensor wins over the current, the current over a power derived from the
+  energy meter (status attribute `power_source` = `current`). Like a power
+  sensor, a power of at least 300 W counts as running, and the power while
+  running is learnt from it.
+- **Energy today without an energy meter.** A heat pump with a power or
+  current sensor but no energy meter now counts its Energy today from the
+  power since midnight (`grid_energy.PowerDay`, kept over a restart). An
+  energy meter still wins wherever it is set.
+- The heat pump's tab shows such a power as "≈ 2.2 kW" under
+  "Power (from current)".
+
 ## v0.95.1
 - **Prices form texts fit the 1KOMMA5° sensor.** The buy page said to
   enter 0 % VAT when the price sensor already includes VAT, which is wrong

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.95.1"
+VERSION = "0.97.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -192,6 +192,13 @@ CONF_HP_INDOOR = "heat_pump_indoor_temp"
 CONF_HP_OUTDOOR = "heat_pump_outdoor_temp"
 CONF_HP_POWER = "heat_pump_power"
 CONF_HP_ENERGY = "heat_pump_energy"
+# A current sensor (A) for a heat pump without a power sensor or energy
+# meter (v0.97.0): power = current x 230 V x phases x power factor.
+CONF_HP_CURRENT = "heat_pump_current"
+CONF_HP_PHASES = "heat_pump_phases"
+CONF_HP_POWER_FACTOR = "heat_pump_power_factor"
+DEFAULT_HP_PHASES = 3
+DEFAULT_HP_POWER_FACTOR = 0.95
 # The entity Control switches to Eco (v0.35.0): a switch / input_boolean
 # (on = Eco), a select / input_select with an option containing "eco" or a
 # climate entity with an Eco preset, from the heat pump's own integration.
@@ -206,10 +213,12 @@ HEAT_PUMP_KEYS = (
     CONF_HP_INDOOR,
     CONF_HP_OUTDOOR,
     CONF_HP_POWER,
+    CONF_HP_CURRENT,
     CONF_HP_ENERGY,
     CONF_HP_ECO_CONTROL,
     CONF_HP_POWER_CONTROL,
 )
+HP_NUMBER_KEYS = (CONF_HP_PHASES, CONF_HP_POWER_FACTOR)
 
 # Entity domains offered per role in the setup.
 HP_RUNNING_DOMAINS = ["switch", "binary_sensor", "input_boolean", "sensor"]
@@ -357,6 +366,7 @@ DEVICE_TYPE_BOOL_KEYS = {
 # A choice among fixed values (v0.17.0: the charger model).
 DEVICE_TYPE_CHOICE_KEYS = {DEVICE_TYPE_EV_CHARGER: EV_CHOICE_KEYS}
 DEVICE_TYPE_NUMBER_KEYS = {
+    DEVICE_TYPE_HEAT_PUMP: HP_NUMBER_KEYS,
     DEVICE_TYPE_BATTERY: BATTERY_NUMBER_KEYS,
     DEVICE_TYPE_EV_CHARGER: EV_NUMBER_KEYS,
     DEVICE_TYPE_CAR: CAR_NUMBER_KEYS,
