@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.96.1
+- **Two-day price card is lower and plainer.** The readout no longer
+  says "The 5 cheapest hours" (once some of them have passed, fewer than
+  five bars show); the legend under the chart, "Cheapest hours", is now
+  always shown. The Buy / Spot buttons sit in the heading row next to the
+  price, so the card takes less height, and they are hidden in the Simple
+  view (the card's own price option decides there).
+
 ## v0.96.0
 - **Main fuse on the house card.** The dashboard card
   `custom:powerpilot-house-card` has a new option `show_fuse` ("Show the
