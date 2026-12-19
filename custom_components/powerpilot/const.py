@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.94.3"
+VERSION = "0.94.4"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 

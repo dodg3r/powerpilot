@@ -136,3 +136,10 @@ def test_spot_heading_shows_the_price_now_on_tomorrow():
     card = PANEL[PANEL.index("  _priceCard(t, price, plan) {"):PANEL.index("  /* ---------- history per day")]
     assert "const spot = this._spotNow(price, quarters);" in card
     assert "  _spotNow(price, quarter = false) {" in PANEL
+
+
+def test_two_day_card_starts_at_the_hour_now():
+    """v0.94.4: the two-day chart starts at the hour now; the cheapest are
+    still picked from every hour read since today 00."""
+    two = PANEL[PANEL.index("  _twoDayCard(t, price, n = 5) {"):PANEL.index("  _priceTitle(t) {")]
+    assert two.index(".slice(0, n)") < two.index("cols = cols.slice(first)")
