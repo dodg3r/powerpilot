@@ -21,6 +21,14 @@ from these entries (in English).
 - The heat pump's tab shows such a power as "≈ 2.2 kW" under
   "Power (from current)".
 
+## v0.96.0
+- **Main fuse on the house card.** The dashboard card
+  `custom:powerpilot-house-card` has a new option `show_fuse` ("Show the
+  main fuse under the picture" in its editor, off by default): the main
+  fuse row from the Overview (L1-L3 against the fuse, headroom, the
+  chargers' share) under the picture. It follows the fuse sensor live and
+  shows in the Simple view too, since the card asks for it.
+
 ## v0.95.1
 - **Prices form texts fit the 1KOMMA5° sensor.** The buy page said to
   enter 0 % VAT when the price sensor already includes VAT, which is wrong

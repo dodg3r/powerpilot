@@ -806,10 +806,11 @@ export class DevicesPart {
 
   // The main fuse under the house picture (v0.93.0, its own Overview card
   // since v0.16.0): the current per phase against the fuse and the room
-  // left for the chargers. Read only. Not in the Simple view.
-  _fuseRow(t) {
+  // left for the chargers. Read only. Not in the Simple view, unless a
+  // house card asks for it (`always`, v0.96.0: the card's show_fuse).
+  _fuseRow(t, always = false) {
     const st = this._hass.states[FUSE];
-    if (!st || this._simple()) return "";
+    if (!st || (this._simple() && !always)) return "";
     const f = t.fuse;
     const a = st.attributes;
     const fuse = Number(a.fuse_a) || 0;

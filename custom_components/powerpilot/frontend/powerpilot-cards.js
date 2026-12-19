@@ -17,7 +17,8 @@
  *   plan or prices alone, 60 / 15 min (the card's own choice: a tap does
  *   not change the page's), today and tomorrow
  * - powerpilot-house-card: the Overview's house picture with its flows
- *   (v0.78.0), live like the page; the house style the page's or its own
+ *   (v0.78.0), live like the page; the house style the page's or its own;
+ *   show_fuse (v0.96.0) adds the main fuse row under the picture
  *
  * v0.66.0: each card follows the user's Simple / Advanced view (the page's
  * Settings), or is set to one in its editor (view: simple / advanced).
@@ -38,6 +39,7 @@ const PANEL_URL = (() => {
 const { PowerPilotPanel, STYLE } = await import(PANEL_URL);
 
 const HOUSE = "sensor.powerpilot_house";
+const FUSE = "sensor.powerpilot_main_fuse";
 const PRICE = "sensor.powerpilot_price";
 const PLAN = "sensor.powerpilot_battery_plan";
 const RESOLUTION = "select.powerpilot_price_resolution";
@@ -63,6 +65,7 @@ const CARD_TEXT = {
     houseStyle: "House picture",
     houseStylePage: "As on the PowerPilot page",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
+    showFuse: "Show the main fuse under the picture",
     showPlan: "Show the battery plan in the chart",
     chartOnly: "Chart only (no details under it)",
     resolution: "Prices shown at first",
@@ -103,6 +106,7 @@ const CARD_TEXT = {
     houseStyle: "Husbild",
     houseStylePage: "Som på PowerPilot-sidan",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
+    showFuse: "Visa huvudsäkringen under bilden",
     showPlan: "Visa batteriets plan i grafen",
     chartOnly: "Bara grafen (inga detaljer under)",
     resolution: "Priser som visas först",
@@ -439,15 +443,18 @@ class PowerPilotHouseCard extends PowerPilotCardBase {
   // (a heat pump's Eco, a charger's session, the solar forecast, the
   // battery's level).
   _liveIds(hass, devices) {
-    return [HOUSE, PRICE, ...devices.flatMap((d) => [
+    return [HOUSE, PRICE, ...(this._showFuse() ? [FUSE] : []), ...devices.flatMap((d) => [
       this._statusId(d), ...(d.type === "ev_charger" ? [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today")] : []),
     ])];
   }
 
   _cardBody(t) { return this._houseCard(t, this._hass.states[HOUSE], this._devices()); }
 
-  // The main fuse row under the picture (v0.93.0) is the page's only.
-  _fuseRow() { return ""; }
+  // The main fuse row under the picture (v0.93.0) only when the card asks
+  // for it (show_fuse, v0.96.0; off by default), then also in Simple.
+  _showFuse() { return !!(this._config && this._config.show_fuse === true); }
+
+  _fuseRow(t) { return this._showFuse() ? super._fuseRow(t, true) : ""; }
 
   // A device on the card opens its tab on the PowerPilot page.
   _openDevice(slug, devices) {
@@ -551,6 +558,7 @@ class PowerPilotCardEditor extends HTMLElement {
         <option value=""${!style ? " selected" : ""}>${c.houseStylePage}</option>
         ${HOUSE_STYLES.map((k) => `<option value="${k}"${style === k ? " selected" : ""}>${c.houseStyles[k]}</option>`).join("")}
       </select></label>`);
+      fields.push(`<label class="check"><input type="checkbox" data-key="show_fuse"${cfg.show_fuse === true ? " checked" : ""}>${c.showFuse}</label>`);
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
