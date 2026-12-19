@@ -149,6 +149,51 @@ class DayEnergy:
             self.legacy_baseline = baseline
 
 
+# A power held longer than this between two readings is not believed
+# further (Home Assistant down, a sensor gone quiet): the hub reads every
+# minute at least, so a longer gap is time without a reading.
+POWER_DAY_MAX_GAP_SECONDS = 180.0
+
+
+@dataclass
+class PowerDay:
+    """Energy today from a power (v0.97.0), for a heat pump without an
+    energy meter: each reading's power held until the next one, from
+    midnight. Kept over a restart like ``DayEnergy`` (same attributes)."""
+
+    day: date | None = None
+    kwh: float = 0.0
+    _last_at: float | None = None
+    _last_w: float = 0.0
+
+    def step(self, power_w: float | None, at: float, today: date) -> float:
+        """Today's kWh after a reading of ``power_w`` at ``at`` (seconds,
+        monotonic). An unknown power counts as nothing until the next."""
+        if self.day != today:
+            self.day, self.kwh = today, 0.0
+        if self._last_at is not None:
+            gap = min(max(0.0, at - self._last_at), POWER_DAY_MAX_GAP_SECONDS)
+            self.kwh += self._last_w * gap / 3_600_000
+        self._last_at = at
+        self._last_w = max(0.0, power_w or 0.0)
+        return round(self.kwh, 3)
+
+    def dump(self) -> dict:
+        return {
+            "date": self.day.isoformat() if self.day else None,
+            "today_kwh": round(self.kwh, 4),
+            "from_power": True,
+        }
+
+    def load(self, attributes, today: date) -> None:
+        """Back from the sensor's last attributes, only from today."""
+        if not isinstance(attributes, dict) or attributes.get("date") != today.isoformat():
+            return
+        kwh = _number(attributes.get("today_kwh"))
+        if kwh is not None and kwh >= 0:
+            self.day, self.kwh = today, kwh
+
+
 class GridMeters:
     """The grid's import and export meters (either may be missing)."""
 

@@ -1,8 +1,8 @@
 """Generic heat pump reader (read only).
 
 The user maps whatever entities their heat pump integration offers: a
-running indicator, an eco mode, indoor / outdoor temperature, power and an
-energy meter. This module turns those states into one snapshot. It never
+running indicator, an eco mode, indoor / outdoor temperature, power, a
+current sensor (v0.97.0) and an energy meter. This module turns those states into one snapshot. It never
 sends a command (Control's Eco switching, v0.35.0, is in the hub and
 ``heat_pump_eco.py``). Without an eco indicator the Eco entity Control
 switches tells whether the heat pump is in Eco.
@@ -19,14 +19,19 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    CONF_HP_CURRENT,
     CONF_HP_ECO,
     CONF_HP_ECO_CONTROL,
     CONF_HP_ENERGY,
     CONF_HP_INDOOR,
     CONF_HP_OUTDOOR,
+    CONF_HP_PHASES,
     CONF_HP_POWER,
     CONF_HP_POWER_CONTROL,
+    CONF_HP_POWER_FACTOR,
     CONF_HP_RUNNING,
+    DEFAULT_HP_PHASES,
+    DEFAULT_HP_POWER_FACTOR,
     HP_DERIVED_POWER_TIMEOUT_SECONDS,
     HP_RUNNING_W,
     HP_STATE_ECO,
@@ -35,6 +40,7 @@ from .const import (
     HP_STATE_ON,
     HP_STATE_UNKNOWN,
 )
+from .phases import PHASE_VOLTAGE, phase_attributes
 from .values import state_number as _number
 
 _MISSING = {"", "unknown", "unavailable", "none"}
@@ -107,6 +113,42 @@ def energy_to_kwh(value: float | None, unit: str | None) -> float | None:
     return value
 
 
+def current_to_a(value: float | None, unit: str | None) -> float | None:
+    """Normalise a current reading to A (mA and kA are converted)."""
+    if value is None:
+        return None
+    unit = (unit or "").strip().lower()
+    if unit == "ma":
+        return value / 1000
+    if unit == "ka":
+        return value * 1000
+    return value
+
+
+def power_from_current(
+    amps: float | None,
+    phases: Any = DEFAULT_HP_PHASES,
+    power_factor: Any = DEFAULT_HP_POWER_FACTOR,
+    phase_amps: list[float | None] | None = None,
+) -> float | None:
+    """The power (W) a heat pump draws from its current (v0.97.0):
+    current x 230 V x phases x power factor. ``amps`` is the current per
+    phase; with the phases' own currents (L1 / L2 / L3 attributes) of a
+    three-phase pump they are added up instead. None without a current."""
+    pf = _number(power_factor)
+    if pf is None or not 0 < pf <= 1:
+        pf = DEFAULT_HP_POWER_FACTOR
+    count = _number(phases)
+    count = 1 if count is not None and count < 2 else 3
+    known = [a for a in (phase_amps or []) if a is not None]
+    if count == 3 and len(known) >= 2:
+        total = sum(max(0.0, a) for a in known)
+        return total * PHASE_VOLTAGE * pf
+    if amps is None:
+        return None
+    return max(0.0, amps) * PHASE_VOLTAGE * count * pf
+
+
 def heat_pump_status(
     running: bool | None, eco: bool | None, power_w: float | None = None
 ) -> str:
@@ -135,8 +177,12 @@ class HeatPumpSnapshot:
     indoor_c: float | None
     outdoor_c: float | None
     power_w: float | None
-    power_source: str  # "sensor", "energy", "off" or "none"
+    power_source: str  # "sensor", "current", "energy", "off" or "none"
     energy_kwh: float | None
+
+
+# Power sources measured now (not lagging behind an energy meter).
+MEASURED_SOURCES = ("sensor", "current")
 
 
 class HeatPumpReader:
@@ -157,6 +203,7 @@ class HeatPumpReader:
             CONF_HP_INDOOR,
             CONF_HP_OUTDOOR,
             CONF_HP_POWER,
+            CONF_HP_CURRENT,
             CONF_HP_ENERGY,
             CONF_HP_ECO_CONTROL,
             CONF_HP_POWER_CONTROL,
@@ -178,10 +225,31 @@ class HeatPumpReader:
         return state.attributes.get("unit_of_measurement")
 
     def live_power_w(self) -> float | None:
-        """The power sensor now (W), for the page's live values (v0.57.0).
-        Nothing else is read or tracked; None without a power sensor."""
+        """The power sensor now (W), else the power from the current sensor
+        (v0.97.0), for the page's live values (v0.57.0). Nothing else is
+        read or tracked; None without either."""
         power = power_to_w(self._value(CONF_HP_POWER), self._unit(CONF_HP_POWER))
+        if power is None:
+            power = self._current_power()
         return None if power is None else max(0.0, round(power, 1))
+
+    def _current_power(self) -> float | None:
+        """The power (W) from the current sensor (v0.97.0); None without one."""
+        state = self._state(CONF_HP_CURRENT)
+        if state is None:
+            return None
+        unit = state.attributes.get("unit_of_measurement")
+        amps = current_to_a(_number(state.state), unit)
+        phases = phase_attributes(state.attributes, amps, zero_below=0.05)
+        phase_amps = (
+            None if phases is None else [current_to_a(v, unit) for v in phases]
+        )
+        return power_from_current(
+            amps,
+            self.config.get(CONF_HP_PHASES),
+            self.config.get(CONF_HP_POWER_FACTOR),
+            phase_amps,
+        )
 
     def read(self, now: float | None = None) -> HeatPumpSnapshot:
         now = time.monotonic() if now is None else now
@@ -198,12 +266,17 @@ class HeatPumpReader:
         power = power_to_w(self._value(CONF_HP_POWER), self._unit(CONF_HP_POWER))
         source = "sensor"
         if power is None:
+            # A current sensor (v0.97.0) comes after the power sensor.
+            power, source = self._current_power(), "current"
+        if power is None:
             power, source = self._fallback_power(running, now)
 
         return HeatPumpSnapshot(
-            # Only a power sensor overrides the running sensor; a power
-            # derived from the energy meter lags behind.
-            status=heat_pump_status(running, eco, power if source == "sensor" else None),
+            # Only a power measured now (sensor or current) overrides the
+            # running sensor; a power derived from the energy meter lags.
+            status=heat_pump_status(
+                running, eco, power if source in MEASURED_SOURCES else None
+            ),
             running=running,
             eco=eco,
             indoor_c=self._value(CONF_HP_INDOOR),

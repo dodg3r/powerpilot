@@ -206,6 +206,8 @@ export class DeviceTabPart {
       [t.deviceTypes[device.type] || "", this._eco(this._deviceStateText(t, device.type, state))],
       [t.power, this._power(a.power_w !== undefined ? a.power_w : device.power_w)],
     ];
+    // Power worked out from a current sensor (v0.97.0): an estimate.
+    if (a.power_source === "current" && tiles[1][1] !== "–") tiles[1] = [t.powerFromCurrent, `≈ ${tiles[1][1]}`];
     if (device.type === "heat_pump") {
       // The pump and Eco in tiles of their own (v0.52.0).
       const hp = this._hpParts(state, a.eco !== undefined ? a.eco : device.eco);

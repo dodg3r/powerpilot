@@ -3,13 +3,31 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
-## v0.96.1
+## v0.97.1
 - **Two-day price card is lower and plainer.** The readout no longer
   says "The 5 cheapest hours" (once some of them have passed, fewer than
   five bars show); the legend under the chart, "Cheapest hours", is now
   always shown. The Buy / Spot buttons sit in the heading row next to the
   price, so the card takes less height, and they are hidden in the Simple
   view (the card's own price option decides there).
+
+## v0.97.0
+- **Current sensor for a heat pump.** A heat pump without a power sensor
+  or energy meter can now be given a current sensor (A; mA is converted)
+  in its device setup, with its phases (1 or 3, default 3) and power
+  factor (cos φ, default 0.95). The power is current × 230 V × phases ×
+  power factor; on three phases the current is per phase, and a sensor
+  with L1 / L2 / L3 attributes gives each phase on its own. The power
+  sensor wins over the current, the current over a power derived from the
+  energy meter (status attribute `power_source` = `current`). Like a power
+  sensor, a power of at least 300 W counts as running, and the power while
+  running is learnt from it.
+- **Energy today without an energy meter.** A heat pump with a power or
+  current sensor but no energy meter now counts its Energy today from the
+  power since midnight (`grid_energy.PowerDay`, kept over a restart). An
+  energy meter still wins wherever it is set.
+- The heat pump's tab shows such a power as "≈ 2.2 kW" under
+  "Power (from current)".
 
 ## v0.96.0
 - **Main fuse on the house card.** The dashboard card
@@ -18,6 +36,7 @@ from these entries (in English).
   fuse row from the Overview (L1-L3 against the fuse, headroom, the
   chargers' share) under the picture. It follows the fuse sensor live and
   shows in the Simple view too, since the card asks for it.
+
 ## v0.95.1
 - **Prices form texts fit the 1KOMMA5° sensor.** The buy page said to
   enter 0 % VAT when the price sensor already includes VAT, which is wrong

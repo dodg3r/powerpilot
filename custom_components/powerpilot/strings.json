@@ -78,9 +78,12 @@
           "heat_pump_indoor_temp": "Indoor temperature",
           "heat_pump_outdoor_temp": "Outdoor temperature",
           "heat_pump_power": "Power",
+          "heat_pump_current": "Current (A)",
           "heat_pump_energy": "Energy meter",
           "heat_pump_eco_control": "Eco control (for Control)",
           "heat_pump_power_control": "On / off control (for Control)",
+          "heat_pump_phases": "Phases",
+          "heat_pump_power_factor": "Power factor (cos φ)",
           "color": "Colour"
         },
         "data_description": {
@@ -88,10 +91,13 @@
           "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
           "heat_pump_indoor_temp": "Optional.",
           "heat_pump_outdoor_temp": "Optional.",
-          "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
+          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
           "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
           "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
           "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },
@@ -318,9 +324,12 @@
           "heat_pump_indoor_temp": "Indoor temperature",
           "heat_pump_outdoor_temp": "Outdoor temperature",
           "heat_pump_power": "Power",
+          "heat_pump_current": "Current (A)",
           "heat_pump_energy": "Energy meter",
           "heat_pump_eco_control": "Eco control (for Control)",
           "heat_pump_power_control": "On / off control (for Control)",
+          "heat_pump_phases": "Phases",
+          "heat_pump_power_factor": "Power factor (cos φ)",
           "color": "Colour"
         },
         "data_description": {
@@ -328,10 +337,13 @@
           "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
           "heat_pump_indoor_temp": "Optional.",
           "heat_pump_outdoor_temp": "Optional.",
-          "heat_pump_power": "Optional. W or kW. Without it the power is derived from the energy meter.",
+          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
           "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
           "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
           "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
           "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
         }
       },

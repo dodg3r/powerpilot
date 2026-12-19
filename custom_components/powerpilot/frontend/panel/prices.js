@@ -106,7 +106,7 @@ export class PricesPart {
     if (first > 0) cols = cols.slice(first);
     const nowIdx = first >= 0 ? 0 : -1;
     const now = nowIdx >= 0 ? cols[nowIdx] : null;
-    // v0.96.1: no words in the readout (not every one of the n shows once
+    // v0.97.1: no words in the readout (not every one of the n shows once
     // they pass); the legend under the chart says what purple is, always
     // shown. Buy / Spot sits in the heading row, so the card stays low.
     const legend = `<span><i class="dot cheap"></i>${t.cheapestLegend}</span>${this._unknownLegend(t, cols)}`;

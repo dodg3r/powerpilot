@@ -382,7 +382,7 @@ const STYLE = `
   .price-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; }
   .segmented.res { gap: 4px; }
   /* v0.94.1: 60 / 15 min and Buy / Spot side by side. */
-  /* v0.96.1: the two-day price card's Buy / Spot in the heading row. */
+  /* v0.97.1: the two-day price card's Buy / Spot in the heading row. */
   .head-right { display: flex; align-items: center; gap: 10px; }
   .tool-group { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
   .wipe-btn.primary { background: var(--evsc-sys-blue); color: #fff; border-color: var(--evsc-sys-blue); }

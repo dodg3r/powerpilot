@@ -71,6 +71,7 @@ from .const import (
     RESERVED_CAR_NAMES,
     DEVICE_TYPES,
     HEAT_PUMP_KEYS,
+    HP_NUMBER_KEYS,
     LEGACY_HEAT_PUMP_NAME,
     LEGACY_HEAT_PUMP_SLUG,
     has_heat_pump,
@@ -119,6 +120,10 @@ def clean_device(device) -> dict | None:
         value = device.get(key)
         cleaned[key] = value if value in choices else choices[0]
     for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
+        if key in HP_NUMBER_KEYS and device.get(key) is None:
+            # Not set yet (v0.97.0): the setup and the reader use the default.
+            cleaned[key] = None
+            continue
         try:
             cleaned[key] = max(0.0, float(device.get(key) or 0))
         except (TypeError, ValueError):
