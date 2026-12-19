@@ -21,6 +21,7 @@ from homeassistant.util import dt as dt_util
 from .battery_energy import stored_kwh, usable_kwh, with_energy
 from .entity_names import localize_entities
 from .const import (
+    DEVICE_TYPE_HEAT_PUMP,
     CONF_SOLAR_ENERGY_TODAY,
     CONF_HP_ECO_CONTROL,
     CONF_HP_POWER_CONTROL,
@@ -36,10 +37,11 @@ from .const import (
     VERSION,
 )
 from .house import describe
+from .heat_pump import MEASURED_SOURCES
 from .heat_pump_power import controls_onoff, schedule_state
 from .planner import with_followed
 from .charger import CHARGED_TODAY_INTERVAL_SECONDS, ChargedToday
-from .grid_energy import DayEnergy, MeterDelta
+from .grid_energy import DayEnergy, MeterDelta, PowerDay
 from .device import Device
 from .hub import PowerPilotHub
 
@@ -600,11 +602,15 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, device: Device) -> None:
         super().__init__(hub, entry, device, "energy_today")
         self._day = DayEnergy()
+        # A heat pump without an energy meter (v0.97.0): its power (sensor
+        # or current) added up since midnight.
+        self._power_day = PowerDay()
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
         if last is not None:
             self._day.load(dict(last.attributes), dt_util.now().date())
+            self._power_day.load(dict(last.attributes), dt_util.now().date())
         await super().async_added_to_hass()
 
     def _meter_entity(self) -> str | None:
@@ -626,12 +632,28 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
             self._attr_last_reset = _start_of_day(now)
             self._attr_extra_state_attributes = self._day.dump()
             return
+        if meter is None and self._meter_entity() is None and self._from_power(snap):
+            self._attr_native_value = self._power_day.step(
+                snap.power_w, time.monotonic(), now.date()
+            )
+            self._attr_last_reset = _start_of_day(now)
+            self._attr_extra_state_attributes = self._power_day.dump()
+            return
         if meter is None:
             self._attr_native_value = None
             return
         self._attr_native_value = value
         self._attr_last_reset = _start_of_day(now)
         self._attr_extra_state_attributes = self._day.dump()
+
+    def _from_power(self, snap) -> bool:
+        """A heat pump without an energy meter counts its measured power
+        (v0.97.0; the energy meter wins wherever it is set)."""
+        return (
+            self.device.type == DEVICE_TYPE_HEAT_PUMP
+            and snap is not None
+            and snap.power_source in MEASURED_SOURCES
+        )
 
 
 class ChargedTodaySensor(DeviceEntity, RestoreEntity):

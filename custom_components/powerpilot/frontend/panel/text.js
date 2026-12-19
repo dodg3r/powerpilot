@@ -818,6 +818,7 @@ const TEXT = {
     unknown: "Unknown",
     indoor: "Indoor",
     power: "Power",
+    powerFromCurrent: "Power (from current)",
     outdoor: "Outdoor",
     situation: {
       no_grid: "No grid meter selected.",
@@ -1645,6 +1646,7 @@ const TEXT = {
     unknown: "Okänt",
     indoor: "Inne",
     power: "Effekt",
+    powerFromCurrent: "Effekt (från ström)",
     outdoor: "Ute",
     situation: {
       no_grid: "Ingen nätmätare vald.",

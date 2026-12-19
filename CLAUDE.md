@@ -158,7 +158,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the house reader and planner read; solar powers and forecasts summed).
 - `device_reader.py` — `DeviceReader` for EV chargers, solar, the home
   battery and other devices. `heat_pump.py` — `HeatPumpReader` (pure
-  helpers, `energy_to_kwh`, `power_to_w`).
+  helpers, `energy_to_kwh`, `power_to_w`; power from an optional current
+  sensor, `power_from_current`: A × 230 V × phases × power factor, the
+  heat pump's `heat_pump_phases` / `heat_pump_power_factor`; order power
+  sensor, current, energy meter; `MEASURED_SOURCES`).
 - `device_settings.py` — base for a device's own setting entities (kept
   over restarts, `hub.set_device_setting`).
 - `device_colors.py` — pure: each heat pump's and EV charger's colour on
@@ -242,7 +245,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   swap is a new start), `energy_changes` (kWh per hour from the recorder's
   sums), `energy_dashboard_grid` (the Energy dashboard's grid meters, a
   suggestion in the grid step), `DayEnergy` (a meter's increases since
-  midnight: a device's Energy today). Without meters the grid power is
+  midnight: a device's Energy today), `PowerDay` (a heat pump without an
+  energy meter: its measured power since midnight). Without meters the grid power is
   integrated.
 - `solar_meters.py` — pure: `SolarMeter`, a solar device's produced today /
   in all from the daily sensor and / or the lifetime total, the missing one
