@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.95.1
+- **Prices form texts fit the 1KOMMA5° sensor.** The buy page said to
+  enter 0 % VAT when the price sensor already includes VAT, which is wrong
+  for 1KOMMA5°: PowerPilot turns its full price back into the spot price,
+  so VAT, energy tax and the other parts are entered as with Nord Pool.
+  The page and the VAT hint now say so (EN / SV), and the price sensor
+  step names forecast price lists such as 1KOMMA5°.
+
 ## v0.95.0
 - **1KOMMA5° price sensor.** A price sensor with a `forecast` attribute
   (a list of `{start, end, price}` from now on, as the 1KOMMA5° Heartbeat
