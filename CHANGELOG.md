@@ -3,6 +3,12 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.4
+- **Two-day price card starts at the hour now** (was today 00), to the
+  end of the last day with prices. The cheapest hours are still picked
+  from every hour read since today 00, so they stay put until new prices
+  come.
+
 ## v0.94.3
 - **Spot price now in the heading on Tomorrow.** With Spot and Tomorrow
   picked, the price card's heading showed "–": it took the price from the

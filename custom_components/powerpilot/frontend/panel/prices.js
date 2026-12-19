@@ -69,10 +69,11 @@ export class PricesPart {
     return this._segmented(PRICE_BASIS, t.basisShort).replace('class="segmented"', 'class="segmented res"');
   }
 
-  // Two days in one chart (v0.94.2, the price card's ``two_days``): today
-  // 00 to the end of the last day with prices, like the charge plan, and
-  // the ``n`` cheapest of all those hours (past ones too) in purple, so
-  // they stay put until new prices come.
+  // Two days in one chart (v0.94.2, the price card's ``two_days``): from
+  // the hour now (v0.94.4, was today 00) to the end of the last day with
+  // prices, like the charge plan, and the ``n`` cheapest of all the hours
+  // read since today 00 (past ones too, not shown) in purple, so they stay
+  // put until new prices come.
   _twoDayCard(t, price, n = 5) {
     const a = price && price.attributes ? price.attributes : {};
     const unit = a.unit_of_measurement || "";
@@ -101,7 +102,10 @@ export class PricesPart {
       .sort(([i, x], [j, y]) => Number(x.price) - Number(y.price) || i - j)
       .slice(0, n)
       .forEach(([i]) => { cols[i] = { ...cols[i], kind: "low", planLabel: label }; });
-    const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    // Shown from the hour now on (v0.94.4).
+    const first = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    if (first > 0) cols = cols.slice(first);
+    const nowIdx = first >= 0 ? 0 : -1;
     const now = nowIdx >= 0 ? cols[nowIdx] : null;
     const legend = `<span><i class="dot cheap"></i>${label}</span>${this._unknownLegend(t, cols)}`;
     return `
