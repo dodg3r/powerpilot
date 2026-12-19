@@ -128,3 +128,11 @@ def test_price_card_two_days_with_the_cheapest_hours():
     assert 'cheapestN: "De {n} billigaste timmarna"' in PANEL
     assert "this._config.two_days === true" in CARDS
     assert 'data-key="cheapest_hours"' in CARDS
+
+
+def test_spot_heading_shows_the_price_now_on_tomorrow():
+    """v0.94.3: the heading's spot price comes from the sensor, not from
+    the day shown (Tomorrow showed "–")."""
+    card = PANEL[PANEL.index("  _priceCard(t, price, plan) {"):PANEL.index("  /* ---------- history per day")]
+    assert "const spot = this._spotNow(price, quarters);" in card
+    assert "  _spotNow(price, quarter = false) {" in PANEL
