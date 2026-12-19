@@ -355,10 +355,10 @@ def test_overview_reports_and_settings_layout():
 
 def test_main_fuse_row_under_the_house_picture():
     """v0.93.0: the main fuse is a row in the house card, not a card; the
-    room is per phase; not in Simple nor on the dashboard house card."""
+    room is per phase; not in Simple (the dashboard house card: only with show_fuse)."""
     iso = PANEL[PANEL.index("  _isoCard(t, a, s, flows, labels, others, style) {"):PANEL.index("  _isoPrice(t) {")]
     assert "${this._fuseRow(t)}" in iso
-    row = PANEL[PANEL.index("  _fuseRow(t) {"):PANEL.index("  _fuseOrder(t, a) {")]
+    row = PANEL[PANEL.index("  _fuseRow(t, always = false) {"):PANEL.index("  _fuseOrder(t, a) {")]
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
     assert 'f.perPhase.replace("{a}"' in row and "this._fuseOrder(t, a)" in row
     assert 'perPhase: "{a} A per phase"' in PANEL and 'perPhase: "{a} A per fas"' in PANEL

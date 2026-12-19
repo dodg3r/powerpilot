@@ -568,8 +568,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (`show_plan`, its own 60 / 15 min; `two_days` + `cheapest_hours`:
   `_twoDayCard`, the hour now to the end of tomorrow in one chart with the
   n cheapest of all hours read since today 00), `powerpilot-house-card` (live,
-  `style` over the page's, a device tap opens the page at its tab, no
-  main fuse row).
+  `style` over the page's, a device tap opens the page at its tab, the
+  main fuse row only with `show_fuse`, then also in Simple).
   `_range === "today"` cuts `_planChart` to today. The cards follow the
   Home Assistant theme (`.shell.embed.ha`, `--ppx-*`) unless
   `appearance: powerpilot`; option `view` (simple / advanced / follow the

@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.96.0
+- **Main fuse on the house card.** The dashboard card
+  `custom:powerpilot-house-card` has a new option `show_fuse` ("Show the
+  main fuse under the picture" in its editor, off by default): the main
+  fuse row from the Overview (L1-L3 against the fuse, headroom, the
+  chargers' share) under the picture. It follows the fuse sensor live and
+  shows in the Simple view too, since the card asks for it.
+
 ## v0.95.0
 - **1KOMMA5° price sensor.** A price sensor with a `forecast` attribute
   (a list of `{start, end, price}` from now on, as the 1KOMMA5° Heartbeat
