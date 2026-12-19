@@ -46,7 +46,7 @@
       },
       "price": {
         "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
         "data": {
           "price_sensor": "Price sensor"
         },
@@ -286,7 +286,7 @@
       },
       "price": {
         "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, and sensors with today / tomorrow price lists (such as Nord Pool from HACS). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
         "data": {
           "price_sensor": "Price sensor"
         },
@@ -473,7 +473,7 @@
       },
       "prices": {
         "title": "Prices: buying",
-        "description": "What a bought kWh costs: spot price × (1 + VAT) + supplier markup + grid fee + energy tax. Enter the amounts per kWh in the price sensor's currency (kr: 0.125 = 12.5 öre), including VAT, as on your bills. The price sensor should give the spot price without VAT (Nord Pool does).",
+        "description": "What a bought kWh costs: spot price × (1 + VAT) + supplier markup + grid fee + energy tax. Enter the amounts per kWh in the price sensor's currency (kr: 0.125 = 12.5 öre), including VAT, as on your bills. The price sensor should give the spot price without VAT. Nord Pool does, and PowerPilot turns a 1KOMMA5° sensor's full price back into the spot price itself, so with either enter all parts here.",
         "data": {
           "price_vat": "VAT on the spot price (%)",
           "buy_markup": "Supplier markup per kWh (incl. VAT)",
@@ -482,7 +482,7 @@
           "buy_energy_tax": "Energy tax per kWh (incl. VAT)"
         },
         "data_description": {
-          "price_vat": "25 in Sweden. 0 if the price sensor already includes VAT.",
+          "price_vat": "25 in Sweden. 0 only if the price sensor's prices already include VAT and PowerPilot reads them as they are (not Nord Pool or 1KOMMA5°).",
           "buy_markup": "Your electricity supplier's markup, for example 0.125 for 12.5 öre.",
           "buy_grid_fee": "The grid company's transfer fee. It applies to every hour you buy.",
           "buy_grid_fee_low": "Leave empty (most contracts). Only for a grid fee that is lower at some hours (a time tariff): then this fee applies outside the high-load hours on the next page and the fee above inside them.",

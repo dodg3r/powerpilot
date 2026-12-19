@@ -46,7 +46,7 @@
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS) och sensorer med en prislista framåt (till exempel 1KOMMA5°). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
         "data": {
           "price_sensor": "Prissensor"
         },
@@ -286,7 +286,7 @@
       },
       "price": {
         "title": "Elpris",
-        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, och sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
+        "description": "Prisgrafen och alla planer använder den här sensorn. Det som fungerar: den inbyggda Nord Pool-integrationen installerad i den här Home Assistant, sensorer med prislistor för i dag och i morgon (till exempel Nord Pool från HACS) och sensorer med en prislista framåt (till exempel 1KOMMA5°). Kvartspriser blir ett medelvärde per timme. Moms, påslag, nätavgifter och skatt ställer du in efteråt under Konfigurera → Priser.",
         "data": {
           "price_sensor": "Prissensor"
         },
@@ -473,7 +473,7 @@
       },
       "prices": {
         "title": "Priser: köpa",
-        "description": "Vad en köpt kWh kostar: spotpris × (1 + moms) + elhandelns påslag + nätavgift + energiskatt. Ange beloppen per kWh i prissensorns valuta (kr: 0,125 = 12,5 öre), med moms, så som de står på fakturan. Prissensorn ska ge spotpriset utan moms (det gör Nord Pool).",
+        "description": "Vad en köpt kWh kostar: spotpris × (1 + moms) + elhandelns påslag + nätavgift + energiskatt. Ange beloppen per kWh i prissensorns valuta (kr: 0,125 = 12,5 öre), med moms, så som de står på fakturan. Prissensorn ska ge spotpriset utan moms. Det gör Nord Pool, och en 1KOMMA5°-sensors totalpris räknar PowerPilot själv tillbaka till spotpris, så med båda fyller du i alla delar här.",
         "data": {
           "price_vat": "Moms på spotpriset (%)",
           "buy_markup": "Elhandelns påslag per kWh (inkl. moms)",
@@ -482,7 +482,7 @@
           "buy_energy_tax": "Energiskatt per kWh (inkl. moms)"
         },
         "data_description": {
-          "price_vat": "25 i Sverige. 0 om prissensorn redan har moms.",
+          "price_vat": "25 i Sverige. 0 bara om prissensorns priser redan har moms och PowerPilot läser dem som de är (inte Nord Pool eller 1KOMMA5°).",
           "buy_markup": "Elhandlarens påslag, till exempel 0,125 för 12,5 öre.",
           "buy_grid_fee": "Nätbolagets överföringsavgift. Gäller alla timmar du köper.",
           "buy_grid_fee_low": "Lämna tomt (de flesta avtal). Bara för en nätavgift som är lägre vissa timmar (tidstariff): då gäller den här avgiften utanför höglasttiderna på nästa sida och avgiften ovan under dem.",
