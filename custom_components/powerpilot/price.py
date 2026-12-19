@@ -83,10 +83,11 @@ def build_snapshot(
             "price": price,
             "level": price_level(price, values),
             **({"sell": sell[start]} if start in sell else {}),
+            **({"spot": round(spot[start], 4)} if spot.get(start) is not None else {}),
         }
         for start, price in upcoming
     ]
-    snapshot.earlier = earlier_hours(prices, current_hour, sell)
+    snapshot.earlier = earlier_hours(prices, current_hour, sell, spot)
     snapshot.level = day_level(prices, current_hour)
     return snapshot
 
@@ -107,10 +108,12 @@ def add_quarters(
     buy: dict[datetime, float] | None,
     sell: dict[datetime, float] | None,
     now: datetime,
+    spot: dict[datetime, float] | None = None,
 ) -> PriceSnapshot:
     """The quarter-hour prices on the snapshot (v0.65.0): the series from
-    local midnight of ``now``'s day and the buy price of the quarter now."""
-    snapshot.quarters = quarter_series(buy or {}, sell or {}, now)
+    local midnight of ``now``'s day and the buy price of the quarter now;
+    ``spot`` (v0.94.0) the quarters' spot prices for the spot price chart."""
+    snapshot.quarters = quarter_series(buy or {}, sell or {}, now, spot)
     if buy:
         at = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
         snapshot.quarter_current = buy.get(at)
@@ -119,13 +122,17 @@ def add_quarters(
 
 
 def quarter_series(
-    buy: dict[datetime, float], sell: dict[datetime, float], now: datetime
+    buy: dict[datetime, float],
+    sell: dict[datetime, float],
+    now: datetime,
+    spot: dict[datetime, float] | None = None,
 ) -> dict | None:
     """Quarter prices from local midnight of ``now``'s day to the last known
     one, compact so the sensor attribute stays small (v0.65.0):
     ``{"start": iso, "step": 15, "buy": [...], "sell": [...]}``, one value
     per 15 minutes of real time from ``start`` (None where unknown). None
-    without quarters."""
+    without quarters. ``spot`` (v0.94.0) adds ``"spot": [...]`` alike."""
+    spot = spot or {}
     midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
     keys = sorted(k for k in buy if k >= midnight)
     if not keys:
@@ -134,28 +141,58 @@ def quarter_series(
     count = int((keys[-1].timestamp() - midnight.timestamp()) // 900) + 1
     out_buy: list[float | None] = []
     out_sell: list[float | None] = []
+    out_spot: list[float | None] = []
     for i in range(count):
         key = by_instant.get(midnight.timestamp() + i * 900)
         out_buy.append(None if key is None else round(buy[key], 4))
         value = None if key is None else sell.get(key)
         out_sell.append(None if value is None else round(value, 4))
-    return {"start": midnight.isoformat(), "step": 15, "buy": out_buy, "sell": out_sell}
+        value = None if key is None else spot.get(key)
+        out_spot.append(None if value is None else round(value, 4))
+    out = {"start": midnight.isoformat(), "step": 15, "buy": out_buy, "sell": out_sell}
+    if any(v is not None for v in out_spot):
+        out["spot"] = out_spot
+    return out
+
+
+def with_spot_prices(hours: list[dict] | None, settings) -> list[dict] | None:
+    """A past day's hours (``powerpilot/day``) with ``spot_price`` (v0.94.0):
+    the spot price worked back from the hour's buy price with today's price
+    parts, for the spot price chart. The day log's own ``spot`` key is the
+    sell price (kept for old logs), hence the other name."""
+    for hour in hours or []:
+        price = hour.get("price")
+        start = hour.get("start")
+        if price is None or not isinstance(start, str):
+            continue
+        try:
+            local = datetime.fromisoformat(start)
+            spot = settings.spot_from_buy(float(price), local)
+        except (TypeError, ValueError):
+            continue
+        if spot is not None:
+            hour["spot_price"] = round(spot, 4)
+    return hours
 
 
 def earlier_hours(
     prices: dict[datetime, float],
     current_hour: datetime,
     sell: dict[datetime, float] | None = None,
+    spot: dict[datetime, float] | None = None,
 ) -> list[dict]:
     """The known hours of the 24 before the current one (v0.54.0), oldest
-    first. The page keeps those of the local calendar day."""
+    first. The page keeps those of the local calendar day. ``spot``
+    (v0.94.0): each hour's spot price for the spot price chart."""
     sell = sell or {}
+    spot = spot or {}
     since = current_hour - timedelta(hours=24)
     return [
         {
             "start": start.isoformat(),
             "price": price,
             **({"sell": sell[start]} if start in sell else {}),
+            **({"spot": round(spot[start], 4)} if spot.get(start) is not None else {}),
         }
         for start, price in sorted(prices.items())
         if since <= start < current_hour

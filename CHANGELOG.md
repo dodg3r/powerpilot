@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.94.0
+- **Spot price in the price charts.** New select
+  `select.powerpilot_price_chart_basis` (Settings → Price chart, "Show price
+  as": Buy price (default) / Spot price). With Spot price every price chart
+  (the Overview, the device plans, a past day, 15 min) shows the price
+  sensor's plain spot price (Nord Pool: without VAT); the title says "Spot
+  price", the readout shows only the spot price (no sell price), and the
+  cheapest third is worked out on the spot prices. Plans, costs and the
+  house picture's heading keep the buy price.
+- The spot charts have their own ceiling and green line:
+  `number.powerpilot_price_chart_spot_ceiling` (default 1.5, step 0.25)
+  and `number.powerpilot_price_chart_spot_green_line` (0 = none, step
+  0.05). Settings → Price chart shows the pair for the price picked.
+- The price sensor's `hours` / `earlier` carry each hour's `spot` and
+  `quarters` a `spot` series; `powerpilot/day` gives each hour's
+  `spot_price`, worked back from its buy price with today's price parts
+  (`price.with_spot_prices`).
+- Dashboard cards (price, charge plan, heat pump): option `price_basis`
+  (empty = as on the page, `buy`, `spot`; editor "Price shown").
+- A grey axis line too close to the green line to read is left out.
+
 ## v0.93.5
 - **The inverter's own AI shows as Shadow.** With the battery strategy
   "Inverter's own AI" the battery's mode in effect is now Shadow (Read

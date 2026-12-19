@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.93.5"
+VERSION = "0.94.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -441,6 +441,12 @@ HOUSE_STYLES = (HOUSE_STYLE_NEON, HOUSE_STYLE_ISO)
 PRICE_RESOLUTION_HOUR = "hour"
 PRICE_RESOLUTION_QUARTER = "quarter"
 PRICE_RESOLUTIONS = (PRICE_RESOLUTION_HOUR, PRICE_RESOLUTION_QUARTER)
+# What the price charts show (v0.94.0, ``select.powerpilot_price_chart_basis``,
+# only the page reads it): the buy price with its parts, or the plain spot
+# price from the price sensor (Nord Pool: without VAT).
+PRICE_BASIS_BUY = "buy"
+PRICE_BASIS_SPOT = "spot"
+PRICE_BASES = (PRICE_BASIS_BUY, PRICE_BASIS_SPOT)
 
 # Notifications to the mobile app (v0.22.0): the notify services picked
 # under Configure -> Notifications (e.g. "mobile_app_pixel").

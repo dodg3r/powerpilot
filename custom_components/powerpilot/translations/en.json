@@ -563,6 +563,12 @@
           "auto": "Auto"
         }
       },
+      "price_chart_basis": {
+        "state": {
+          "buy": "Buy price",
+          "spot": "Spot price"
+        }
+      },
       "price_resolution": {
         "state": {
           "hour": "Hourly prices (60 min)",

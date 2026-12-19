@@ -10,7 +10,7 @@ const Q = new URL(import.meta.url).search;
 const {
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
   COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES, NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS,
-  SETTINGS, HOUSE_STYLE, CEILING, GREEN_LINE,
+  SETTINGS, HOUSE_STYLE, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
 
@@ -123,16 +123,30 @@ export class SettingsPart {
       </div>`;
   }
 
-  // The price charts' ceiling (v0.88.0, PowerPilot's own number).
+  // The price charts' ceiling (v0.88.0, PowerPilot's own number). v0.94.0:
+  // buy or spot price first; the ceiling and green line of the one shown.
   _ceilingCard(t) {
     if (!this._hass.states[CEILING]) return "";
+    const basis = this._hass.states[PRICE_BASIS];
+    const spot = this._spotMode() && this._hass.states[SPOT_CEILING];
+    const ceiling = spot ? SPOT_CEILING : CEILING;
+    const green = spot ? SPOT_GREEN_LINE : GREEN_LINE;
     return `
       <div class="card">
         <h2>${t.ceilingTitle}</h2>
-        ${this._settingRow(t, { id: CEILING, key: "ceiling", digits: 1 })}
+        ${basis ? `
+        <div class="setting">
+          <span class="setting-name">${t.basisTitle}</span>
+          <div class="segmented">
+            ${["buy", "spot"].map((o) => `
+            <button data-select-entity="${PRICE_BASIS}" data-option="${o}" class="${basis.state === o ? "on" : ""}">${t.basis[o]}</button>`).join("")}
+          </div>
+        </div>
+        <p class="muted small xp">${t.basisNote}</p>` : ""}
+        ${this._settingRow(t, { id: ceiling, key: "ceiling", digits: spot ? 2 : 1 })}
         <p class="muted small xp">${t.ceilingNote}</p>
-        ${this._settingRow(t, { id: GREEN_LINE, key: "greenLine", digits: 2, offAtZero: true })}
-        ${this._hass.states[GREEN_LINE] ? `<p class="muted small xp">${t.greenLineNote}</p>` : ""}
+        ${this._settingRow(t, { id: green, key: "greenLine", digits: 2, offAtZero: true })}
+        ${this._hass.states[green] ? `<p class="muted small xp">${t.greenLineNote}</p>` : ""}
       </div>`;
   }
 

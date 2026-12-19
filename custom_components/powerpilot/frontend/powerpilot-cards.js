@@ -45,6 +45,12 @@ const RESOLUTION = "select.powerpilot_price_resolution";
 const CEILING = "number.powerpilot_price_chart_ceiling";
 // The price charts' green line (v0.90.0): a change redraws the chart cards.
 const GREEN_LINE = "number.powerpilot_price_chart_green_line";
+// Buy or spot price in the price charts (v0.94.0), with the spot charts' own
+// ceiling and green line: a change redraws the chart cards.
+const PRICE_BASIS = "select.powerpilot_price_chart_basis";
+const SPOT_CEILING = "number.powerpilot_price_chart_spot_ceiling";
+const SPOT_GREEN_LINE = "number.powerpilot_price_chart_spot_green_line";
+const CHART_IDS = [CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE];
 const HOUSE_STYLES = ["neon", "iso"];
 
 const CARD_TEXT = {
@@ -63,6 +69,10 @@ const CARD_TEXT = {
     resolutionPage: "As on the PowerPilot page",
     resolutionHour: "60 min",
     resolutionQuarter: "15 min",
+    basis: "Price shown",
+    basisPage: "As on the PowerPilot page",
+    basisBuy: "Buy price",
+    basisSpot: "Spot price (without VAT)",
     noPowerPilot: "PowerPilot is not set up, or its house sensor is missing.",
     noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot." },
     pickDevice: "The device of this card is gone. Pick one in the card's settings.",
@@ -97,6 +107,10 @@ const CARD_TEXT = {
     resolutionPage: "Som på PowerPilot-sidan",
     resolutionHour: "60 min",
     resolutionQuarter: "15 min",
+    basis: "Pris som visas",
+    basisPage: "Som på PowerPilot-sidan",
+    basisBuy: "Köppris",
+    basisSpot: "Spotpris (utan moms)",
     noPowerPilot: "PowerPilot är inte installerat, eller så saknas dess hussensor.",
     noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot." },
     pickDevice: "Kortets enhet finns inte längre. Välj en i kortets inställningar.",
@@ -192,6 +206,12 @@ class PowerPilotCardBase extends PowerPilotPanel {
     if (this._config && this._config.view === "simple") return true;
     if (this._config && this._config.view === "advanced") return false;
     return super._simple();
+  }
+
+  // Buy or spot price (v0.94.0): the card's own, else the page's.
+  _priceBasis() {
+    if (this._config && (this._config.price_basis === "buy" || this._config.price_basis === "spot")) return this._config.price_basis;
+    return super._priceBasis();
   }
 
   // The cards show no live powers (v0.57.0): no live subscription.
@@ -308,7 +328,7 @@ class PowerPilotHeatPumpCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-heat-pump-card"; }
   static get deviceType() { return "heat_pump"; }
   _cardBody(t, device) { return this._scheduleCard(t, device); }
-  _cardLiveIds(d) { return [this._scheduleId(d), this._statusId(d), PRICE, CEILING, GREEN_LINE]; }
+  _cardLiveIds(d) { return [this._scheduleId(d), this._statusId(d), PRICE, ...CHART_IDS]; }
 }
 
 class PowerPilotChargePlanCard extends PowerPilotCardBase {
@@ -316,7 +336,7 @@ class PowerPilotChargePlanCard extends PowerPilotCardBase {
   static get deviceType() { return "ev_charger"; }
   // chart_only (v0.80.0): the chart alone, like the price card.
   _cardBody(t, device) { return this._evPlanCard(t, device, this._config.chart_only === true); }
-  _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE, CEILING, GREEN_LINE]; }
+  _cardLiveIds(d) { return [this._chargePlanId(d), this._hpId(d, "sensor", "charged_today"), PRICE, ...CHART_IDS]; }
 }
 
 class PowerPilotEnergyCard extends PowerPilotCardBase {
@@ -357,7 +377,7 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
     return this._priceCard(t, this._hass.states[PRICE], plan);
   }
 
-  _cardLiveIds() { return [PRICE, PLAN, RESOLUTION, CEILING, GREEN_LINE]; }
+  _cardLiveIds() { return [PRICE, PLAN, RESOLUTION, ...CHART_IDS]; }
 
   _render() {
     super._render();
@@ -500,6 +520,14 @@ class PowerPilotCardEditor extends HTMLElement {
       </select></label>`);
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
+    }
+    if (type || this.card.cardType === "powerpilot-price-card") {
+      const basis = cfg.price_basis === "buy" || cfg.price_basis === "spot" ? cfg.price_basis : "";
+      fields.push(`<label>${c.basis}<select data-key="price_basis">
+        <option value=""${!basis ? " selected" : ""}>${c.basisPage}</option>
+        <option value="buy"${basis === "buy" ? " selected" : ""}>${c.basisBuy}</option>
+        <option value="spot"${basis === "spot" ? " selected" : ""}>${c.basisSpot}</option>
+      </select></label>`);
     }
     const view = cfg.view === "simple" || cfg.view === "advanced" ? cfg.view : "";
     fields.push(`<label>${c.view}<select data-key="view">

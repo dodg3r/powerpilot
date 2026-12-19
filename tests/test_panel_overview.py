@@ -224,11 +224,11 @@ def test_price_charts_share_a_fixed_axis():
     assert PANEL.count('style="height:${h}%"') == 0
     # The Settings card and the redraw list.
     assert "${this._ceilingCard(t)}" in PANEL
-    assert "RESOLUTION, CEILING, GREEN_LINE, COVERS_EV" in PANEL
+    assert "RESOLUTION, CEILING, GREEN_LINE,\n      PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, COVERS_EV" in PANEL
     assert 'ceilingTitle: "Price chart"' in PANEL and 'ceilingTitle: "Prisgraf"' in PANEL
     cards = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
              / "powerpilot-cards.js").read_text(encoding="utf-8")
-    assert cards.count("CEILING, GREEN_LINE]") == 3
+    assert cards.count("...CHART_IDS]") == 3
 
 
 def test_chart_scale_math():
@@ -271,8 +271,8 @@ def test_price_charts_green_line():
     assert ".np-gridline.green {" in PANEL
     # Settings → Price chart, the stepper may step it, "Off" at 0.
     card = PANEL[PANEL.index("  _ceilingCard(t) {"):PANEL.index("  _debugCard(t) {")]
-    assert 'id: GREEN_LINE, key: "greenLine"' in card and "offAtZero: true" in card
-    assert "entityId === GREEN_LINE" in PANEL
+    assert 'id: green, key: "greenLine"' in card and "offAtZero: true" in card
+    assert "[CEILING, GREEN_LINE, SPOT_CEILING, SPOT_GREEN_LINE].includes(entityId)" in PANEL
     assert 'greenLine: "Green line at"' in PANEL and 'greenLine: "Grön linje vid"' in PANEL
     assert 'greenLineOff: "Off"' in PANEL and 'greenLineOff: "Av"' in PANEL
 

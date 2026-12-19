@@ -11,7 +11,7 @@ const {
   HOUSE, PRICE, DAYS, GUEST_CAR, FUSE, PLAN,
   MODE, STRATEGY, PROFILE, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG,
   NOTIFY_PREFIX, NOTIFY_EVENTS, SETTINGS, DEVICE_COLORS, DEVICE_ICONS, SELECTS_OWN,
-  CEILING, GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING,
+  CEILING, GREEN_LINE, SPOT_CEILING, SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
 
@@ -155,7 +155,7 @@ export class DevicesPart {
   // One step up or down, rounded to the step's decimals (0.01 steps add
   // float noise), kept inside min / max. Only PowerPilot's own settings.
   async _stepSetting(entityId, direction) {
-    if (!this._hass || !(entityId === CEILING || entityId === GREEN_LINE || SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
+    if (!this._hass || !([CEILING, GREEN_LINE, SPOT_CEILING, SPOT_GREEN_LINE].includes(entityId) || SETTINGS.some((x) => x.id === entityId) || this._isHpSetting(entityId, "number"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     const current = Number(st.state);
@@ -699,6 +699,9 @@ export class DevicesPart {
   // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
   _planChart(t, cols, legend, ready = null) {
+    const priceState = this._hass.states[PRICE];
+    // v0.94.0: the spot price in the place of the buy price.
+    cols = this._asSpot(cols, priceState);
     // One scale over every day the plan has (v0.88.0), also when cut.
     const all = cols;
     // A dashboard card set to today only (v0.53.0): the hours left today.
@@ -707,7 +710,6 @@ export class DevicesPart {
       cols = cols.filter((c) => this._isoDay(new Date(c.start)) === today);
     }
     if (!cols.length) return "";
-    const priceState = this._hass.states[PRICE];
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols, all);
     const selIdx = this._selected(cols, unit, 0);
