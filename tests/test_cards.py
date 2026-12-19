@@ -100,8 +100,17 @@ def test_charge_plan_card_chart_only():
     assert "${chart" in only and "stats" not in only
 
 
-def test_house_card_leaves_out_the_fuse_row():
-    """v0.93.0: the main fuse row belongs to the page's house card only."""
+def test_house_card_fuse_row_is_an_option():
+    """v0.96.0: the house card shows the main fuse row only with show_fuse
+    (off by default), then also in the Simple view, and follows the fuse
+    sensor live."""
     cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
-    card = cards[cards.index("class PowerPilotHouseCard"):]
-    assert '_fuseRow() { return ""; }' in card
+    card = cards[cards.index("class PowerPilotHouseCard"):].split("\nclass ")[0]
+    assert "this._config.show_fuse === true" in card
+    assert "super._fuseRow(t, true)" in card
+    assert "[FUSE]" in card
+    assert 'data-key="show_fuse"' in cards
+    assert "showFuse:" in cards.split("sv: {")[1]
+    panel = panel_text()
+    assert "_fuseRow(t, always = false)" in panel
+    assert "this._simple() && !always" in panel
