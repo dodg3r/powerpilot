@@ -7,6 +7,11 @@ Supported sources:
   attributes: lists of ``{start, end, value}`` (or ``hour`` / ``price``).
 - Sensors with plain ``today`` / ``tomorrow`` attributes: lists of 24 (hourly)
   or 96 (15-minute) numbers starting at local midnight.
+- Sensors with a ``forecast`` attribute: a list of ``{start, end, price}``
+  from now on (1KOMMA5° Heartbeat, v0.95.0). Only today's and tomorrow's
+  entries are used; the hub keeps today's past prices between reads. With
+  ``grid_costs`` and ``vat_rate`` beside it (1KOMMA5°'s full price) the
+  prices are turned back into spot prices (``forecast_to_spot``).
 - The core Nord Pool integration: prices are fetched with the
   ``nordpool.get_prices_for_date`` service (currency per MWh, converted to
   currency per kWh).
@@ -158,6 +163,10 @@ def points_from_attributes(
     """The price points (any resolution) for today and tomorrow from sensor
     attributes."""
     points: list[tuple[datetime, float]] = []
+    if not any(key in attributes for key in ("raw_today", "today")):
+        return forecast_points(
+            attributes.get("forecast"), today, to_spot=forecast_to_spot(attributes)
+        )
     tomorrow_valid = attributes.get("tomorrow_valid")
     for raw_key, plain_key, day in (
         ("raw_today", "today", today),
@@ -175,9 +184,58 @@ def points_from_attributes(
     return points
 
 
+def forecast_to_spot(attributes: dict[str, Any]):
+    """How a 1KOMMA5° ``forecast`` price turns back into the spot price
+    (v0.95.0), or None when the sensor does not say.
+
+    1KOMMA5°'s price is ``(spot + grid_costs) x (1 + vat_rate)``: its own
+    parts (energy tax, purchasing and so on, without VAT) and VAT. The
+    sensor shows them for the price now as ``grid_costs`` and ``vat_rate``
+    (a fraction, 0.25); they do not change through the day. PowerPilot
+    works from the spot price like with Nord Pool, so the parts under
+    Configure -> Prices apply as usual.
+    """
+    grid = _to_float(attributes.get("grid_costs"))
+    vat = _to_float(attributes.get("vat_rate"))
+    if grid is None or vat is None or vat < 0:
+        return None
+    if vat >= 1:  # given in percent
+        vat /= 100
+    return lambda price: round(price / (1 + vat) - grid, 6)
+
+
+def forecast_points(
+    entries: Any, today: date, to_spot=None
+) -> list[tuple[datetime, float]]:
+    """The price points of today and tomorrow (local days) from a
+    ``forecast`` list of ``{start, end, price}`` (v0.95.0), as spot prices
+    when ``to_spot`` is given (``forecast_to_spot``)."""
+    last = today + timedelta(days=1)
+    return [
+        (start, to_spot(price) if to_spot else price)
+        for start, price in parse_price_entries(entries)
+        if today <= dt_util.as_local(start).date() <= last
+    ]
+
+
+def _is_price_forecast(value: Any) -> bool:
+    """True for a list whose first entry has a start time and a price (a
+    weather forecast has neither price key)."""
+    if not isinstance(value, (list, tuple)) or not value:
+        return False
+    first = value[0]
+    return (
+        isinstance(first, dict)
+        and any(key in first for key in _START_KEYS)
+        and any(key in first for key in _VALUE_KEYS)
+    )
+
+
 def has_attribute_prices(attributes: dict[str, Any]) -> bool:
     """Return True when the sensor carries price lists in its attributes."""
-    return any(key in attributes for key in ("raw_today", "today"))
+    return any(key in attributes for key in ("raw_today", "today")) or (
+        _is_price_forecast(attributes.get("forecast"))
+    )
 
 
 def parse_core_nordpool_response(

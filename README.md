@@ -309,6 +309,15 @@ reads hourly prices for today and tomorrow from:
   `raw_tomorrow` attributes (lists of `{start, end, value}`).
 - Sensors with plain `today` / `tomorrow` attributes: lists of 24 hourly or
   96 quarter-hourly prices from local midnight.
+- Sensors with a `forecast` attribute (a list of `{start, end, price}`
+  from now on), such as the **1KOMMA5° Heartbeat** integration's current
+  electricity price. The list starts at the time now, so PowerPilot keeps
+  today's earlier prices itself (after a restart they are missing until
+  the next day). 1KOMMA5°'s price includes its own parts and VAT; the
+  sensor also shows them (`grid_costs`, `vat_rate`), so PowerPilot turns
+  the list back into spot prices and the price parts under Configure →
+  Prices apply as with Nord Pool. A sensor without those two attributes
+  is read as it is: then set the parts it already includes to 0.
 - **The core Nord Pool integration** (Home Assistant's built-in one). Its
   sensor has no price list, so PowerPilot asks the
   `nordpool.get_prices_for_date` service for today and tomorrow (price per

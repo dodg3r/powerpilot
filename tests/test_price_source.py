@@ -129,3 +129,102 @@ async def test_core_nordpool_is_not_asked_on_every_change(hass, monkeypatch):
         hass.states.async_set("sensor.nord_pool", value)
         await hass.async_block_till_done()
     assert len(calls) == 1
+
+
+# ---------- A ``forecast`` list from now on (1KOMMA5°, v0.95.0) ----------
+
+from custom_components.powerpilot.price_source import (  # noqa: E402
+    points_from_attributes,
+    quarter_prices,
+)
+
+
+def _onekomma5(start_utc: datetime, count: int) -> list[dict]:
+    slot = timedelta(minutes=15)
+    return [
+        {
+            "start": (start_utc + slot * i).isoformat(),
+            "end": (start_utc + slot * (i + 1)).isoformat(),
+            "price": 2.0 + i / 100,
+        }
+        for i in range(count)
+    ]
+
+
+def test_forecast_attribute_is_read():
+    today = dt_util.now().date()
+    first = dt_util.as_utc(_midnight(today) + timedelta(hours=19))
+    attributes = {
+        "forecast": _onekomma5(first, 8),
+        "cheapest_future_hour": first.isoformat(),
+        "cheapest_future_price": 2.0,
+    }
+    assert has_attribute_prices(attributes)
+    points = points_from_attributes(attributes, today)
+    assert len(points) == 8
+    hourly = aggregate_hourly(points)
+    local19 = _midnight(today) + timedelta(hours=19)
+    assert hourly[local19] == 2.015
+    assert len(quarter_prices(points)) == 8
+
+
+def test_forecast_keeps_only_today_and_tomorrow():
+    today = dt_util.now().date()
+    first = dt_util.as_utc(_midnight(today) + timedelta(hours=20))
+    points = points_from_attributes({"forecast": _onekomma5(first, 30 * 4)}, today)
+    last_day = today + timedelta(days=1)
+    assert points
+    assert all(today <= dt_util.as_local(start).date() <= last_day for start, _ in points)
+    assert len(points) == (28 * 4)
+
+
+def test_weather_style_forecast_is_no_price_list():
+    weather = {"forecast": [{"datetime": "2026-12-19T18:00:00+00:00", "temperature": 1.0}]}
+    assert not has_attribute_prices(weather)
+    assert not has_attribute_prices({"forecast": []})
+    # Nord Pool's own lists win over a forecast.
+    today = date(2026, 11, 30)
+    both = {"today": [1.0] * 24, "forecast": _onekomma5(dt_util.utcnow(), 4)}
+    assert len(points_from_attributes(both, today)) == 24
+
+
+async def test_hub_keeps_todays_past_quarters_from_a_forecast(hass):
+    """A forecast from now on drops the past quarters at each read; the hub
+    keeps them and the hour's price stays the mean of all its quarters."""
+    midnight = _midnight(dt_util.now().date())
+    first = dt_util.as_utc(midnight)
+    hass.states.async_set("sensor.onekomma5", "2.0", {"forecast": _onekomma5(first, 8)})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.onekomma5", CONF_HP_RUNNING: None,
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert len(hub._raw_quarters) == 8
+    assert hub._raw_prices[midnight] == 2.015
+
+    # Half an hour later the first two quarters are gone from the sensor.
+    later = _onekomma5(first, 8)[2:]
+    hass.states.async_set("sensor.onekomma5", "2.02", {"forecast": later})
+    await hub.async_refresh_prices(force=True)
+    assert len(hub._raw_quarters) == 8
+    assert hub._raw_quarters[midnight] == 2.0
+    assert hub._raw_prices[midnight] == 2.015
+    assert hub._raw_prices[midnight + timedelta(hours=1)] == 2.055
+
+
+def test_onekomma5_full_price_back_to_spot():
+    """(spot + grid_costs) x (1 + vat) back to spot with the sensor's own
+    ``grid_costs`` and ``vat_rate``."""
+    today = dt_util.now().date()
+    first = dt_util.as_utc(_midnight(today) + timedelta(hours=19))
+    spot, grid = 1.328, 0.36
+    entry = {"start": first.isoformat(), "end": first.isoformat(), "price": (spot + grid) * 1.25}
+    attrs = {"forecast": [entry], "spot_price": spot, "grid_costs": grid, "vat_rate": 0.25}
+    assert points_from_attributes(attrs, today)[0][1] == spot
+    # Percent instead of a fraction.
+    attrs["vat_rate"] = 25
+    assert points_from_attributes(attrs, today)[0][1] == spot
+    # Without the parts the price is read as it is.
+    assert points_from_attributes({"forecast": [entry]}, today)[0][1] == entry["price"]
