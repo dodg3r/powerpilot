@@ -45,6 +45,13 @@ over the whole period is kept as `powerpilot_period` (rough: its level
 drifts from the real one, e.g. it drains when the real battery was kept
 full).
 
+Hours from day logs of v0.102.0 on carry their quarters' prices and
+energy and are compared per quarter: the real battery by its meters,
+PowerPilot's hour decision split over the quarters the way PowerPilot does
+it, hindsight planned one quarter at a time. Older hours are costed at the
+hour's price for all three (the report says how much the real quarter
+prices gave in them).
+
 It writes `report.html` (to look at), `report.json` (every hour and figure)
 and `report.md` (the findings with their definitions, for a reader who will
 improve the planner). PowerPilot's decisions only exist for hours the

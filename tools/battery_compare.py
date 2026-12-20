@@ -109,6 +109,54 @@ class Hour:
     plan_solar: float | None = None
     rank: int = 0         # 0 = the day's cheapest hour
     day_hours: int = 24
+    # Per quarter (v0.102.0 day logs): buy, sell, house, solar, charge,
+    # discharge, import, export per quarter; None for an older hour.
+    quarters: list | None = None
+    # What the hour really cost at its quarters' prices (the meters' money),
+    # kept when ``cost`` is put on the hour's price for an hour without
+    # quarters, so all three are costed alike.
+    cost_real: float | None = None
+
+
+# The 5-minute split's paths in the day log's order (energy_flow.FLOW_KEYS).
+FLOW_PATHS = ("solar_battery", "solar_load", "solar_grid", "battery_load",
+              "battery_grid", "grid_load", "grid_battery")
+
+
+def quarters_of(rec: dict) -> list[dict] | None:
+    """The hour's four quarters (v0.102.0 day logs): each quarter's buy and
+    sell price and its kWh, from its 5-minute split scaled so the quarters
+    add up to the hour's split (which the statistics may have corrected).
+    None unless every quarter has its prices and its split."""
+    prices, sells, flows = rec.get("q_price"), rec.get("q_sell"), rec.get("q_flows")
+    if not all(isinstance(x, list) and len(x) == 4 for x in (prices, sells, flows)):
+        return None
+    if any(_num(v) is None for v in (*prices, *sells)):
+        return None
+    if any(not isinstance(f, list) or len(f) != len(FLOW_PATHS) for f in flows):
+        return None
+    q = [{k: max(0.0, _num(v) or 0.0) for k, v in zip(FLOW_PATHS, f)} for f in flows]
+    for key in FLOW_PATHS:
+        hour = _num(rec.get(f"flow_{key}"))
+        have = sum(x[key] for x in q)
+        if hour is not None and have > 1e-6:
+            for x in q:
+                x[key] *= hour / have
+        elif hour is not None and hour > 1e-6:
+            for x in q:
+                x[key] = hour / 4
+    out = []
+    for buy, sell, x in zip(prices, sells, q):
+        out.append({
+            "buy": _num(buy), "sell": _num(sell),
+            "house": x["solar_load"] + x["battery_load"] + x["grid_load"],
+            "solar": x["solar_battery"] + x["solar_load"] + x["solar_grid"],
+            "charge": x["solar_battery"] + x["grid_battery"],
+            "discharge": x["battery_load"] + x["battery_grid"],
+            "import": x["grid_load"] + x["grid_battery"],
+            "export": x["solar_grid"] + x["battery_grid"],
+        })
+    return out
 
 
 def read_days(path: str | Path) -> dict:
@@ -168,9 +216,14 @@ def hours_between(
         imp = _num(rec.get("import_kwh")) or 0.0
         exp = _num(rec.get("export_kwh")) or 0.0
         cost_in, value_out = _num(rec.get("import_cost")), _num(rec.get("export_value"))
-        cost = (cost_in if cost_in is not None else imp * price) - (
+        cost_real = (cost_in if cost_in is not None else imp * price) - (
             value_out if value_out is not None else exp * sell
         )
+        quarters = quarters_of(rec)
+        # Without quarters PowerPilot and hindsight can only be costed at
+        # the hour's price, so the real battery is too (v0.102.0); its own
+        # gain from the quarters' prices is reported apart.
+        cost = cost_real if quarters else imp * price - exp * sell
         out.append(Hour(
             start=start, day=day, price=price, sell=sell, house=max(0.0, house),
             solar=max(0.0, _num(rec.get("solar_kwh")) or 0.0),
@@ -184,6 +237,7 @@ def hours_between(
             planned_kwh=_num(rec.get("planned_kwh")),
             plan_load=_num(rec.get("plan_load_kwh")),
             plan_solar=_num(rec.get("plan_solar_kwh")),
+            quarters=quarters, cost_real=cost_real,
         ))
     by_day: dict[str, list[Hour]] = defaultdict(list)
     for h in out:
@@ -288,8 +342,13 @@ def estimate_battery(hours: list[Hour], capacity=None, charge_kw=None,
 def _flows(h: Hour, stored: float, eta: float, sell: bool = False) -> tuple[float, float]:
     """(bought, sold) for the hour with ``stored`` kWh into (+) or out of (−)
     the battery."""
-    need = max(0.0, h.house - h.solar)
-    surplus = max(0.0, h.solar - h.house)
+    return _flows_of(h.house, h.solar, stored, eta, sell)
+
+
+def _flows_of(house: float, solar: float, stored: float, eta: float,
+              sell: bool = False) -> tuple[float, float]:
+    need = max(0.0, house - solar)
+    surplus = max(0.0, solar - house)
     if stored >= 0:
         drawn = stored / eta
         from_solar = min(surplus, drawn)
@@ -333,6 +392,51 @@ def step(h: Hour, bat: Battery, level: float) -> tuple[float, bool]:
     return max(-avail, min(room, real_stored(h, bat) or 0.0)), False
 
 
+def split_stored(h: Hour, bat: Battery, stored: float, sells: bool,
+                 wear_cost: float = 0.0) -> list[float]:
+    """The hour's decision (``stored`` kWh) over its quarters the way
+    PowerPilot carries it out (``planner.split_quarters``: charging in the
+    cheapest quarters, discharging in the dearest), with each quarter's
+    real house use and solar. A discharge that does not sell gives a
+    quarter at most its own need; what is left goes to the other quarters
+    by price."""
+    qs = h.quarters
+    plan_hour = planner.PlanHour(
+        start=h.start, price=h.price, load_kwh=h.house, solar_kwh=h.solar,
+        sell_price=h.sell, quarters=tuple((q["buy"], q["sell"], 0.25) for q in qs),
+    )
+    parts = planner.split_quarters(
+        plan_hour, stored, bat.eta, bat.eta, sell=sells, wear_cost=wear_cost,
+        charge_kw=bat.charge_kw, discharge_kw=bat.discharge_kw,
+    ) or [stored / 4] * 4
+    if stored >= 0 or sells:
+        return parts
+    room = [max(0.0, q["house"] - q["solar"]) / bat.eta for q in qs]
+    cap = [min(r, bat.discharge_kw / 4) for r in room]
+    want = -stored
+    out = [0.0] * 4
+    for k in sorted(range(4), key=lambda k: -qs[k]["buy"]):
+        take = min(cap[k], want)
+        out[k], want = -take, want - take
+    return out
+
+
+def cost_of(h: Hour, bat: Battery, stored: float, sells: bool) -> tuple[float, float]:
+    """(cost, stored) of the hour with the battery storing ``stored`` kWh:
+    per quarter at the quarter's prices where the hour has quarters, else at
+    the hour's price. ``stored`` may come back smaller when a quarter could
+    not use it."""
+    if not h.quarters:
+        bought, sold = _flows(h, stored, bat.eta, sells)
+        return bought * h.price - sold * h.sell, stored
+    total = cost = 0.0
+    for q, part in zip(h.quarters, split_stored(h, bat, stored, sells)):
+        bought, sold = _flows_of(q["house"], q["solar"], part, bat.eta, sells)
+        cost += bought * q["buy"] - sold * q["sell"]
+        total += part
+    return cost, total
+
+
 def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
     """PowerPilot's hour-start decisions on one simulated battery over the
     whole period from ``soc0``. Its level drifts from the real one the
@@ -344,11 +448,12 @@ def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
     for h in hours:
         stored, sells = step(h, bat, level)
         bought, sold = _flows(h, stored, eta, sells)
+        cost, stored = cost_of(h, bat, stored, sells)
         level += stored
         out.append({
             "stored": round(stored, 3), "soc_end": round(level / bat.capacity * 100, 1),
             "bought": round(bought, 3), "sold": round(sold, 3),
-            "cost": round(bought * h.price - sold * h.sell, 4),
+            "cost": round(cost, 4),
             "direction": _direction(stored),
         })
     return out
@@ -371,8 +476,7 @@ def hour_by_hour(hours: list[Hour], bat: Battery, value: float) -> list[dict]:
                         "direction": _direction(real), "own": False})
             continue
         stored, sells = step(h, bat, bat.capacity * h.soc_start / 100)
-        bought, sold = _flows(h, stored, bat.eta, sells)
-        cost = bought * h.price - sold * h.sell
+        cost, stored = cost_of(h, bat, stored, sells)
         gain = (h.cost - cost) + (stored - real) * value
         out.append({"stored": round(stored, 3), "cost": round(cost, 4),
                     "gain": round(gain, 4), "direction": _direction(stored), "own": True})
@@ -381,20 +485,42 @@ def hour_by_hour(hours: list[Hour], bat: Battery, value: float) -> list[dict]:
 
 def hindsight(hours: list[Hour], bat: Battery, soc0: float, strategy: str,
               wear_cost: float | None = None) -> list[dict]:
-    """The best plan knowing every hour (PowerPilot's own planner)."""
-    plan_hours = [
-        planner.PlanHour(start=h.start, price=h.price, load_kwh=h.house,
-                         solar_kwh=h.solar, sell_price=h.sell)
-        for h in hours
-    ]
-    plan = planner.plan_battery(plan_hours, soc0, bat.spec(strategy, wear_cost))
+    """The best plan knowing every quarter (PowerPilot's own planner, one
+    step per quarter at a quarter of the battery's power, v0.102.0): an
+    hour with quarters takes their prices, house use and solar; an older
+    hour is four equal quarters at the hour's price. Added up per hour."""
+    steps = []
+    for h in hours:
+        qs = h.quarters or [
+            {"buy": h.price, "sell": h.sell, "house": h.house / 4, "solar": h.solar / 4}
+        ] * 4
+        for k, q in enumerate(qs):
+            steps.append(planner.PlanHour(
+                start=h.start + timedelta(minutes=15 * k), price=q["buy"],
+                load_kwh=q["house"], solar_kwh=q["solar"], sell_price=q["sell"],
+            ))
+    spec = bat.spec(strategy, wear_cost)
+    spec = planner.BatterySpec(**{
+        **spec.__dict__, "max_kw": spec.max_kw / 4,
+        "max_charge_kw": bat.charge_kw / 4, "max_discharge_kw": bat.discharge_kw / 4,
+    })
+    # Four times the planner's levels, so a quarter's power is as fine
+    # grained as an hour's.
+    plan = planner.plan_battery(steps, soc0, spec, steps=4 * planner.STEPS)
     out = []
-    for h, p in zip(hours, plan):
+    for i, h in enumerate(hours):
+        part = plan[4 * i:4 * i + 4]
+        stored = sum(p.battery_kwh for p in part)
+        cost = sum(p.grid_kwh * s.price - p.export_kwh * s.sell_price
+                   for p, s in zip(part, steps[4 * i:4 * i + 4]))
+        biggest = max(part, key=lambda p: abs(p.battery_kwh))
+        direction = _direction(stored)
         out.append({
-            "action": p.action, "reason": p.reason, "stored": p.battery_kwh,
-            "soc_end": p.soc_end, "bought": p.grid_kwh, "sold": p.export_kwh,
-            "cost": round(p.grid_kwh * h.price - p.export_kwh * h.sell, 4),
-            "direction": DIRECTION.get(p.action, REST),
+            "action": biggest.action if direction != REST else "idle",
+            "reason": biggest.reason, "stored": round(stored, 3),
+            "soc_end": part[-1].soc_end, "bought": round(sum(p.grid_kwh for p in part), 3),
+            "sold": round(sum(p.export_kwh for p in part), 3),
+            "cost": round(cost, 4), "direction": direction,
         })
     return out
 
@@ -410,6 +536,12 @@ def _direction(stored: float | None) -> str | None:
 
 
 def no_battery_cost(h: Hour) -> float:
+    if h.quarters:
+        total = 0.0
+        for q in h.quarters:
+            bought, sold = _flows_of(q["house"], q["solar"], 0.0, 1.0)
+            total += bought * q["buy"] - sold * q["sell"]
+        return total
     bought, sold = _flows(h, 0.0, 1.0)
     return bought * h.price - sold * h.sell
 
@@ -486,6 +618,13 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
                                        best[-1]["soc_end"] if best else first_soc)},
         "soc_start": first_soc,
         "stored_value_per_kwh": round(value, 3),
+        # v0.102.0: hours compared per quarter, and what the real battery
+        # gained from the quarters' prices in the hours without them (its
+        # meters' money against the same energy at the hour's price).
+        "quarter_hours": sum(1 for h in hours if h.quarters),
+        "ai_quarter_gain_without_quarters": round(sum(
+            h.cost - h.cost_real for h in hours
+            if not h.quarters and h.cost_real is not None), 2),
     }
 
     rows = []
@@ -510,6 +649,7 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
             "pp_direction": pp, "ai_direction": ai, "best_direction": b["direction"],
             "best_action": b["action"], "best_reason": b["reason"],
             "verdict": _verdict(pp, ai, b["direction"]),
+            "quarters": bool(h.quarters),
             "cost_actual": round(h.cost, 4), "cost_powerpilot": x["cost"],
             "pp_stored_kwh": x["stored"], "pp_gain_kr": x["gain"],
             "cost_powerpilot_period": s["cost"],
@@ -693,6 +833,9 @@ TEXT = {
                  "timmens början, samma nivå som beslutet togs på, mot vad batteriet gjorde samma "
                  "timme. Besparingen är batteriets plus vad PowerPilots beslut hade gett mer eller "
                  "mindre.",
+        "quarters": "{q} av {n} timmar jämförs per kvart (kvartspriser och kvartsenergi loggas "
+                    "från v0.102.0); resten till timpris för alla tre. I de timmarna gav de "
+                    "verkliga kvartspriserna {kr} kr mer än samma energi till timpris (ingår inte ovan).",
         "gain": "PowerPilot mot AI:n", "powerpilot_period": "PowerPilot över hela perioden (grovt)", "better_h": "timmar bättre", "worse_h": "sämre",
         "note3": "Bästa möjliga i efterhand vet allt i förväg. Ingen når dit; den avgör per timme "
                  "vem som hade rätt.",
@@ -724,6 +867,10 @@ TEXT = {
                  "level at the start of the hour, the level each decision was made on, against "
                  "what the battery did in the same hour. Its saving is the battery's plus what "
                  "PowerPilot's decisions would have given more or less.",
+        "quarters": "{q} of {n} hours are compared per quarter (quarter prices and energy are "
+                    "logged from v0.102.0); the rest at the hour's price for all three. In those "
+                    "hours the real quarter prices gave {kr} kr more than the same energy at the "
+                    "hour's price (not in the figures above).",
         "gain": "PowerPilot against the AI", "powerpilot_period": "PowerPilot over the whole period (rough)", "better_h": "hours better", "worse_h": "worse",
         "note3": "Best possible in hindsight knows everything in advance. Nobody gets there; it "
                  "decides per hour who was right.",
@@ -828,6 +975,7 @@ border-top:4px solid transparent;border-radius:2px;box-sizing:border-box;opacity
 {tile(t["hindsight"], tot["hindsight"])}
 <div class="tile"><div class="lbl">{e(t["no_battery"])}</div>
 <div class="big">{_kr(tot["no_battery_cost"])} kr</div></div></div>
+<p class="sub">{e(t["quarters"].format(q=tot.get("quarter_hours", 0), n=per["hours"], kr=_kr(tot.get("ai_quarter_gain_without_quarters"))))}</p>
 <h2>{e(t["agree"])}</h2><div class="card">
 <div class="bar">{"".join(
     f'<div style="width:{v.get(k, 0) / compared * 100:.1f}%;background:{c}" title="{e(t[n])}"></div>'
@@ -881,6 +1029,11 @@ def write_markdown(result: dict) -> str:
         "- Direction: up = charge/solar, down = discharge/sell, rest = idle. Verdict per hour: "
         "`same` (PowerPilot and battery same direction), `powerpilot_right` / `ai_right` (only "
         "that one matched hindsight), `neither`, `unknown` (no decision).",
+        "- Prices: an hour with quarters (day logs from v0.102.0: `q_price`, `q_sell`, "
+        "`q_flows`) is costed per quarter for all three: the real battery by its meters, "
+        "PowerPilot's hour decision split over the quarters as PowerPilot does it "
+        "(`planner.split_quarters`), hindsight planned per quarter. An older hour is costed "
+        "at the hour's price for all three, also the real battery.",
         "- Saving = cost without a battery − cost, plus the change in stored energy × "
         f"{tot['stored_value_per_kwh']} kr/kWh (period median buy price after losses).",
         "- Charge price: kWh-weighted price of the energy put in (solar at the sell price it "
@@ -912,7 +1065,13 @@ def write_markdown(result: dict) -> str:
         lines.append(f"| {key} | {cost} | {b['saving']} | {level} |")
     pp = tot["powerpilot"]
     lines += ["", f"PowerPilot hour by hour against the AI: {pp['gain']:+} kr over {pp['hours']} "
-              f"hours ({pp['better_hours']} better, {pp['worse_hours']} worse by 0.05 kr or more)."]
+              f"hours ({pp['better_hours']} better, {pp['worse_hours']} worse by 0.05 kr or more).",
+              "", f"Per quarter: {tot['quarter_hours']} of {per['hours']} hours have quarter "
+              "prices and energy (day logs from v0.102.0) and are compared per quarter; the "
+              "rest at the hour's price for all three. In those hours the real meters' money "
+              f"came to {tot['ai_quarter_gain_without_quarters']:+} kr against the same energy "
+              "at the hour's price (the battery's and the house's timing within the hour; not "
+              "in the figures above)."]
     lines += ["", "## Verdicts (hours)", json.dumps(pat["verdicts"]), "",
               "## Disagreements (planned->actual: hours)", json.dumps(pat["disagreements"]), "",
               "## Disagreements by clock hour (pp->ai)",

@@ -33,6 +33,8 @@ MAX_GAP_SECONDS = 120.0
 # The day log's hour wins over the statistics from this much of the hour.
 MIN_LOG_SECONDS = 1800.0
 
+QUARTER_LOG_KEYS = ("q_price", "q_sell", "q_flows")
+
 # Copied from the battery planner's history entry (v0.64.0).
 PLAN_BASIS_KEYS = (
     "planned_kwh", "plan_soc_start", "plan_load_kwh", "plan_solar_kwh",
@@ -63,6 +65,11 @@ HOUR_KEYS = (
     # Each EV charger's and heat pump's energy, its plan for the hour and
     # Eco held (v0.92.0, ``day_outcome.DeviceHours``).
     "devices",
+    # Per quarter of the hour (v0.102.0), for comparing decisions per
+    # quarter (``tools/battery_compare.py``): the buy and sell price the
+    # quarter had and its 5-minute split added up (kWh per path in
+    # ``energy_flow.FLOW_KEYS`` order; None for a quarter not measured).
+    *QUARTER_LOG_KEYS,
 )
 # Copied from the battery planner's history entry with the outcome (v0.71.0).
 QUARTER_KEYS = ("actual_q", "charged_kwh", "discharged_kwh", "also")
@@ -113,6 +120,9 @@ class HourMeter:
     # The quarter hour's prices (v0.65.0), set on each ``add``.
     rate: float | None = None
     spot_rate: float | None = None
+    # Each quarter's buy / sell price as first seen in it (v0.102.0).
+    q_price: list = field(default_factory=lambda: [None] * 4)
+    q_sell: list = field(default_factory=lambda: [None] * 4)
 
     @property
     def _buy_rate(self) -> float | None:
@@ -192,6 +202,12 @@ class HourMeter:
             self.spot = spot
         self.rate = price_now if price_now is not None else self.price
         self.spot_rate = spot_now if spot_now is not None else self.spot
+        k = quarter_index(self.start, now)
+        if k is not None:
+            if self.q_price[k] is None:
+                self.q_price[k] = self._buy_rate
+            if self.q_sell[k] is None:
+                self.q_sell[k] = self._sell_rate
         if soc is not None:
             self.soc = soc
         return done
@@ -199,6 +215,7 @@ class HourMeter:
     def _reset(self, hour: datetime, price: float | None, spot: float | None) -> None:
         self.start, self.price, self.spot = hour, price, spot
         self.rate = self.spot_rate = None
+        self.q_price, self.q_sell = [None] * 4, [None] * 4
         self.ws = {k: 0.0 for k in FLOWS}
         self.seen = {k: 0.0 for k in FLOWS}
         self.battery_dir = {"charge": 0.0, "discharge": 0.0}
@@ -276,6 +293,7 @@ class HourMeter:
             if chosen["house"] is not None:
                 kwh["house"] = chosen["house"]
         flows = self.flows.total()
+        quarters = self.flows.quarters()
         flow_part = {
             key: (_round(flows[key[5:]]) if flows is not None else None)
             for key in HOUR_FLOW_KEYS
@@ -299,7 +317,55 @@ class HourMeter:
             "saving_actual": None,
             "seconds": round(self.seconds),
             **flow_part,
+            "q_price": _prices4(self.q_price),
+            "q_sell": _prices4(self.q_sell),
+            "q_flows": quarters if quarters and any(q is not None for q in quarters) else None,
         }
+
+
+def quarter_index(start: datetime | None, now: datetime) -> int | None:
+    """The quarter (0-3) of the hour from ``start`` that ``now`` falls in."""
+    if start is None:
+        return None
+    seconds = (now - start).total_seconds()
+    if seconds < 0 or seconds >= 3600:
+        return None
+    return int(seconds // 900)
+
+
+def _prices4(values: list) -> list | None:
+    if not any(v is not None for v in values):
+        return None
+    return [None if v is None else round(float(v), 4) for v in values]
+
+
+def _clean4(value, item):
+    if not isinstance(value, list) or len(value) != 4:
+        return None
+    out = [item(v) for v in value]
+    return out if any(v is not None for v in out) else None
+
+
+def _flows7(value):
+    if not isinstance(value, list) or len(value) != len(HOUR_FLOW_KEYS):
+        return None
+    out = [_number(v) for v in value]
+    return None if any(v is None for v in out) else out
+
+
+def merge_quarters(old: dict, new: dict, out: dict) -> None:
+    """A restart inside the hour (v0.102.0): the quarters' kWh added up,
+    each quarter's price from the part that has it."""
+    for key in ("q_price", "q_sell"):
+        a, b = old.get(key), new.get(key)
+        if isinstance(a, list) and isinstance(b, list) and len(a) == len(b) == 4:
+            out[key] = [y if y is not None else x for x, y in zip(a, b)]
+    a, b = old.get("q_flows"), new.get("q_flows")
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b) == 4:
+        out["q_flows"] = [
+            x if y is None else y if x is None else [round(i + j, 4) for i, j in zip(x, y)]
+            for x, y in zip(a, b)
+        ]
 
 
 def add_plan(record: dict, plan_hour: dict | None) -> dict:
@@ -351,6 +417,10 @@ def clean_hour(value) -> dict | None:
             out[key] = clean_also(v)
         elif key == "devices":
             out[key] = clean_devices(v)
+        elif key in ("q_price", "q_sell"):
+            out[key] = _clean4(v, _number)
+        elif key == "q_flows":
+            out[key] = _clean4(v, _flows7)
         else:
             out[key] = _number(v)
     return out
@@ -396,6 +466,7 @@ def merge_hours(old: dict | None, new: dict) -> dict:
             out[key] = None if a is None and b is None else round((a or 0.0) + (b or 0.0), 3)
         elif value is not None:
             out[key] = value
+    merge_quarters(old, new, out)
     return out
 
 
