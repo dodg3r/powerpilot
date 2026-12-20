@@ -539,15 +539,6 @@ class PowerPilotPanel extends HTMLElement {
       lists[d.type].some(([dom, key]) => dom === domain && entityId === this._hpId(d, dom, key)));
   }
 
-  // The EV chargers and heat pumps (Eco, v0.35.0) PowerPilot controls.
-  _controlled(devices) {
-    return devices.filter((d) => {
-      if (d.type !== "ev_charger" && d.type !== "heat_pump") return false;
-      const m = this._hass.states[this._hpId(d, "select", "mode")];
-      return m && m.state === "control";
-    });
-  }
-
   /* ---------- Simple / Advanced view (v0.66.0) ---------- */
 
   _admin() {
@@ -921,10 +912,6 @@ class PowerPilotPanel extends HTMLElement {
     // The EV Smart Charger design (v0.25.0, "Liquid Aurora"): an aurora
     // background with two slow glow blobs and a grain, glass cards on top,
     // pill tabs. Light or dark follows Home Assistant's theme.
-    const controlledList = this._controlled(devices);
-    const controlled = controlledList.length > 0;
-    const types = new Set(controlledList.map((d) => d.type));
-    const controlText = types.size > 1 ? t.controlsDevices : types.has("heat_pump") ? t.controlsHp : t.controlsEv;
     this._drawnAt = Date.now();
     // A list that scrolls on its own (the recent notices) keeps where the
     // user scrolled to over a redraw (v0.74.2).
@@ -939,7 +926,6 @@ class PowerPilotPanel extends HTMLElement {
         <div class="toolbar">
           <span class="menu"></span>
           <div class="title">${t.title}</div>
-          <span class="badge${controlled ? " live" : ""}"><i></i>${controlled ? this._eco(controlText) : t.readOnly}</span>
         </div>
         <div class="tabs-wrap"${tabs.length > 1 ? "" : " hidden"}>
           <div class="tabs" role="tablist">

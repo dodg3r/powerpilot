@@ -123,30 +123,53 @@ export class DevicesPart {
   /* ---------- planner settings ---------- */
 
   // The battery's settings in one card (v0.98.0, were three): its mode,
-  // the strategy (changed on the Settings tab) with its own numbers, and the
-  // planner's. The inverter's own AI keeps its own card.
+  // the strategy and its own numbers, and the planner's. v0.99.0: the
+  // strategy is picked here (was on the Settings tab) and the wear cost
+  // sits with the planner, shown while the strategy in use sells (under
+  // the inverter's own AI: the profile's compared strategy). The inverter's
+  // own AI keeps its own card.
   _settingsCard(t) {
     const g = t.groups;
-    const rows = SETTINGS.filter((def) => !def.strategies).map((def) => this._settingRow(t, def)).join("");
     const st = this._hass.states[MODE];
     const strat = this._hass.states[STRATEGY];
     const options = st ? (st.attributes.options || []).filter((o) => t.modes[o]) : [];
-    const srows = strat ? SETTINGS.filter((def) => def.strategies && def.strategies.includes(strat.state)).map((def) => this._settingRow(t, def)).join("") : "";
+    const used = this._plannedStrategy();
+    const rows = SETTINGS.filter((def) => !def.strategies || (def.key === "wearCost" && def.strategies.includes(used)))
+      .map((def) => this._settingRow(t, def)).join("");
+    const srows = strat ? SETTINGS.filter((def) => def.strategies && def.key !== "wearCost" && def.strategies.includes(strat.state))
+      .map((def) => this._settingRow(t, def)).join("") : "";
+    const picks = strat ? (strat.attributes.options || []).filter((o) => t.strategies[o]) : [];
     return `
       <div class="card">
-        <h2>${t.settings}</h2>
+        <h2>${t.hp.settingsTitle}</h2>
         ${this._inverter() || !st ? "" : this._group(g.mode, `<div class="setting-block">
           <div class="segmented">
           ${options.map((o) => `<button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
           </div>
           <p class="muted small xp">${t.modeNote}</p></div>`)}
-        ${strat ? this._group(g.strategy, `<div class="setting">
-          <span class="setting-name"><b>${t.strategies[strat.state] || strat.state}</b></span>
-          <button class="link-btn" data-tab="settings">${t.strategyChange}</button>
-        </div>${srows}`) : ""}
+        ${strat ? this._group(g.strategy, `<div class="setting-block">
+          <div class="segmented">
+          ${picks.map((o) => `<button data-select-entity="${STRATEGY}" data-option="${o}" class="${strat.state === o ? "on" : ""}">${t.strategies[o]}</button>`).join("")}
+          </div>
+          <p class="muted small xp">${t.aiNote}</p>
+          <p class="muted small xp">${t.strategyNotes[strat.state] || t.strategyNotes.self_use}</p>
+        </div>${srows}
+        <p class="muted small xp">${t.strategyRead}</p>`) : ""}
         ${this._group(g.planner, rows)}
         <p class="muted small xp">${t.settingsNote}</p>
       </div>`;
+  }
+
+  // The strategy the battery is planned with: the picked one, or under the
+  // inverter's own AI the strategy its profile is compared with (v0.99.0).
+  _plannedStrategy() {
+    const strat = this._hass.states[STRATEGY];
+    if (!strat) return null;
+    if (strat.state !== "inverter") return strat.state;
+    const l = this._learning();
+    const profiles = l && Array.isArray(l.profiles) ? l.profiles : [];
+    const current = profiles.find((p) => p.id === (l && l.profile));
+    return current ? current.strategy : null;
   }
 
   // One planner setting with − / + (PowerPilot's own number entity).
@@ -250,15 +273,6 @@ export class DevicesPart {
     const usesSchedule = this._hpUsesSchedule(d);
     const limitSw = this._hpId(d, "switch", "outdoor_limit");
     const limitOn = (this._hass.states[limitSw] || {}).state === "on";
-    const today = DAYS[(new Date().getDay() + 6) % 7];
-    const week = DAYS.map((day) => `
-      <div class="day-row${day === today ? " today" : ""}">
-        <span class="day-name">${h.days[day]}</span>
-        ${this._switchButton(this._hpId(d, "switch", day), h.days[day])}
-        ${this._timeSelect(this._hpId(d, "select", `${day}_start`), `${h.days[day]} ${h.start}`)}
-        <span class="muted">–</span>
-        ${this._timeSelect(this._hpId(d, "select", `${day}_stop`), `${h.days[day]} ${h.stop}`)}
-      </div>`).join("");
     const modeGroup = this._group(g.modeControl, `
         <div class="setting-block">
           <span class="setting-name">${h.mode}</span>
@@ -270,9 +284,9 @@ export class DevicesPart {
         <div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
-          <p class="muted small xp">${manual ? h.manualNote : h.autoNote}</p>
+          <p class="muted small xp">${manual ? h.manualWeekNote : h.autoNote}</p>
         </div>
-        ${manual ? `<div class="week">${week}</div>` : `
+        ${manual ? "" : `
           <div class="setting">
             <span class="setting-name">${h.runHours}</span>
             ${this._stepper(t, this._hpId(d, "number", "run_hours"), 0)}
@@ -423,75 +437,111 @@ export class DevicesPart {
   /* ---------- EV charging (v0.16.0) ---------- */
 
   /* Weekly planner (v0.29.0): EV Smart Charger's layout, the days as
-     columns (EV target, car ready, ready by), an "All days" toggle, today
-     in blue; one card per day on a phone. */
+     columns, an "All days" toggle, today in blue; one card per day on a
+     phone. v0.99.0: one layout for the EV charger (EV target, car ready,
+     ready by) and a heat pump's manual schedule (on, from, till). */
   _weeklyPlanner(t, d) {
     const e = t.ev;
     const id = (dom, key) => this._hpId(d, dom, key);
-    const todayIdx = (new Date().getDay() + 6) % 7;
-    const cls = (i) => `wp-cell${i === todayIdx ? " today" : ""}`;
-    const target = (day) => {
-      const ent = id("number", `${day}_target`);
-      const st = this._hass.states[ent];
-      const v = st && this._hasPrice(st.state) ? this._num(Number(st.state), 0) : "–";
-      return `<div class="wp-soc-row">
+    return this._weekPlanner(t, {
+      title: e.week, sub: e.weekSub, note: e.weekNote, toggleLabel: e.carReady,
+      toggle: (day) => id("switch", `${day}_ready`),
+      rows: [
+        { label: e.weekEv, kind: "ev", cell: (day) => this._wpNumber(id("number", `${day}_target`)) },
+        { toggle: true, label: e.carReady },
+        { label: e.readyBy, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_ready_time`)) },
+      ],
+    });
+  }
+
+  // A heat pump's manual schedule (v0.99.0): its start and stop per weekday
+  // in the weekly planner; a day that is off is greyed.
+  _hpWeekCard(t, d) {
+    const h = t.hp;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    return this._weekPlanner(t, {
+      title: h.week, sub: h.weekSub, note: h.manualNote, toggleLabel: h.dayOn, dims: true,
+      toggle: (day) => id("switch", day),
+      rows: [
+        { toggle: true, label: h.dayOn },
+        { label: h.from, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_start`)) },
+        { label: h.till, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_stop`)) },
+      ],
+    });
+  }
+
+  _wpNumber(ent) {
+    const st = this._hass.states[ent];
+    const v = st && this._hasPrice(st.state) ? this._num(Number(st.state), 0) : "–";
+    return `<div class="wp-soc-row">
           <button class="wp-mini" data-entity="${ent}" data-step="-1" aria-label="−">−</button>
           <span class="wp-soc ev">${v}<small>%</small></span>
           <button class="wp-mini" data-entity="${ent}" data-step="1" aria-label="+">+</button>
         </div>`;
-    };
-    const time = (day) => {
-      const ent = id("select", `${day}_ready_time`);
-      const st = this._hass.states[ent];
-      const v = st ? String(st.state).slice(0, 5) : "--:--";
-      return `<div class="wp-soc-row">
+  }
+
+  // A time one option (15 min) earlier or later.
+  _wpTime(ent) {
+    const st = this._hass.states[ent];
+    const v = st ? String(st.state).slice(0, 5) : "--:--";
+    return `<div class="wp-soc-row">
           <button class="wp-mini" data-time-step="${ent}" data-dir="-1" aria-label="−">−</button>
           <span class="wp-soc time">${v}</span>
           <button class="wp-mini" data-time-step="${ent}" data-dir="1" aria-label="+">+</button>
         </div>`;
+  }
+
+  // ``spec``: title, sub, note, toggle(day) → the day's switch, toggleLabel,
+  // rows ({ toggle: true, label } or { label, kind, cell(day) }) and dims
+  // (a day whose switch is off is greyed).
+  _weekPlanner(t, spec) {
+    const e = t.ev;
+    const todayIdx = (new Date().getDay() + 6) % 7;
+    const isOn = (day) => {
+      const st = this._hass.states[spec.toggle(day)];
+      return !!st && st.state === "on";
     };
-    const ready = (day) => {
-      const ent = id("switch", `${day}_ready`);
+    const cls = (day, i) => `wp-cell${i === todayIdx ? " today" : ""}${spec.dims && !isOn(day) ? " off" : ""}`;
+    const tog = (day) => {
+      const ent = spec.toggle(day);
       const st = this._hass.states[ent];
-      const on = st && st.state === "on";
+      const on = isOn(day);
       return `<button class="wp-tog${on ? " on" : ""}" data-toggle="${ent}" role="switch" aria-checked="${on}"
-        aria-label="${this._esc(`${t.hp.days[day]} ${e.carReady}`)}" ${st ? "" : "disabled"}></button>`;
+        aria-label="${this._esc(`${t.hp.days[day]} ${spec.toggleLabel}`)}" ${st ? "" : "disabled"}></button>`;
     };
-    const readyIds = DAYS.map((day) => id("switch", `${day}_ready`)).filter((x) => this._hass.states[x]);
-    const allOn = readyIds.length > 0 && readyIds.every((x) => this._hass.states[x].state === "on");
-    const allToggle = readyIds.length ? `
+    const ids = DAYS.map((day) => spec.toggle(day)).filter((x) => this._hass.states[x]);
+    const allOn = ids.length > 0 && ids.every((x) => this._hass.states[x].state === "on");
+    const allToggle = ids.length ? `
       <div class="wp-all">
-        <button class="wp-tog${allOn ? " on" : ""}" data-all-ready="${this._esc(readyIds.join(","))}" role="switch"
-          aria-checked="${allOn}" aria-label="${this._esc(`${e.carReady} · ${e.allDays}`)}"></button>
+        <button class="wp-tog${allOn ? " on" : ""}" data-all-ready="${this._esc(ids.join(","))}" role="switch"
+          aria-checked="${allOn}" aria-label="${this._esc(`${spec.toggleLabel} · ${e.allDays}`)}"></button>
         <span class="wp-all-label">${e.allDays}</span>
       </div>` : "<div></div>";
     const headers = DAYS.map((day, i) =>
       `<div class="wp-header${i === todayIdx ? " today" : ""}">${e.dayInitials[i]}</div>`).join("");
-    const row = (fn) => DAYS.map((day, i) => `<div class="${cls(i)}">${fn(day)}</div>`).join("");
+    const grid = spec.rows.map((r) => `<div class="wp-row-label">${r.label}</div>${DAYS.map((day, i) =>
+      `<div class="${cls(day, i)}">${r.toggle ? tog(day) : r.cell(day)}</div>`).join("")}`).join("");
     const cards = DAYS.map((day, i) => `
-      <article class="wp-day-card${i === todayIdx ? " today" : ""}">
+      <article class="wp-day-card${i === todayIdx ? " today" : ""}${spec.dims && !isOn(day) ? " off" : ""}">
         <header class="wp-day-head">
           <span class="wp-day-name">${t.hp.days[day]}${i === todayIdx ? ` <span class="wp-today-badge">${e.today}</span>` : ""}</span>
-          <span class="wp-day-ready"><span>${e.carReady}</span>${ready(day)}</span>
+          <span class="wp-day-ready"><span>${spec.toggleLabel}</span>${tog(day)}</span>
         </header>
-        <div class="wp-day-row"><span class="wp-kind ev">${e.weekEv}</span>${target(day)}</div>
-        <div class="wp-day-row"><span class="wp-kind time">${e.readyBy}</span>${time(day)}</div>
+        ${spec.rows.filter((r) => !r.toggle).map((r) => `<div class="wp-day-row"><span class="wp-kind ${r.kind}">${r.label}</span>${r.cell(day)}</div>`).join("")}
       </article>`).join("");
     return `
       <div class="card weekly">
-        <h2>${e.week}</h2>
-        <p class="wp-sub">${e.weekSub}</p>
+        <h2>${spec.title}</h2>
+        <p class="wp-sub">${spec.sub}</p>
         <div class="wp-grid">
           ${allToggle}${headers}
-          <div class="wp-row-label">${e.weekEv}</div>${row(target)}
-          <div class="wp-row-label">${e.carReady}</div>${row(ready)}
-          <div class="wp-row-label">${e.readyBy}</div>${row(time)}
+          ${grid}
         </div>
         <div class="wp-mobile">
-          ${readyIds.length ? `<div class="wp-mobile-all">${allToggle}</div>` : ""}
+          ${ids.length ? `<div class="wp-mobile-all">${allToggle}</div>` : ""}
           ${cards}
         </div>
-        <div class="wp-info xp">${e.weekNote}</div>
+        <div class="wp-info xp">${spec.note}</div>
       </div>`;
   }
 
@@ -531,19 +581,19 @@ export class DevicesPart {
       ${this._weeklyPlanner(t, d)}
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>
-        ${this._group(g.basics, `
+        ${this._group(g.mode, `
         <div class="setting-block">
           <span class="setting-name">${t.hp.mode}</span>
           ${this._segmented(id("select", "mode"), t.modes)}
           <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
-        </div>
+        </div>`)}
+        ${this._group(g.chargePlan, `
         ${this._hass.states[id("select", "car")] ? `
         <div class="setting">
           <span class="setting-name">${e.car}</span>
           ${this._carSelect(t, id("select", "car"))}
         </div>
-        <p class="muted small xp">${e.carNote}</p>` : ""}`)}
-        ${this._group(g.chargePlan, `
+        <p class="muted small xp">${e.carNote}</p>` : ""}
         <div class="setting-block">
           <span class="setting-name">${e.profile}</span>
           ${this._segmented(id("select", "profile"), e.profiles)}
@@ -593,7 +643,7 @@ export class DevicesPart {
     }
     const chart = this._evChart(t, a);
     if (chartOnly) {
-      return `<div class="card"><h2>${e.title} <span class="shadow">${t.modes[a.mode] || ""}</span></h2>
+      return `<div class="card"><h2>${e.title}</h2>
         ${chart || `<p class="muted">${this._noPricesText(t, this._hass.states[PRICE])}</p>`}</div>`;
     }
     const control = a.mode === "control";
@@ -604,16 +654,20 @@ export class DevicesPart {
     const action = Number(a.current_a) > 0
       ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
       : (control ? e.sets : e.wouldSet).replace("{a}", e.off);
+    // v0.99.0: on the charger's tab, not what its header shows (the car,
+    // its level and target, the charger's state, charged today); the
+    // dashboard card has no header and keeps them.
+    const card = !!this._config;
     const stats = [
-      ...(a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
-      [e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
-      [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–"],
+      ...(card && a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
+      ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
+        [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–"]] : []),
       [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
       [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
       [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
-      [e.charger, a.connected === false ? e.noCar
+      ...(card ? [[e.charger, a.connected === false ? e.noCar
         : a.charger_state ? this._deviceStateText(t, "ev_charger", a.charger_state)
-        : this._esc(a.charger_status || (e.control[a.control] || "–"))],
+        : this._esc(a.charger_status || (e.control[a.control] || "–"))]] : []),
       [e.wants, amps(a.want_a)],
     ];
     const tripped = ["hard_trip", "stopped", "hold", "invalid_data_stop"].includes(a.fuse_state);
@@ -632,13 +686,13 @@ export class DevicesPart {
     const priority = this._priorityText(t, a);
     if (priority) stats.push([e.priority.title, priority]);
     const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
-    if (charged && this._hasPrice(charged.state)) {
+    if (card && charged && this._hasPrice(charged.state)) {
       stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
     }
     if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
     return `
       <div class="card">
-        <h2>${e.title} <span class="shadow">${t.modes[a.mode] || ""}</span></h2>
+        <h2>${e.title}</h2>
         <div class="plan-now">
           <b>${now}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
@@ -745,7 +799,7 @@ export class DevicesPart {
     const scale = this._priceScale(cols, all);
     const selIdx = this._selected(cols, unit, Math.max(0, nowIdx));
     const step = cols.length > 24 ? 4 : 3;
-    const kindCls = { charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", low: "cheap" };
+    const kindCls = { discharge: "a-discharge", sell: "a-sell", charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", low: "cheap" };
     // The ready time's column and where in that hour it falls (v0.32.0).
     let readyIdx = -1;
     let readyFrac = 0;
@@ -804,12 +858,13 @@ export class DevicesPart {
     if (!this._hass.states[id]) return "";
     return `
       <div class="card">
-        <h2>${p.title}</h2>
+        <h2>${t.hp.settingsTitle}</h2>
+        ${this._group(p.title, `
         <div class="setting">
           <span class="setting-name">${p.label}</span>
           ${this._segmented(id, p.options)}
         </div>
-        <p class="muted small xp">${p.note}</p>
+        <p class="muted small xp">${p.note}</p>`)}
       </div>`;
   }
 
@@ -860,15 +915,10 @@ export class DevicesPart {
           <b>${known ? `${this._num(grid, 1)} A` : "–"}</b>
         </div>`;
     }).join("");
-    // The room is per phase (the most loaded phase's), so a three-phase
-    // charger gets it on each phase. v0.98.0: said as what the chargers can
-    // get (their own current not counted as load); none without a charger.
-    const chargers = this._devices().filter((x) => x.type === "ev_charger").length;
-    const amps = a.room_a === null || a.room_a === undefined ? "–" : `${this._num(Number(a.room_a), 0)} A`;
-    const room = chargers ? `<span>${(chargers > 1 ? f.roomMany : f.roomOne).replace("{a}", `<b>${amps}</b>`)}</span>` : "";
+    // v0.99.0: no line for what the chargers can get (the user's wish).
     return `
       <div class="fuse-row" data-part="fuse-row">
-        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span>${room}</div>
+        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span></div>
         ${a.valid ? rows : `<p class="muted small">${f.noData}</p>`}
         <div class="np-legend">
           <span><i class="dot fuse-house"></i>${f.house}</span>
@@ -951,7 +1001,7 @@ export class DevicesPart {
     const reason = h.reasons[a.reason] || "";
     return `
       <div class="card">
-        <h2>${h.title} <span class="shadow">${t.modes[a.mode] || t.modes.shadow}</span></h2>
+        <h2>${h.title}</h2>
         ${(a.eco_now && a.eco_expensive) || a.schedule_used === false ? "" : `<div class="plan-now">
           <b>${a.mode === "control"
             ? (st.state === "run" ? h.willRun : h.willRest)
@@ -975,6 +1025,16 @@ export class DevicesPart {
 
   /* ---------- devices ---------- */
 
+  // A device's mode (Read / Shadow / Control) as a badge (v0.99.0: only in
+  // the Overview's device list, no longer on the cards). The home battery
+  // under the inverter's own AI is Shadow, learning from the AI.
+  _modeBadge(t, d) {
+    if (d.type === "battery" && this._inverter()) return `<span class="shadow">${t.inv.badge}</span>`;
+    const entityId = this._autoModeEntity(d);
+    const st = entityId && this._hass.states[entityId];
+    return st && t.modes[st.state] ? `<span class="shadow">${t.modes[st.state]}</span>` : "";
+  }
+
   // Overview: one row per device; tap to open its tab.
   // Overview: what each device does and when it is planned to run (no
   // settings); tap a row to open the device's tab.
@@ -990,7 +1050,7 @@ export class DevicesPart {
             ${this._colorDot(d)}
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-            <span class="device-name">${this._esc(d.name)}
+            <span class="device-name">${this._esc(d.name)} ${this._modeBadge(t, d)}
               <small>${run ? this._eco(run.text) : t.deviceTypes[d.type] || ""}</small>
               ${run && run.strip ? run.strip : ""}</span>
             <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, d.eco))}</span>
@@ -1162,7 +1222,7 @@ export class DevicesPart {
             ${this._colorDot(d)}
             <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
               style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-            <span class="device-name">${this._esc(d.name)} <span class="shadow">${label || a.readOnly}</span>
+            <span class="device-name">${this._esc(d.name)}
               <small class="state-line">${state}</small>
               <small>${run ? this._eco(run.text) : ""}${solar}</small>
               ${run && run.strip ? run.strip : ""}</span>
@@ -1219,6 +1279,23 @@ export class DevicesPart {
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>
         <p class="muted small xp">${s.note}</p>
+      </div>`;
+  }
+
+  // Solar tab (v0.99.0): the solar panels' settings in their own card,
+  // last as on every device tab (the forecast correction was in the card
+  // above).
+  _solarSettingsCard(t) {
+    if (!this._hass.states[SOLAR_LEARNING]) return "";
+    const s = t.solarLearn;
+    return `
+      <div class="card">
+        <h2>${t.hp.settingsTitle}</h2>
+        ${this._group(s.group, `
+        <div class="setting">
+          <span class="setting-name">${s.switch}</span>
+          ${this._switchButton(SOLAR_LEARNING, s.switch)}
+        </div>`)}
       </div>`;
   }
 
@@ -1281,11 +1358,6 @@ export class DevicesPart {
         <p class="muted">${verdict}</p>
         ${chart}
         ${tiles ? `<div class="tiles">${tiles}</div>` : ""}
-        ${this._hass.states[SOLAR_LEARNING] ? `
-        <div class="setting">
-          <span class="setting-name">${s.switch}</span>
-          ${this._switchButton(SOLAR_LEARNING, s.switch)}
-        </div>` : ""}
         <p class="muted small xp">${s.note}</p>
       </div>`;
   }

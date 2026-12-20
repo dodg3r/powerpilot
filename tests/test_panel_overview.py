@@ -220,9 +220,12 @@ def test_monthly_report_card_and_simple_line():
 def test_solar_learning_card_and_weather():
     """v0.85.0: the solar tab's forecast against outcome, the weather."""
     assert 'const SOLAR_LEARNING = "switch.powerpilot_solar_learning";' in PANEL
-    assert "this._solarValueCard(t) + this._solarLearnCard(t)" in PANEL
+    assert "this._solarValueCard(t) + this._solarLearnCard(t) + this._solarSettingsCard(t)" in PANEL
     assert "SOLAR_LEARNING," in PANEL[PANEL.index("  _settingIds(hass, devices) {"):PANEL.index("  _deviceLiveIds(d) {")]
-    assert "${this._weatherCard(t)}" in PANEL
+    # v0.99.0: the weather in the plan is part of the battery's plan card.
+    assert "_weatherCard" not in PANEL
+    plan = PANEL[PANEL.index("  _batteryPlanCard(t) {"):PANEL.index("  _deviceTab(t, devices, device) {")]
+    assert "w.ahead" in plan and "w.slope" in plan
     assert "this._tempLine(t, price, hourCols)" in PANEL
     assert '["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"]' in PANEL
 
@@ -361,11 +364,9 @@ def test_main_fuse_row_under_the_house_picture():
     row = PANEL[PANEL.index("  _fuseRow(t, always = false) {"):PANEL.index("  _fuseOrder(t, a) {")]
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
     assert "this._fuseOrder(t, a)" in row
-    # v0.98.0: what the chargers can get, not "Headroom"; the battery's
-    # self-balancing note behind the (i), the legend always shown.
-    assert 'chargers > 1 ? f.roomMany : f.roomOne' in row
-    assert 'roomOne: "Laddaren kan få {a}"' in PANEL and 'roomMany: "Laddarna kan få {a}"' in PANEL
-    assert 'roomOne: "The charger can get {a}"' in PANEL
+    # v0.99.0: no line for what the chargers can get (v0.98.0); the
+    # battery's self-balancing note behind the (i), the legend always shown.
+    assert "roomOne" not in PANEL and "roomMany" not in PANEL and "room_a" not in row
     assert "perPhase" not in PANEL and "Fritt utrymme" not in PANEL
     assert '<p class="muted small xp">${f.battery}</p>' in row
     assert '<div class="np-legend">' in row

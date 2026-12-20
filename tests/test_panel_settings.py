@@ -56,8 +56,11 @@ def test_inverter_ai_battery_shows_as_shadow_that_learns():
     assert "if (learnsOf(d)) return a.learns;" in PANEL
     assert '${learnsOf(d) ? ` disabled title=' in PANEL
     assert "const toggle = toggles && st && !learns ?" in PANEL
-    assert '<h2>${v.title} <span class="shadow">${v.badge}</span></h2>' in PANEL
-    assert 'a.strategy === "inverter"\n            ? `<span class="shadow" title="${t.suggestionNote}">${t.inv.badge}</span>`' in PANEL
+    # v0.99.0: the badge only in the Overview's device list.
+    badge = PANEL[PANEL.index("  _modeBadge(t, d) {"):PANEL.index("  _devicesCard(t, devices) {")]
+    assert 'd.type === "battery" && this._inverter()' in badge and "t.inv.badge" in badge
+    assert "${this._modeBadge(t, d)}" in PANEL
+    assert '<h2>${v.title}</h2>' in PANEL
 
 
 def test_no_tap_hint_and_charge_plan_legend_always():
@@ -81,7 +84,7 @@ def test_device_settings_in_groups():
     eco = PANEL[PANEL.index("  _hpEcoSettings(t, d) {"):PANEL.index("  _ecoColdSettings(t, d, a) {")]
     assert "this._group(this._eco(g.ecoPlan)" in eco and "ecoOn && hasBattery" in eco
     ev = PANEL[PANEL.index("  _evSettingsCard(t, d) {"):PANEL.index("  _carSelect(t, entityId) {")]
-    assert "this._group(e.boost" in ev and "this._group(g.basics" in ev and "this._group(g.chargePlan" in ev
+    assert "this._group(e.boost" in ev and "this._group(g.mode" in ev and "this._group(g.chargePlan" in ev
     assert "${solar ? this._group(g.solar" in ev
     bat = PANEL[PANEL.index("  _settingsCard(t) {"):PANEL.index("  _settingRow(t, def) {")]
     assert "this._group(g.mode" in bat and "this._group(g.strategy" in bat and "this._group(g.planner" in bat

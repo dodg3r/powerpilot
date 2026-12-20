@@ -3,6 +3,48 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.99.0
+- **Device tabs look alike.** Every device opens with the same header: a
+  circle, its name, a status line and tiles with numbers only (the state
+  is no longer repeated in a tile). The home battery, car and EV charger
+  keep their level ring; a heat pump, solar panels and other devices show
+  their power now in the circle with today's energy under it (solar fills
+  the circle with produced today against the forecast).
+- **One order on every device tab:** the device, its plan, what controls
+  it now (an EV charger's Force charging), its weekly planner, what it
+  gave, and its settings last (the home battery's settings were in the
+  middle).
+- **Battery plan card.** The home battery's tab gets a plan card like the
+  other devices: what it does now, the plan over the prices and the hours
+  per action, with the weather in the plan (was its own card), the
+  outdoor temperature and the temperature effect (were header tiles).
+- **Plan cards.** The heat pump's "Schedule" card is "Planned run". On
+  the EV charger's tab the charge plan leaves out what the header shows
+  (car, its level and target, the charger's state, charged today, now in
+  the header); the dashboard card keeps them.
+- **Settings cards.** Always named "Settings" with Mode first: the EV
+  charger's "Basics" is "Mode" and its car moves into Charge plan; the
+  car's priority and the solar forecast correction sit in a Settings card
+  of their own.
+- **Battery strategy on the battery's tab.** The PowerPilot AI strategy is
+  picked in the battery's settings (Strategy), no longer on the Settings
+  tab. The wear cost per sold kWh is in the planner box while the
+  strategy in use sells. The inverter's AI card keeps its profile, links
+  and note together.
+- **Heat pump weekly schedule.** The manual schedule is a weekly planner
+  like the EV charger's (days as columns, On / From / Till, All days,
+  today in blue, a day that is off greyed, − / + in 15 minutes; a card
+  per day on a phone).
+- **Mode badges only in the Overview's device list.** Read / Shadow /
+  Control is gone from the price chart, the charge plan, the heat pump's
+  plan, the inverter's AI card and the automation card; the system pill
+  ("Controls devices") at the top right is gone.
+- **Price chart.** No "Battery now … · PowerPilot's suggestion" line
+  under the inverter's own AI (the readout and legend say it). The day
+  sits in the same spot for every day, and a "Now" button back to today
+  shows on another day (also in Energy statistics).
+- **Main fuse row.** No "The charger can get X A" line.
+
 ## v0.98.0
 - **Chart legends always shown.** The colour legend under every chart, in
   the page and the dashboard cards, is always visible; the card's (i) now
