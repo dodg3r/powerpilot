@@ -35,6 +35,16 @@ python3 tools/battery_compare.py /config/.storage/powerpilot.days \
   listed in the report.
 - `--lang en` for an English HTML page.
 
+PowerPilot's figure is worked out hour by hour: each hour its hour-start
+decision is carried out from the real battery's level at the start of the
+hour (the level it was made on) and set against what the battery did in
+the same hour, energy stored more or less counted at the period's median
+price. Its saving is the battery's plus those gains; it has no cost or end
+level of its own. The old replay of the decisions on one simulated battery
+over the whole period is kept as `powerpilot_period` (rough: its level
+drifts from the real one, e.g. it drains when the real battery was kept
+full).
+
 It writes `report.html` (to look at), `report.json` (every hour and figure)
 and `report.md` (the findings with their definitions, for a reader who will
 improve the planner). PowerPilot's decisions only exist for hours the

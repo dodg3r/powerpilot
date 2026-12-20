@@ -299,36 +299,50 @@ def _flows(h: Hour, stored: float, eta: float, sell: bool = False) -> tuple[floa
     return max(0.0, need - delivered), surplus + extra
 
 
-def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
-    """PowerPilot's hour-start decisions on a simulated battery from
-    ``soc0``. An hour without a decision copies what the real battery did."""
+def real_stored(h: Hour, bat: Battery) -> float | None:
+    """What the real battery stored (+) or gave (−) in the hour: from its
+    level, else from its meters."""
+    if h.soc_start is not None and h.soc_end is not None:
+        return (h.soc_end - h.soc_start) / 100 * bat.capacity
+    if h.battery_kwh is not None:
+        return h.battery_kwh * (bat.eta if h.battery_kwh > 0 else 1 / bat.eta)
+    return None
+
+
+def step(h: Hour, bat: Battery, level: float) -> tuple[float, bool]:
+    """PowerPilot's hour-start decision carried out from ``level`` (kWh
+    stored): the kWh stored (+) or taken out (−) and whether it sells. An
+    hour without a decision copies what the real battery did."""
     eta = bat.eta
     lo, hi = bat.capacity * bat.min_soc / 100, bat.capacity * bat.max_soc / 100
+    need = max(0.0, h.house - h.solar)
+    surplus = max(0.0, h.solar - h.house)
+    room, avail = max(0.0, hi - level), max(0.0, level - lo)
+    action = h.planned
+    if action == "charge":
+        want = h.planned_kwh if (h.planned_kwh or 0) > IDLE_KWH else bat.charge_kw
+        return min(room, bat.charge_kw, want), False
+    if action == "solar":
+        return min(room, bat.charge_kw, surplus * eta), False
+    if action == "discharge":
+        return -min(avail, bat.discharge_kw, need / eta), False
+    if action == "sell":
+        return -min(avail, bat.discharge_kw), True
+    if action == "idle":
+        return 0.0, False
+    return max(-avail, min(room, real_stored(h, bat) or 0.0)), False
+
+
+def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
+    """PowerPilot's hour-start decisions on one simulated battery over the
+    whole period from ``soc0``. Its level drifts from the real one the
+    decisions were made on, so this is only a rough estimate (the report's
+    figure is ``hour_by_hour``)."""
+    eta = bat.eta
     level = bat.capacity * soc0 / 100
     out = []
     for h in hours:
-        need = max(0.0, h.house - h.solar)
-        surplus = max(0.0, h.solar - h.house)
-        room, avail = max(0.0, hi - level), max(0.0, level - lo)
-        action, sells = h.planned, False
-        if action == "charge":
-            want = h.planned_kwh if (h.planned_kwh or 0) > IDLE_KWH else bat.charge_kw
-            stored = min(room, bat.charge_kw, want)
-        elif action == "solar":
-            stored = min(room, bat.charge_kw, surplus * eta)
-        elif action == "discharge":
-            stored = -min(avail, bat.discharge_kw, need / eta)
-        elif action == "sell":
-            stored, sells = -min(avail, bat.discharge_kw), True
-        elif action == "idle":
-            stored = 0.0
-        else:
-            real = None
-            if h.soc_start is not None and h.soc_end is not None:
-                real = (h.soc_end - h.soc_start) / 100 * bat.capacity
-            elif h.battery_kwh is not None:
-                real = h.battery_kwh * (eta if h.battery_kwh > 0 else 1 / eta)
-            stored = max(-avail, min(room, real or 0.0))
+        stored, sells = step(h, bat, level)
         bought, sold = _flows(h, stored, eta, sells)
         level += stored
         out.append({
@@ -337,6 +351,31 @@ def replay(hours: list[Hour], bat: Battery, soc0: float) -> list[dict]:
             "cost": round(bought * h.price - sold * h.sell, 4),
             "direction": _direction(stored),
         })
+    return out
+
+
+def hour_by_hour(hours: list[Hour], bat: Battery, value: float) -> list[dict]:
+    """Each hour on its own (v0.101.1): PowerPilot's hour-start decision
+    carried out from the real battery's level at the start of the hour,
+    the level it was made on, against what the real battery did in the
+    same hour. ``gain`` is what PowerPilot's decision would have been worth
+    more (+) or less (−) in money, with the energy stored more or less
+    counted at ``value`` per kWh (the same rule as the inverter learning
+    in PowerPilot). An hour without a level or a decision counts as the
+    real battery's (gain 0)."""
+    out = []
+    for h in hours:
+        real = real_stored(h, bat)
+        if h.soc_start is None or h.planned is None or real is None:
+            out.append({"stored": real, "cost": round(h.cost, 4), "gain": 0.0,
+                        "direction": _direction(real), "own": False})
+            continue
+        stored, sells = step(h, bat, bat.capacity * h.soc_start / 100)
+        bought, sold = _flows(h, stored, bat.eta, sells)
+        cost = bought * h.price - sold * h.sell
+        gain = (h.cost - cost) + (stored - real) * value
+        out.append({"stored": round(stored, 3), "cost": round(cost, 4),
+                    "gain": round(gain, 4), "direction": _direction(stored), "own": True})
     return out
 
 
@@ -415,19 +454,32 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
     sim = replay(hours, bat, first_soc)
     best = hindsight(hours, bat, first_soc, strategy, wear_cost)
     value = statistics.median(h.price for h in hours) * bat.eta
+    each = hour_by_hour(hours, bat, value)
 
     def saving(costs: list[float], soc_end: float) -> float:
         base = sum(no_battery_cost(h) for h in hours)
         stored = (soc_end - first_soc) / 100 * bat.capacity
         return round(base - sum(costs) + stored * value, 2)
 
+    actual_saving = saving([h.cost for h in hours], last_soc)
+    gains = [x["gain"] for x in each if x["own"]]
     totals = {
         "no_battery_cost": round(sum(no_battery_cost(h) for h in hours), 2),
         "actual": {"cost": round(sum(h.cost for h in hours), 2), "soc_end": last_soc,
-                   "saving": saving([h.cost for h in hours], last_soc)},
-        "powerpilot": {"cost": round(sum(s["cost"] for s in sim), 2),
-                       "soc_end": sim[-1]["soc_end"],
-                       "saving": saving([s["cost"] for s in sim], sim[-1]["soc_end"])},
+                   "saving": actual_saving},
+        # Hour by hour from the real level (v0.101.1): the actual saving
+        # plus what PowerPilot's decisions would have been worth more.
+        # No cost or end level of its own: each hour starts from the real
+        # level, so the hours do not add up to one battery's run.
+        "powerpilot": {"cost": None, "soc_end": None,
+                       "saving": round(actual_saving + sum(gains), 2),
+                       "gain": round(sum(gains), 2), "hours": len(gains),
+                       "better_hours": sum(g >= 0.05 for g in gains),
+                       "worse_hours": sum(g <= -0.05 for g in gains)},
+        # The old whole-period replay on one simulated battery.
+        "powerpilot_period": {"cost": round(sum(s["cost"] for s in sim), 2),
+                              "soc_end": sim[-1]["soc_end"],
+                              "saving": saving([s["cost"] for s in sim], sim[-1]["soc_end"])},
         "hindsight": {"cost": round(sum(b["cost"] for b in best), 2),
                       "soc_end": best[-1]["soc_end"] if best else first_soc,
                       "saving": saving([b["cost"] for b in best],
@@ -437,7 +489,7 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
     }
 
     rows = []
-    for h, s, b in zip(hours, sim, best):
+    for h, s, b, x in zip(hours, sim, best, each):
         pp = DIRECTION.get(h.planned) if h.planned else None
         ai_stored = None
         if h.soc_start is not None and h.soc_end is not None:
@@ -458,7 +510,9 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
             "pp_direction": pp, "ai_direction": ai, "best_direction": b["direction"],
             "best_action": b["action"], "best_reason": b["reason"],
             "verdict": _verdict(pp, ai, b["direction"]),
-            "cost_actual": round(h.cost, 4), "cost_powerpilot": s["cost"],
+            "cost_actual": round(h.cost, 4), "cost_powerpilot": x["cost"],
+            "pp_stored_kwh": x["stored"], "pp_gain_kr": x["gain"],
+            "cost_powerpilot_period": s["cost"],
             "cost_hindsight": b["cost"], "cost_no_battery": round(no_battery_cost(h), 4),
             "sim_soc_end": s["soc_end"], "best_soc_end": b["soc_end"],
         })
@@ -474,7 +528,7 @@ def compare(hours: list[Hour], bat: Battery, strategy: str = "self_use",
             "day": day, "hours": len(rs), "compared": len(known),
             "agree_share": round(same / len(known), 3) if known else None,
             "cost_actual": round(sum(r["cost_actual"] for r in rs), 2),
-            "cost_powerpilot": round(sum(r["cost_powerpilot"] for r in rs), 2),
+            "pp_gain_kr": round(sum(r["pp_gain_kr"] for r in rs), 2),
             "cost_hindsight": round(sum(r["cost_hindsight"] for r in rs), 2),
             "cost_no_battery": round(sum(r["cost_no_battery"] for r in rs), 2),
             "verdicts": dict(Counter(r["verdict"] for r in rs)),
@@ -549,12 +603,12 @@ def patterns(rows: list[dict], hours: list[Hour], bat: Battery,
               "discharged_kwh": round(sum(w for _, w in o), 2),
               "discharge_price": _weighted(o),
               "cycles": round(sum(w for _, w in o) / bat.capacity, 2) if bat.capacity else None}
-        for who, i, o in (("ai", ai_in, ai_out), ("powerpilot", pp_in, pp_out),
+        for who, i, o in (("ai", ai_in, ai_out), ("powerpilot_period", pp_in, pp_out),
                           ("hindsight", hs_in, hs_out))
     }
     # Average level per clock hour.
     level_by_hour: dict[str, dict[int, float]] = {}
-    for who, key in (("ai", "soc_end"), ("powerpilot", "sim_soc_end"),
+    for who, key in (("ai", "soc_end"), ("powerpilot_period", "sim_soc_end"),
                      ("hindsight", "best_soc_end")):
         acc: dict[int, list[float]] = defaultdict(list)
         for r in rows:
@@ -577,7 +631,7 @@ def patterns(rows: list[dict], hours: list[Hour], bat: Battery,
     # The days the AI beat PowerPilot's replay most (and the other way).
     by_day: dict[str, float] = defaultdict(float)
     for r in rows:
-        by_day[r["day"]] += r["cost_powerpilot"] - r["cost_actual"]
+        by_day[r["day"]] -= r["pp_gain_kr"]
     ranked = sorted(by_day.items(), key=lambda kv: kv[1], reverse=True)
     return {
         "verdicts": dict(verdicts),
@@ -615,7 +669,7 @@ TEXT = {
     "sv": {
         "title": "Batteribeslut: PowerPilot mot batteriets AI",
         "period": "Period", "hours": "timmar", "decisions": "med PowerPilot-beslut",
-        "actual": "Batteriets AI (verkligt)", "powerpilot": "PowerPilots beslut (simulerat)",
+        "actual": "Batteriets AI (verkligt)", "powerpilot": "PowerPilots beslut (timme för timme)",
         "hindsight": "Bästa möjliga i efterhand", "no_battery": "Utan batteri",
         "saving": "Besparing mot inget batteri", "cost": "Kostnad",
         "agree": "Samma beslut", "pp_right": "PowerPilot rätt", "ai_right": "AI:n rätt",
@@ -635,15 +689,18 @@ TEXT = {
         "battery": "Batteri", "notes": "Så läser du siffrorna",
         "note1": "Alla tre räknas på samma förbrukning, sol och priser. Energi som batteriet har mer "
                  "eller mindre av vid slutet räknas till periodens medianpris.",
-        "note2": "PowerPilots beslut togs utifrån batteriets verkliga nivå, inte den simulerade, "
-                 "så den raden är en uppskattning.",
+        "note2": "PowerPilots beslut räknas timme för timme från batteriets verkliga nivå i "
+                 "timmens början, samma nivå som beslutet togs på, mot vad batteriet gjorde samma "
+                 "timme. Besparingen är batteriets plus vad PowerPilots beslut hade gett mer eller "
+                 "mindre.",
+        "gain": "PowerPilot mot AI:n", "powerpilot_period": "PowerPilot över hela perioden (grovt)", "better_h": "timmar bättre", "worse_h": "sämre",
         "note3": "Bästa möjliga i efterhand vet allt i förväg. Ingen når dit; den avgör per timme "
                  "vem som hade rätt.",
     },
     "en": {
         "title": "Battery decisions: PowerPilot against the battery's AI",
         "period": "Period", "hours": "hours", "decisions": "with a PowerPilot decision",
-        "actual": "Battery's AI (actual)", "powerpilot": "PowerPilot's decisions (simulated)",
+        "actual": "Battery's AI (actual)", "powerpilot": "PowerPilot's decisions (hour by hour)",
         "hindsight": "Best possible in hindsight", "no_battery": "Without a battery",
         "saving": "Saving against no battery", "cost": "Cost",
         "agree": "Same decision", "pp_right": "PowerPilot right", "ai_right": "AI right",
@@ -663,8 +720,11 @@ TEXT = {
         "battery": "Battery", "notes": "How to read the figures",
         "note1": "All three are worked out on the same house use, solar and prices. Energy the "
                  "battery holds more or less of at the end counts at the period's median price.",
-        "note2": "PowerPilot's decisions were made from the real battery's level, not the "
-                 "simulated one, so that line is an estimate.",
+        "note2": "PowerPilot's decisions are worked out hour by hour from the real battery's "
+                 "level at the start of the hour, the level each decision was made on, against "
+                 "what the battery did in the same hour. Its saving is the battery's plus what "
+                 "PowerPilot's decisions would have given more or less.",
+        "gain": "PowerPilot against the AI", "powerpilot_period": "PowerPilot over the whole period (rough)", "better_h": "hours better", "worse_h": "worse",
         "note3": "Best possible in hindsight knows everything in advance. Nobody gets there; it "
                  "decides per hour who was right.",
     },
@@ -685,10 +745,15 @@ def write_html(result: dict, lang: str = "sv") -> str:
     compared = sum(v.values()) or 1
 
     def tile(label, block):
+        if block.get("soc_end") is not None:
+            sub = f'{e(t["cost"])} {_kr(block["cost"])} kr · {block["soc_end"]} %'
+        else:
+            sub = (f'{e(t["gain"])} {"+" if block.get("gain", 0) >= 0 else ""}'
+                   f'{_kr(block.get("gain"))} kr · {block.get("better_hours", 0)} '
+                   f'{e(t["better_h"])}, {block.get("worse_hours", 0)} {e(t["worse_h"])}')
         return (f'<div class="tile"><div class="lbl">{e(label)}</div>'
                 f'<div class="big">{_kr(block["saving"])} kr</div>'
-                f'<div class="sub">{e(t["cost"])} {_kr(block["cost"])} kr · '
-                f'{block["soc_end"]} %</div></div>')
+                f'<div class="sub">{sub}</div></div>')
 
     hours_by_day: dict[str, list[dict]] = defaultdict(list)
     for r in result["hours"]:
@@ -709,7 +774,8 @@ def write_html(result: dict, lang: str = "sv") -> str:
         day_rows.append(
             f'<tr><td>{e(d["day"])}</td><td class="cells">{"".join(cells)}</td>'
             f'<td>{share}</td><td>{_kr(d["cost_actual"])}</td>'
-            f'<td>{_kr(d["cost_powerpilot"])}</td><td>{_kr(d["cost_hindsight"])}</td></tr>'
+            f'<td>{"+" if d["pp_gain_kr"] >= 0 else ""}{_kr(d["pp_gain_kr"])}</td>'
+            f'<td>{_kr(d["cost_hindsight"])}</td></tr>'
         )
     pairs = "".join(f"<tr><td>{e(k)}</td><td>{n}</td></tr>"
                     for k, n in list(pat["disagreements"].items())[:10])
@@ -717,7 +783,8 @@ def write_html(result: dict, lang: str = "sv") -> str:
         f'<tr><td>{e(t[who])}</td><td>{x["charged_kwh"]}</td><td>{_kr(x["charge_price"])}</td>'
         f'<td>{x["discharged_kwh"]}</td><td>{_kr(x["discharge_price"])}</td>'
         f'<td>{x["cycles"]}</td></tr>'
-        for who, x in (("actual", pat["energy"]["ai"]), ("powerpilot", pat["energy"]["powerpilot"]),
+        for who, x in (("actual", pat["energy"]["ai"]),
+                       ("powerpilot_period", pat["energy"]["powerpilot_period"]),
                        ("hindsight", pat["energy"]["hindsight"]))
     )
     third_rows = []
@@ -774,7 +841,7 @@ border-top:4px solid transparent;border-radius:2px;box-sizing:border-box;opacity
 <span class="leg">{"".join(f'<span style="background:{_COLOR[d]}"></span>{e(t[d])}'
                            for d in (UP, DOWN, REST))}</span></p>
 <table><tr><th>{e(t["day"])}</th><th></th><th>{e(t["share"])}</th><th>{e(t["actual"])}</th>
-<th>{e(t["powerpilot"])}</th><th>{e(t["hindsight"])}</th></tr>{"".join(day_rows)}</table></div>
+<th>{e(t["gain"])}</th><th>{e(t["hindsight"])}</th></tr>{"".join(day_rows)}</table></div>
 <h2>{e(t["pairs"])}</h2><div class="card scroll"><table>{pairs or "<tr><td>–</td></tr>"}</table></div>
 <h2>{e(t["energy"])}</h2><div class="card scroll"><table><tr><th></th><th>{e(t["charged"])}</th>
 <th>{e(t["charge_price"])}</th><th>{e(t["discharged"])}</th><th>{e(t["discharge_price"])}</th>
@@ -799,11 +866,16 @@ def write_markdown(result: dict) -> str:
         "",
         "## Definitions",
         "- `actual`: what the battery (its own AI) did, from the meters.",
-        "- `powerpilot`: PowerPilot's hour-start decision per hour replayed on a simulated "
-        "battery from the same start level (charge: planned kWh or full power; solar: solar "
-        "surplus only; discharge: covers the house; sell: full power; idle: nothing; no "
-        "decision: copies the real battery). Decisions were made from the real level, so "
-        "this is an estimate.",
+        "- `powerpilot`: hour by hour. Each hour PowerPilot's hour-start decision is carried "
+        "out from the real battery's level at the start of the hour (the level it was made "
+        "on; charge: planned kWh or full power; solar: solar surplus only; discharge: covers "
+        "the house; sell: full power; idle: nothing) and set against what the real battery "
+        "did in the same hour. `gain` per hour = the real hour's cost − PowerPilot's cost + "
+        "(PowerPilot's stored − the real stored) × the stored value below; saving = actual "
+        "saving + the sum of gains. Hours without a level or decision count as actual.",
+        "- `powerpilot_period`: the same decisions on one simulated battery over the whole "
+        "period. Its level drifts from the real one the decisions were made on, so it "
+        "understates PowerPilot when the real battery was kept fuller (rough only).",
         "- `hindsight`: PowerPilot's planner over the whole period with perfect knowledge "
         f"(strategy `{bat['strategy']}`). Upper bound and per-hour referee.",
         "- Direction: up = charge/solar, down = discharge/sell, rest = idle. Verdict per hour: "
@@ -833,9 +905,14 @@ def write_markdown(result: dict) -> str:
         "|---|---|---|---|",
         f"| no battery | {tot['no_battery_cost']} | 0 | |",
     ]
-    for key in ("actual", "powerpilot", "hindsight"):
+    for key in ("actual", "powerpilot", "powerpilot_period", "hindsight"):
         b = tot[key]
-        lines.append(f"| {key} | {b['cost']} | {b['saving']} | {b['soc_end']} % |")
+        level = "–" if b["soc_end"] is None else f"{b['soc_end']} %"
+        cost = "–" if b["cost"] is None else b["cost"]
+        lines.append(f"| {key} | {cost} | {b['saving']} | {level} |")
+    pp = tot["powerpilot"]
+    lines += ["", f"PowerPilot hour by hour against the AI: {pp['gain']:+} kr over {pp['hours']} "
+              f"hours ({pp['better_hours']} better, {pp['worse_hours']} worse by 0.05 kr or more)."]
     lines += ["", "## Verdicts (hours)", json.dumps(pat["verdicts"]), "",
               "## Disagreements (planned->actual: hours)", json.dumps(pat["disagreements"]), "",
               "## Disagreements by clock hour (pp->ai)",
@@ -851,11 +928,12 @@ def write_markdown(result: dict) -> str:
               "## Forecasts (hours logged from v0.64.0)", json.dumps(pat["forecasts"]), "",
               "## Planned reasons", json.dumps(pat["planned_reasons"]),
               "## Planned reasons in hours the AI was right", json.dumps(pat["reasons_when_ai_right"]),
-              "", "## Days", "| day | same | actual | powerpilot | hindsight | no battery |",
+              "", "## Days (cost kr; pp gain = PowerPilot hour by hour against the AI)",
+              "| day | same | actual | pp gain | hindsight | no battery |",
               "|---|---|---|---|---|---|"]
     for d in result["days"]:
         share = "–" if d["agree_share"] is None else f"{round(d['agree_share'] * 100)} %"
-        lines.append(f"| {d['day']} | {share} | {d['cost_actual']} | {d['cost_powerpilot']} | "
+        lines.append(f"| {d['day']} | {share} | {d['cost_actual']} | {d['pp_gain_kr']} | "
                      f"{d['cost_hindsight']} | {d['cost_no_battery']} |")
     worst = sorted(
         (r for r in result["hours"] if r["verdict"] == "ai_right"),

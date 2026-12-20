@@ -427,8 +427,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   with `switch.powerpilot_battery_covers_ev`.
 - `tools/battery_compare.py` (not in the integration) — reads the day log
   file and writes a report (HTML / JSON / Markdown) comparing the battery
-  as it was, PowerPilot's hour-start decisions replayed and the hindsight
-  plan; `--from`, `--wear-cost`; tests in `tests/test_battery_compare.py`.
+  as it was, PowerPilot's hour-start decisions hour by hour from the real
+  level (`hour_by_hour`, `gain` per hour; the whole-period replay kept as
+  `powerpilot_period`, rough) and the hindsight plan; `--from`, `--wear-cost`; tests in `tests/test_battery_compare.py`.
 
 ### EV charging
 
