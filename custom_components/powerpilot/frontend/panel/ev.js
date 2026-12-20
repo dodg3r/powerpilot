@@ -1,0 +1,347 @@
+/*
+ * PowerPilot panel part (v0.102.2): an EV charger's and a car's cards:
+ * the charge plan and its chart, the charger's settings and weekly planner,
+ * the priority when the fuse runs short and the main fuse row.
+ *
+ * Methods of PowerPilotPanel, mixed into it by powerpilot-panel.js. Loaded
+ * with the panel's own ?v=&h= query, so a new version is always loaded.
+ */
+const Q = new URL(import.meta.url).search;
+const {
+  PRICE, GUEST_CAR, FUSE,
+} = await import(`./core.js${Q}`);
+
+export class EvPart {
+  _weeklyPlanner(t, d) {
+    const e = t.ev;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    return this._weekPlanner(t, {
+      title: e.week, sub: e.weekSub, note: e.weekNote, toggleLabel: e.carReady,
+      toggle: (day) => id("switch", `${day}_ready`),
+      rows: [
+        { label: e.weekEv, kind: "ev", cell: (day) => this._wpNumber(id("number", `${day}_target`)) },
+        { toggle: true, label: e.carReady },
+        { label: e.readyBy, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_ready_time`)) },
+      ],
+    });
+  }
+
+  // v0.98.0: Force charging with its current and target in one group; the
+  // settings in Basics, Charge plan and Solar charging (only with the Solar
+  // surplus profile, the only one that uses them).
+  _evSettingsCard(t, d) {
+    const e = t.ev;
+    const g = t.groups;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const mode = this._hass.states[id("select", "mode")];
+    const m = mode ? mode.state : "read";
+    const prof = this._hass.states[id("select", "profile")];
+    const solar = prof && prof.state === "solar_surplus";
+    const step = (key, name, note, digits = 0) => (this._hass.states[id("number", key)] ? `
+        <div class="setting">
+          <span class="setting-name">${name}</span>
+          ${this._stepper(t, id("number", key), digits)}
+        </div>
+        ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "");
+    return `
+      <div class="card">
+        <h2>${e.controls}</h2>
+        <div class="setting">
+          <span class="setting-name">${e.stop}</span>
+          ${this._switchButton(id("switch", "stop"), e.stop, "red")}
+        </div>
+        ${this._group(e.boost, `
+        <div class="setting">
+          <span class="setting-name">${e.boost}</span>
+          ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
+        </div>
+        ${step("boost_amps", g.current)}
+        ${step("boost_target", g.target)}`)}
+        <p class="muted small xp">${e.controlsNote}</p>
+      </div>
+      ${this._weeklyPlanner(t, d)}
+      <div class="card">
+        <h2>${t.hp.settingsTitle}</h2>
+        ${this._group(g.mode, `
+        <div class="setting-block">
+          <span class="setting-name">${t.hp.mode}</span>
+          ${this._segmented(id("select", "mode"), t.modes)}
+          <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
+        </div>`)}
+        ${this._group(g.chargePlan, `
+        ${this._hass.states[id("select", "car")] ? `
+        <div class="setting">
+          <span class="setting-name">${e.car}</span>
+          ${this._carSelect(t, id("select", "car"))}
+        </div>
+        <p class="muted small xp">${e.carNote}</p>` : ""}
+        <div class="setting-block">
+          <span class="setting-name">${e.profile}</span>
+          ${this._segmented(id("select", "profile"), e.profiles)}
+        </div>
+        ${step("night_amps", e.nightAmps)}
+        <div class="setting">
+          <span class="setting-name">${e.keepWeekly}</span>
+          ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
+        </div>
+        <p class="muted small xp">${e.keepWeeklyNote}</p>
+        ${step("solar_skip_kwh", e.solarSkip, e.solarSkipNote)}
+        ${step("battery_first", e.batteryFirst, e.batteryFirstNote)}`)}
+        ${solar ? this._group(g.solar, `
+        ${step("solar_start_offset", e.solarStart, e.solarStartNote, 1)}
+        ${step("solar_max_amps", e.solarMax, e.solarMaxNote)}
+        ${step("solar_drop_delay", e.solarDrop, e.solarDropNote)}
+        ${step("spike_delay", e.spikeDelay, e.spikeDelayNote)}
+        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}`) : ""}
+        <p class="muted small xp">${e.settingsNote}</p>
+      </div>`;
+  }
+
+  // The car on a charger (v0.17.0): the guest shown in the page's language.
+  _carSelect(t, entityId) {
+    const st = this._hass.states[entityId];
+    if (!st) return "";
+    const label = (o) => (o === GUEST_CAR ? t.ev.guest : o);
+    return `<select class="time" data-time-entity="${entityId}" aria-label="${this._esc(t.ev.car)}">
+      ${(st.attributes.options || []).map((o) => `<option value="${this._esc(o)}" ${o === st.state ? "selected" : ""}>${this._esc(label(o))}</option>`).join("")}
+    </select>`;
+  }
+
+  _carName(t, name) {
+    return name === GUEST_CAR ? t.ev.guest : name;
+  }
+
+  // ``chartOnly`` (v0.80.0, the charge plan card's "Chart only"): the
+  // title and the chart with its readout and legend, no lines or tiles.
+  _evPlanCard(t, d, chartOnly = false) {
+    const e = t.ev;
+    const st = this._hass.states[this._chargePlanId(d)];
+    if (!st) return "";
+    const a = st.attributes;
+    if (a.mode === "read") {
+      const excluded = a.fuse_mode && a.fuse_mode !== "none" ? `<p class="muted small">${e.priority.excluded}</p>` : "";
+      return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p>${excluded}</div>`;
+    }
+    const chart = this._evChart(t, a);
+    if (chartOnly) {
+      return `<div class="card"><h2>${e.title}</h2>
+        ${chart || `<p class="muted">${this._noPricesText(t, this._hass.states[PRICE])}</p>`}</div>`;
+    }
+    const control = a.mode === "control";
+    const now = e.states[st.state] || e.states.idle;
+    const reason = e.reasons[a.reason] || "";
+    const amps = (v) => `${this._num(Number(v) || 0, 0)} A`;
+    // Short (v0.78.0): "Charger off" / "Charger 10 A".
+    const action = Number(a.current_a) > 0
+      ? (control ? e.sets : e.wouldSet).replace("{a}", amps(a.current_a))
+      : (control ? e.sets : e.wouldSet).replace("{a}", e.off);
+    // v0.99.0: on the charger's tab, not what its header shows (the car,
+    // its level and target, the charger's state, charged today); the
+    // dashboard card has no header and keeps them.
+    const card = !!this._config;
+    const stats = [
+      ...(card && a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
+      ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
+        [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–"]] : []),
+      [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
+      [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
+      [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
+      ...(card ? [[e.charger, a.connected === false ? e.noCar
+        : a.charger_state ? this._deviceStateText(t, "ev_charger", a.charger_state)
+        : this._esc(a.charger_status || (e.control[a.control] || "–"))]] : []),
+      [e.wants, amps(a.want_a)],
+    ];
+    const tripped = ["hard_trip", "stopped", "hold", "invalid_data_stop"].includes(a.fuse_state);
+    if (a.fuse_mode === "display") {
+      if (a.fuse_would_a !== null && a.fuse_would_a !== undefined) {
+        stats.push([e.fuseWould, tripped ? e.trip : amps(a.fuse_would_a)]);
+      }
+    } else if (a.fuse_mode === "adjust") {
+      // v0.75.1: what the main fuse leaves this charger (its ceiling,
+      // fuse_would_a), not the current it is set to: a charger that waits
+      // for cheaper hours is set to 0 A while the fuse has room.
+      const ceiling = a.fuse_would_a;
+      const known = ceiling !== null && ceiling !== undefined;
+      stats.push([e.fuseAllows, tripped && !(Number(ceiling) > 0) ? e.trip : known ? amps(ceiling) : "–"]);
+    }
+    const priority = this._priorityText(t, a);
+    if (priority) stats.push([e.priority.title, priority]);
+    const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
+    if (card && charged && this._hasPrice(charged.state)) {
+      stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
+    }
+    if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
+    return `
+      <div class="card">
+        <h2>${e.title}</h2>
+        <div class="plan-now">
+          <b>${now}</b>
+          ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
+        </div>
+        ${a.reason === "no_car" && (a.planned_hours || []).length
+          ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(a.planned_hours[0]))}</p>` : ""}
+        <p class="muted small">${action}</p>
+        ${this._solarLine(e, a)}
+        ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
+        ${a.fuse_gave_way ? `<p class="muted small">${e.priority.gaveWay}</p>` : ""}
+        ${chart}
+        ${this._stats(stats)}
+      </div>`;
+  }
+
+  // The charge plan as a price chart (v0.31.0), like the Overview's.
+  // Planned charging filled purple (yellow on solar), the cheapest hours
+  // only outlined, the sunny-day reserve striped. Since v0.33.0 it covers
+  // the same 24 hours as the heat pump schedule, unpublished hours hatched.
+  _evChart(t, a) {
+    const e = t.ev;
+    const hours = Array.isArray(a.hours) ? a.hours : [];
+    const byHour = a.planned_kwh_by_hour && typeof a.planned_kwh_by_hour === "object" ? a.planned_kwh_by_hour : {};
+    const kwhAt = (start) => {
+      const ms = new Date(start).getTime();
+      const key = Object.keys(byHour).find((k) => new Date(k).getTime() === ms);
+      return key ? Number(byHour[key]) || 0 : 0;
+    };
+    const cols = hours.map((h) => {
+      const kind = h.charge ? (Number(h.surplus_kwh) > 0 ? "solar" : "charge") : h.cheapest ? "cheap" : "";
+      return {
+        start: h.start, price: h.price, ev: h.charge ? kwhAt(h.start) : 0, kind, reserve: !!h.reserve,
+        // v0.98.0: a cheapest hour gets no words in the readout; the
+        // legend under the chart says what the colour is.
+        planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : "",
+      };
+    });
+    const has = (k) => cols.some((c) => c.kind === k);
+    const legend = [
+      // Planned charging and the cheapest hours always (v0.98.0).
+      `<span><i class="dot a-charge"></i>${e.legendCharge}</span>`,
+      has("solar") ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : "",
+      `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>`,
+      a.deadline ? `<span><i class="dot ready"></i>${e.chartEnds.replace("{at}", this._untilLabel(a.deadline))}</span>` : "",
+      this._unknownLegend(t, cols),
+    ].join("");
+    // Every known hour is shown (v0.32.0, was cut at the ready time); the
+    // ready time is a green line where it falls.
+    const ready = a.deadline ? { at: a.deadline, label: e.readyMark.replace("{at}", this._untilLabel(a.deadline)) } : null;
+    return this._planChart(t, cols, legend, ready);
+  }
+
+  // The charger's place when the fuse runs short (v0.28.0): "1 of 2 · high".
+  _priorityText(t, a) {
+    const p = t.ev.priority;
+    if (!a.fuse_mode || a.fuse_mode === "none" || !a.priority_rank) return "";
+    const fuse = this._hass.states[FUSE];
+    const order = fuse && Array.isArray(fuse.attributes.priority_order) ? fuse.attributes.priority_order : [];
+    const total = order.filter((r) => r.rank).length || a.priority_rank;
+    return `${p.rank.replace("{n}", a.priority_rank).replace("{total}", total)} · ${this._priorityWhy(t, a.priority_why, a.priority_hours_left)}`;
+  }
+
+  _priorityWhy(t, why, hoursLeft) {
+    const p = t.ev.priority;
+    if (why === "deadline") {
+      const h = Number(hoursLeft) || 0;
+      return p.why.deadline.replace("{h}", h < 1 ? `${this._num(h * 60, 0)} min` : `${this._num(h, h < 10 ? 1 : 0)} h`);
+    }
+    return p.why[why] || "";
+  }
+
+  // A car's priority at the main fuse (v0.28.0), on the car's tab.
+  _carSettingsCard(t, d) {
+    const p = t.ev.priority;
+    const id = this._hpId(d, "select", "priority");
+    if (!this._hass.states[id]) return "";
+    return `
+      <div class="card">
+        <h2>${t.hp.settingsTitle}</h2>
+        ${this._group(p.title, `
+        <div class="setting">
+          <span class="setting-name">${p.label}</span>
+          ${this._segmented(id, p.options)}
+        </div>
+        <p class="muted small xp">${p.note}</p>`)}
+      </div>`;
+  }
+
+  // Solar surplus (v0.18.0, like EV Smart Charger): what there is, what a
+  // start needs and what solar charging is about to do.
+  _solarLine(e, a) {
+    if (a.profile !== "solar_surplus" || a.spare_w === null || a.spare_w === undefined) return "";
+    if (["stopped", "no_car", "boost", "planned"].includes(a.reason)) return "";
+    const kw = (w) => `${this._num(Math.max(0, Number(w) || 0) / 1000, 1)} kW`;
+    const parts = [];
+    if (!(Number(a.solar_a) > 0)) {
+      parts.push(e.solarLine.replace("{w}", kw(a.spare_w)).replace("{need}", kw(a.start_threshold_w)));
+    }
+    if (a.solar_pending && e.pending[a.solar_pending]) {
+      parts.push(e.pending[a.solar_pending].replace("{s}", `${this._num(Number(a.solar_pending_s) || 0, 0)} s`));
+    }
+    if (a.hands_off) parts.push(e.handsOff);
+    if (a.battery_first_active) {
+      parts.push(e.batteryHolds.replace("{soc}", `${this._num(Number(a.battery_first) || 0, 0)} %`));
+    }
+    return parts.length ? `<p class="muted small">${parts.join(" · ")}</p>` : "";
+  }
+
+  // The main fuse under the house picture (v0.93.0, its own Overview card
+  // since v0.16.0): the current per phase against the fuse and the room
+  // left for the chargers. Read only. Not in the Simple view, unless a
+  // house card asks for it (`always`, v0.96.0: the card's show_fuse).
+  _fuseRow(t, always = false) {
+    const st = this._hass.states[FUSE];
+    if (!st || (this._simple() && !always)) return "";
+    const f = t.fuse;
+    const a = st.attributes;
+    const fuse = Number(a.fuse_a) || 0;
+    if (!fuse) return "";
+    const phases = Array.isArray(a.phases) ? a.phases : [];
+    const rows = phases.map((p) => {
+      const grid = Number(p.grid_a);
+      const known = p.grid_a !== null && p.grid_a !== undefined && Number.isFinite(grid);
+      const pct = known ? Math.max(0, Math.min(100, (grid / fuse) * 100)) : 0;
+      const ev = known ? Math.max(0, Math.min(pct, (Number(p.charger_a) / fuse) * 100)) : 0;
+      const hot = known && grid > fuse;
+      return `
+        <div class="phase">
+          <span>L${this._esc(p.phase)}</span>
+          <div class="phase-bar${hot ? " hot" : ""}">
+            <i style="width:${(pct - ev).toFixed(1)}%"></i><i class="ev" style="width:${ev.toFixed(1)}%"></i>
+          </div>
+          <b>${known ? `${this._num(grid, 1)} A` : "–"}</b>
+        </div>`;
+    }).join("");
+    // v0.99.0: no line for what the chargers can get (the user's wish).
+    return `
+      <div class="fuse-row" data-part="fuse-row">
+        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span></div>
+        ${a.valid ? rows : `<p class="muted small">${f.noData}</p>`}
+        <div class="np-legend">
+          <span><i class="dot fuse-house"></i>${f.house}</span>
+          <span><i class="dot a-charge"></i>${f.chargers}</span>
+        </div>
+        ${a.overloaded ? `<p class="small fuse-over">${f.status}: ${f.overloaded}</p>` : ""}
+        ${a.hard_trip ? `<p class="muted small">${f.hardTrip}</p>` : ""}
+        ${a.battery_self_balancing ? `<p class="muted small xp">${f.battery}</p>` : ""}
+        ${this._fuseOrder(t, a)}
+      </div>`;
+  }
+
+  // v0.28.0: the chargers in the order they keep their current; the last
+  // one is lowered first. Shown from two chargers (or one excluded).
+  _fuseOrder(t, a) {
+    const f = t.fuse;
+    const order = Array.isArray(a.priority_order) ? a.priority_order : [];
+    if (order.length < 2) return "";
+    const names = Object.fromEntries(this._devices().map((d) => [d.slug, d.name]));
+    const rows = order.map((r) => {
+      const plan = this._hass.states[`sensor.powerpilot_${r.slug}_charge_plan`];
+      const pa = plan ? plan.attributes : {};
+      const car = pa.car ? ` · ${this._esc(this._carName(t, pa.car))}` : "";
+      const why = r.rank ? this._priorityWhy(t, r.why, pa.priority_hours_left) : f.excluded;
+      return `<div><span>${r.rank ? `${r.rank}.` : "–"} ${this._esc(names[r.slug] || r.slug)}${car}</span><b>${why}</b></div>`;
+    }).join("");
+    return `
+        <h3 class="sub">${f.order}</h3>
+        <div class="stats">${rows}</div>
+        <p class="muted small xp">${f.orderNote}</p>`;
+  }
+}

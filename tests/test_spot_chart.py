@@ -13,7 +13,7 @@ from custom_components.powerpilot.price import (
     with_spot_prices,
 )
 
-from .panel_source import panel_text
+from .panel_source import between, panel_text
 from .test_sensor import _setup
 
 PANEL = panel_text()
@@ -86,13 +86,13 @@ def test_page_shows_spot_in_every_price_chart():
     assert "const series = this._quarterSeries(q);" in PANEL
     assert "price: spot ? h.spot_price : h.price" in PANEL
     # No sell price in the readout when the charts show spot.
-    asspot = PANEL[PANEL.index("  _asSpot(cols, price) {"):PANEL.index("  _lowMax(values) {")]
+    asspot = between(PANEL, "  _asSpot(cols, price) {", "  _lowMax(values) {")
     assert "sell: undefined" in asspot
     # The spot charts' own ceiling and green line.
     assert "this._hass.states[spot ? SPOT_CEILING : CEILING]" in PANEL
     assert "this._spotMode() ? SPOT_GREEN_LINE : GREEN_LINE" in PANEL
     # Settings → Price chart: the choice, EN and SV.
-    card = PANEL[PANEL.index("  _ceilingCard(t) {"):PANEL.index("  _debugCard(t) {")]
+    card = between(PANEL, "  _ceilingCard(t) {", "  _debugCard(t) {")
     assert "data-select-entity=\"${PRICE_BASIS}\"" in card
     assert 'basis: { buy: "Buy price", spot: "Spot price" }' in PANEL
     assert 'basis: { buy: "Köppris", spot: "Spotpris" }' in PANEL
@@ -110,7 +110,7 @@ def test_buy_spot_toggle_on_the_chart():
     """v0.94.1: Buy / Spot by the price chart; a card's tap is its own."""
     assert "const basisToggle = this._basisToggle(t);" in PANEL
     assert "${this._resolutionToggle(t, price)}${basisToggle}" in PANEL
-    toggle = PANEL[PANEL.index("  _basisToggle(t) {"):PANEL.index("  _priceTitle(t) {")]
+    toggle = between(PANEL, "  _basisToggle(t) {", "  _priceTitle(t) {")
     assert "this._simple()" in toggle and "PRICE_BASIS" in toggle
     assert 'basisShort: { buy: "Köp", spot: "Spot" }' in PANEL
     assert "this._basis || super._priceBasis()" in CARDS
@@ -120,7 +120,7 @@ def test_buy_spot_toggle_on_the_chart():
 def test_price_card_two_days_with_the_cheapest_hours():
     """v0.94.2: today and tomorrow in one chart, the n cheapest of all the
     hours shown (past ones too) marked."""
-    two = PANEL[PANEL.index("  _twoDayCard(t, price, n = 5) {"):PANEL.index("  _priceTitle(t) {")]
+    two = between(PANEL, "  _twoDayCard(t, price, n = 5) {", "  _priceTitle(t) {")
     assert "cols = this._asSpot(cols, price);" in two
     assert ".slice(0, n)" in two and 'kind: "low"' in two
     assert "this._planChart(t, cols, legend, null, { nowIdx })" in two
@@ -139,7 +139,7 @@ def test_price_card_two_days_with_the_cheapest_hours():
 def test_spot_heading_shows_the_price_now_on_tomorrow():
     """v0.94.3: the heading's spot price comes from the sensor, not from
     the day shown (Tomorrow showed "–")."""
-    card = PANEL[PANEL.index("  _priceCard(t, price, plan) {"):PANEL.index("  /* ---------- history per day")]
+    card = between(PANEL, "  _priceCard(t, price, plan) {", "  /* ---------- history per day")
     assert "const spot = this._spotNow(price, quarters);" in card
     assert "  _spotNow(price, quarter = false) {" in PANEL
 
@@ -147,5 +147,5 @@ def test_spot_heading_shows_the_price_now_on_tomorrow():
 def test_two_day_card_starts_at_the_hour_now():
     """v0.94.4: the two-day chart starts at the hour now; the cheapest are
     still picked from every hour read since today 00."""
-    two = PANEL[PANEL.index("  _twoDayCard(t, price, n = 5) {"):PANEL.index("  _priceTitle(t) {")]
+    two = between(PANEL, "  _twoDayCard(t, price, n = 5) {", "  _priceTitle(t) {")
     assert two.index(".slice(0, n)") < two.index("cols = cols.slice(first)")

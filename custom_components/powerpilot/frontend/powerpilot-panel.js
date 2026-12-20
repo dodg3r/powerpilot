@@ -40,26 +40,35 @@
  */
 // The panel is split in modules (v0.92.0): constants and helpers
 // (panel/core.js), texts (panel/text.js), styles (panel/style.js) and the
-// methods by area (panel/house.js, prices.js, settings.js, devices.js,
-// month.js, device-tab.js, outcome.js), each loaded with this module's own query.
+// methods by area (panel/*.js, listed in PARTS), each loaded with this
+// module's own query.
 const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, HP_SETTINGS, EV_SETTINGS,
   CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS,
-  SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY,
-  EXPLAIN_KEY, COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS,
-  DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, DEVICE_ICONS, HOUSE_STYLE, RESOLUTION,
-  CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, VIEW_LOCK,
-  SOLAR_LEARNING, MONTH, VIEW_DATA_KEY,
-  VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE,
+  SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, EXPLAIN_KEY,
+  COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
+  LIVE_SWITCHES, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
+  RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
+  SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING, MONTH, VIEW_DATA_KEY, VIEW_KEY,
+  VIEW_EVENT, VIEWS, VIEW_STATE,
 } = await import(`./panel/core.js${Q}`);
 const { TEXT } = await import(`./panel/text.js${Q}`);
 const { STYLE } = await import(`./panel/style.js${Q}`);
 const PARTS = await Promise.all([
   import(`./panel/house.js${Q}`),
+  import(`./panel/chart.js${Q}`),
   import(`./panel/prices.js${Q}`),
+  import(`./panel/day.js${Q}`),
+  import(`./panel/energy.js${Q}`),
   import(`./panel/settings.js${Q}`),
+  import(`./panel/controls.js${Q}`),
   import(`./panel/devices.js${Q}`),
+  import(`./panel/heat-pump.js${Q}`),
+  import(`./panel/ev.js${Q}`),
+  import(`./panel/battery.js${Q}`),
+  import(`./panel/solar.js${Q}`),
+  import(`./panel/simple.js${Q}`),
   import(`./panel/month.js${Q}`),
   import(`./panel/device-tab.js${Q}`),
   import(`./panel/outcome.js${Q}`),
@@ -371,49 +380,6 @@ class PowerPilotPanel extends HTMLElement {
     this._panel = value;
   }
 
-  // Eco now or later (v0.35.0): what it is and why.
-  _ecoLine(t, a, running) {
-    const h = t.hp;
-    // v0.41.1: the entity is in Eco although this is no Eco hour.
-    if (a.eco_outside_hours && a.mode !== "read" && a.eco_expensive && a.control_type !== "onoff") {
-      // v0.42.0: Control takes Eco away whoever set it.
-      const why = a.mode !== "control" ? h.ecoOutsideWould
-        : !a.eco_entity ? h.ecoNoEntity
-        : h.ecoReleasing;
-      return `<div class="plan-now"><b class="warn-text">${this._eco(h.ecoOutside)}</b><span class="plan-label">· ${this._eco(why)}</span></div>`;
-    }
-    if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode" || a.control_type === "onoff") return "";
-    const why = h.ecoReasons[a.eco_reason] || "";
-    const hours = this._ecoRanges(a.eco_hours);
-    if (a.eco_now) {
-      const control = { owned: h.ecoSet, pending: h.ecoPending, failed: h.ecoFailed, by_hand: h.ecoByHand };
-      // Control says what it does, Shadow what it would do (v0.39.0).
-      const who = a.mode !== "control" ? h.ecoWould
-        : !a.eco_entity ? h.ecoNoEntity
-        : control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : h.ecoSets);
-      // Eco is a saving mode, not off: running is expected (v0.38.0).
-      const runs = running ? `<p class="muted small">${this._eco(h.ecoRunning)}</p>` : "";
-      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${this._eco(why)}${who ? ` · ${this._eco(who)}` : ""}</span></div>${runs}`;
-    }
-    return `<p class="muted small">${hours ? `${this._eco(h.ecoHours.replace("{hours}", hours))} · ` : ""}${this._eco(why)}</p>`;
-  }
-
-  // "17–19, 21–22" from a list of hour starts.
-  _ecoRanges(list) {
-    if (!Array.isArray(list) || !list.length) return "";
-    const ms = list.map((x) => new Date(x).getTime()).sort((x, y) => x - y);
-    const ranges = [];
-    let from = ms[0];
-    let to = ms[0];
-    for (const v of ms.slice(1)) {
-      if (v === to + 3600e3) { to = v; continue; }
-      ranges.push([from, to]);
-      from = v; to = v;
-    }
-    ranges.push([from, to]);
-    return ranges.map(([x, y]) => `${this._hourLabel(new Date(x).toISOString())}–${this._hourLabel(new Date(y + 3600e3).toISOString())}`).join(", ");
-  }
-
   /* ---------- devices ---------- */
 
   _devices(hass) {
@@ -437,74 +403,6 @@ class PowerPilotPanel extends HTMLElement {
     const color = this._deviceColor(d);
     return color ? `<i class="cdot" style="background:${color}" aria-hidden="true"></i>`
       : `<i class="cdot none" aria-hidden="true"></i>`;
-  }
-
-  // One row per device under the price chart's bars (v0.50.0): a heat
-  // pump's Eco hours and an EV charger's planned charging, in the device's
-  // colour and in the device list's order. Devices in Read have none.
-  _deviceLanes() {
-    const lanes = [];
-    for (const d of this._devices()) {
-      if (d.type === "heat_pump") {
-        const st = this._hass.states[this._scheduleId(d)];
-        const a = st ? st.attributes : null;
-        if (!a || a.mode === "read" || !Array.isArray(a.eco_hours)) continue;
-        const hours = new Map(a.eco_hours.map((x) => [new Date(x).getTime(), 1]));
-        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "eco", hours });
-      } else if (d.type === "ev_charger") {
-        const st = this._hass.states[this._chargePlanId(d)];
-        const by = st && st.attributes.mode !== "read" ? st.attributes.planned_kwh_by_hour : null;
-        if (!by || typeof by !== "object") continue;
-        const hours = new Map();
-        for (const [start, kwh] of Object.entries(by)) {
-          if (Number(kwh) > 0) hours.set(new Date(start).getTime(), Number(kwh));
-        }
-        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "ev", hours });
-      }
-    }
-    return lanes;
-  }
-
-  // The lanes with a mark among the chart's columns, each column given its
-  // devices for the readout (``c.devs``). EV charging the battery plan
-  // counts that no charger's lane shows (an hour the charger's own plan no
-  // longer lists, e.g. a past one) gets a lane of its own in the old blue.
-  _chartLanes(t, cols) {
-    const at = (c) => new Date(c.start).getTime();
-    const lanes = this._deviceLanes().filter((l) => cols.some((c) => l.hours.get(at(c)) > 0));
-    const evLanes = lanes.filter((l) => l.kind === "ev");
-    const loose = cols.some((c) => Number(c.ev) > 0 && !evLanes.some((l) => l.hours.get(at(c)) > 0));
-    if (loose) {
-      const hours = new Map(cols.filter((c) => Number(c.ev) > 0 && !evLanes.some((l) => l.hours.get(at(c)) > 0))
-        .map((c) => [at(c), Number(c.ev)]));
-      lanes.push({ slug: "", name: t.evCharging, color: "#58a6ff", kind: "ev", hours, plain: true });
-    }
-    // v0.90.1: a heat pump's Eco line stays in every column's readout, a
-    // grey dot where the hour has no Eco, so the readout does not jump
-    // while a finger drags along the chart.
-    cols.forEach((c) => {
-      c.devs = lanes.filter((l) => l.kind === "eco" || l.hours.get(at(c)) > 0)
-        .map((l) => ({ name: l.name, color: l.color, kind: l.kind, kwh: l.hours.get(at(c)), plain: l.plain,
-          off: !(l.hours.get(at(c)) > 0) }));
-    });
-    return lanes;
-  }
-
-  // A column's lane marks: one row per lane, empty where it has none.
-  _laneMarks(lanes, c) {
-    if (!lanes.length) return "";
-    const ms = new Date(c.start).getTime();
-    return `<span class="np-lanes">${lanes.map((l) => (l.hours.get(ms) > 0
-      ? `<i style="background:${l.color}"></i>` : "<i class=\"none\"></i>")).join("")}</span>`;
-  }
-
-  _laneLegend(t, lanes) {
-    return lanes.map((l) => {
-      const text = l.plain ? this._esc(l.name)
-        : l.kind === "eco" ? this._eco(t.laneEco.replace("{name}", this._esc(l.name)))
-          : t.laneEv.replace("{name}", this._esc(l.name));
-      return `<span><i class="dot lane" style="background:${l.color}"></i>${text}</span>`;
-    }).join("");
   }
 
   _statusId(d) {
@@ -597,82 +495,6 @@ class PowerPilotPanel extends HTMLElement {
     return !this._admin();
   }
 
-  async _setView(view) {
-    if (!VIEWS.includes(view) || !this._hass || this._viewLocked()) return;
-    const user = this._hass.user ? this._hass.user.id || "" : "";
-    VIEW_STATE.user = user;
-    VIEW_STATE.value = view;
-    this._keepView(user, view);
-    window.dispatchEvent(new CustomEvent(VIEW_EVENT));
-    try {
-      await this._hass.callWS({ type: "frontend/set_user_data", key: VIEW_DATA_KEY, value: view });
-    } catch (err) {
-      // Kept in this browser only.
-    }
-  }
-
-  _viewCard(t) {
-    const v = t.view;
-    const simple = this._simple();
-    const lock = this._admin() && this._hass.states[VIEW_LOCK];
-    return `
-      <div class="card" data-xp-key="view">
-        <h2>${v.title}</h2>
-        <div class="segmented">
-          <button data-view="simple" class="${simple ? "on" : ""}">${v.simple}</button>
-          <button data-view="advanced" class="${simple ? "" : "on"}">${v.advanced}</button>
-        </div>
-        <p class="muted small${simple ? "" : " xp"}">${v.note}</p>
-        ${lock ? `
-        <div class="setting view-lock">
-          <span class="setting-name">${v.lock}</span>
-          ${this._switchButton(VIEW_LOCK, v.lock)}
-        </div>
-        <p class="muted small${simple ? "" : " xp"}">${v.lockNote}</p>` : ""}
-      </div>`;
-  }
-
-  // One plain line per device for the Simple view: what it does now and
-  // when, in everyday words.
-  _plainLine(t, d) {
-    const p = t.plain;
-    const state = this._deviceStateText(t, d.type, d.status, d.eco);
-    const time = (ms) => this._clock(new Date(ms));
-    if (d.type === "heat_pump") {
-      const st = this._hass.states[this._scheduleId(d)];
-      const a = st ? st.attributes : null;
-      if (!a || a.mode === "read" || !Array.isArray(a.hours)) return state;
-      const eco = new Set((Array.isArray(a.eco_hours) ? a.eco_hours : []).map((x) => new Date(x).getTime()));
-      if (a.eco_now && eco.size) {
-        let end = this._hourStart();
-        while (eco.has(end)) end += 3600e3;
-        return p.hpEcoNow.replace("{time}", time(end));
-      }
-      if (a.schedule_used && a.plan_state === "off") {
-        const next = a.hours.find((x) => Number(x.run) > 0);
-        return next ? p.hpOff.replace("{time}", time(new Date(next.start).getTime())) : p.hpOffNow;
-      }
-      const ranges = this._ecoRanges(a.eco_hours);
-      return ranges ? p.hpEcoLater.replace("{hours}", ranges) : p.hpNormal;
-    }
-    if (d.type === "ev_charger") return this._chargerLine(t, d);
-    if (d.type === "battery") {
-      const st = this._hass.states[this._statusId(d)];
-      const level = st ? st.attributes.level : null;
-      return this._hasPrice(level) ? `${this._num(Number(level), 0)} % · ${state}` : state;
-    }
-    if (d.type === "solar") {
-      const st = this._hass.states[this._statusId(d)];
-      const kwh = this._solarForecast(st ? st.attributes.forecast_today_kwh : null, "today");
-      return kwh !== null ? `${state} · ${p.solarToday.replace("{kwh}", this._num(kwh, 1))}` : state;
-    }
-    if (d.type === "car") {
-      const run = this._plannedRun(t, d);
-      return run ? run.text : state;
-    }
-    return state;
-  }
-
   // A solar forecast as the page shows it (v0.94.5): the learnt one,
   // never the raw (user). The learning's correction for the day's total
   // (`solar_learning` on the house sensor) scaled onto `raw`, a device's
@@ -687,63 +509,6 @@ class PowerPilotPanel extends HTMLElement {
     return Number(raw) * (c / r);
   }
 
-  // An EV charger's line in the automation and device cards (v0.74.0):
-  // what happens, nothing more. "EX90 · not connected", "EX90 · waiting",
-  // "Charging 01–04", "Charging now · 7.2 kW · 3.1 kWh". Plain text (the
-  // caller escapes it).
-  _chargerLine(t, d) {
-    const p = t.plain;
-    const own = this._hass.states[this._chargePlanId(d)];
-    const pa = own ? own.attributes : {};
-    const plans = pa.mode !== undefined && pa.mode !== "read";
-    const status = d.status;
-    if (status === "charging") {
-      const today = this._hass.states[this._hpId(d, "sensor", "charged_today")];
-      const kwh = today && this._hasPrice(today.state) ? Number(today.state) : null;
-      return [p.evCharging, this._power(d.power_w), kwh === null ? "" : `${this._num(kwh, 1)} kWh`]
-        .filter(Boolean).join(" · ");
-    }
-    const next = plans ? this._nextCharge(t, pa.planned_hours) : null;
-    if (next && !["no_car", "complete", "offline"].includes(status)) return p.evAt.replace("{when}", next.when);
-    const word = status === "no_car" ? p.evNoCar
-      : status === "connected" && plans ? p.evWaiting
-        : this._deviceStateText(t, d.type, status).replace(/^./, (c) => c.toLowerCase());
-    const car = pa.car ? this._carName(t, pa.car) : "";
-    return car ? `${car} · ${word}` : word.replace(/^./, (c) => c.toUpperCase());
-  }
-
-  // The Simple view's device card: a plain line per device and, unless the
-  // view is locked, each device's automation on / off (as on the
-  // Overview's automation card).
-  _simpleDevicesCard(t, devices) {
-    if (!devices.length) return "";
-    const toggles = !this._viewLocked();
-    const rows = devices.map((d) => {
-      const entityId = this._autoModeEntity(d);
-      const st = entityId && this._hass.states[entityId];
-      const on = st ? st.state !== "read" : null;
-      // The inverter's own AI (v0.93.5): the battery's on / off follows
-      // the strategy, so no switch.
-      const learns = d.type === "battery" && this._inverter();
-      const toggle = toggles && st && !learns ? `
-          <button class="toggle ${on ? "on" : ""}" data-auto-toggle="${this._esc(d.slug)}" role="switch"
-            aria-checked="${on}" aria-label="${this._esc(t.auto.toggle.replace("{name}", d.name))}"><i></i></button>` : "";
-      return `
-        <div class="auto-row${on === false ? " off" : ""}">
-          <div class="device-row plain">
-            ${this._colorDot(d)}
-            <ha-icon icon="${DEVICE_ICONS[d.type] || DEVICE_ICONS.other}"
-              style="color:${DEVICE_COLORS[d.type] || DEVICE_COLORS.other}"></ha-icon>
-            <span class="device-name">${this._esc(d.name)}
-              <small>${this._eco(this._esc(this._plainLine(t, d)))}</small></span>
-            <b>${this._power(d.power_w)}</b>
-          </div>
-          ${toggle}
-        </div>`;
-    }).join("");
-    return `<div class="card"><h2>${t.devices}</h2>${rows}</div>`;
-  }
-
   // The price now green in the day's cheapest hours, red in its most
   // expensive ones, neutral else; no word, since cheap is a matter of
   // opinion (v0.74.1). v0.84.0: judged against the whole calendar day
@@ -754,7 +519,6 @@ class PowerPilotPanel extends HTMLElement {
     const level = quarter && a.quarter_level ? a.quarter_level : a.level;
     return level === "low" ? "p-cheap" : level === "high" ? "p-dear" : "";
   }
-
 
   // Tabs: overview, one per device (or one "devices" tab), reports
   // (v0.93.0), settings. Simple: the overview and, unless locked, the

@@ -22,7 +22,7 @@ import logging
 
 from homeassistant.util import dt as dt_util
 
-from .battery_plan import _sun, forecast_kwh, solar_by_hour
+from .solar_forecast import forecast_kwh, local_hour as _local_hour, solar_by_hour, sun_times
 from .const import (
     CONF_CHARGER_STATUS,
     CONF_DEVICE_ENERGY,
@@ -55,10 +55,6 @@ _LOGGER = logging.getLogger(__name__)
 BACKFILL_DAYS = 30
 # Eco hours remembered for the estimate (the rebound reaches 6 hours back).
 ECO_SEEN_HOURS = 12
-
-
-def _local_hour(moment: datetime) -> int:
-    return dt_util.as_local(moment).hour
 
 
 class ReportMixin:
@@ -131,7 +127,7 @@ class ReportMixin:
         return hours
 
     def _learn_solar_day(self, day: date, forecast: float | None = None) -> bool:
-        sunrise, sunset = _sun(self.hass, day)
+        sunrise, sunset = sun_times(self.hass, day)
         return self.solar_learning.learn_day(
             day, self._solar_hours(day), sunrise, sunset, _local_hour, forecast
         )

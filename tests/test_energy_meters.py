@@ -10,7 +10,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.util import dt as dt_util
 
-from custom_components.powerpilot.battery_plan import _HourAverage
+from custom_components.powerpilot.battery_hour import HourAverage
 from custom_components.powerpilot.charger import ChargedToday
 from custom_components.powerpilot.const import (
     CONF_BATTERY_CHARGE_ENERGY,
@@ -173,7 +173,7 @@ def test_restart_hour_keeps_its_first_part_in_the_flows():
 
 
 def test_battery_plan_hour_uses_the_meters():
-    hour = _HourAverage(H10)
+    hour = HourAverage(H10)
     snap = HouseSnapshot(
         grid_w=1000.0, solar_w=0.0, battery_w=0.0, battery_soc=50.0, house_w=1000.0,
     )

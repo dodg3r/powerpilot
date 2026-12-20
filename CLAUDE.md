@@ -130,6 +130,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   are worked out once per price read (`price.PriceCache`). Each part of a
   refresh runs in `_guard(area, what)`: a failure never stops the others
   (`problems.py`). The hub is split in mixins:
+  - `ev_control.py` — `EvControlMixin`: EV chargers, cars, the main fuse,
+    Control's charger steps.
+  - `heat_pump_control.py` — `HeatPumpControlMixin`: Eco hours, Eco and
+    on / off Control, `CONTROL_STARTUP_GRACE_SECONDS` (30).
+  - `report_control.py` — `ReportMixin`: solar learning
+    (`solar_forecast_by_hour`, the only solar forecast the hub and the
+    battery plan use; `async_backfill_solar_learning` from the recorder),
+    EV charger sessions (`_update_ev_sessions`, `_end_session`; only
+    chargers with a status sensor, booked only in Control), Eco's estimate
+    per hour, `month_report`, `month_saving`, the 1st-of-month notice.
+  - `history_control.py` — `HistoryMixin`: history over a restart (save at
+    most once a minute, restore), the day log (`_update_day_log`,
+    `_device_readings`, `day_outcome`, `worth_today`, `flows_today`,
+    `battery_cycles`), hours from the long-term statistics
+    (`async_backfill`, `_async_seed_solar_totals`) and `delete_history`.
+  - `notice_control.py` — `NoticeMixin`: `HouseView` / `BatteryView` for
+    `notices.Notifier`, delivery to the phones, the logbook
+    (`LOGBOOK_NAME`) and `RecentNotices`.
 
   A test that fakes the clock patches `time` in `hub`, `device`,
   `ev_control`, `heat_pump_control` and `notice_control`.
@@ -355,6 +373,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   charge plan, records each hour's outcome, learns from the inverter's AI
   (`learns`, `plan_spec`, `_learn`). The house use it learns leaves out
   the power of chargers with a charge plan. It never commands the battery.
+  `_plan` in steps: `_plan_hours`, `plan_battery` + `_locked`, `_plan_rows`
+  (the sensor's hours), `_decide`.
+- `battery_hour.py` — pure: `HourAverage`, one hour's readings (mean
+  powers, meters, level, prices, quarters); `measured` (meters win),
+  `quarter_prices`, `stored_kwh`. `_close_hour` turns it into the outcome.
+- `solar_forecast.py` — the solar forecast per hour (`solar_by_hour`, the
+  forecast sensors summed, `forecast_kwh`; `sun_times`, `local_hour`),
+  used by the battery plan and the hub's solar learning.
 - `inverter_learning.py` — pure: learning from the inverter's own AI.
   `InverterLearning` (the user's profiles: free name + compared strategy,
   at most 8; each profile's lessons, 60 days), `lesson` (the hour-start
@@ -485,11 +511,19 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `?v=&h=` query (top-level `await import`; a part imports another only
   with `${Q}`): `core.js` (constants, pure helpers, house layouts),
   `text.js` (`TEXT`), `style.js` (`STYLE`) and the methods by area as
-  classes whose methods are copied onto `PowerPilotPanel.prototype`
-  (`house.js`, `prices.js`, `settings.js`, `devices.js`, `month.js`,
-  `device-tab.js`, `outcome.js`). A new part goes in `PARTS` and
-  `tests/panel_source.py` (`PANEL_FILES`). Tests read the page with
-  `panel_text()`.
+  classes whose methods are copied onto `PowerPilotPanel.prototype`:
+  `house.js` (the house picture), `chart.js` (the price chart drawer and
+  its device rows, `_planChart`), `prices.js` (the Overview's price card,
+  15 min, two days), `day.js` (picking a day, a past day), `energy.js`
+  (cost tiles, Sankey), `controls.js` (setting rows, steppers, toggles,
+  groups, `_weekPlanner`), `devices.js` (the device list, the automation
+  card), `heat-pump.js`, `ev.js` (charger, car, fuse row), `battery.js`
+  (battery settings, the inverter's AI, learning), `solar.js`,
+  `simple.js` (the view, plain lines), `settings.js` (the Settings tab),
+  `month.js`, `device-tab.js`, `outcome.js`. A method name is unique over
+  all parts. A new part goes in `PARTS` and `tests/panel_source.py`
+  (`PANEL_FILES`). Tests read the page with `panel_text()` and slice a
+  method with `between` (stops at the end of its file).
 - Tabs: Overview (house with the main fuse row `_fuseRow`, EV charger
   cards, energy statistics with cost tiles (`_costTiles`) and Sankey, plan
   against outcome, price chart, devices), one per device (or one Devices
