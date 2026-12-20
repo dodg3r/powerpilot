@@ -704,9 +704,7 @@ export class DevicesPart {
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
         ${a.fuse_gave_way ? `<p class="muted small">${e.priority.gaveWay}</p>` : ""}
         ${chart}
-        <div class="stats">
-          ${stats.map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}
-        </div>
+        ${this._stats(stats)}
       </div>`;
   }
 
@@ -798,7 +796,6 @@ export class DevicesPart {
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols, all);
     const selIdx = this._selected(cols, unit, Math.max(0, nowIdx));
-    const step = cols.length > 24 ? 4 : 3;
     const kindCls = { discharge: "a-discharge", sell: "a-sell", charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", low: "cheap" };
     // The ready time's column and where in that hour it falls (v0.32.0).
     let readyIdx = -1;
@@ -810,7 +807,7 @@ export class DevicesPart {
         readyFrac = pos - readyIdx;
       }
     }
-    const tick = (c) => new Date(c.start).getHours() % step === 0;
+    const tick = this._tick(cols.length > 24 ? 4 : 3);
     const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice, style) => {
       const cls = [
         "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
@@ -1012,15 +1009,14 @@ export class DevicesPart {
         ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}
         ${this._powerLine(t, a)}
         ${chart}
-        ${a.schedule_used === false ? `<div class="stats">
-          <div><span>${this._eco(h.ecoHoursToday)}</span><b>${(a.eco_hours || []).length} h</b></div>
-          <div><span>${this._eco(h.ecoMax)}</span><b>${this._num(Number(a.eco_max_hours) || 0, 0)} h</b></div>
-        </div>` : `<div class="stats">
-          <div><span>${h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until))}</span>
-            <b>${this._num(Number(a.planned_hours) || 0, 1)} h</b></div>
-          ${a.schedule_mode === "auto" ? `<div><span>${h.runHours}</span><b>${this._num(Number(a.run_hours) || 0, 0)} h</b></div>` : ""}
-          ${Number(a.solar_hours) > 0 ? `<div><span>${h.solarHours}</span><b>${this._num(Number(a.solar_hours), 1)} h</b></div>` : ""}
-        </div>`}
+        ${this._stats(a.schedule_used === false ? [
+          [this._eco(h.ecoHoursToday), `${(a.eco_hours || []).length} h`],
+          [this._eco(h.ecoMax), `${this._num(Number(a.eco_max_hours) || 0, 0)} h`],
+        ] : [
+          [h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until)), `${this._num(Number(a.planned_hours) || 0, 1)} h`],
+          a.schedule_mode === "auto" && [h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`],
+          Number(a.solar_hours) > 0 && [h.solarHours, `${this._num(Number(a.solar_hours), 1)} h`],
+        ])}
       </div>`;
   }
 
@@ -1112,7 +1108,7 @@ export class DevicesPart {
       const text = this._esc(this._chargerLine(t, d));
       if (!ahead.length) return { text };
       const set = new Set(ahead.map((x) => Math.floor(new Date(x).getTime() / 3600e3)));
-      const start = new Date(); start.setMinutes(0, 0, 0);
+      const start = new Date(this._hourStart());
       const last = Math.max(...set);
       const cells = [];
       for (let k = Math.floor(start.getTime() / 3600e3); k <= last && cells.length < 48; k++) {

@@ -375,9 +375,7 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   _basisToggle(t) {
     // v0.97.1: not in the Simple view (the card's option decides there).
     if (this._simple()) return "";
-    const spot = this._spotMode();
-    const b = (key, on) => `<button data-card-basis="${key}" class="${on ? "on" : ""}">${t.basisShort[key]}</button>`;
-    return `<div class="segmented res">${b("buy", !spot)}${b("spot", spot)}</div>`;
+    return this._basisButtons(t, (k) => `data-card-basis="${k}"`);
   }
 
   // 60 / 15 min: the card's own (a tap here does not change the page's).
@@ -388,10 +386,7 @@ class PowerPilotPriceCard extends PowerPilotCardBase {
   }
 
   _resolutionToggle(t, price) {
-    const quarter = this._quarterMode(price);
-    const off = !this._hasQuarters(price);
-    const b = (key, on) => `<button data-card-res="${key}" class="${on ? "on" : ""}"${off ? " disabled" : ""}>${t.resolution[key]}</button>`;
-    return `<div class="segmented res${off ? " off" : ""}"${off ? ` title="${t.noQuarters}"` : ""}>${b("hour", !quarter)}${b("quarter", quarter)}</div>`;
+    return this._resolutionButtons(t, price, (k) => `data-card-res="${k}"`);
   }
 
   _cardBody(t) {

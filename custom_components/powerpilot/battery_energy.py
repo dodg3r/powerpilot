@@ -9,15 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-
-def _number(value: Any) -> float | None:
-    try:
-        number = float(value)
-    except (TypeError, ValueError):
-        return None
-    if number != number or number in (float("inf"), float("-inf")):
-        return None
-    return number
+from .values import state_number as _number
 
 
 def stored_kwh(level: Any, capacity_kwh: Any) -> float | None:

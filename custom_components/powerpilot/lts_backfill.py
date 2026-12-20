@@ -28,7 +28,7 @@ from datetime import datetime, timedelta
 from .battery_cost import battery_from_stored, soc_energy
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, split
 from .energy_meters import PARTS, choose
-from .values import iso_time as _when, number as _num
+from .values import iso_time as _when, number as _num, rounded as _round
 
 # Minutes after an hour's end before its statistics are read: Home
 # Assistant compiles the hourly statistics just after the hour.
@@ -55,8 +55,6 @@ _TARGETS = {
 
 
 
-def _round(value: float | None, digits: int = 3) -> float | None:
-    return None if value is None else round(value, digits)
 
 
 def needs_backfill(record: dict | None) -> bool:

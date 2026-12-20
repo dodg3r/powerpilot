@@ -164,7 +164,6 @@ const TEXT = {
       failed: "Could not load the day.",
       bought: "Bought",
       sold: "Sold",
-      net: "Net cost",
       paid: "Average price paid",
       saved: "Battery saved",
       solar: "Solar",
@@ -386,7 +385,6 @@ const TEXT = {
         off: "off",
       },
     },
-    chargerStatus: "Charger status",
     deviceState: {
       heat_pump: { off: "Pump stopped", on: "Pump running", eco: "Pump running · Eco on", eco_off: "Pump stopped · Eco on", unknown: "Unknown" },
       ev_charger: { charging: "Charging", connected: "Car connected", no_car: "No car", complete: "Fully charged", offline: "No contact", idle: "Not charging", unknown: "Unknown" },
@@ -404,8 +402,6 @@ const TEXT = {
     },
     import: "Buying",
     export: "Selling",
-    charging: "Charging",
-    discharging: "Discharging",
     idle: "Idle",
     // Solar under the house picture (v0.81.0).
     // Solar learning on the solar tab (v0.85.0).
@@ -1022,7 +1018,6 @@ const TEXT = {
       failed: "Kunde inte hämta dagen.",
       bought: "Köpt",
       sold: "Sålt",
-      net: "Nettokostnad",
       paid: "Snittpris för köpt el",
       saved: "Batteriet sparade",
       solar: "Sol",
@@ -1244,7 +1239,6 @@ const TEXT = {
         off: "av",
       },
     },
-    chargerStatus: "Laddarens status",
     deviceState: {
       heat_pump: { off: "Pump står still", on: "Pump går", eco: "Pump går · Eco på", eco_off: "Pump står still · Eco på", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", connected: "Bil ansluten", no_car: "Ingen bil", complete: "Fulladdad", offline: "Ingen kontakt", idle: "Laddar inte", unknown: "Okänt" },
@@ -1260,8 +1254,6 @@ const TEXT = {
     },
     import: "Köper",
     export: "Säljer",
-    charging: "Laddar",
-    discharging: "Laddar ur",
     idle: "Vilar",
     solarLearn: {
       title: "Prognos mot utfall",

@@ -27,6 +27,10 @@ def number(value: Any) -> float | None:
     return value if math.isfinite(value) else None
 
 
+def rounded(value: float | None, digits: int = 3) -> float | None:
+    return None if value is None else round(value, digits)
+
+
 def state_number(value: Any) -> float | None:
     if value is None or isinstance(value, bool):
         return None

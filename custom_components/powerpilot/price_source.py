@@ -31,6 +31,8 @@ from typing import Any, Iterable
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
 
+from .values import state_number as _to_float
+
 _LOGGER = logging.getLogger(__name__)
 
 _START_KEYS = ("start", "hour", "startsAt", "start_time", "time")
@@ -50,15 +52,6 @@ def _to_datetime(value: Any) -> datetime | None:
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=dt_util.DEFAULT_TIME_ZONE)
     return parsed
-
-
-def _to_float(value: Any) -> float | None:
-    if value is None or isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def hour_start(moment: datetime) -> datetime:
@@ -148,13 +141,6 @@ def parse_price_list(values: Any, day_start: datetime) -> list[tuple[datetime, f
             continue
         points.append((day_start + step * index, price))
     return points
-
-
-def prices_from_attributes(
-    attributes: dict[str, Any], today: date
-) -> dict[datetime, float]:
-    """Return hourly prices for today and tomorrow from sensor attributes."""
-    return aggregate_hourly(points_from_attributes(attributes, today))
 
 
 def points_from_attributes(
@@ -298,14 +284,6 @@ PRICE_SOURCE_MISSING = "sensor_missing"
 PRICE_SOURCE_ATTRIBUTES = "attributes"
 PRICE_SOURCE_NORDPOOL = "nordpool_service"
 PRICE_SOURCE_UNSUPPORTED = "unsupported"
-
-
-async def async_read_prices(
-    hass: HomeAssistant, entity_id: str | None
-) -> tuple[dict[datetime, float], str]:
-    """Return hourly prices and where they came from (v2.21.1)."""
-    hourly, _quarters, source = await async_read_price_points(hass, entity_id)
-    return hourly, source
 
 
 async def async_read_price_points(

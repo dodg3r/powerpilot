@@ -3,6 +3,28 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.102.1
+Cleanup, nothing new on the page.
+- **One battery column for the price charts.** The Overview's price card
+  and a past day drew the battery plan's bars, the outcome strip, the
+  legend and the lowest / average / highest tiles each from its own copy;
+  they now share `_batteryCol`, `_actionLegend`, `_priceStats` and
+  `_stats` (also used by the charge plan, heat pump and battery plan
+  cards). The hour labels under every chart follow one rule (`_tick`:
+  every third clock hour, fourth over 24 columns), so a chart that starts
+  at any hour, a DST day and the 15 min view label alike. The start of the
+  hour now has one helper (`_hourStart`). The 60 / 15 min and Buy / Spot
+  toggles are drawn by one `_chartToggle` for the page and the price card.
+- **Value readers.** `battery_energy`, `price_source` and `weather` use
+  `values.state_number` instead of their own copies; `values.rounded`
+  replaces three `_round` copies.
+- **Removed:** `price_source.prices_from_attributes` and
+  `async_read_prices` (only the tests used them) and four unused page
+  texts.
+- **Docs:** CLAUDE.md shortened again; README updated for the
+  notifications, live activities, the battery strategy on its tab and the
+  heat pump's weekly planner.
+
 ## v0.102.0
 - **Quarters in the day log.** Each hour keeps its four quarters' buy and
   sell price (`q_price`, `q_sell`) and its 5-minute split added up per

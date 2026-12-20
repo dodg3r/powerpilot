@@ -10,20 +10,12 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from .values import iso_time as _when
+from .values import state_number as _num
 
 # An hourly forecast entry is used for up to this long after its time
 # (3-hourly forecasts fill the hours between).
 _HOURLY_REACH = timedelta(hours=3)
 
-
-
-def _num(value) -> float | None:
-    if isinstance(value, bool):
-        return None
-    try:
-        return float(value)
-    except (TypeError, ValueError):
-        return None
 
 
 def parse_forecast(entries) -> list[tuple[datetime, float, float | None]]:

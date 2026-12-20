@@ -644,9 +644,7 @@ class PowerPilotPanel extends HTMLElement {
       if (!a || a.mode === "read" || !Array.isArray(a.hours)) return state;
       const eco = new Set((Array.isArray(a.eco_hours) ? a.eco_hours : []).map((x) => new Date(x).getTime()));
       if (a.eco_now && eco.size) {
-        const hour = new Date();
-        hour.setMinutes(0, 0, 0);
-        let end = hour.getTime();
+        let end = this._hourStart();
         while (eco.has(end)) end += 3600e3;
         return p.hpEcoNow.replace("{time}", time(end));
       }

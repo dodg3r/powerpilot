@@ -24,7 +24,7 @@ from .energy_meters import PARTS as METER_PARTS, choose
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, FlowMeter, day_flows, hour_flows
 from .planner import classify_actual
 from .price import PriceSettings, price_level
-from .values import number as _number, stat_time as _stat_time
+from .values import number as _number, rounded as _round, stat_time as _stat_time
 
 DAYS_KEPT = 365
 DAY_LOG_VERSION = 1
@@ -80,8 +80,6 @@ TOTAL_KEYS = (
 
 
 
-def _round(value: float | None, digits: int = 3) -> float | None:
-    return None if value is None else round(value, digits)
 
 
 @dataclass
