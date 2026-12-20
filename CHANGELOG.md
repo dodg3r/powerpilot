@@ -3,6 +3,36 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.101.0
+- **Live activities on the phone.** A card on the lock screen that keeps
+  itself up to date while something goes on: an iPhone Live Activity
+  (iOS 17.2 and Home Assistant 2026.7 or later) or an ongoing Android
+  notification with a progress bar (a status bar chip from Android 16),
+  through the Home Assistant mobile app (`live_update` with a fixed `tag`;
+  `clear_notification` ends it). Sent to the phones picked for the
+  notifications (`live_activity.py`, the hub's `_send_live`).
+  - EV charging (on): one card per charger, the car, kW, level → target,
+    ready time, the charge plan's hours and the price now, a countdown to
+    the ready time; from the start until the car is ready or unplugged.
+  - Also while the car waits for the charge plan (off): the card starts at
+    plug-in and counts down to the first planned hour.
+  - The home battery sells or charges from the grid (on): kW, the price,
+    "As planned until" when the plan agrees, the level. It only shows what
+    the battery does; nothing is sent to the battery.
+  - Heat pump Eco hours (off): only in Control, while PowerPilot has set
+    Eco; counts down to the end of the Eco hours.
+  - Only when the phone is home (on): a card starts only while the phone's
+    `device_tracker` is home (unknown counts as home); a card already shown
+    follows to the end.
+  - Like EV Smart Charger: pushed only when what it shows changes (at most
+    every 30 s) or with new numbers / a 5 % level step (at most every
+    5 min), quiet updates, a short hold before a card ends (90 s, the
+    battery 3 min) and 2 min before a new one for the same tag. Cards are
+    ended when PowerPilot unloads.
+  - Switches `switch.powerpilot_live_charging`, `_live_charging_waiting`,
+    `_live_battery`, `_live_heat_pump_eco`, `_live_only_home`, and a
+    "Live activities on the phone" card in Settings (a case for a device
+    the house lacks is left out).
 ## v0.100.0
 - **Battery from its level in corrected hours.** An hour Home Assistant was
   down in part is corrected from the energy meters' hourly statistics. A

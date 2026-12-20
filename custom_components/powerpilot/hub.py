@@ -70,6 +70,7 @@ from .lts_backfill import (
 from .notices import EVENTS as NOTIFY_EVENTS
 from .notices import EVENTS_OFF_BY_DEFAULT as NOTIFY_OFF_BY_DEFAULT
 from .notices import Notifier, RecentNotices
+from .live_activity import LIVE_SETTINGS, LivePhone
 from .problems import ProblemLog
 from .day_outcome import DeviceHours
 from .health import EntityCheck, HealthInput, MeterWatch, check as check_health, tomorrow_known
@@ -244,6 +245,9 @@ class PowerPilotHub(
         self.notify_enabled: dict[str, bool] = {
             e: e not in NOTIFY_OFF_BY_DEFAULT for e in NOTIFY_EVENTS
         }
+        # Live activities on the phones' lock screens (v0.101.0).
+        self.live_settings: dict[str, bool] = dict(LIVE_SETTINGS)
+        self.live_phones: dict[str, LivePhone] = {}
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -464,6 +468,7 @@ class PowerPilotHub(
 
     async def async_unload(self) -> None:
         self._stop_price_retry()
+        await self.async_clear_live()
         self._cancel_deferred_refresh()
         try:
             await self._store.async_save(self._history_data())
@@ -1137,6 +1142,8 @@ class PowerPilotHub(
             self._store.async_delay_save(self._history_data, 1)
         with self._guard("notices", "Notifications failed"):
             self._send_notices(now)
+        with self._guard("live_activities", "Live activities failed"):
+            self._send_live(now, current_hour, prices)
         for listener in list(self._listeners):
             listener()
 

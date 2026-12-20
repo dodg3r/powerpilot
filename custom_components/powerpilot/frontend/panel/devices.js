@@ -10,7 +10,7 @@ const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, DAYS, GUEST_CAR, FUSE, PLAN,
   MODE, STRATEGY, PROFILE, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG,
-  NOTIFY_PREFIX, NOTIFY_EVENTS, SETTINGS, DEVICE_COLORS, DEVICE_ICONS, SELECTS_OWN,
+  NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS, DEVICE_COLORS, DEVICE_ICONS, SELECTS_OWN,
   CEILING, GREEN_LINE, SPOT_CEILING, SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
@@ -983,7 +983,8 @@ export class DevicesPart {
   // Only a heat pump's own switches.
   async _toggle(entityId) {
     if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG || (entityId === VIEW_LOCK && this._admin())
-      || NOTIFY_EVENTS.some((e) => entityId === `${NOTIFY_PREFIX}${e}`) || this._isHpSetting(entityId, "switch"))) return;
+      || NOTIFY_EVENTS.some((e) => entityId === `${NOTIFY_PREFIX}${e}`)
+      || LIVE_SWITCHES.some((k) => entityId === `${LIVE_PREFIX}${k}`) || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];
     if (!st) return;
     await this._hass.callService("switch", st.state === "on" ? "turn_off" : "turn_on", { entity_id: entityId });

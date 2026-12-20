@@ -381,6 +381,8 @@ const STYLE = `
   .tool-group { display: flex; flex-wrap: wrap; gap: 6px; margin-left: auto; }
   .wipe-btn.primary { background: var(--evsc-sys-blue); color: #fff; border-color: var(--evsc-sys-blue); }
   .setting-name.block { display: block; margin: 10px 0 6px; }
+  .setting-desc { display: block; margin-top: 2px; font-size: 12px; font-weight: 400; line-height: 1.35;
+    color: var(--secondary-text-color, #6b7486); }
   .prof-edit { margin-top: 12px; display: grid; gap: 8px; }
   .prof-edit h3, .card h3 { margin: 8px 0 4px; font-size: 15px; }
   .wipe-actions.start { justify-content: flex-start; gap: 16px; }

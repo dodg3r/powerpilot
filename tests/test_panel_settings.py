@@ -91,3 +91,19 @@ def test_device_settings_in_groups():
     assert "_strategyLine" not in PANEL
     assert 'planner: "Planeraren"' in PANEL and 'planner: "Planner"' in PANEL
     assert ".setting-group {" in PANEL
+
+
+def test_live_activities_card():
+    """v0.101.0: Settings → Live activities, PowerPilot's own switches; a
+    case for a device the house lacks is left out, the descriptions behind
+    the "i"."""
+    card = PANEL[PANEL.index("  _liveCard(t, devices) {"):PANEL.index("  // The latest notices")]
+    assert '${this._group(l.phones, row("live_only_home"))}' in card
+    assert 'has("battery") ? ["live_battery"]' in card
+    assert 'on("live_charging") ? ["live_charging_waiting"]' in card
+    assert 'class="setting-desc xp"' in card
+    assert "${this._notifyCard(t)}${this._liveCard(t, devices)}" in PANEL
+    assert "...LIVE_SWITCHES.map((k) => `${LIVE_PREFIX}${k}`)" in PANEL
+    assert "LIVE_SWITCHES.some((k) => entityId === `${LIVE_PREFIX}${k}`)" in PANEL
+    for lang in ("Live activities on the phone", "Live-aktiviteter på telefonen"):
+        assert lang in PANEL
