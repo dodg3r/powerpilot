@@ -155,8 +155,12 @@ export class DeviceTabPart {
     const hours = Array.isArray(a.hours) ? a.hours : [];
     if (!hours.length) return "";
     const b = t.batteryPlan;
+    // v0.100.0: the readout names the hour's action once (it said it
+    // twice, "Sells to the grid Sells to the grid", from a plan label),
+    // as PowerPilot's suggestion under the inverter's own AI.
     const cols = hours.map((h) => ({
-      start: h.start, price: h.price, kind: h.action || "", action: h.action, planLabel: t.action[h.action] || "",
+      start: h.start, price: h.price, kind: h.action || "", action: h.action,
+      batHouse: h.battery_house_kwh, batSold: h.battery_export_kwh, suggested: !!a.suggestion,
     }));
     const legend = (a.suggestion ? `<span class="suggest-key" title="${t.suggestionNote}"><b>${t.suggestion}:</b></span>` : "")
       + this._actionKeys(cols).map((k) => `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")

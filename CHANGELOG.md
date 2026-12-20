@@ -3,6 +3,28 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.100.0
+- **Battery from its level in corrected hours.** An hour Home Assistant was
+  down in part is corrected from the energy meters' hourly statistics. A
+  home battery without energy meters was measured by its power only for
+  the minutes Home Assistant ran, so such an hour could show the battery
+  and the house near 0 while the level fell 14 %. The battery's level at
+  both ends of the hour now gives its energy, and the house use follows.
+  Where the planner kept no level for the hour before (Home Assistant was
+  down at its end), the day log's levels are used.
+- **Earlier hours repaired.** Hours corrected before this version whose
+  battery contradicts its level are corrected from the level once, when
+  the day log is read (grid and solar kept; marked `soc_fix`).
+- **No more flip-flopping suggestions.** "Learnt from the inverter's AI"
+  no longer suggests a change (for example min price spread 0.25 → 0.20)
+  when the lessons learnt on the suggested value point back to today's by
+  more money; Applying it only made the other value suggest the way back.
+- **Battery plan readout.** The battery tab's plan chart named the hour's
+  action twice ("Sells to the grid Sells to the grid"); it now says it
+  once, as "PowerPilot's suggestion: …" under the inverter's own AI.
+- `tools/README.md`: the day log file is `.storage/powerpilot.days` since
+  v0.86.0.
+
 ## v0.99.0
 - **Device tabs look alike.** Every device opens with the same header: a
   circle, its name, a status line and tiles with numbers only (the state

@@ -21,6 +21,7 @@ from custom_components.powerpilot.inverter_learning import (
     settings_key,
     stored_value,
     suggest,
+    suggestions,
     summarize,
 )
 from custom_components.powerpilot.planner import BatterySpec
@@ -226,3 +227,25 @@ def test_summary_waits_for_enough_hours_on_todays_settings():
     assert out["state"] == "needs_data" and out["hours"] == MIN_HOURS
     assert out["profiles"][0]["hours"] == MIN_HOURS
     assert PATTERN_SOLD not in {p["pattern"] for p in out["patterns"]}
+
+
+def test_no_suggestion_when_the_other_value_points_back():
+    """Lessons at 0.25 say lower to 0.20 (+2.4 kr); lessons at 0.20 say
+    raise to 0.25 (+29.8 kr): stay at 0.25 with no suggestion, and at 0.20
+    suggest going back (v0.100.0)."""
+    at25 = BatterySpec(**{**SPEC.__dict__, "min_spread": 0.25})
+    at20 = BatterySpec(**{**SPEC.__dict__, "min_spread": 0.20})
+    rows = (_rows(MIN_HOURS, "rest", "up", 0.3, key=settings_key(at25))
+            + _rows(MIN_HOURS, "up", "rest", 0.7, key=settings_key(at20)))
+    assert suggest([r for r in rows if r["set"] == settings_key(at25)], at25)[0]["value"] == 0.2
+    assert suggestions(rows, at25) == []
+    back = suggestions(rows, at20)
+    assert back[0]["setting"] == "min_spread" and back[0]["value"] == 0.25
+    # The other value pointing back by less money does not hide it.
+    rows = (_rows(MIN_HOURS, "rest", "up", 0.7, key=settings_key(at25))
+            + _rows(MIN_HOURS, "up", "rest", 0.3, key=settings_key(at20)))
+    assert suggestions(rows, at25)[0]["value"] == 0.2
+    # Too few hours on the other value: the suggestion stands.
+    rows = (_rows(MIN_HOURS, "rest", "up", 0.3, key=settings_key(at25))
+            + _rows(10, "up", "rest", 0.7, key=settings_key(at20)))
+    assert suggestions(rows, at25)[0]["value"] == 0.2

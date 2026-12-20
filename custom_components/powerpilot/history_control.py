@@ -37,8 +37,11 @@ from .day_history import DayLog, add_plan
 from .lts_backfill import (
     apply_lts,
     hours_to_check,
+    level_battery,
+    level_kwh,
     lts_parts,
     missing_parts,
+    repair_hours,
     soc_checked,
     with_soc_battery,
 )
@@ -359,7 +362,20 @@ class HistoryMixin:
             # from the battery's level (v0.58.0).
             if self.planner is not None:
                 soc_kwh = self.planner.soc_battery_kwh(dt_util.as_local(start))
+                if soc_kwh is None:
+                    # The planner kept no level for the hour before (Home
+                    # Assistant was down at its end): the day log's levels
+                    # (v0.100.0).
+                    soc_kwh = level_kwh(
+                        (log_hours.get(start - timedelta(hours=1)) or {}).get("soc"),
+                        (record or {}).get("soc"),
+                        self.planner.spec.capacity_kwh, self.planner.spec.efficiency,
+                    )
                 parts = with_soc_battery(meters, parts, soc_kwh)
+                # A battery without energy meters (v0.100.0): its power was
+                # measured only while Home Assistant ran; the level covers
+                # the whole hour.
+                parts = level_battery(meters, parts, soc_kwh)
                 # Battery sums that contradict the level (v0.65.0): the
                 # level wins, so battery and house are not booked as ~0.
                 parts, contradicted = soc_checked(meters, parts, soc_kwh)
@@ -455,3 +471,12 @@ class HistoryMixin:
             _LOGGER.exception("Reading the day log failed")
             return
         self.day_log = DayLog.load(data, dt_util.now().date())
+        # Hours corrected before v0.100.0 with the battery near 0 while its
+        # level moved: the battery from the level.
+        if self.planner is not None:
+            fixed = repair_hours(
+                self.day_log.days, self.planner.spec.capacity_kwh, self.planner.spec.efficiency
+            )
+            if fixed:
+                _LOGGER.info("Day log: %d hour(s) corrected with the battery's level", fixed)
+                self._day_store.async_delay_save(self.day_log.dump, 5)

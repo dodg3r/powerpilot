@@ -5,6 +5,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
+
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.util import dt as dt_util
@@ -23,8 +25,11 @@ from custom_components.powerpilot.lts_backfill import (
     fit_flows,
     hours_to_check,
     battery_contradicts,
+    level_battery,
+    level_kwh,
     lts_parts,
     needs_backfill,
+    repair_hours,
     soc_checked,
 )
 from custom_components.powerpilot.savings import correct_actual
@@ -221,3 +226,50 @@ def test_battery_statistics_that_contradict_the_level():
     assert not battery_contradicts({"charge": 0.0, "discharge": 2.0}, -2.2)
     assert not battery_contradicts({"charge": 0.0, "discharge": 0.0}, -0.5)
     assert soc_checked(configured, lts, None) == (lts, False)
+
+
+def test_battery_without_meters_takes_its_level():
+    """v0.100.0: a battery measured by power alone, an hour Home Assistant
+    was down in part: the power saw 0.3 kWh, the level fell 2.2 kWh. The
+    grid's statistics give the whole hour, so the level gives the battery
+    and the house follows (was battery -0.3, house 0.3)."""
+    configured = {"import": ["sensor.i"], "export": ["sensor.e"]}
+    lts = {"import": 0.01, "export": 0.0, "solar": None, "charge": None, "discharge": None}
+    parts = level_battery(configured, lts, -2.2)
+    assert parts["discharge"] == 2.2 and parts["charge"] == 0.0
+    fixed = apply_lts({"price": 2.0, "seconds": 900, "battery_kwh": -0.3, "house_kwh": 0.31}, parts)
+    assert fixed["battery_kwh"] == -2.2 and fixed["house_kwh"] == 2.21
+    # With battery meters, or without a level: unchanged.
+    assert level_battery({**configured, "discharge": ["sensor.d"]}, lts, -2.2) == lts
+    assert level_battery(configured, lts, None) == lts
+    # The level's energy: 14 % of 15.6 kWh, half the round trip's loss.
+    assert level_kwh(28.5, 14.5, 15.6, 0.81) == pytest.approx(-2.184 * 0.9)
+    assert level_kwh(None, 14.5, 15.6, 0.9) is None
+
+
+def test_repair_hours_already_corrected():
+    """v0.100.0: hours corrected before with the battery near 0 while the
+    level fell are corrected from the level once; others are left."""
+    tz = timezone(timedelta(hours=1))
+    t0 = datetime(2026, 12, 1, 15, tzinfo=tz)
+
+    def hour(i, **kw):
+        return (t0 + timedelta(hours=i)).isoformat(), {"price": 2.0, "seconds": 3600, **kw}
+
+    days = {"2026-12-01": dict([
+        hour(0, soc=42.3, battery_kwh=-2.0, import_kwh=0.1, house_kwh=2.1),
+        hour(1, soc=28.5, battery_kwh=-0.048, import_kwh=0.008, export_kwh=0.0,
+             solar_kwh=0.03, house_kwh=0.086, lts=1.0),
+        hour(2, soc=14.6, battery_kwh=-0.009, import_kwh=0.008, house_kwh=0.017),  # live
+        hour(3, soc=14.6, battery_kwh=0.0, import_kwh=2.0, house_kwh=2.0, lts=1.0),
+        hour(5, soc=0.0, battery_kwh=0.0, import_kwh=0.0, house_kwh=0.0, lts=1.0),  # gap
+    ])}
+    assert repair_hours(days, 15.6, 1.0) == 1
+    fixed = days["2026-12-01"][(t0 + timedelta(hours=1)).isoformat()]
+    assert fixed["battery_kwh"] == pytest.approx(-2.153, abs=0.001)
+    assert fixed["house_kwh"] == pytest.approx(2.191, abs=0.001)
+    assert fixed["flow_battery_load"] == pytest.approx(2.153, abs=0.001)
+    assert fixed["import_kwh"] == 0.008 and fixed["soc_fix"] == 1.0
+    assert days["2026-12-01"][(t0 + timedelta(hours=2)).isoformat()]["house_kwh"] == 0.017
+    # Once is enough.
+    assert repair_hours(days, 15.6, 1.0) == 0

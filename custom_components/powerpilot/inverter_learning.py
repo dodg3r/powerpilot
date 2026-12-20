@@ -31,7 +31,7 @@ few hours it says so (``needs_data``).
 from __future__ import annotations
 
 from collections import Counter, defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta
 import math
 import re
@@ -544,6 +544,52 @@ def suggest(items: list[dict], spec: BatterySpec) -> list[dict]:
     return sorted(best.values(), key=lambda s: s["kr"], reverse=True)
 
 
+_SPEC_FIELDS = {
+    SETTING_MIN_SPREAD: "min_spread",
+    SETTING_MAX_CYCLES: "max_cycles",
+    SETTING_WEAR_COST: "wear_cost",
+    SETTING_STRATEGY: "strategy",
+}
+
+
+def _enough(items: list[dict]) -> bool:
+    return len(items) >= MIN_HOURS and _days(items) >= MIN_DAYS
+
+
+def points_back(items: list[dict], spec: BatterySpec, s: dict) -> bool:
+    """Do the lessons learnt on the suggested value point back to today's
+    value, by more money (v0.100.0)? Then today's value is the better one
+    and suggesting the change would only flip the setting to and fro
+    (0.25 → 0.20 → 0.25 …): the other value's lessons, once Applied, at
+    once suggest the way back."""
+    field = _SPEC_FIELDS.get(s["setting"])
+    if field is None:
+        return False
+    there = replace(spec, **{field: s["value"]})
+    learnt = [x for x in items if x.get("set") == settings_key(there)]
+    if not _enough(learnt):
+        return False
+    return any(
+        b["setting"] == s["setting"] and _same(b["value"], s["current"]) and b["kr"] > s["kr"]
+        for b in suggest(learnt, there)
+    )
+
+
+def _same(a, b) -> bool:
+    if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        return abs(a - b) < 1e-6
+    return a == b
+
+
+def suggestions(items: list[dict], spec: BatterySpec) -> list[dict]:
+    """``suggest`` on the lessons of today's settings, without the changes
+    whose own lessons point back here by more money (``points_back``)."""
+    current = [x for x in items if x.get("set") == settings_key(spec)]
+    if not _enough(current):
+        return []
+    return [s for s in suggest(current, spec) if not points_back(items, spec, s)]
+
+
 def summarize(learning: InverterLearning, spec: BatterySpec, active: bool, today: str | None = None) -> dict:
     """What the page shows: the profiles, the active profile's lessons added
     up, and suggestions once there are enough hours on today's settings.
@@ -555,7 +601,7 @@ def summarize(learning: InverterLearning, spec: BatterySpec, active: bool, today
     gains = [_num(x.get("gain")) or 0.0 for x in items]
     same = sum(1 for x in items if x.get("pp") == x.get("ai"))
     todays = [x for x in items if today and str(x.get("start", ""))[:10] == today]
-    enough = len(current) >= MIN_HOURS and _days(current) >= MIN_DAYS
+    enough = _enough(current)
     return {
         "learning": active,
         "profiles": [
@@ -576,6 +622,6 @@ def summarize(learning: InverterLearning, spec: BatterySpec, active: bool, today
         "need_hours": MIN_HOURS,
         "need_days": MIN_DAYS,
         "state": "ready" if enough else "needs_data",
-        "suggestions": suggest(current, spec) if enough else [],
+        "suggestions": suggestions(items, spec),
         "version": learning.version,
     }
