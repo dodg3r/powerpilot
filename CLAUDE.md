@@ -130,6 +130,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   are worked out once per price read (`price.PriceCache`). Each part of a
   refresh runs in `_guard(area, what)`: a failure never stops the others
   (`problems.py`). The hub is split in mixins:
+  - `ev_control.py` — `EvControlMixin`: EV chargers, cars, the main fuse,
+    Control's charger steps.
+  - `heat_pump_control.py` — `HeatPumpControlMixin`: Eco hours, Eco and
+    on / off Control, `CONTROL_STARTUP_GRACE_SECONDS` (30).
+  - `report_control.py` — `ReportMixin`: solar learning
+    (`solar_forecast_by_hour`, the only solar forecast the hub and the
+    battery plan use; `async_backfill_solar_learning` from the recorder),
+    EV charger sessions (`_update_ev_sessions`, `_end_session`; only
+    chargers with a status sensor, booked only in Control), Eco's estimate
+    per hour, `month_report`, `month_saving`, the 1st-of-month notice.
+  - `history_control.py` — `HistoryMixin`: history over a restart (save at
+    most once a minute, restore), the day log (`_update_day_log`,
+    `_device_readings`, `day_outcome`, `worth_today`, `flows_today`,
+    `battery_cycles`), hours from the long-term statistics
+    (`async_backfill`, `_async_seed_solar_totals`) and `delete_history`.
+  - `notice_control.py` — `NoticeMixin`: `HouseView` / `BatteryView` for
+    `notices.Notifier`, delivery to the phones, the logbook
+    (`LOGBOOK_NAME`) and `RecentNotices`.
 
   A test that fakes the clock patches `time` in `hub`, `device`,
   `ev_control`, `heat_pump_control` and `notice_control`.
