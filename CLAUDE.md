@@ -43,7 +43,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `select.powerpilot_inverter_profile` and the websocket
   `powerpilot/inverter_profiles`), the switches in `switch.py` (a heat
   pump's switches, `battery_covers_ev`, `debug_log`, `notify_<event>`,
-  `simple_view_lock`, `solar_learning`, an EV charger's `_quick_plan`, which
+  `live_<case>`, `simple_view_lock`, `solar_learning`, an EV charger's `_quick_plan`, which
   only sets the weekly planner's own settings) and an import of an export
   file (sets only these, a device mode at most Shadow). The panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
@@ -516,6 +516,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Configure → Notifications, each kind behind
   `switch.powerpilot_notify_<event>`. `RecentNotices` keeps the latest 30
   (history store); also written to the logbook.
+- `live_activity.py` — pure: live activities on the phones' lock screens
+  (iPhone Live Activity / Android live update through the mobile app's
+  `live_update`, a fixed `tag` per case, `clear_notification` to end).
+  `cards` (EV charging per charger, optionally while waiting for the
+  charge plan; the battery selling / charging from the grid,
+  `battery_flow`; a heat pump's Eco in Control), `LivePhone` (per phone:
+  start / update / clear, EV Smart Charger's push rules, end grace,
+  restart cooldown, start only at home, `tracker_of`), `payload`. Switches
+  `switch.powerpilot_live_<case>` (`LIVE_SETTINGS`), sent by
+  `NoticeMixin._send_live`, cleared on unload; the Settings tab's
+  `_liveCard`.
 
 ### Frontend
 

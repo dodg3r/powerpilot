@@ -18,7 +18,20 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_NOTIFY_SERVICES,
     CONF_CHARGER_STATUS,
+    DEVICE_MODE_CONTROL,
     DOMAIN,
+)
+from .live_activity import (
+    LIVE_ONLY_HOME,
+    LIVE_SETTINGS,
+    BatteryLive,
+    ChargerLive,
+    EcoLive,
+    LivePhone,
+    Push,
+    cards as live_cards,
+    payload as live_payload,
+    tracker_of,
 )
 from .notices import BatteryView, ChargerView, HouseView
 from .planner import quarter_windows
@@ -182,3 +195,114 @@ class NoticeMixin:
             self._problem(f"notify:{service}", what, err)
         else:
             self._solved(f"notify:{service}", what)
+
+    # ---------- Live activities on the lock screen (v0.101.0) ----------
+
+    def set_live(self, key: str, on: bool) -> None:
+        if key in LIVE_SETTINGS:
+            self.live_settings[key] = bool(on)
+
+    def _live_input(self, now: datetime, current_hour: datetime, prices: dict):
+        local = dt_util.as_local
+        price_now = prices.get(current_hour)
+        chargers = []
+        for device in self.ev_chargers:
+            plan = device.ev_plan
+            chargers.append(ChargerLive(
+                slug=device.slug,
+                name=device.name,
+                charging=device.charging,
+                connected=device.connected,
+                car=device.car.name if device.car else None,
+                power_w=device.charger_power_w,
+                soc=device.car_soc,
+                target=plan.target_soc if plan else None,
+                deadline=local(plan.deadline) if plan and plan.deadline else None,
+                planned=[local(s) for s in plan.planned] if plan else [],
+                price=price_now,
+            ))
+        battery = None
+        if self.battery is not None:
+            house = self.house_snapshot
+            action, until = None, None
+            snap = self.planner.snapshot if self.planner is not None else None
+            if snap is not None and snap.hours:
+                action = snap.hours[0].get("action")
+                for hour in snap.hours[1:]:
+                    if hour.get("action") != action:
+                        try:
+                            until = local(datetime.fromisoformat(hour.get("start")))
+                        except (TypeError, ValueError):
+                            until = None
+                        break
+            battery = BatteryLive(
+                battery_w=house.battery_w if house else None,
+                grid_w=house.grid_w if house else None,
+                solar_w=house.solar_w if house else None,
+                house_w=house.house_w if house else None,
+                soc=house.battery_soc if house else None,
+                plan_action=action,
+                plan_until=until,
+                buy_price=price_now,
+                sell_price=self.export_price,
+            )
+        pumps = []
+        for device in self.heat_pumps:
+            settings = device.settings
+            eco = device.eco_plan
+            pumps.append(EcoLive(
+                slug=device.slug,
+                name=device.name,
+                on=bool(
+                    settings is not None and settings.mode == DEVICE_MODE_CONTROL
+                    and device.eco_control.owned and eco is not None and eco.now
+                ),
+                hours=[local(s) for s in eco.hours] if eco else [],
+                now=local(now),
+                price=price_now,
+            ))
+        return chargers, battery, pumps
+
+    def _phone_home(self, service: str) -> bool | None:
+        state = self.hass.states.get(tracker_of(service))
+        if state is None or state.state in ("unknown", "unavailable"):
+            return None
+        return state.state == "home"
+
+    def _send_live(self, now: datetime, current_hour: datetime, prices: dict) -> None:
+        services = self.notify_services
+        if not services:
+            return
+        chargers, battery, pumps = self._live_input(now, current_hour, prices)
+        lang = self.notifier.lang
+        mono = time.monotonic()
+        only_home = self.live_settings.get(LIVE_ONLY_HOME, True)
+        for service in services:
+            phone = self.live_phones.setdefault(service, LivePhone())
+            wanted = live_cards(
+                dt_util.as_local(now), chargers, battery, pumps,
+                self.live_settings, lang, phone.showing(),
+            )
+            for push in phone.step(wanted, mono, self._phone_home(service), only_home):
+                _LOGGER.debug("Live activity %s %s on notify.%s", push.action, push.tag, service)
+                self.hass.async_create_task(self._async_live(service, push))
+
+    async def async_clear_live(self) -> None:
+        """End every card PowerPilot shows (on unload)."""
+        mono = time.monotonic()
+        for service, phone in self.live_phones.items():
+            for push in phone.clear_all(mono):
+                await self._async_live(service, push)
+
+    async def _async_live(self, service: str, push: Push) -> None:
+        if not self.hass.services.has_service("notify", service):
+            return
+        what = f"Live activity on notify.{service} failed"
+        try:
+            await self.hass.services.async_call(
+                "notify", service, live_payload(push), blocking=False
+            )
+        except Exception as err:  # noqa: BLE001 - a failing phone must not stop the hub
+            self._problem(f"live:{service}", what, err)
+        else:
+            self._solved(f"live:{service}", what)

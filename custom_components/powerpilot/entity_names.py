@@ -60,6 +60,11 @@ NAMES_SV = {
     "Phone notification: heat pump Eco not set": "Mobilnotis: värmepumpens Eco gick inte att sätta",
     "Phone notification: heat pump not turned off": "Mobilnotis: värmepumpen gick inte att stänga av",
     "Phone notification: charger not responding": "Mobilnotis: laddaren svarar inte",
+    "Live activity: EV charging": "Live-aktivitet: elbilsladdning",
+    "Live activity: also while waiting for the charge plan": "Live-aktivitet: även när bilen väntar på laddplanen",
+    "Live activity: battery selling or charging from the grid": "Live-aktivitet: batteriet säljer eller laddar från nätet",
+    "Live activity: heat pump Eco hours": "Live-aktivitet: värmepumpens Eco-timmar",
+    "Live activity: only when the phone is home": "Live-aktivitet: bara när telefonen är hemma",
     # Every device
     "Status": "Status",
     "Power": "Effekt",

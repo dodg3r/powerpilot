@@ -9,7 +9,7 @@
 const Q = new URL(import.meta.url).search;
 const {
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
-  COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES, NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS,
+  COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES, NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES,
   SETTINGS, HOUSE_STYLE, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
@@ -38,7 +38,7 @@ export class SettingsPart {
     if (this._simple()) return this._viewCard(t);
     // The automation on / off per device first (v0.93.0, was on the
     // Overview).
-    return `${this._autoCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
+    return `${this._autoCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._liveCard(t, devices)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -57,6 +57,34 @@ export class SettingsPart {
         ${rows ? `<p class="muted small xp">${n.note}</p>` : ""}
       </div>
       ${this._recentNoticesCard(t)}`;
+  }
+
+  // Live activities on the phones' lock screens (v0.101.0): what is shown,
+  // each a PowerPilot switch; a case for a device the house lacks is left
+  // out, and so is "also while waiting" while EV charging is off.
+  _liveCard(t, devices) {
+    const l = t.live;
+    const id = (k) => `${LIVE_PREFIX}${k}`;
+    if (!this._hass.states[id("live_charging")]) return "";
+    const on = (k) => (this._hass.states[id(k)] || {}).state === "on";
+    const has = (type) => devices.some((d) => d.type === type);
+    const row = (k) => `
+      <div class="setting">
+        <span class="setting-name">${l.cases[k]}<span class="setting-desc xp">${l.descs[k]}</span></span>
+        ${this._switchButton(id(k), l.cases[k])}
+      </div>`;
+    const shown = [
+      ...(has("ev_charger") ? ["live_charging", ...(on("live_charging") ? ["live_charging_waiting"] : [])] : []),
+      ...(has("battery") ? ["live_battery"] : []),
+      ...(has("heat_pump") ? ["live_heat_pump_eco"] : []),
+    ];
+    return `
+      <div class="card">
+        <h2>${l.title}</h2>
+        <p class="muted small xp">${l.note}</p>
+        ${this._group(l.phones, row("live_only_home"))}
+        ${this._group(l.shown, shown.map(row).join("") || `<p class="muted small">${l.nothing}</p>`)}
+      </div>`;
   }
 
   // The latest notices, to read a missed one again (v0.27.0).

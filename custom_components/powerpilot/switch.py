@@ -20,6 +20,7 @@ from .device_settings import DAY_NAMES, DeviceSettingEntity, ev_chargers, heat_p
 from .device import Device
 from .hub import PowerPilotHub
 from .notices import EVENTS as NOTIFY_EVENTS
+from .live_activity import LIVE_SETTINGS
 
 NOTIFY_NAMES = {
     "charging": ("Phone notification: charging started / stopped", "mdi:ev-plug-type2"),
@@ -37,6 +38,14 @@ NOTIFY_NAMES = {
     "fuse_overload": ("Phone notification: main fuse phase above the limit", "mdi:flash-alert"),
     "monthly_report": ("Phone notification: monthly report", "mdi:calendar-month"),
 }
+# Live activities on the lock screen (v0.101.0).
+LIVE_NAMES = {
+    "live_charging": ("Live activity: EV charging", "mdi:ev-station"),
+    "live_charging_waiting": ("Live activity: also while waiting for the charge plan", "mdi:car-clock"),
+    "live_battery": ("Live activity: battery selling or charging from the grid", "mdi:home-battery"),
+    "live_heat_pump_eco": ("Live activity: heat pump Eco hours", "mdi:heat-pump"),
+    "live_only_home": ("Live activity: only when the phone is home", "mdi:home-account"),
+}
 
 
 async def async_setup_entry(
@@ -47,6 +56,7 @@ async def async_setup_entry(
     # One switch per kind of notification, once phones are picked (v0.22.0).
     if hub.notify_services:
         entities += [NotifySwitch(hub, entry, event) for event in NOTIFY_EVENTS]
+        entities += [LiveSwitch(hub, entry, key) for key in LIVE_SETTINGS]
     if hub.planner is not None:
         entities.append(BatteryCoversEvSwitch(hub, entry))
     # Correct the solar forecast by what was learnt (v0.85.0).
@@ -415,4 +425,49 @@ class NotifySwitch(SwitchEntity, RestoreEntity):
         last = await self.async_get_last_state()
         if last is not None and last.state in ("on", "off"):
             self.hub.set_notify(self.event, last.state == "on")
+        self.async_write_ha_state()
+
+
+class LiveSwitch(SwitchEntity, RestoreEntity):
+    """One kind of live activity on the phones' lock screens on or off
+    (v0.101.0, defaults ``live_activity.LIVE_SETTINGS``), and whether a card
+    starts only while the phone is home."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, key: str) -> None:
+        self.hub = hub
+        self.key = key
+        name, icon = LIVE_NAMES.get(key, (f"Live activity: {key}", "mdi:cellphone"))
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_unique_id = f"{entry.entry_id}_{key}"
+        self.entity_id = f"switch.{DOMAIN}_{key}"
+        self._attr_device_info = DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=entry.title,
+            manufacturer=MANUFACTURER,
+            model="PowerPilot",
+            sw_version=VERSION,
+        )
+
+    @property
+    def is_on(self) -> bool:
+        return self.hub.live_settings.get(self.key, False)
+
+    async def async_turn_on(self, **kwargs) -> None:
+        self.hub.set_live(self.key, True)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs) -> None:
+        self.hub.set_live(self.key, False)
+        self.async_write_ha_state()
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        last = await self.async_get_last_state()
+        if last is not None and last.state in ("on", "off"):
+            self.hub.set_live(self.key, last.state == "on")
         self.async_write_ha_state()

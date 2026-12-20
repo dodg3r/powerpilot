@@ -78,6 +78,9 @@ const DEBUG_LOG = "switch.powerpilot_debug_log";
 const WIPE_CATEGORIES = ["plan", "measured", "battery_cost", "load_profile", "notices"];
 // Notifications to the mobile app (v0.22.0): one switch per kind.
 const NOTIFY_PREFIX = "switch.powerpilot_notify_";
+// Live activities on the phones' lock screens (v0.101.0).
+const LIVE_PREFIX = "switch.powerpilot_";
+const LIVE_SWITCHES = ["live_charging", "live_charging_waiting", "live_battery", "live_heat_pump_eco", "live_only_home"];
 const NOTICES_REFRESH_MS = 30000;
 const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload", "monthly_report"];
 // Planner settings (PowerPilot's own number entities).
@@ -288,7 +291,7 @@ export {
   HOLD_MS, DRAG_HOLD_MS, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
   TAB_KEY, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
-  NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, SETTINGS, IDLE_W, GRID_IDLE_W,
+  NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS, IDLE_W, GRID_IDLE_W,
   COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
   DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,

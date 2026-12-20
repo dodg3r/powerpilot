@@ -1015,3 +1015,51 @@ async def test_inverter_profiles_over_the_websocket(hass, hass_ws_client):
     load(HistoryParts(hourly_load=hub._hourly_load, days={}, inverter=again), data,
          dt_util.now().date())
     assert again.names == ["Profit Max", "Egen förbrukning"]
+
+
+async def test_live_activity_for_the_battery_selling(hass):
+    """v0.101.0: the battery selling to the grid shows a live card on the
+    phone; it ends with clear_notification once it stops."""
+    from unittest.mock import patch
+
+    from pytest_homeassistant_custom_component.common import async_mock_service
+
+    from custom_components.powerpilot import notice_control
+
+    calls = async_mock_service(hass, "notify", "mobile_app_pixel")
+    hass.states.async_set("sensor.battery_power", "-5000", {"unit_of_measurement": "W"})
+    entry = await _setup_planner(hass, notify_services=["mobile_app_pixel"],
+                                 battery_power="sensor.battery_power")
+    assert hass.states.get("switch.powerpilot_live_battery").state == "on"
+    assert hass.states.get("switch.powerpilot_live_heat_pump_eco").state == "off"
+    hub = hass.data[DOMAIN][entry.entry_id]
+    hub.notifier.check = lambda view: []
+    hass.states.async_set("sensor.grid", "-4800", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    hub.refresh()
+    await hass.async_block_till_done()
+    live = [c.data for c in calls if c.data.get("data", {}).get("tag") == "powerpilot_battery"]
+    assert live and live[0]["data"]["live_update"] is True
+    assert live[0]["title"] == "Battery selling"
+    assert live[0]["data"]["critical_text"] == "50 %"
+    # Away from home: a new card does not start.
+    hass.states.async_set("device_tracker.pixel", "not_home")
+    hub.live_phones.clear()
+    calls.clear()
+    hub.refresh()
+    await hass.async_block_till_done()
+    assert not [c for c in calls if c.data.get("data", {}).get("live_update")]
+    # Home again; the battery stops; after the grace the card is cleared.
+    hass.states.async_set("device_tracker.pixel", "home")
+    hub.refresh()
+    await hass.async_block_till_done()
+    hass.states.async_set("sensor.battery_power", "0", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.grid", "500", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    calls.clear()
+    real = notice_control.time.monotonic()
+    with patch.object(notice_control.time, "monotonic", return_value=real + 1000):
+        hub.refresh()
+        hub.refresh()
+    await hass.async_block_till_done()
+    assert {"message": "clear_notification", "data": {"tag": "powerpilot_battery"}} in [c.data for c in calls]
