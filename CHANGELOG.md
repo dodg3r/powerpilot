@@ -3,6 +3,27 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.102.2
+Cleanup, nothing new on the page: the large files split by area.
+- **Panel parts.** `devices.js`, `prices.js`, `settings.js` and the
+  entry file's view and lane methods are split into `chart.js` (the price
+  chart drawer, device rows, `_planChart`), `day.js` (picking a day, a past
+  day), `energy.js` (cost tiles, Sankey), `controls.js` (setting rows,
+  steppers, toggles, groups, the weekly planner), `heat-pump.js`, `ev.js`
+  (charger, car, fuse row), `battery.js` (battery settings, the inverter's
+  AI, learning), `solar.js` and `simple.js` (the view, plain lines). Each
+  part imports only the constants it uses. The page renders the same
+  markup as before on every tab, device and card.
+- **Battery planner.** The hour's readings are `battery_hour.HourAverage`
+  (pure, tested: `measured` with the meters winning, `quarter_prices`,
+  `stored_kwh`); the solar forecast per hour is `solar_forecast.py`
+  (`solar_by_hour`, `forecast_kwh`, `sun_times`, `local_hour`, also used by
+  the hub's solar learning, which had its own copy of `local_hour`);
+  `_plan` runs in steps (`_plan_hours`, `_plan_rows`, `_decide`).
+  `battery_plan.py` goes from 1255 to 1046 lines.
+- **Tests** slice a panel method with `panel_source.between`, which stops
+  at the end of the method's file.
+
 ## v0.102.1
 Cleanup, nothing new on the page.
 - **One battery column for the price charts.** The Overview's price card

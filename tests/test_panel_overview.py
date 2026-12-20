@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from .panel_source import panel_text
+from .panel_source import between, panel_text
 
 PANEL = panel_text()
 
@@ -17,21 +17,21 @@ def test_neon_glass_house_style():
     """v0.82.0: Neon glass is the default style, on the 3D house's places."""
     assert "HOUSE_LAYOUTS.neon = {" in PANEL
     assert 'houseStyles: { neon: "Neon glass"' in PANEL and 'houseStyles: { neon: "Neonglas"' in PANEL
-    layout = PANEL[PANEL.index("HOUSE_LAYOUTS.neon = {"):PANEL.index("// The charger's status on the Overview")]
+    layout = between(PANEL, "HOUSE_LAYOUTS.neon = {", "// The charger's status on the Overview")
     assert "neon: true" in layout and "labels: HOUSE_LAYOUTS.iso.labels" in layout
     # Every flow ends at the core inside the house.
     for key in ("grid", "solar", "battery", "pump", "ev"):
         line = next(x for x in layout.splitlines() if x.strip().startswith(f"{key}:"))
         assert line.rstrip().endswith("NEON_HUB),")
-    card = PANEL[PANEL.index("  _isoCard(t, a, s, flows, labels, others, style) {"):PANEL.index("  _isoPrice(t) {")]
+    card = between(PANEL, "  _isoCard(t, a, s, flows, labels, others, style) {", "  _isoPrice(t) {")
     assert "neon-card" in card and "this._neonArt(s)" in card
 
 
 def test_neon_flows_and_art_respect_reduced_motion():
-    flow = PANEL[PANEL.index("  _neonFlow(path, color, kw, dir, still, dur) {"):PANEL.index("  // An EV charger on the Overview (v0.72.0)")]
+    flow = between(PANEL, "  _neonFlow(path, color, kw, dir, still, dur) {", "  // An EV charger on the Overview (v0.72.0)")
     assert "if (still) return html;" in flow
     assert flow.index("if (still) return html;") < flow.index("animateMotion")
-    art = PANEL[PANEL.index("  _neonArt(s) {"):PANEL.index("  _neonCar(")]
+    art = between(PANEL, "  _neonArt(s) {", "  _neonCar(")
     assert "const move = !s.still;" in art
     # Only what exists is drawn.
     for part in ("if (s.solar)", "if (s.battery)", "if (s.pump)", "if (s.charger)", "if (s.car)"):
@@ -43,7 +43,7 @@ def test_neon_flows_and_art_respect_reduced_motion():
 def test_charger_card_on_the_overview():
     assert PANEL.count("${this._chargerCards(t, devices)}") == 2
     # Force charging is the charger's own boost switch and numbers.
-    card = PANEL[PANEL.index("  _chargerCard(t, d) {"):PANEL.index("  _chargerCards(t, devices) {")]
+    card = between(PANEL, "  _chargerCard(t, d) {", "  _chargerCards(t, devices) {")
     assert 'data-toggle="${id("switch", "boost")}"' in card
     assert 'id("number", "boost_amps")' in card and 'id("number", "boost_target")' in card
     assert "callService" not in card
@@ -63,7 +63,7 @@ def test_main_mode_is_gone():
 
 def test_house_heading_has_no_price_level_and_shows_the_sell_price():
     """v0.73.0: no "Cheap now" in the 3D house heading; sell price under."""
-    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
+    body = between(PANEL, "  _isoPrice(t) {", "  _isoWidth(")
     assert "priceNow" not in body and "lvl-" not in body
     assert "export_price" in body and "t.iso.sell" in body
     assert 'in: "laddar"' in PANEL and 'out: "laddar ur"' in PANEL
@@ -79,7 +79,7 @@ def test_one_energy_statistics_card_with_cost_tiles():
 
 
 def test_charger_card_has_a_mode_badge():
-    badge = PANEL[PANEL.index("  _chargeBadge(t, d, info, color) {"):PANEL.index("  _chargerCards(t, devices) {")]
+    badge = between(PANEL, "  _chargeBadge(t, d, info, color) {", "  _chargerCards(t, devices) {")
     for key in ("b.stopped", "b.read", "b.force", "b.solar", "b.byPlan", "b.plan", "b.prices", "b.off"):
         assert key in badge
     assert 'off: "Laddning: Av"' in PANEL
@@ -87,13 +87,13 @@ def test_charger_card_has_a_mode_badge():
 
 def test_3d_battery_box_shows_power_big():
     """v0.74.0: power as the value, what it does and the level under it."""
-    house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
+    house = between(PANEL, "    // The home battery, filled to its level.", "    // The heat pump's outdoor unit.")
     assert "label(L.labels.battery, t.battery, this._power(battery)," in house
     assert "`${this._num(s.soc, 0)} %`," not in house
 
 
 def test_automation_card_stacks_on_a_phone():
-    card = PANEL[PANEL.index("  _autoCard(t, devices) {"):PANEL.index("  _solarValueCard(t) {")]
+    card = between(PANEL, "  _autoCard(t, devices) {", "  _solarValueCard(t) {")
     assert '<small class="state-line">${state}</small>' in card
     assert ".auto-row .device-name .shadow { display: table;" in PANEL
     assert ".auto-row .device-row > .device-state { display: none; }" in PANEL
@@ -101,30 +101,30 @@ def test_automation_card_stacks_on_a_phone():
 
 def test_charger_line_says_what_happens():
     assert "plannedCharging" not in PANEL and "evPlanned" not in PANEL
-    line = PANEL[PANEL.index("  _chargerLine(t, d) {"):PANEL.index("  _simpleDevicesCard(t, devices) {")]
+    line = between(PANEL, "  _chargerLine(t, d) {", "  _simpleDevicesCard(t, devices) {")
     for key in ("p.evCharging", "p.evAt", "p.evNoCar", "p.evWaiting", "this._carName(t, pa.car)", "charged_today"):
         assert key in line
     assert 'evNoCar: "ej ansluten"' in PANEL and 'evWaiting: "väntar"' in PANEL and 'evAt: "Laddar {when}"' in PANEL
-    run = PANEL[PANEL.index("  _plannedRun(t, d) {"):PANEL.index("  _autoModeEntity(d) {")]
+    run = between(PANEL, "  _plannedRun(t, d) {", "  _autoModeEntity(d) {")
     assert "this._chargerLine(t, d)" in run
     assert 'if (d.type === "ev_charger") return this._chargerLine(t, d);' in PANEL
 
 
 def test_battery_covers_ev_only_when_it_applies():
-    tab = PANEL[PANEL.index("  _settingsTab(t, devices = this._devices()) {"):PANEL.index("  _notifyCard(t) {")]
+    tab = between(PANEL, "  _settingsTab(t, devices = this._devices()) {", "  _notifyCard(t) {")
     assert 'mode.state !== "read" && !this._inverter()' in tab
     assert 'types.includes("battery") && types.includes("ev_charger")' in tab
 
 
 def test_3d_battery_level_always_shown():
     """v0.74.1: the level also while resting, with the device's as fallback."""
-    house = PANEL[PANEL.index("    // The home battery, filled to its level."):PANEL.index("    // The heat pump's outdoor unit.")]
+    house = between(PANEL, "    // The home battery, filled to its level.", "    // The heat pump's outdoor unit.")
     assert "t.iso.in" in house and "L.iso && s.soc !== null" not in house
     assert "st.attributes.level" in house
 
 
 def test_house_heading_price_coloured_without_words():
-    body = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _isoWidth(")]
+    body = between(PANEL, "  _isoPrice(t) {", "  _isoWidth(")
     assert "this._priceTone(price)" in body and "priceNow" not in body
     tone = PANEL[PANEL.index("  _priceTone(price, quarter = false) {"):]
     assert '"p-cheap"' in tone[:600] and '"p-dear"' in tone[:600]
@@ -151,9 +151,9 @@ def test_house_picture_shows_a_solar_strip():
     """v0.81.0: produced today against the forecast, tomorrow's forecast
     and the solar meters' total under the picture (was one line in the
     heading, v0.76.0); every house style."""
-    heading = PANEL[PANEL.index("  _isoPrice(t) {"):PANEL.index("  _solarStrip(t, a) {")]
+    heading = between(PANEL, "  _isoPrice(t) {", "  _solarStrip(t, a) {")
     assert "_isoSolar" not in PANEL and "forecast_today_kwh" not in heading
-    strip = PANEL[PANEL.index("  _solarStrip(t, a) {"):PANEL.index("  _isoWidth(")]
+    strip = between(PANEL, "  _solarStrip(t, a) {", "  _isoWidth(")
     assert '"forecast_today_kwh"' in strip and '"forecast_tomorrow_kwh"' in strip
     assert 'sum("energy_kwh", true)' in strip and 'x.type === "solar"' in strip
     assert "a.solar_today" in strip and "day.self_use_kwh" in strip and "day.export_kwh" in strip
@@ -170,7 +170,7 @@ def test_solar_forecasts_shown_are_the_learnt_ones():
     fix = PANEL[PANEL.index("  _solarForecast(raw, day) {"):]
     fix = fix[:fix.index("\n  }\n")]
     assert "solar_learning" in fix and "_raw`" in fix and "_corrected`" in fix and "L.enabled" in fix
-    strip = PANEL[PANEL.index("  _solarStrip(t, a) {"):PANEL.index("  _isoWidth(")]
+    strip = between(PANEL, "  _solarStrip(t, a) {", "  _isoWidth(")
     assert 'this._solarForecast(sum("forecast_today_kwh"), "today")' in strip
     assert 'this._solarForecast(sum("forecast_tomorrow_kwh"), "tomorrow")' in strip
     assert "tomorrow_corrected" not in strip
@@ -183,14 +183,14 @@ def test_solar_forecasts_shown_are_the_learnt_ones():
 
 def test_battery_level_in_the_house_picture():
     """v0.83.0: the battery's level as a gauge and a bar in its label."""
-    gauge = PANEL[PANEL.index("function levelGauge("):PANEL.index("const ISO_PYLON")]
+    gauge = between(PANEL, "function levelGauge(", "const ISO_PYLON")
     assert "if (dir !== 0 && !o.still)" in gauge and "clipPath" in gauge
-    neon = PANEL[PANEL.index("  _neonArt(s) {"):PANEL.index("  _neonCar(")]
+    neon = between(PANEL, "  _neonArt(s) {", "  _neonCar(")
     assert "levelGauge(" in neon and "still: !move" in neon
-    assert "levelGauge(" in PANEL[PANEL.index("  _isoArt(s, dark) {"):PANEL.index("  _neonArt(s) {")]
-    chip = PANEL[PANEL.index("  _isoChip("):PANEL.index("  _isoChargerChip(")]
+    assert "levelGauge(" in between(PANEL, "  _isoArt(s, dark) {", "  _neonArt(s) {")
+    chip = between(PANEL, "  _isoChip(", "  _isoChargerChip(")
     assert "level = null" in chip and "levelColor(level)" in chip
-    house = PANEL[PANEL.index("  _houseCard(t, house, devices) {"):PANEL.index("  _isoCard(")]
+    house = between(PANEL, "  _houseCard(t, house, devices) {", "  _isoCard(")
     assert house.count('COLORS.battery, true, s.soc);') == 1 and "s.batDir = dir;" in house
     # The art is drawn again per percent and on a new direction.
     assert "Math.round(s.soc)}|${s.batDir || 0}" in PANEL
@@ -202,7 +202,7 @@ def test_monthly_report_card_and_simple_line():
     line in Simple."""
     assert 'const MONTH = "sensor.powerpilot_month_saving";' in PANEL
     assert "body = this._monthCard(t) ||" in PANEL and "${this._simpleMonthCard(t)}" in PANEL
-    card = PANEL[PANEL.index("  _monthCard(t) {"):PANEL.index("  // The Simple view's one line (v0.85.0).")]
+    card = between(PANEL, "  _monthCard(t) {", "  // The Simple view's one line (v0.85.0).")
     assert "data-month-step" in card and "data-month-view" in card and "callService" not in card
     # v0.89.0: the days as a calendar (Month) and the months (Year).
     assert "data-month-day" in card and "data-month-go" in card and "data-month-select" not in card
@@ -210,7 +210,7 @@ def test_monthly_report_card_and_simple_line():
     assert 'legendLost: "cost more than without PowerPilot"' in PANEL
     assert 'type: "powerpilot/month"' in PANEL
     # A mouse leaving a price chart takes its readout back to now; touch stays.
-    wire = PANEL[PANEL.index("  _wire(devices) {"):PANEL.index("  _selected(cols, unit, fallback) {")]
+    wire = between(PANEL, "  _wire(devices) {", "  _selected(cols, unit, fallback) {")
     assert 'chart.addEventListener("pointerleave"' in wire and 'ev.pointerType !== "mouse"' in wire
     assert "home: fallback" in PANEL
     assert 'title: "Monthly report"' in PANEL and 'title: "Månadsrapport"' in PANEL
@@ -221,10 +221,10 @@ def test_solar_learning_card_and_weather():
     """v0.85.0: the solar tab's forecast against outcome, the weather."""
     assert 'const SOLAR_LEARNING = "switch.powerpilot_solar_learning";' in PANEL
     assert "this._solarValueCard(t) + this._solarLearnCard(t) + this._solarSettingsCard(t)" in PANEL
-    assert "SOLAR_LEARNING," in PANEL[PANEL.index("  _settingIds(hass, devices) {"):PANEL.index("  _deviceLiveIds(d) {")]
+    assert "SOLAR_LEARNING," in between(PANEL, "  _settingIds(hass, devices) {", "  _deviceLiveIds(d) {")
     # v0.99.0: the weather in the plan is part of the battery's plan card.
     assert "_weatherCard" not in PANEL
-    plan = PANEL[PANEL.index("  _batteryPlanCard(t) {"):PANEL.index("  _deviceTab(t, devices, device) {")]
+    plan = between(PANEL, "  _batteryPlanCard(t) {", "  _deviceTab(t, devices, device) {")
     assert "w.ahead" in plan and "w.slope" in plan
     assert "this._tempLine(t, price, hourCols)" in PANEL
     assert '["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"]' in PANEL
@@ -234,7 +234,7 @@ def test_price_charts_share_a_fixed_axis():
     """v0.88.0: every price chart is drawn from 0 to the ceiling, raised in
     whole steps only by a higher price; Today and Tomorrow share it."""
     assert 'const CEILING = "number.powerpilot_price_chart_ceiling";' in PANEL
-    scale = PANEL[PANEL.index("  _priceScale(cols, scaleCols = cols) {"):PANEL.index("  _barStyle(scale, price) {")]
+    scale = between(PANEL, "  _priceScale(cols, scaleCols = cols) {", "  _barStyle(scale, price) {")
     assert "chartScale(known.concat(prices(scaleCols))" in scale
     assert '"raised"' in scale and "▲" in scale
     # No more min-to-max axis.
@@ -283,7 +283,7 @@ def test_price_charts_green_line():
     """v0.90.0: a green line at the user's price across every price chart
     (0 = none), drawn over the bars; a line above the ceiling lifts it."""
     assert 'const GREEN_LINE = "number.powerpilot_price_chart_green_line";' in PANEL
-    scale = PANEL[PANEL.index("  _priceScale(cols, scaleCols = cols) {"):PANEL.index("  _barStyle(scale, price) {")]
+    scale = between(PANEL, "  _priceScale(cols, scaleCols = cols) {", "  _barStyle(scale, price) {")
     assert "const green = this._greenLine();" in scale
     assert "Math.max(base, green)" in scale
     assert 'class="np-gridline green"' in scale
@@ -291,7 +291,7 @@ def test_price_charts_green_line():
     assert "!near(v)" in scale
     assert ".np-gridline.green {" in PANEL
     # Settings → Price chart, the stepper may step it, "Off" at 0.
-    card = PANEL[PANEL.index("  _ceilingCard(t) {"):PANEL.index("  _debugCard(t) {")]
+    card = between(PANEL, "  _ceilingCard(t) {", "  _debugCard(t) {")
     assert 'id: green, key: "greenLine"' in card and "offAtZero: true" in card
     assert "[CEILING, GREEN_LINE, SPOT_CEILING, SPOT_GREEN_LINE].includes(entityId)" in PANEL
     assert 'greenLine: "Green line at"' in PANEL and 'greenLine: "Grön linje vid"' in PANEL
@@ -302,22 +302,22 @@ def test_no_redraw_while_a_finger_drags_a_price_chart():
     """v0.90.1: a redraw replaced the chart under the finger after HOLD_MS
     (3 s) and the drag stopped; now redraws wait while a finger drags."""
     assert "const DRAG_HOLD_MS = 60000;" in PANEL
-    held = PANEL[PANEL.index("  _held() {"):PANEL.index("  // The listeners of what was just drawn")]
+    held = between(PANEL, "  _held() {", "  // The listeners of what was just drawn")
     assert "now - this._drag < DRAG_HOLD_MS" in held and "now - this._pointer < HOLD_MS" in held
     # Both the full redraw and the live patch ask the same question.
     assert PANEL.count("if (this._held())") == 2
-    wire = PANEL[PANEL.index("    // v0.65.3: drag a finger along the chart"):PANEL.index("      // v0.89.0: a mouse leaving the chart")]
+    wire = between(PANEL, "    // v0.65.3: drag a finger along the chart", "      // v0.89.0: a mouse leaving the chart")
     assert "this._drag = Date.now();" in wire and "this._drag = 0;" in wire
     # A finger lifted anywhere (or the drag cancelled) lets the page catch up.
-    release = PANEL[PANEL.index("    this._release = () => {"):PANEL.index("    // v0.19.1: an open dropdown")]
+    release = between(PANEL, "    this._release = () => {", "    // v0.19.1: an open dropdown")
     assert "this._drag = 0;" in release and "this._catchUp();" in release
 
 
 def test_eco_line_always_in_the_price_readout():
     """v0.90.1: a heat pump's Eco line stays in every readout, grey without Eco."""
-    lanes = PANEL[PANEL.index("  _chartLanes(t, cols) {"):PANEL.index("  // A column's lane marks")]
+    lanes = between(PANEL, "  _chartLanes(t, cols) {", "  // A column's lane marks")
     assert 'l.kind === "eco" || l.hours.get(at(c)) > 0' in lanes and "off: !(" in lanes
-    readout = PANEL[PANEL.index("  _readout(t, col, unit) {"):PANEL.index("  // Why there are no prices")]
+    readout = between(PANEL, "  _readout(t, col, unit) {", "  // Why there are no prices")
     assert 'class="dev-mark off"' in readout and "col.ecoShown" in readout
     assert "c.ecoShown = true" in PANEL
     assert ".dev-mark.off {" in PANEL
@@ -325,7 +325,7 @@ def test_eco_line_always_in_the_price_readout():
 
 def test_readouts_keep_their_tallest_height():
     """v0.91.1: reading another hour or day never moves the chart."""
-    wire = PANEL[PANEL.index("  _wire(devices) {"):PANEL.index("  _fitReadouts() {")]
+    wire = between(PANEL, "  _wire(devices) {", "  _fitReadouts() {")
     assert "this._fitReadouts();" in wire
     fit = PANEL[PANEL.index("  _fitReadouts() {"):]
     fit = fit[:fit.index("\n  }\n") + 4]
@@ -346,11 +346,11 @@ def test_overview_reports_and_settings_layout():
     for gone in ("_monthCard(", "_fuseCard(", "_autoCard("):
         assert gone not in body
     assert "_fuseCard(" not in PANEL
-    tabs = PANEL[PANEL.index("  _tabList(devices) {"):PANEL.index("  _tabDevice(devices) {")]
+    tabs = between(PANEL, "  _tabList(devices) {", "  _tabDevice(devices) {")
     assert "tabs.push({ id: \"reports\" });\n    tabs.push({ id: \"settings\" });" in tabs
     assert 'this._tab === "reports" && !this._simple()' in PANEL
     assert 'reports: "Reports"' in PANEL and 'reports: "Rapporter"' in PANEL
-    settings = PANEL[PANEL.index("  _settingsTab(t, devices = this._devices()) {"):PANEL.index("  _notifyCard(t) {")]
+    settings = between(PANEL, "  _settingsTab(t, devices = this._devices()) {", "  _notifyCard(t) {")
     assert "return `${this._autoCard(t, devices)}${this._viewCard(t)}" in settings
     # The report form holds redraws on its own tab.
     assert 'this._report.open && this._tab === "reports"' in PANEL
@@ -359,9 +359,9 @@ def test_overview_reports_and_settings_layout():
 def test_main_fuse_row_under_the_house_picture():
     """v0.93.0: the main fuse is a row in the house card, not a card; the
     room is per phase; not in Simple (the dashboard house card: only with show_fuse)."""
-    iso = PANEL[PANEL.index("  _isoCard(t, a, s, flows, labels, others, style) {"):PANEL.index("  _isoPrice(t) {")]
+    iso = between(PANEL, "  _isoCard(t, a, s, flows, labels, others, style) {", "  _isoPrice(t) {")
     assert "${this._fuseRow(t)}" in iso
-    row = PANEL[PANEL.index("  _fuseRow(t, always = false) {"):PANEL.index("  _fuseOrder(t, a) {")]
+    row = between(PANEL, "  _fuseRow(t, always = false) {", "  _fuseOrder(t, a) {")
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
     assert "this._fuseOrder(t, a)" in row
     # v0.99.0: no line for what the chargers can get (v0.98.0); the

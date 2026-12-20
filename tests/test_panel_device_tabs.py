@@ -1,13 +1,13 @@
 """The device tabs of the panel: one look for every device (v0.99.0)."""
 from __future__ import annotations
 
-from .panel_source import panel_text
+from .panel_source import between, panel_text
 
 PANEL = panel_text()
 
 
 def _part(start: str, end: str) -> str:
-    return PANEL[PANEL.index(start):PANEL.index(end)]
+    return between(PANEL, start, end)
 
 
 def test_every_device_gets_the_same_header():

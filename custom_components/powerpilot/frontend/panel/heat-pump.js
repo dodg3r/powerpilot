@@ -1,0 +1,306 @@
+/*
+ * PowerPilot panel part (v0.102.2): a heat pump's cards: its schedule
+ * and chart, its settings (control type, Eco, outdoor limit) and its manual
+ * weekly schedule.
+ *
+ * Methods of PowerPilotPanel, mixed into it by powerpilot-panel.js. Loaded
+ * with the panel's own ?v=&h= query, so a new version is always loaded.
+ */
+
+export class HeatPumpPart {
+  // Run hours are used only when Control turns the heat pump on / off
+  // (v0.41.0); with Eco only it runs every hour.
+  _hpUsesSchedule(d) {
+    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
+    return !ctype || ["onoff", "both"].includes(ctype.state);
+  }
+
+  // v0.98.0: the settings in groups (mode and control, schedule, outdoor
+  // temperature, Eco); what is not in use is left out.
+  _hpSettingsCard(t, d) {
+    const h = t.hp;
+    const g = t.groups;
+    const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
+    const manual = sched && sched.state === "manual";
+    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
+    const onoffOnly = ctype && ctype.state === "onoff";
+    const usesSchedule = this._hpUsesSchedule(d);
+    const limitSw = this._hpId(d, "switch", "outdoor_limit");
+    const limitOn = (this._hass.states[limitSw] || {}).state === "on";
+    const modeGroup = this._group(g.modeControl, `
+        <div class="setting-block">
+          <span class="setting-name">${h.mode}</span>
+          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
+          <p class="muted small xp">${this._eco(h.modeNote)}</p>
+        </div>
+        ${this._hpControlType(t, d)}`);
+    const schedGroup = usesSchedule ? this._group(g.schedule, `
+        <div class="setting-block">
+          <span class="setting-name">${h.schedule}</span>
+          ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
+          <p class="muted small xp">${manual ? h.manualWeekNote : h.autoNote}</p>
+        </div>
+        ${manual ? "" : `
+          <div class="setting">
+            <span class="setting-name">${h.runHours}</span>
+            ${this._stepper(t, this._hpId(d, "number", "run_hours"), 0)}
+          </div>`}`) : "";
+    const outdoorGroup = usesSchedule ? this._group(g.outdoor, `
+        <div class="setting">
+          <span class="setting-name">${h.outdoorLimit}</span>
+          ${this._switchButton(limitSw, h.outdoorLimit)}
+        </div>
+        ${limitOn ? `<div class="setting">
+          <span class="setting-name">${h.maxOutdoor}</span>
+          ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
+        </div>` : ""}`) : "";
+    return `
+      <div class="card">
+        <h2>${h.settingsTitle}</h2>
+        ${modeGroup}
+        ${schedGroup}
+        ${outdoorGroup}
+        ${usesSchedule ? "" : `<p class="muted small xp">${this._eco(h.noScheduleNote)}</p>`}
+        ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
+      </div>`;
+  }
+
+  // What Control controls (v0.39.0): Eco only / on-off only / both.
+  _hpControlType(t, d) {
+    const h = t.hp;
+    const id = this._hpId(d, "select", "control_type");
+    const sel = this._hass.states[id];
+    if (!sel) return "";
+    const sched = this._hass.states[this._scheduleId(d)];
+    const a = sched ? sched.attributes : {};
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const onoff = ["onoff", "both"].includes(sel.state);
+    let note = "";
+    if (onoff && a.power_entity) {
+      note = `<p class="muted small">${h.powerEntity.replace("{entity}", this._esc(this._entityName(a.power_entity)))}</p>`;
+    } else if (onoff && mode && mode.state === "control") {
+      note = `<p class="small warn-text">${h.powerEntityMissing}</p>`;
+    }
+    return `
+        <div class="setting-block">
+          <span class="setting-name">${h.controlType}</span>
+          ${this._segmented(id, h.controlTypes)}
+          <p class="muted small xp">${this._eco(h.controlTypeNote)}</p>
+          ${note}
+        </div>`;
+  }
+
+  // On / off by the schedule now (v0.39.0).
+  _powerLine(t, a) {
+    const h = t.hp;
+    if (!["onoff", "both"].includes(a.control_type) || !a.power_want_off) return "";
+    const control = { owned: h.powerSet, pending: h.powerPending, failed: h.powerFailed, by_hand: h.powerByHand };
+    const who = a.mode !== "control" ? h.powerWould
+      : !a.power_entity ? h.powerNoEntity
+      : control[a.power_control] || h.powerTurnsOff;
+    return `<div class="plan-now"><b>${h.powerOff}</b><span class="plan-label">· ${who}</span></div>`;
+  }
+
+  // Eco on the day's most expensive hours (v0.35.0, v0.41.0).
+  // v0.98.0: the Eco hours' own settings only while Eco is on, and the
+  // battery plan's Eco numbers in a group of their own.
+  _hpEcoSettings(t, d) {
+    const h = t.hp;
+    const g = t.groups;
+    const sched = this._hass.states[this._scheduleId(d)];
+    const a = sched ? sched.attributes : {};
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const control = mode && mode.state === "control";
+    const hasBattery = this._devices().some((x) => x.type === "battery");
+    const ecoSw = this._hpId(d, "switch", "eco_expensive");
+    const ecoOn = (this._hass.states[ecoSw] || {}).state === "on";
+    let entityNote = "";
+    if (a.eco_entity) {
+      entityNote = `<p class="muted small">${this._eco(h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity))))}</p>`;
+    } else if (control) {
+      entityNote = `<p class="small warn-text">${this._eco(h.ecoEntityMissing)}</p>`;
+    }
+    const eco = this._group(this._eco(g.eco), `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoTitle)}</span>
+          ${this._switchButton(ecoSw, h.ecoTitle)}
+        </div>
+        ${ecoOn ? `<div class="setting">
+          <span class="setting-name">${this._eco(h.ecoMax)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
+        </div>
+        <p class="muted small xp">${this._eco(h.ecoNote)}</p>
+        ${this._ecoColdSettings(t, d, a)}` : ""}
+        ${entityNote}`);
+    const load = ecoOn && hasBattery ? this._group(this._eco(g.ecoPlan), `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoDuring)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoRebound)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_kwh"), 1)}
+        </div>
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoReboundHours)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_hours"), 0)}
+        </div>
+        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>`) : "";
+    return eco + load;
+  }
+
+  // Fewer Eco hours when it is cold (v0.85.0): the switch, the limit and
+  // what the weather leaves of today's and tomorrow's Eco hours.
+  _ecoColdSettings(t, d, a) {
+    const h = t.hp;
+    const sw = this._hpId(d, "switch", "eco_cold_limit");
+    if (!this._hass.states[sw]) return "";
+    const on = this._hass.states[sw].state === "on";
+    const lines = [];
+    if (on) {
+      const max = Math.ceil(Number(a.eco_max_hours) || 0);
+      const counts = a.eco_day_hours || {};
+      const temps = a.day_mean_temperatures || {};
+      const days = Object.keys(temps).sort();
+      days.slice(0, 2).forEach((day, i) => {
+        const n = counts[day] !== undefined ? counts[day] : max;
+        const text = (i === 0 ? h.ecoColdToday : h.ecoColdTomorrow)
+          .replace("{n}", n).replace("{max}", max).replace("{temp}", this._num(Number(temps[day]), 1));
+        lines.push(this._eco(text));
+      });
+    }
+    return `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoCold)}</span>
+          ${this._switchButton(sw, h.ecoCold)}
+        </div>
+        ${on ? `
+        <div class="setting">
+          <span class="setting-name">${this._eco(h.ecoMinOutdoor)}</span>
+          ${this._stepper(t, this._hpId(d, "number", "eco_min_outdoor"), 0)}
+        </div>
+        ${lines.length ? `<p class="muted small">${lines.join("<br>")}</p>` : ""}` : ""}
+        <p class="muted small xp">${this._eco(h.ecoColdNote)}</p>`;
+  }
+
+  // A heat pump's manual schedule (v0.99.0): its start and stop per weekday
+  // in the weekly planner; a day that is off is greyed.
+  _hpWeekCard(t, d) {
+    const h = t.hp;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    return this._weekPlanner(t, {
+      title: h.week, sub: h.weekSub, note: h.manualNote, toggleLabel: h.dayOn, dims: true,
+      toggle: (day) => id("switch", day),
+      rows: [
+        { toggle: true, label: h.dayOn },
+        { label: h.from, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_start`)) },
+        { label: h.till, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_stop`)) },
+      ],
+    });
+  }
+
+  // A heat pump's schedule as a price chart (v0.31.0): run hours filled
+  // purple (yellow on solar), hours held back by the outdoor limit outlined.
+  _hpChart(t, a, color = null) {
+    const h = t.hp;
+    // Control: "Will run"; Shadow: "Would run" (v0.39.0).
+    const runLabel = a.mode === "control" ? h.legendWillRun : h.legendRun;
+    // Eco only (v0.41.0): no run hours, only the prices and the Eco hours.
+    const usesSchedule = a.schedule_used !== false;
+    const cols = a.hours.map((hour) => {
+      const run = usesSchedule ? Number(hour.run) || 0 : 0;
+      const blocked = usesSchedule && !run && Number(hour.scheduled) > 0;
+      const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
+      return {
+        start: hour.start, price: hour.price, kind, eco: hour.eco === true, ecoColor: color,
+        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? runLabel : kind === "blocked" ? h.legendBlocked : "",
+      };
+    });
+    const has = (k) => cols.some((c) => c.kind === k);
+    if (cols.some((c) => c.eco)) cols.forEach((c) => { c.ecoShown = true; });
+    const legend = [
+      usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
+      has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
+      has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
+      cols.some((c) => c.eco) ? `<span><i class="dot eco"${color ? ` style="background:${color}"` : ""}></i>${this._eco(h.legendEco)}</span>` : "",
+      this._unknownLegend(t, cols),
+    ].join("");
+    return this._planChart(t, cols, legend);
+  }
+
+  _scheduleCard(t, d) {
+    const h = t.hp;
+    const st = this._hass.states[this._scheduleId(d)];
+    if (!st) return "";
+    const a = st.attributes;
+    if (a.mode === "read" || !Array.isArray(a.hours) || !a.hours.length) {
+      return `<div class="card"><h2>${h.title}</h2><p class="muted">${h.readNote}</p></div>`;
+    }
+    const chart = this._hpChart(t, a, this._deviceColor(d));
+    const reason = h.reasons[a.reason] || "";
+    return `
+      <div class="card">
+        <h2>${h.title}</h2>
+        ${(a.eco_now && a.eco_expensive) || a.schedule_used === false ? "" : `<div class="plan-now">
+          <b>${a.mode === "control"
+            ? (st.state === "run" ? h.willRun : h.willRest)
+            : (st.state === "run" ? h.wouldRun : h.wouldRest)}</b>
+          ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
+        </div>`}
+        ${this._ecoLine(t, a, ["on", "eco"].includes((this._hass.states[this._statusId(d)] || {}).state))}
+        ${this._powerLine(t, a)}
+        ${chart}
+        ${this._stats(a.schedule_used === false ? [
+          [this._eco(h.ecoHoursToday), `${(a.eco_hours || []).length} h`],
+          [this._eco(h.ecoMax), `${this._num(Number(a.eco_max_hours) || 0, 0)} h`],
+        ] : [
+          [h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until)), `${this._num(Number(a.planned_hours) || 0, 1)} h`],
+          a.schedule_mode === "auto" && [h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`],
+          Number(a.solar_hours) > 0 && [h.solarHours, `${this._num(Number(a.solar_hours), 1)} h`],
+        ])}
+      </div>`;
+  }
+
+  // Eco now or later (v0.35.0): what it is and why.
+  _ecoLine(t, a, running) {
+    const h = t.hp;
+    // v0.41.1: the entity is in Eco although this is no Eco hour.
+    if (a.eco_outside_hours && a.mode !== "read" && a.eco_expensive && a.control_type !== "onoff") {
+      // v0.42.0: Control takes Eco away whoever set it.
+      const why = a.mode !== "control" ? h.ecoOutsideWould
+        : !a.eco_entity ? h.ecoNoEntity
+        : h.ecoReleasing;
+      return `<div class="plan-now"><b class="warn-text">${this._eco(h.ecoOutside)}</b><span class="plan-label">· ${this._eco(why)}</span></div>`;
+    }
+    if (!a.eco_expensive || !a.eco_reason || a.eco_reason === "read_mode" || a.control_type === "onoff") return "";
+    const why = h.ecoReasons[a.eco_reason] || "";
+    const hours = this._ecoRanges(a.eco_hours);
+    if (a.eco_now) {
+      const control = { owned: h.ecoSet, pending: h.ecoPending, failed: h.ecoFailed, by_hand: h.ecoByHand };
+      // Control says what it does, Shadow what it would do (v0.39.0).
+      const who = a.mode !== "control" ? h.ecoWould
+        : !a.eco_entity ? h.ecoNoEntity
+        : control[a.eco_control] || (a.eco_set_by_powerpilot ? h.ecoSet : h.ecoSets);
+      // Eco is a saving mode, not off: running is expected (v0.38.0).
+      const runs = running ? `<p class="muted small">${this._eco(h.ecoRunning)}</p>` : "";
+      return `<div class="plan-now eco-now"><b>${h.ecoNow}</b><span class="plan-label">· ${this._eco(why)}${who ? ` · ${this._eco(who)}` : ""}</span></div>${runs}`;
+    }
+    return `<p class="muted small">${hours ? `${this._eco(h.ecoHours.replace("{hours}", hours))} · ` : ""}${this._eco(why)}</p>`;
+  }
+
+  // "17–19, 21–22" from a list of hour starts.
+  _ecoRanges(list) {
+    if (!Array.isArray(list) || !list.length) return "";
+    const ms = list.map((x) => new Date(x).getTime()).sort((x, y) => x - y);
+    const ranges = [];
+    let from = ms[0];
+    let to = ms[0];
+    for (const v of ms.slice(1)) {
+      if (v === to + 3600e3) { to = v; continue; }
+      ranges.push([from, to]);
+      from = v; to = v;
+    }
+    ranges.push([from, to]);
+    return ranges.map(([x, y]) => `${this._hourLabel(new Date(x).toISOString())}–${this._hourLabel(new Date(y + 3600e3).toISOString())}`).join(", ");
+  }
+}

@@ -609,12 +609,13 @@ async def test_price_chart_green_line_default(hass):
 
 
 async def test_finished_hour_goes_into_the_day(hass):
-    from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
+    from custom_components.powerpilot.battery_hour import HourAverage
+    from custom_components.powerpilot.battery_plan import BatteryPlanner
     from custom_components.powerpilot.house import HouseSnapshot
 
     planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
     start = dt_util.as_local(dt_util.parse_datetime("2026-11-26T18:00:00+01:00"))
-    hour = _HourAverage(start)
+    hour = HourAverage(start)
     # Grid 500 W while the battery gives 1500 W: without it 2000 W.
     hour.add(HouseSnapshot(grid_w=500, solar_w=None, battery_w=-1500, battery_soc=None, house_w=2000), 3600)
     planner._planned_saving = 2.5
@@ -943,7 +944,8 @@ async def test_eco_lowers_the_house_use_in_the_plan(hass):
 async def test_inverter_ai_hour_teaches_a_lesson(hass):
     """v0.69.0: with the inverter's own AI a finished hour is compared with
     PowerPilot's background decision for it, per inverter profile."""
-    from custom_components.powerpilot.battery_plan import BatteryPlanner, _HourAverage
+    from custom_components.powerpilot.battery_hour import HourAverage
+    from custom_components.powerpilot.battery_plan import BatteryPlanner
     from custom_components.powerpilot.house import HouseSnapshot
 
     planner = BatteryPlanner(hass, {CONF_BATTERY_CAPACITY: 10, CONF_BATTERY_MAX_POWER: 5})
@@ -951,7 +953,7 @@ async def test_inverter_ai_hour_teaches_a_lesson(hass):
     assert planner.effective_mode == "shadow"
     assert planner.plan_spec.strategy == "profit"
     start = dt_util.as_local(dt_util.parse_datetime("2026-11-26T03:00:00+01:00"))
-    hour = _HourAverage(start)
+    hour = HourAverage(start)
     # The AI charged 2 kWh (40 -> 60 %) on a cheap hour, PowerPilot rested.
     hour.add(HouseSnapshot(grid_w=3000, solar_w=None, battery_w=2000, battery_soc=40, house_w=1000), 3600)
     planner._hour_plan = {"start": start.isoformat(), "action": "idle", "reason": "hold",

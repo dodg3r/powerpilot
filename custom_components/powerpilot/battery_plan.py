@@ -18,9 +18,7 @@ from datetime import date, datetime, timedelta
 import logging
 import math
 
-from homeassistant.const import SUN_EVENT_SUNRISE, SUN_EVENT_SUNSET
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.sun import get_astral_event_date
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -30,8 +28,6 @@ from .const import (
     CONF_BATTERY_MIN_SPREAD,
     CONF_BATTERY_RESERVE_SOC,
     CONF_BATTERY_WEAR_COST,
-    CONF_SOLAR_FORECAST_TODAY,
-    CONF_SOLAR_FORECAST_TOMORROW,
     DEFAULT_BATTERY_MIN_SOC,
     DEFAULT_HOUSE_LOAD_KW,
     LOAD_AVERAGE_WEIGHT,
@@ -42,13 +38,11 @@ from .const import (
     PLAN_INTERVAL_SECONDS,
     PLANNER_SETTING_KEYS,
     battery_powers,
-    entity_list,
 )
-from .heat_pump import energy_to_kwh
-from .values import state_number as _number
+from .battery_hour import HourAverage
 from .heat_pump_eco import cover_share
-from .energy_meters import PARTS as METER_PARTS, choose, power_parts
 from .house import HouseSnapshot
+from .solar_forecast import forecast_kwh, local_hour as _clock_hour, solar_by_hour
 from .battery_cost import (
     battery_from_stored,
     clean_cost,
@@ -68,7 +62,6 @@ from .hour_lock import (
 )
 from .history_wipe import wipe_days, wipe_timed
 from .quarter_outcome import (
-    QuarterMeter,
     history_fields,
     learning_parts,
     quarter_charge,
@@ -88,7 +81,6 @@ from .planner import (
     battery_to_house,
     classify_actual,
     clean_hour_plan,
-    distribute_solar,
     BASIS_KEYS,
     hour_start_plan,
     idle_cost,
@@ -153,139 +145,6 @@ class PlanSnapshot:
     suggestion_action: str | None = None
 
 
-@dataclass
-class _HourAverage:
-    """Time-weighted averages of one hour's readings."""
-
-    start: datetime
-    seconds: float = 0.0
-    battery: float = 0.0
-    grid: float = 0.0
-    house: float = 0.0
-    ev: float = 0.0
-    battery_s: float = 0.0
-    grid_s: float = 0.0
-    house_s: float = 0.0
-    ev_s: float = 0.0
-    temp: float = 0.0
-    temp_s: float = 0.0
-    # The hour's buy and sell price as seen while it ran (v0.49.0): the
-    # price read at midnight only holds the new day, so the hour 23-24 used
-    # to close without its price.
-    price: float | None = None
-    sell: float | None = None
-    # The battery level at the hour's first reading (v0.49.0).
-    soc_start: float | None = None
-    # Energy meters (v0.52.0): kWh per part this hour (energy_meters.PARTS),
-    # and the power per part (W·s) they replace.
-    meter: dict = field(default_factory=dict)
-    part_ws: dict = field(default_factory=dict)
-    # The same per quarter, charging and discharging each on its own
-    # (v0.71.0, ``quarter_outcome.py``).
-    quarters: QuarterMeter | None = None
-    # Each quarter's buy and sell price as seen while it ran.
-    qbuy: list = field(default_factory=lambda: [None] * 4)
-    qsell: list = field(default_factory=lambda: [None] * 4)
-
-    def __post_init__(self) -> None:
-        if self.quarters is None:
-            self.quarters = QuarterMeter(self.start)
-
-    def add(
-        self,
-        house: HouseSnapshot,
-        seconds: float,
-        ev_w: float | None = None,
-        temp_c: float | None = None,
-        at: datetime | None = None,
-    ) -> None:
-        self.seconds += seconds
-        if self.soc_start is None and house.battery_soc is not None:
-            self.soc_start = float(house.battery_soc)
-        if temp_c is not None:
-            self.temp += temp_c * seconds
-            self.temp_s += seconds
-        if ev_w is not None:
-            self.ev += ev_w * seconds
-            self.ev_s += seconds
-        parts = power_parts(
-            {
-                "solar": house.solar_w,
-                "battery": house.battery_w,
-                "import": None if house.grid_w is None else max(0.0, house.grid_w),
-                "export": None if house.grid_w is None else max(0.0, -house.grid_w),
-            }
-        )
-        for part, w in parts.items():
-            if w is not None:
-                self.part_ws[part] = self.part_ws.get(part, 0.0) + w * seconds
-        if at is not None:
-            self.quarters.add_power(at, seconds, parts, house.battery_soc)
-        if house.battery_w is not None:
-            self.battery += house.battery_w * seconds
-            self.battery_s += seconds
-        if house.grid_w is not None:
-            self.grid += house.grid_w * seconds
-            self.grid_s += seconds
-        if house.house_w is not None:
-            self.house += house.house_w * seconds
-            self.house_s += seconds
-
-    @staticmethod
-    def _avg(total: float, seconds: float) -> float | None:
-        return total / seconds if seconds > 0 else None
-
-    @property
-    def battery_w(self) -> float | None:
-        return self._avg(self.battery, self.battery_s)
-
-    @property
-    def grid_w(self) -> float | None:
-        return self._avg(self.grid, self.grid_s)
-
-    def add_kwh(self, meter_kwh: dict | None, at: datetime | None = None) -> None:
-        """Energy meters' increases (kWh per part, v0.52.0)."""
-        if at is not None:
-            self.quarters.add_kwh(at, meter_kwh)
-        for part, kwh in (meter_kwh or {}).items():
-            if part in METER_PARTS and isinstance(kwh, (int, float)) and not isinstance(kwh, bool):
-                self.meter[part] = self.meter.get(part, 0.0) + max(0.0, float(kwh))
-
-    def metered(self) -> dict | None:
-        """The hour's energy with the meters winning (``energy_meters.choose``),
-        None without any meter or time."""
-        if not self.meter or self.seconds <= 0:
-            return None
-        power = {k: v / 3_600_000 for k, v in self.part_ws.items()}
-        return choose(power, self.meter)
-
-    def metered_w(self, key: str) -> float | None:
-        """A metered amount as the hour's mean power (W)."""
-        energy = self.metered()
-        if energy is None or energy.get(key) is None:
-            return None
-        return energy[key] * 3_600_000 / self.seconds
-
-    @property
-    def house_w(self) -> float | None:
-        return self._avg(self.house, self.house_s)
-
-    @property
-    def temp_c(self) -> float | None:
-        return self._avg(self.temp, self.temp_s)
-
-    @property
-    def base_w(self) -> float | None:
-        """The house without the planned EV chargers (what the profile learns)."""
-        house = self.metered_w("house")
-        if house is None:
-            house = self.house_w
-        ev = self._avg(self.ev, self.ev_s)
-        if house is None or ev is None:
-            return house
-        return max(0.0, house - ev)
-
-
 class BatteryPlanner:
     """Shadow planner for the home battery."""
 
@@ -313,7 +172,7 @@ class BatteryPlanner:
             average_kw=DEFAULT_HOUSE_LOAD_KW, min_weight=LOAD_AVERAGE_WEIGHT
         )
         self._history: list[dict] = []
-        self._hour: _HourAverage | None = None
+        self._hour: HourAverage | None = None
         self._last_sample: datetime | None = None
         self._planned_now: str | None = None
         self._planned_reason: str | None = None
@@ -581,10 +440,10 @@ class BatteryPlanner:
     ) -> bool:
         new_hour = False
         if self._hour is None:
-            self._hour = _HourAverage(current_hour)
+            self._hour = HourAverage(current_hour)
         elif self._hour.start != current_hour:
             self._close_hour(self._hour, house, prices)
-            self._hour = _HourAverage(current_hour)
+            self._hour = HourAverage(current_hour)
             self._last_sample = None
             new_hour = True
         price = prices.get(current_hour)
@@ -612,7 +471,7 @@ class BatteryPlanner:
 
     def _close_hour(
         self,
-        hour: _HourAverage,
+        hour: HourAverage,
         house: HouseSnapshot | None,
         prices: dict[datetime, float],
     ) -> None:
@@ -620,17 +479,7 @@ class BatteryPlanner:
             self.load.add(
                 _clock_hour(hour.start), max(0.0, hour.base_w / 1000), hour.temp_c
             )
-        # The energy meters win over the power where set (v0.52.0).
-        energy = hour.metered()
-        battery_w, grid_w = hour.battery_w, hour.grid_w
-        if energy is not None:
-            if energy["battery"] is not None and (
-                "charge" in energy["metered"] or "discharge" in energy["metered"]
-            ):
-                battery_w = energy["battery"] * 3_600_000 / hour.seconds
-            if "import" in energy["metered"] or "export" in energy["metered"]:
-                net = (energy["import"] or 0.0) - (energy["export"] or 0.0)
-                grid_w = net * 3_600_000 / hour.seconds
+        battery_w, grid_w = hour.measured()
         actual = classify_actual(battery_w, grid_w)
         # Prices read now may no longer hold the hour (at midnight only the
         # new day comes): the price seen while it ran counts (v0.49.0).
@@ -659,24 +508,16 @@ class BatteryPlanner:
                 planned = start_plan["saving"]
             if isinstance(start_plan.get("battery_kwh"), (int, float)):
                 planned_kwh = start_plan["battery_kwh"]
-        # The energy the battery gained or lost in the hour, from its level
-        # (v0.49.0), and what its charging cost.
-        stored_kwh = None
+        # The energy the battery gained or lost in the hour, from its level,
+        # and what its charging cost.
         soc_end = house.battery_soc if house else None
-        if hour.soc_start is not None and soc_end is not None and self.spec.capacity_kwh > 0:
-            stored_kwh = (float(soc_end) - hour.soc_start) / 100 * self.spec.capacity_kwh
+        stored_kwh = hour.stored_kwh(soc_end, self.spec.capacity_kwh)
         charge_kwh, charge_cost = charge_split(battery_kwh, grid_kwh, price, sell)
         # Quarter by quarter (v0.71.0, ``quarter_outcome.py``): a short
         # charge inside a discharging hour counts at its own quarter's
         # price, for the saving and the battery's cost.
         quarters = hour.quarters.kwh()
-        qprices = [
-            (
-                hour.qbuy[k] if hour.qbuy[k] is not None else price,
-                hour.qsell[k] if hour.qsell[k] is not None else sell,
-            )
-            for k in range(4)
-        ]
+        qprices = hour.quarter_prices(price, sell)
         if hour.quarters.full():
             q_saved = quarter_saving(quarters, qprices)
             if q_saved is not None:
@@ -758,7 +599,7 @@ class BatteryPlanner:
         ]
 
     def _learn(
-        self, hour: _HourAverage, start_plan: dict, prices: dict[datetime, float],
+        self, hour: HourAverage, start_plan: dict, prices: dict[datetime, float],
         price: float | None, sell: float | None, grid_kwh: float | None,
         battery_kwh: float | None, soc_end, parts: tuple | None = None,
     ) -> None:
@@ -975,24 +816,7 @@ class BatteryPlanner:
         # counted part of it twice.
         left = (current_hour + timedelta(hours=1) - now).total_seconds() / 3600
         fraction = max(1 / 60, min(1.0, left)) if starts[0] == current_hour else 1.0
-        solar = self._solar_by_hour(starts)
-        # The house use follows the outdoor temperature ahead (v0.14.0).
-        temps = temps_ahead(starts, self._temp_forecast, self._outdoor_c)
-        base = {s: self.load.estimate(_clock_hour(s), temps.get(s)) for s in starts}
-        # Heat pump Eco lowers the house use a little during Eco and clearly
-        # the hour after (v0.38.0); never below zero.
-        hours = [
-            PlanHour(
-                start=s,
-                price=p,
-                load_kwh=eco_load(base[s], self._eco_cut.get(s, 0.0)),
-                solar_kwh=solar.get(s, 0.0),
-                ev_kwh=self._ev_kwh.get(s, 0.0),
-                sell_price=self._sell.get(s, 0.0),
-                quarters=self._hour_quarters(s),
-            )
-            for s, p in upcoming
-        ]
+        hours, base, temps, solar = self._plan_hours(upcoming)
         discharged = self._discharged_today(current_hour)
         snap.discharged_today_kwh = round(discharged, 2)
         # The planner counts stored energy; the meter sees it after losses.
@@ -1007,78 +831,10 @@ class BatteryPlanner:
             plan, planned, float(soc), discharged / eta_out, fraction,
             current_hour, upcoming[0][1] if starts[0] == current_hour else None,
         )
-        values = [p for _, p in upcoming]
-        levels = shown_levels(plan, float(soc))
-        snap.hours = [
-            {
-                "start": h.start.isoformat(),
-                "price": h.price,
-                "sell": h.sell_price,
-                # Sold this hour with the plan, and of it from the battery
-                # (v0.43.0; only Balanced Energy / Profit Max sell from it).
-                "export_kwh": p.export_kwh,
-                "battery_export_kwh": p.battery_export_kwh,
-                # What the battery gives the house (v0.91.0): an hour that
-                # also sells is named for both in the price chart.
-                "battery_house_kwh": battery_to_house(p, spec.efficiency),
-                "level": price_level(h.price, values),
-                "action": p.action,
-                "reason": p.reason,
-                "soc": shown[1],
-                # The level at the start of the hour (v0.19.1): the chart
-                # draws each hour from its start to its end level. From the
-                # real level while the plan rests (v0.32.0, ``shown_levels``).
-                "soc_start": shown[0],
-                "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
-                "load_kwh": round(h.load_kwh, 2),
-                "ev_kwh": round(h.ev_kwh, 2),
-                "temp": temps.get(h.start),
-                # How much of what the house needs from the battery the plan
-                # gives (v0.35.0): a heat pump goes to Eco on an expensive
-                # hour the battery can not cover.
-                # Against the house use before Eco takes its part (v0.38.0),
-                # so Eco's own saving does not undo its hours.
-                "covered": cover_share(
-                    p.battery_kwh, base[h.start] * (fraction if i == 0 else 1.0),
-                    h.solar_kwh * (fraction if i == 0 else 1.0), eta_out,
-                ),
-                "eco_cut_kwh": round(base[h.start] - h.load_kwh, 2),
-                # The battery's kWh per quarter (v0.65.0), where the hour
-                # was planned on quarter prices.
-                **({"quarter_kwh": list(p.quarter_kwh)} if p.quarter_kwh else {}),
-            }
-            for i, (h, p, shown) in enumerate(zip(hours, plan, levels))
-        ]
-        self._planned_saving = None
-        if plan:
-            # The decision now is the quarter's (v0.65.0): an hour that
-            # charges only in its cheapest quarter rests in the others.
-            quarter = int((now - current_hour).total_seconds() // 900)
-            snap.action, snap.reason = quarter_action(plan[0], quarter)
-            self._planned_now = plan[0].action
-            self._planned_reason = plan[0].reason
-            self._planned_soc = plan[0].soc_end
-            first = planned[0]
-            if plan[0].quarter_kwh:
-                self._planned_saving = idle_cost(first) - plan_cost(first, plan[0], spec)
-            else:
-                self._planned_saving = planned_saving(
-                    first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
-                    first.sell_price, surplus_export(first), plan[0].export_kwh,
-                )
-            self._hour_plan = hour_start_plan(
-                self._hour_plan, current_hour, plan[0].action, plan[0].reason,
-                plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
-                # What it was decided on, for the whole hour (v0.64.0).
-                basis={
-                    "soc_start": float(soc),
-                    "load_kwh": hours[0].load_kwh,
-                    "solar_kwh": hours[0].solar_kwh,
-                    "house_kwh": battery_to_house(plan[0], spec.efficiency),
-                    "sold_kwh": plan[0].battery_export_kwh,
-                },
-            )
-            snap.hour_plan = self._hour_plan
+        snap.hours = _plan_rows(
+            hours, plan, shown_levels(plan, float(soc)), base, temps, fraction, eta_out, spec.efficiency,
+        )
+        self._decide(snap, plan, planned, hours, float(soc), now, current_hour, spec)
         snap.saving = plan_saving(planned, plan, spec)
         snap.solar_kwh = round(sum(solar.values()), 2) if solar else None
         ev_total = sum(h.ev_kwh for h in hours)
@@ -1093,6 +849,64 @@ class BatteryPlanner:
             snap.saving = None
         self.snapshot = snap
 
+
+    def _plan_hours(self, upcoming: list) -> tuple[list[PlanHour], dict, dict, dict]:
+        """The hours to plan: each with its house use (following the outdoor
+        temperature ahead, v0.14.0, less heat pump Eco's part, v0.38.0), solar
+        forecast, planned EV charging, sell price and quarters; also the
+        house use before Eco, the temperatures and the solar per hour."""
+        starts = [s for s, _ in upcoming]
+        solar = self._solar_by_hour(starts)
+        temps = temps_ahead(starts, self._temp_forecast, self._outdoor_c)
+        base = {s: self.load.estimate(_clock_hour(s), temps.get(s)) for s in starts}
+        hours = [
+            PlanHour(
+                start=s,
+                price=p,
+                load_kwh=eco_load(base[s], self._eco_cut.get(s, 0.0)),
+                solar_kwh=solar.get(s, 0.0),
+                ev_kwh=self._ev_kwh.get(s, 0.0),
+                sell_price=self._sell.get(s, 0.0),
+                quarters=self._hour_quarters(s),
+            )
+            for s, p in upcoming
+        ]
+        return hours, base, temps, solar
+
+    def _decide(self, snap, plan, planned, hours, soc, now, current_hour, spec) -> None:
+        """The decision now from the plan: the plan sensor's state, what the
+        hour is judged against and the hour now's planned saving."""
+        self._planned_saving = None
+        if not plan:
+            return
+        # The decision now is the quarter's (v0.65.0): an hour that
+        # charges only in its cheapest quarter rests in the others.
+        quarter = int((now - current_hour).total_seconds() // 900)
+        snap.action, snap.reason = quarter_action(plan[0], quarter)
+        self._planned_now = plan[0].action
+        self._planned_reason = plan[0].reason
+        self._planned_soc = plan[0].soc_end
+        first = planned[0]
+        if plan[0].quarter_kwh:
+            self._planned_saving = idle_cost(first) - plan_cost(first, plan[0], spec)
+        else:
+            self._planned_saving = planned_saving(
+                first.price, first.total_load_kwh, first.solar_kwh, plan[0].grid_kwh,
+                first.sell_price, surplus_export(first), plan[0].export_kwh,
+            )
+        self._hour_plan = hour_start_plan(
+            self._hour_plan, current_hour, plan[0].action, plan[0].reason,
+            plan[0].soc_end, round(self._planned_saving, 3), plan[0].battery_kwh,
+            # What it was decided on, for the whole hour (v0.64.0).
+            basis={
+                "soc_start": soc,
+                "load_kwh": hours[0].load_kwh,
+                "solar_kwh": hours[0].solar_kwh,
+                "house_kwh": battery_to_house(plan[0], spec.efficiency),
+                "sold_kwh": plan[0].battery_export_kwh,
+            },
+        )
+        snap.hour_plan = self._hour_plan
 
     def _hour_quarters(self, start: datetime) -> tuple:
         """The hour's four quarters (buy, sell, share) when every one has a
@@ -1178,78 +992,55 @@ def eco_load(load_kwh: float, cut_kwh: float) -> float:
     return max(0.0, float(load_kwh) - float(cut_kwh or 0))
 
 
-def _clock_hour(start: datetime) -> int:
-    """The local clock hour (0-23) an hour starts at."""
-    return dt_util.as_local(start).hour
-
-
-
-# ---------- the solar forecast (also used without a battery, v0.15.0) ----------
-
-
-def solar_by_hour(
-    hass: HomeAssistant,
-    config: dict,
-    starts: list[datetime],
-    learning=None,
-    so_far: tuple[float, datetime] | None = None,
-) -> dict[datetime, float]:
-    """The solar forecast today / tomorrow spread over the given hours (kWh).
-
-    With ``learning`` (v0.85.0, ``solar_learning.SolarLearning``) the
-    forecast is corrected by what was learnt, and today's rest by the day so
-    far (``so_far`` = kWh produced today until then)."""
-    solar: dict[datetime, float] = {}
-    if not starts:
-        return solar
-    today = dt_util.as_local(starts[0]).date()
-    now_day = dt_util.now().date()
-    for key, day in (
-        (CONF_SOLAR_FORECAST_TODAY, today),
-        (CONF_SOLAR_FORECAST_TOMORROW, today + timedelta(days=1)),
-    ):
-        total = forecast_kwh(hass, config, key)
-        if not total:
-            continue
-        sunrise, sunset = _sun(hass, day)
-        day_starts = [s for s in starts if dt_util.as_local(s).date() == day]
-        if learning is not None:
-            solar.update(learning.spread_day(
-                day, total, sunrise, sunset, day_starts, _local_hour, now_day,
-                so_far if day == now_day else None,
-            ))
-        else:
-            solar.update(distribute_solar(total, sunrise, sunset, day_starts))
-    return solar
-
-
-def _local_hour(moment: datetime) -> int:
-    return dt_util.as_local(moment).hour
-
-
-def forecast_kwh(hass: HomeAssistant, config: dict, key: str) -> float | None:
-    """The sum of the mapped forecast sensors (e.g. one per roof plane).
-
-    Sensors without a value are left out; None when none has one.
-    """
-    values = []
-    for entity_id in entity_list(config.get(key)):
-        state = hass.states.get(entity_id)
-        if state is None:
-            continue
-        kwh = energy_to_kwh(_number(state.state), state.attributes.get("unit_of_measurement"))
-        if kwh is not None:
-            values.append(kwh)
-    return sum(values) if values else None
-
-
-def _sun(hass: HomeAssistant, day: date) -> tuple[datetime | None, datetime | None]:
-    try:
-        sunrise = get_astral_event_date(hass, SUN_EVENT_SUNRISE, day)
-        sunset = get_astral_event_date(hass, SUN_EVENT_SUNSET, day)
-    except Exception:  # noqa: BLE001 - no location: no solar in the plan
-        _LOGGER.debug("No sunrise / sunset for %s: no solar spread", day, exc_info=True)
-        return None, None
-    if sunrise is None or sunset is None:
-        return None, None
-    return dt_util.as_local(sunrise), dt_util.as_local(sunset)
+def _plan_rows(
+    hours: list[PlanHour],
+    plan: list,
+    levels: list,
+    base: dict,
+    temps: dict,
+    fraction: float,
+    eta_out: float,
+    efficiency: float,
+) -> list[dict]:
+    """The plan's hours as the plan sensor shows them (``hours``)."""
+    values = [h.price for h in hours]
+    return [
+        {
+            "start": h.start.isoformat(),
+            "price": h.price,
+            "sell": h.sell_price,
+            # Sold this hour with the plan, and of it from the battery
+            # (v0.43.0; only Balanced Energy / Profit Max sell from it).
+            "export_kwh": p.export_kwh,
+            "battery_export_kwh": p.battery_export_kwh,
+            # What the battery gives the house (v0.91.0): an hour that
+            # also sells is named for both in the price chart.
+            "battery_house_kwh": battery_to_house(p, efficiency),
+            "level": price_level(h.price, values),
+            "action": p.action,
+            "reason": p.reason,
+            "soc": shown[1],
+            # The level at the start of the hour (v0.19.1): the chart
+            # draws each hour from its start to its end level. From the
+            # real level while the plan rests (v0.32.0, ``shown_levels``).
+            "soc_start": shown[0],
+            "solar_kwh": round(h.solar_kwh, 2) if h.solar_kwh else 0.0,
+            "load_kwh": round(h.load_kwh, 2),
+            "ev_kwh": round(h.ev_kwh, 2),
+            "temp": temps.get(h.start),
+            # How much of what the house needs from the battery the plan
+            # gives (v0.35.0): a heat pump goes to Eco on an expensive
+            # hour the battery can not cover.
+            # Against the house use before Eco takes its part (v0.38.0),
+            # so Eco's own saving does not undo its hours.
+            "covered": cover_share(
+                p.battery_kwh, base[h.start] * (fraction if i == 0 else 1.0),
+                h.solar_kwh * (fraction if i == 0 else 1.0), eta_out,
+            ),
+            "eco_cut_kwh": round(base[h.start] - h.load_kwh, 2),
+            # The battery's kWh per quarter (v0.65.0), where the hour
+            # was planned on quarter prices.
+            **({"quarter_kwh": list(p.quarter_kwh)} if p.quarter_kwh else {}),
+        }
+        for i, (h, p, shown) in enumerate(zip(hours, plan, levels))
+    ]
