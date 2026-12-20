@@ -38,7 +38,7 @@ export class SettingsPart {
     if (this._simple()) return this._viewCard(t);
     // The automation on / off per device first (v0.93.0, was on the
     // Overview).
-    return `${this._autoCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._strategyCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
+    return `${this._autoCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the
@@ -578,28 +578,6 @@ export class SettingsPart {
       </div>`;
   }
 
-  // PowerPilot AI on the Settings tab (v0.44.0; the strategy was on the
-  // battery's tab in v0.43.0): the strategy and its settings.
-  _strategyCard(t) {
-    const st = this._hass.states[STRATEGY];
-    if (!st) return "";
-    const options = (st.attributes.options || []).filter((o) => t.strategies[o]);
-    const rows = SETTINGS.filter((def) => def.strategies && def.strategies.includes(st.state))
-      .map((def) => this._settingRow(t, def)).join("");
-    return `
-      <div class="card">
-        <h2>${t.aiTitle}</h2>
-        <p class="muted small xp">${t.aiNote}</p>
-        <div class="segmented">
-          ${options.map((o) => `
-            <button data-select-entity="${STRATEGY}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.strategies[o]}</button>`).join("")}
-        </div>
-        <p class="muted small xp">${t.strategyNotes[st.state] || t.strategyNotes.self_use}</p>
-        ${rows}
-        <p class="muted small xp">${t.strategyRead}</p>
-      </div>`;
-  }
-
   // The inverter's own AI runs the battery (v0.69.0, was Shadow since
   // v0.44.0)?
   _inverter() {
@@ -661,14 +639,15 @@ export class SettingsPart {
           ${ed.id && profiles.length > 1 ? `<p class="muted small">${v.removeNote}</p>` : ""}
         </div>`;
     }
-    // The settings the compared strategy uses (wear cost, reserve).
+    // The settings the compared strategy uses (the reserve; v0.99.0: the
+    // wear cost is in the planner settings).
     const rows = current
-      ? SETTINGS.filter((def) => def.strategies && def.strategies.includes(current.strategy))
+      ? SETTINGS.filter((def) => def.strategies && def.key !== "wearCost" && def.strategies.includes(current.strategy))
         .map((def) => this._settingRow(t, def)).join("")
       : "";
     return `
       <div class="card">
-        <h2>${v.title} <span class="shadow">${v.badge}</span></h2>
+        <h2>${v.title}</h2>
         <p class="muted small">${v.intro}</p>
         <span class="setting-name block">${v.profile}</span>
         <div class="segmented">
@@ -677,8 +656,8 @@ export class SettingsPart {
         </div>
         ${current ? `<p class="muted small">${v.comparedWith.replace("{strategy}", `<b>${t.strategies[current.strategy] || current.strategy}</b>`)}</p>` : ""}
         ${tools}
+        <p class="muted small">${v.note}</p>
         ${rows}
-        <p class="muted small xp">${v.note}</p>
       </div>`;
   }
 

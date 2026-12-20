@@ -50,8 +50,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `switch.turn_off` on them, and on nothing else.
 - Panel layout: a device's tab holds everything for that device (heat
   pump: mode, Auto / Manual, schedule, outdoor limit, run hours; home
-  battery: mode, planner settings, plan against outcome) and its planned
-  run. The Overview, top to bottom: the house (with the main fuse row under
+  battery: mode, strategy, planner settings, plan against outcome) and its
+  planned run. Device tabs look as alike as possible where the function is
+  the same (function before design): the same header (`_heroCard`), one
+  order (the device, its plan, its direct controls, its weekly planner,
+  what it gave, Settings last), a Settings card named Settings with Mode
+  first, one weekly planner (`_weekPlanner`). The Overview, top to bottom: the house (with the main fuse row under
   the picture), each EV charger's card, energy statistics, plan against
   outcome, the price chart, the devices. Controls are allowed there where
   the user wants them (today each charger's card with Force charging, its
@@ -59,8 +63,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   always plans (no main mode); Stop charging is on the charger's tab. The
   Reports tab (Advanced) holds the monthly report (Month / Year) and the
   report on demand. The Settings tab holds what spans devices: the
-  automation on / off per device (first), view, the health card, battery
-  strategy, house picture, price chart, battery covers EV, notifications,
+  automation on / off per device (first), view, the health card, house
+  picture, price chart, battery covers EV, notifications,
   debug log, and, for administrators only, export / import and delete
   history.
 - Simple / Advanced view per Home Assistant user (frontend user data
@@ -72,6 +76,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   on / off switches. A new page part belongs to Advanced unless it is plain
   enough for the family.
 - No "cheap / expensive" words next to prices anywhere; colour only.
+- A device's mode (Read / Shadow / Control) shows as a badge only in the
+  Overview's device list (`_modeBadge`), on no card and not as a page-wide
+  pill.
 - A chart's colour legend (`np-legend`) is always shown, in every card and
   view; the card's "i" (class `xp`) shows or hides only explanatory text.
 - A device's settings sit in groups (`_group`: a box with a small heading,
@@ -525,8 +532,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   tab with a dropdown above three devices), Reports (Advanced: month card)
   and Settings (automation card `_autoCard` first). Texts EN / SV, language from the HA user.
   The page uses EV Smart Charger's design (`STYLE` tokens on `.shell`,
-  `.shell.dark` from `hass.themes.darkMode`) and `_heroCard` (level ring)
-  for chargers, cars and the battery.
+  `.shell.dark` from `hass.themes.darkMode`) and `_heroCard` for every
+  device's header (a level ring for chargers, cars and the battery; the
+  power now for the others, solar's ring = produced against the forecast).
+  The battery's plan card `_batteryPlanCard` (with the weather in the
+  plan); a heat pump's manual schedule `_hpWeekCard` and the EV charger's
+  `_weeklyPlanner` both draw with `_weekPlanner`. Day navigation
+  (`_dayNav`) sits left with a "Now" button on any other day.
 - The house picture: `HOUSE_LAYOUTS` (where each part sits and where its
   flow runs) plus a drawing method per style, `HOUSE_STYLE_KEYS` `neon`
   (default: `_neonArt`, `_neonFlow` with `nx-*` classes, `_neonCar`,

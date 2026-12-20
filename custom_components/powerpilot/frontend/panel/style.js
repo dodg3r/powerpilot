@@ -63,16 +63,6 @@ const STYLE = `
   .toolbar, .tabs-wrap, .content { position: relative; z-index: 1; }
   .toolbar { display: flex; align-items: center; gap: 8px; height: 56px; padding: 0 16px; color: var(--evsc-fg); }
   .title { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; flex: 1; }
-  .badge { display: inline-flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600;
-    padding: 5px 12px; border-radius: 999px; color: var(--evsc-fg-mid);
-    background: var(--evsc-surface); border: 1px solid var(--evsc-stroke);
-    backdrop-filter: var(--evsc-blur-light); -webkit-backdrop-filter: var(--evsc-blur-light); }
-  .badge i { width: 7px; height: 7px; border-radius: 50%; background: var(--evsc-fg-low); }
-  .badge.live { color: var(--evsc-aurora-green);
-    border-color: color-mix(in srgb, var(--evsc-aurora-green) 35%, transparent);
-    background: color-mix(in srgb, var(--evsc-aurora-green) 12%, var(--evsc-surface)); }
-  .badge.live i { background: currentColor; box-shadow: 0 0 8px currentColor; animation: evsc-pulse-slow 3.2s ease-in-out infinite; }
-  @keyframes evsc-pulse-slow { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
   .tabs-wrap { display: flex; justify-content: center; padding: 4px 16px 0; }
   .tabs-wrap[hidden] { display: none !important; }
   /* The Simple view (v0.66.0). */
@@ -340,7 +330,11 @@ const STYLE = `
   }
 
   .price-head { display: flex; justify-content: space-between; align-items: baseline; }
-  .day-nav { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 8px; }
+  /* v0.99.0: the day always in the same spot (left, as today's), "Now"
+     after the arrows only when another day shows. */
+  .day-nav { display: flex; align-items: center; justify-content: flex-start; gap: 6px; margin: 2px 0 8px; }
+  .day-now { height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--primary-color, var(--evsc-sys-blue));
+    background: none; color: var(--primary-color, var(--evsc-sys-blue)); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
   .day-step { width: 34px; height: 30px; border-radius: 15px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
     background: none; color: var(--primary-text-color); font-size: 20px; line-height: 1; cursor: pointer; }
   .day-step:disabled { opacity: .3; cursor: default; }
@@ -573,9 +567,6 @@ const STYLE = `
   .tabs { flex-wrap: wrap; }
   .setting-block { padding: 6px 0 10px; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
   .setting-block .setting-name { display: block; margin-bottom: 6px; }
-  .week { padding: 6px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
-  .day-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-  .day-name { width: 40px; font-size: 14px; }
   select.time { padding: 4px 6px; border-radius: 6px; font-size: 14px;
     background: var(--card-background-color, #fff); color: var(--primary-text-color);
     border: 1px solid var(--divider-color, rgba(0,0,0,0.15)); }
@@ -595,8 +586,6 @@ const STYLE = `
   .sched-cell.solar i { background: linear-gradient(180deg, var(--pp-solar), #d4880f); }
   .sched-cell.cheap i { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
   .dot.a-cheap { background: color-mix(in srgb, var(--pp-purple) 45%, transparent); }
-  .day-row.head span:not(.day-name) { flex: 1; }
-  .day-row .stepper { margin-left: auto; }
   .dot.a-solar { background: var(--pp-solar); }
   .sched-cell.now { outline: 2px solid var(--primary-text-color); outline-offset: 1px; }
   .sched-tick { position: absolute; bottom: -16px; left: 0; font-size: 9px; font-weight: 600;
@@ -753,18 +742,6 @@ const STYLE = `
   .auto-row .device-row { font-size: 15px; }
 
   /* Weekly planner: one glass row per day, today in blue. */
-  .week { border-bottom: none; display: grid; gap: 8px; }
-  .day-row { gap: 10px; padding: 8px 12px; border-radius: 16px; border: 1px solid var(--evsc-stroke);
-    background: var(--evsc-surface-strong); }
-  .day-row.head { background: none; border: none; padding: 0 12px; font-size: 11px; font-weight: 700;
-    letter-spacing: 0.08em; text-transform: uppercase; color: var(--evsc-fg-low); }
-  .day-row.today { border-color: color-mix(in srgb, var(--evsc-sys-blue) 55%, transparent);
-    background: color-mix(in srgb, var(--evsc-sys-blue) 10%, var(--evsc-surface-strong)); }
-  .day-row.today .day-name { color: var(--evsc-sys-blue); }
-  .day-name { font-weight: 700; }
-  .day-row .stepper { grid-template-columns: auto minmax(64px, auto) auto; gap: 4px; }
-  .day-row .stepper button { min-width: 34px; min-height: 34px; padding: 4px 8px; }
-  .day-row .stepper b { min-width: 64px; min-height: 34px; font-size: 0.95rem; }
   .cc-steps .stepper { grid-template-columns: auto minmax(52px, 1fr) auto; gap: 4px; width: 100%; }
   .cc-steps .stepper button { min-width: 32px; min-height: 32px; padding: 2px 6px; border-radius: 50%; }
   .cc-steps .stepper b { min-width: 0; min-height: 32px; padding: 0 4px; font-size: 1rem; }
@@ -785,6 +762,8 @@ const STYLE = `
   .wp-soc { min-width: 28px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
   .wp-soc.ev { color: var(--evsc-sys-blue); }
   .wp-soc.time { color: var(--evsc-sys-purple); min-width: 38px; }
+  /* v0.99.0: a heat pump day that is off. */
+  .wp-cell.off .wp-soc, .wp-day-card.off .wp-soc, .wp-day-card.off .wp-kind { opacity: 0.4; }
   .wp-soc small { font-size: 9px; color: var(--evsc-fg-low); font-weight: 600; margin-left: 1px; }
   .card .wp-mini { appearance: none; border: none; background: transparent; width: 18px; height: 18px; min-width: 0;
     min-height: 0; padding: 0; border-radius: 5px; font-size: 13px; font-weight: 600; color: var(--evsc-fg-mid);
@@ -895,7 +874,7 @@ const STYLE = `
     .setting, .setting-block { padding: 12px 14px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .aurora, .badge.live i, .banner-charging, .hero-banner-dot { animation: none; }
+    .aurora, .banner-charging, .hero-banner-dot { animation: none; }
     .banner-charging::after { content: none; }
   }
   /* Energy statistics (v0.46.0): the inverter apps' Sankey. */
@@ -950,7 +929,6 @@ const STYLE = `
   .setting-group .setting { flex-wrap: nowrap; }
   .setting-group .setting-name { flex: 1 1 auto; }
   .setting-group .setting-block .muted.small { margin: 8px 0 0; }
-  .setting-group .week { padding: 8px 0; }
 `;
 
 export { STYLE };

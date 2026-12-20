@@ -727,8 +727,11 @@ export class PricesPart {
         + this._laneLegend(t, lanes)
         + this._unknownLegend(t, cols);
 
+    // v0.99.0: no "Battery now" line under the inverter's own AI (the
+    // readout and the legend say it) and no mode badge (only the Overview's
+    // device list has them).
     let summary = "";
-    if (plan) {
+    if (plan && a.strategy !== "inverter") {
       const action = plan.state && t.action[plan.state] && this._actionName(t, plan.state, this._hourNow(a));
       const reason = a.reason && t.reason[a.reason];
       summary = `
@@ -736,12 +739,6 @@ export class PricesPart {
           <span class="plan-label">${t.batteryNow}</span>
           ${action ? `<b class="act a-${plan.state}">${action}</b>` : ""}
           ${reason && !simple ? `<span class="muted">${action ? "· " : ""}${reason}</span>` : ""}
-          ${a.suggestion && t.action[a.suggestion_action] ? `<span class="muted" title="${t.suggestionNote}">· ${t.suggestion}: <b class="act a-${a.suggestion_action}">${this._actionName(t, a.suggestion_action, this._hourNow(a))}</b></span>` : ""}
-          ${simple ? "" : a.strategy === "inverter"
-            ? `<span class="shadow" title="${t.suggestionNote}">${t.inv.badge}</span>`
-            : a.mode === "shadow"
-            ? `<span class="shadow" title="${t.shadowNote}">${t.shadow}</span>`
-            : `<span class="shadow">${t.readBadge}</span>`}
         </div>`;
     }
 
@@ -885,12 +882,15 @@ export class PricesPart {
     const oldest = new Date();
     oldest.setDate(oldest.getDate() - DAYS_BACK);
     const atOldest = this._day && this._day <= this._isoDay(oldest);
+    // v0.99.0: a "Now" button back to today, only when another day shows.
+    const now = (attr) => `<button class="day-now" ${attr} title="${t.day.backToday}">${t.day.now}</button>`;
     if (price && !this._day && this._priceTomorrow) {
       return `
       <div class="day-nav">
         <button class="day-step" data-tomorrow="0" aria-label="${t.day.prev}" title="${t.day.prev}">‹</button>
         <button class="day-label" data-tomorrow="0" title="${t.day.backToday}">${t.day.tomorrow}</button>
         <button class="day-step" aria-label="${t.day.next}" title="${t.day.next}" disabled>›</button>
+        ${now('data-tomorrow="0"')}
       </div>`;
     }
     if (price && !this._day && this._tomorrowOk) {
@@ -908,6 +908,7 @@ export class PricesPart {
           ? `<button class="day-label" data-day-today title="${t.day.backToday}">${this._esc(this._dayLabel(t))}</button>`
           : `<span class="day-label">${t.day.today}</span>`}
         <button class="day-step" data-day-step="1" aria-label="${t.day.next}" title="${t.day.next}"${this._day ? "" : " disabled"}>›</button>
+        ${this._day ? now("data-day-today") : ""}
       </div>`;
   }
 
@@ -928,7 +929,7 @@ export class PricesPart {
 
   _priceDayCard(t) {
     const { msg, data } = this._dayState(t);
-    const head = `<div class="price-head"><h2>${this._priceTitle(t)}</h2></div>${this._dayNav(t)}`;
+    const head = `<div class="price-head"><h2>${this._priceTitle(t)}</h2></div><div class="price-tools">${this._dayNav(t)}</div>`;
     if (msg) return `<div class="card">${head}<p class="muted">${msg}</p></div>`;
     const unit = data.unit || "";
     // v0.94.0: the hour's spot price (worked back from its buy price).
@@ -976,7 +977,7 @@ export class PricesPart {
           <h2>${this._priceTitle(t)}</h2>
           <div class="price-now"><b>${this._priceText(avg, "")}</b> ${unit}</div>
         </div>
-        ${this._dayNav(t)}
+        <div class="price-tools">${this._dayNav(t)}</div>
         ${this._priceChart(t, cols, unit, selIdx, scale, {
           cls: " detailed", grid: this._gridInset(planned, 0), bars, legend,
         })}
