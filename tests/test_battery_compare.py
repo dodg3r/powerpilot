@@ -191,3 +191,48 @@ def test_hour_by_hour_from_the_real_level():
     t = result["totals"]
     assert t["powerpilot"]["cost"] is None and "powerpilot_period" in t
     assert "pp_gain_kr" in result["days"][0] and "pp_gain_kr" in result["hours"][0]
+
+
+def _with_quarters(log: dict) -> dict:
+    """The log with v0.102.0 quarters: the first quarter of each hour at
+    half the hour's price, the last at 1.5 times; the energy even."""
+    for hours in log.values():
+        for rec in hours.values():
+            p, s = rec["price"], rec["spot"]
+            rec["q_price"] = [p * 0.5, p, p, p * 1.5]
+            rec["q_sell"] = [s] * 4
+            house, imp = rec["house_kwh"], rec["import_kwh"]
+            bat = rec["battery_kwh"]
+            flows = {k: 0.0 for k in bc.FLOW_PATHS}
+            flows["battery_load"] = max(0.0, -bat)
+            flows["grid_battery"] = max(0.0, bat)
+            flows["grid_load"] = max(0.0, house - flows["battery_load"])
+            for k, v in flows.items():
+                rec[f"flow_{k}"] = v
+            rec["q_flows"] = [[flows[k] / 4 for k in bc.FLOW_PATHS]] * 4
+            rec["import_cost"] = sum(imp / 4 * q for q in rec["q_price"])
+    return log
+
+
+def test_per_quarter_where_the_log_has_quarters():
+    """v0.102.0: quarters' prices and energy cost all three per quarter;
+    PowerPilot's charge goes to the cheapest quarter; without quarters all
+    three are costed at the hour's price."""
+    log = _with_quarters(_log())
+    hours, _ = bc.hours_between(log, date(2026, 11, 1), date(2026, 11, 3))
+    assert all(h.quarters for h in hours)
+    bat = bc.Battery(CAP, 4.0, 4.0, min_soc=10)
+    h = next(h for h in hours if h.start.hour == 1)
+    parts = bc.split_stored(h, bat, 0.9, False)
+    assert parts[0] > 0 and abs(sum(parts) - 0.9) < 1e-6 and parts[3] == 0.0
+    cost, stored = bc.cost_of(h, bat, 0.9, False)
+    bought, _ = bc._flows(h, 0.9, bat.eta)
+    assert cost < bought * h.price and stored == 0.9
+    result = bc.compare(hours, bat)
+    assert result["totals"]["quarter_hours"] == 72
+    assert result["totals"]["ai_quarter_gain_without_quarters"] == 0
+    assert result["totals"]["hindsight"]["saving"] >= result["totals"]["actual"]["saving"] - 0.5
+    # The same log without quarters: the real battery at the hour's price.
+    plain, _ = bc.hours_between(_log(), date(2026, 11, 1), date(2026, 11, 3))
+    h = plain[2]
+    assert h.quarters is None and h.cost == h.imported * h.price - h.exported * h.sell

@@ -302,7 +302,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   in progress, `DayLog` keeps every finished hour per local day for 365
   days (saved after each hour and on unload) with the battery planner's
   planned / actual / saving and each decision's basis (`planned_kwh`,
-  `plan_soc_start`, `plan_load_kwh`, `plan_solar_kwh`). `stats_hours`
+  `plan_soc_start`, `plan_load_kwh`, `plan_solar_kwh`) and per quarter
+  (`QUARTER_LOG_KEYS`: `q_price`, `q_sell`, `q_flows` from
+  `FlowMeter.quarters`, merged over a restart). `stats_hours`
   builds hours from Home Assistant's hourly statistic means, `build_day`
   merges them (the log's hour wins from half an hour covered).
   `day_view.py` — websocket commands: `powerpilot/day`, `notices`,
@@ -429,7 +431,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   file and writes a report (HTML / JSON / Markdown) comparing the battery
   as it was, PowerPilot's hour-start decisions hour by hour from the real
   level (`hour_by_hour`, `gain` per hour; the whole-period replay kept as
-  `powerpilot_period`, rough) and the hindsight plan; `--from`, `--wear-cost`; tests in `tests/test_battery_compare.py`.
+  `powerpilot_period`, rough) and the hindsight plan (per quarter, one
+  step per quarter); an hour with quarters (`quarters_of`) is costed per
+  quarter for all three (`cost_of`, `split_stored`), an older one at the
+  hour's price for all three; `--from`, `--wear-cost`; tests in `tests/test_battery_compare.py`.
 
 ### EV charging
 

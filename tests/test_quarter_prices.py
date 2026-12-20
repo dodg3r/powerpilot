@@ -225,6 +225,35 @@ def test_hour_meter_counts_each_quarter_at_its_price():
     assert done["price"] == 3.1
 
 
+def test_hour_meter_keeps_each_quarter_for_the_comparison():
+    """v0.102.0: each quarter's prices and kWh per path are kept in the
+    hour, so the comparison tool can work per quarter."""
+    from custom_components.powerpilot.day_history import clean_hour, merge_hours
+    from custom_components.powerpilot.energy_flow import FLOW_KEYS
+
+    meter = HourMeter()
+    hour = datetime(2026, 12, 2, 21, tzinfo=TZ)
+    for minute in range(61):
+        # The battery covers the house in the first half, the grid after.
+        w = ({"import": 0.0, "export": 0.0, "house": 4000.0, "battery": -4000.0}
+             if minute < 30 else
+             {"import": 4000.0, "export": 0.0, "house": 4000.0, "battery": 0.0})
+        now = hour + timedelta(minutes=minute)
+        done = meter.add(now, now.replace(minute=0), w, 3.1, 0.5,
+                         price_now=2.0 + minute // 15, spot_now=0.4)
+    assert done is not None
+    assert done["q_price"] == [2.0, 3.0, 4.0, 5.0] and done["q_sell"] == [0.4] * 4
+    q = [dict(zip(FLOW_KEYS, v)) for v in done["q_flows"]]
+    assert abs(q[0]["battery_load"] - 1.0) < 0.01 and q[0]["grid_load"] < 0.01
+    assert abs(q[3]["grid_load"] - 1.0) < 0.01 and q[3]["battery_load"] < 0.01
+    assert clean_hour(done)["q_flows"] == done["q_flows"]
+    # A restart inside the hour: quarters added up, prices where known.
+    part = {"q_price": [2.0, None, None, None], "q_flows": [q0 := done["q_flows"][0], None, None, None]}
+    merged = merge_hours(part, {"q_price": [None, 3.0, 4.0, 5.0], "q_flows": [q0, None, None, None]})
+    assert merged["q_price"] == [2.0, 3.0, 4.0, 5.0]
+    assert merged["q_flows"][0] == [round(2 * v, 4) for v in q0] and merged["q_flows"][1] is None
+
+
 def test_the_page_may_set_the_resolution():
     """v0.65.1: the page's own-select list holds the resolution select, so
     a tap on 15 min is sent (it only flickered before)."""

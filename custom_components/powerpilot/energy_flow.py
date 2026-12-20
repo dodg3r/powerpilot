@@ -103,6 +103,9 @@ class FlowMeter:
     # Energy meters' increases in the open bucket (v0.52.0, kWh per part):
     # a part a meter gave something for counts the meter, not the power.
     meter: dict = field(default_factory=dict)
+    # The closed buckets' split per quarter of the hour (v0.102.0): the
+    # quarter (0-3) → kWh per path.
+    quarter: dict = field(default_factory=dict)
 
     def count(self, at: datetime, seconds: float, values: dict) -> None:
         if seconds <= 0:
@@ -147,8 +150,13 @@ class FlowMeter:
             self.seen = True
 
     def _close(self) -> None:
+        q = self.quarter.setdefault(
+            self.bucket.minute // 15 if self.bucket is not None else 0,
+            {k: 0.0 for k in FLOW_KEYS},
+        )
         for key, ws in self._split_open().items():
             self.kwh[key] += ws
+            q[key] += ws
         self.ws = {k: 0.0 for k in PARTS}
         self.meter = {}
 
@@ -158,6 +166,22 @@ class FlowMeter:
             w[key] = kwh * 3_600_000
         flows = split(w["solar"], w["charge"], w["discharge"], w["import"], w["export"])
         return {k: v / 3_600_000 for k, v in flows.items()}
+
+    def quarters(self) -> list[list[float] | None] | None:
+        """kWh per path (``FLOW_KEYS`` order) per quarter of the hour so far
+        (v0.102.0), None for a quarter nothing was counted in; None when
+        nothing with a grid was counted."""
+        if not self.seen:
+            return None
+        acc = {k: dict(v) for k, v in self.quarter.items()}
+        if self.bucket is not None:
+            q = acc.setdefault(self.bucket.minute // 15, {k: 0.0 for k in FLOW_KEYS})
+            for key, kwh in self._split_open().items():
+                q[key] += kwh
+        return [
+            [round(acc[i][k], 4) for k in FLOW_KEYS] if i in acc else None
+            for i in range(4)
+        ]
 
     def total(self) -> dict[str, float] | None:
         """kWh per path so far; None when nothing with a grid was counted."""

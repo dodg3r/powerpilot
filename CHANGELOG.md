@@ -3,6 +3,21 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.102.0
+- **Quarters in the day log.** Each hour keeps its four quarters' buy and
+  sell price (`q_price`, `q_sell`) and its 5-minute split added up per
+  quarter (`q_flows`, kWh per path), merged over a restart inside the
+  hour. Nothing on the page changes.
+- **Battery comparison per quarter** (`tools/battery_compare.py`, not part
+  of the integration): an hour with quarters is costed per quarter for all
+  three: the real battery by its meters, PowerPilot's hour decision split
+  over the quarters the way PowerPilot carries it out, and hindsight
+  planned one quarter at a time. An older hour is costed at the hour's
+  price for all three; before, the real battery kept its quarter-priced
+  money while PowerPilot and hindsight were on the hour's price. The report
+  gives how many hours were compared per quarter and what the real quarter
+  prices gave in the others.
+
 ## v0.101.0
 - **Live activities on the phone.** A card on the lock screen that keeps
   itself up to date while something goes on: an iPhone Live Activity
