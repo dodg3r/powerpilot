@@ -115,47 +115,21 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 
 ### Setup, hub and devices
 
-- `__init__.py` — setup, builds the hub, creates PowerPilot's own device
-  first (`_create_main_device`; the devices name it by registry id,
-  `device.via_link`: `via_device_id` where Home Assistant has it, else
-  `via_device`), forwards platforms, removes the registry entries of
-  removed entities (`_remove_old_ev_entities`) and of removed devices,
-  registers the sidebar panel (`panel_custom`, static path
-  `/powerpilot_static`, `_panel_hash` over every frontend file; skipped
-  when the frontend is not loaded, e.g. in tests) and the dashboard cards
-  (`_async_register_cards`, `frontend.add_extra_js_url`).
+- `__init__.py` — setup: builds the hub, creates PowerPilot's own device
+  first (the devices link to it, `device.via_link`), forwards platforms,
+  removes registry entries of removed entities and devices, registers the
+  sidebar panel (`panel_custom`, static path `/powerpilot_static`,
+  `_panel_hash` over every frontend file; skipped without the frontend,
+  e.g. in tests) and the dashboard cards (`_async_register_cards`).
 - `hub.py` — `PowerPilotHub`: tracks mapped entities, re-reads prices
-  (10 min, on change; the core Nord Pool service only when due,
-  `price.price_read_due`; every 30 s up to 10 min while it has none, on
-  Home Assistant started and on the Nord Pool service registered), builds
-  snapshots, notifies entities. A state change refreshes at most every
-  `REFRESH_MIN_SECONDS` (2 s, pure `refresh_gate.py`; a late change gets
-  one refresh when the wait is over); while an EV charger in Control
-  charges or wants to, every change refreshes at once
-  (`_follow_every_change`). Buy / sell prices are worked out once per
-  price read (`price.PriceCache`, `_prices_version`). Each part of a
+  (10 min and on change; the core Nord Pool service only when due,
+  `price.price_read_due`; every 30 s while it has none), builds snapshots,
+  notifies entities. A state change refreshes at most every
+  `REFRESH_MIN_SECONDS` (2 s, pure `refresh_gate.py`), at once while an EV
+  charger in Control charges (`_follow_every_change`). Buy / sell prices
+  are worked out once per price read (`price.PriceCache`). Each part of a
   refresh runs in `_guard(area, what)`: a failure never stops the others
-  and is logged once, then once an hour (`problems.py`); `_problem` /
-  `_solved` for failures caught elsewhere. Also: settings, meters, solar,
-  weather, health. The hub is split in mixins:
-  - `ev_control.py` — `EvControlMixin`: EV chargers, cars, the main fuse,
-    Control's charger steps.
-  - `heat_pump_control.py` — `HeatPumpControlMixin`: Eco hours, Eco and
-    on / off Control, `CONTROL_STARTUP_GRACE_SECONDS` (30).
-  - `report_control.py` — `ReportMixin`: solar learning
-    (`solar_forecast_by_hour`, the only solar forecast the hub and the
-    battery plan use; `async_backfill_solar_learning` from the recorder),
-    EV charger sessions (`_update_ev_sessions`, `_end_session`; only
-    chargers with a status sensor, booked only in Control), Eco's estimate
-    per hour, `month_report`, `month_saving`, the 1st-of-month notice.
-  - `history_control.py` — `HistoryMixin`: history over a restart (save at
-    most once a minute, restore), the day log (`_update_day_log`,
-    `_device_readings`, `day_outcome`, `worth_today`, `flows_today`,
-    `battery_cycles`), hours from the long-term statistics
-    (`async_backfill`, `_async_seed_solar_totals`) and `delete_history`.
-  - `notice_control.py` — `NoticeMixin`: `HouseView` / `BatteryView` for
-    `notices.Notifier`, delivery to the phones, the logbook
-    (`LOGBOOK_NAME`) and `RecentNotices`.
+  (`problems.py`). The hub is split in mixins:
 
   A test that fakes the clock patches `time` in `hub`, `device`,
   `ev_control`, `heat_pump_control` and `notice_control`.
@@ -163,33 +137,26 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   charger's charging state; the platforms import it from here),
   `CarChoice`.
 - `devices.py` — pure device list helpers: slugs, validation, statuses
-  (an EV charger's status `charger_status`: charging / connected / no_car /
-  complete / offline from its status words, else idle), the migration of
-  the single heat pump of v0.1-v0.7 and of solar / battery of v0.2-v0.12 to
-  devices (until the list is saved, `CONF_HOUSE_DEVICES_MOVED`),
-  `effective_config` (the devices back to the flat solar / battery keys
-  the house reader and planner read; solar powers and forecasts summed).
+  (`charger_status` from a charger's status words), the migration of
+  v0.1-v0.12 heat pump / solar / battery keys to devices
+  (`CONF_HOUSE_DEVICES_MOVED`), `effective_config` (the devices back to
+  the flat solar / battery keys the house reader and planner read).
 - `device_reader.py` — `DeviceReader` for EV chargers, solar, the home
-  battery and other devices. `heat_pump.py` — `HeatPumpReader` (pure
-  helpers, `energy_to_kwh`, `power_to_w`; power from an optional current
-  sensor, `power_from_current`: A × 230 V × phases × power factor, the
-  heat pump's `heat_pump_phases` / `heat_pump_power_factor`; order power
-  sensor, current, energy meter; `MEASURED_SOURCES`).
+  battery and other devices. `heat_pump.py` — `HeatPumpReader`: power from
+  the power sensor, else a current sensor (`power_from_current`: A × 230 V
+  × phases × power factor), else the energy meter.
 - `device_settings.py` — base for a device's own setting entities (kept
   over restarts, `hub.set_device_setting`).
 - `device_colors.py` — pure: each heat pump's and EV charger's colour on
   the page (`PALETTE`, `free_color`, `assign_colors`).
 - `config_flow.py` — name → grid meter (optional outdoor temperature
-  sensor and weather entity) → price → devices (a list: add / change /
-  remove; name → type → that type's entities; types heat pump, EV charger,
-  car, solar, home battery (one, with its size and powers), other). The
-  options flow opens with a menu: Devices (the list only), Cars, All
-  settings (`house`: grid → price), Prices (`prices` → `prices_sell`: the buy and sell parts
-  and the high-load window), Notifications; all store in
-  `entry.options` (merged over `entry.data`), keeping what they did not
-  touch. A field a device cannot do without is `vol.Required`
-  (`REQUIRED_KEYS`); where one of two fields is needed both labels end in
-  " *" and their descriptions say so.
+  sensor and weather entity) → price → devices (a list; types heat pump,
+  EV charger, car, solar, home battery (one, with its size and powers),
+  other). The options flow's menu: Devices, Cars, All settings, Prices
+  (buy and sell parts, the high-load window), Notifications; all store in
+  `entry.options` (merged over `entry.data`). A field a device cannot do
+  without is `vol.Required` (`REQUIRED_KEYS`); where one of two is needed
+  both labels end in " *".
 - `entity_names.py` — pure: Swedish entity names (`localize_entities`,
   called by each platform before adding).
 
@@ -252,15 +219,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   gave something, else the power's). The hub reads the solar devices' and
   the battery's meters every refresh (`hub._energy_delta`) and feeds the
   hour meter, the 5-minute split, the battery plan and `HourlyLoad`.
-- `grid_energy.py` — pure: bought and sold from the grid's optional
-  import / export energy meters. `MeterDelta` turns readings into
-  increases (reset, noise, jumps; keeps the entity it read, so a meter
-  swap is a new start), `energy_changes` (kWh per hour from the recorder's
-  sums), `energy_dashboard_grid` (the Energy dashboard's grid meters, a
-  suggestion in the grid step), `DayEnergy` (a meter's increases since
-  midnight: a device's Energy today), `PowerDay` (a heat pump without an
-  energy meter: its measured power since midnight). Without meters the grid power is
-  integrated.
+- `grid_energy.py` — pure: bought / sold from the grid's optional import /
+  export meters (else the grid power integrated): `MeterDelta` (readings
+  to increases; a meter swap is a new start), `energy_changes`,
+  `energy_dashboard_grid` (a suggestion in the grid step), `DayEnergy` (a
+  device's Energy today), `PowerDay` (a heat pump without a meter).
 - `solar_meters.py` — pure: `SolarMeter`, a solar device's produced today /
   in all from the daily sensor and / or the lifetime total, the missing one
   worked out (seeded once from statistics,
@@ -291,37 +254,27 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   battery planner's learning (`planner`), the solar meters. The hub asks
   for a save at most once a minute and saves on unload.
 - `data_files.py` — pure: the storage files' fixed names (`store_key`:
-  `powerpilot.history` / `powerpilot.days`), `pick_legacy` (an older file
-  named after an entry id), `VERSIONS` / `MIGRATIONS` / `migrate` (a newer
-  file raises `NewerFile`), `backup_name`. `data_store.py` — HA glue:
-  `PowerPilotStore` (migrates, copies a newer or unreadable file to `.bak`
-  before writing over it), `new_store`, `async_open`. Nothing is deleted
-  on removing the integration; a new entry adopts the files. A test or code
-  that reads the storage uses `store_key`.
-- `day_history.py` — pure: history per day. `HourMeter` measures the hour
-  in progress, `DayLog` keeps every finished hour per local day for 365
-  days (saved after each hour and on unload) with the battery planner's
-  planned / actual / saving and each decision's basis (`planned_kwh`,
-  `plan_soc_start`, `plan_load_kwh`, `plan_solar_kwh`) and per quarter
-  (`QUARTER_LOG_KEYS`: `q_price`, `q_sell`, `q_flows` from
-  `FlowMeter.quarters`, merged over a restart). `stats_hours`
-  builds hours from Home Assistant's hourly statistic means, `build_day`
-  merges them (the log's hour wins from half an hour covered).
-  `day_view.py` — websocket commands: `powerpilot/day`, `notices`,
+  `powerpilot.history` / `powerpilot.days`; code and tests use it),
+  `pick_legacy`, versions and `migrate` (a newer file raises `NewerFile`).
+  `data_store.py` — `PowerPilotStore` (migrates; a newer or unreadable
+  file is copied to `.bak` first). Removing the integration deletes
+  nothing; a new entry adopts the files.
+- `day_history.py` — pure: `HourMeter` (the hour in progress), `DayLog`
+  (every finished hour per local day, 365 days, with the battery plan's
+  planned / actual / saving and its basis `plan_*`, and per quarter
+  `QUARTER_LOG_KEYS`), `stats_hours` / `build_day` (hours from Home
+  Assistant's statistics; the log's hour wins from half an hour covered).
+  `day_view.py` — the websocket commands (`powerpilot/day`, `notices`,
   `month`, `outcome`, `health`, `report`, `inverter_profiles`,
-  `delete_history` (`require_admin`).
+  `delete_history`).
 - `lts_backfill.py` — pure: hours missing or short in the day log (Home
-  Assistant down) corrected from the energy meters' hourly sums
-  (`hours_to_check`: last 24 h, finished 10 min ago; only when every
-  configured meter part has its sum, `missing_parts`, else retried;
-  battery from the level where its meters lack statistics or contradict
-  it, `with_soc_battery`, `soc_checked`; a battery without meters from
-  its level, `level_battery`, the day log's levels where the planner has
-  none, `level_kwh`; `apply_lts`, `fit_flows`; `repair_hours` corrects
-  older such hours from the level when the day log is read). The
-  hub runs it at minute 12 of each hour (`async_backfill`) and corrects the
-  battery plan's outcome (`BatteryPlanner.correct_hour`,
-  `savings.correct_actual`).
+  Assistant down) corrected from the energy meters' hourly sums once every
+  configured meter part has one (`hours_to_check`, `missing_parts`); the
+  battery from its level where its meters lack or contradict statistics,
+  or it has none (`with_soc_battery`, `level_battery`); `repair_hours`
+  fixes older such hours when the day log is read. Run at minute 12 of
+  each hour (`hub.async_backfill`), also correcting the battery plan's
+  outcome (`BatteryPlanner.correct_hour`).
 - `day_outcome.py` — pure: plan against outcome for the whole house per
   day. `DeviceHours` (each EV charger's / heat pump's hour: kWh, the plan
   when the hour began, Eco held in Control; `hub._device_readings`), kept
@@ -329,28 +282,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   house against the hour-start basis, devices, `reasons` by money).
   `hub.day_outcome`, the Overview's `_outcomeCard`.
 - `history_wipe.py` — pure: delete PowerPilot's own history, all or before
-  a local day. Categories `plan`, `measured`, `battery_cost`,
-  `load_profile`, `notices`; never settings, devices or HA's statistics.
-  `BatteryPlanner.wipe`, `hub.delete_history`, the page's `_wipeCard`
-  (asks for the typed word, holds redraws while open).
+  a day, by category (`plan`, `measured`, `battery_cost`, `load_profile`,
+  `notices`); never settings, devices or Home Assistant's statistics.
 - `data_transfer.py` — pure: export / import of settings and learning
-  (`build_export`, `check_file` with `TransferError` codes,
-  `learning_data`, `merge_config`: an entity from the file only where it
-  exists here, devices by slug, returns what to pick again;
-  `entity_steps`: mode capped at Shadow, `_quick_plan` left out).
-  `data_transfer_view.py` — HTTP views `/api/powerpilot/export` /
-  `/api/powerpilot/import` (admins), `async_import` (unload,
-  `.before_import.bak`, write files, update options, set up, set
-  entities). The page's `_xferCard`.
-- `problems.py` — pure: `ProblemLog`, one entry per failing area
-  (`failed` → `"first"` / `"repeat"` once per `REPEAT_SECONDS` / None;
-  `ok`; `active` for the health card).
-- `health.py` — pure: the health card. `check(HealthInput)` → findings
-  (`entity_missing`, `entity_unavailable`, `no_price_sensor`,
-  `prices_missing`, `tomorrow_missing`, `weather_no_forecast`,
-  `notify_missing`, `meter_stalled`, `failing`; `STARTUP_GRACE_MINUTES`),
-  `MeterWatch` (meters standing still while the power adds up to
-  `STALL_KWH`). `hub.health`, `hub._watch_meters`.
+  (`build_export`, `check_file`, `merge_config`: entities from the file
+  only where they exist here, devices by slug; `entity_steps`: mode capped
+  at Shadow). `data_transfer_view.py` — the admin HTTP views
+  `/api/powerpilot/export` / `import` (`.before_import.bak` first).
+- `problems.py` — pure: `ProblemLog`, a failing area logged once, then
+  once per `REPEAT_SECONDS`; `active` feeds the health card.
+- `health.py` — pure: the health card's findings (`check(HealthInput)`,
+  `STARTUP_GRACE_MINUTES`) and `MeterWatch` (a meter standing still while
+  the power adds up to `STALL_KWH`).
 - `debug_log.py` — pure debug log to `<config>/powerpilot_logs/<date>.log`
   (`move_logs` moves old files), 14 days, from a `QueueListener` thread;
   `switch.powerpilot_debug_log` turns it on (restored before the first

@@ -66,7 +66,21 @@ export class PricesPart {
   // keeps its own choice, also in the Simple view.
   _basisToggle(t) {
     if (this._simple() || !this._hass || !this._hass.states[PRICE_BASIS]) return "";
-    return this._segmented(PRICE_BASIS, t.basisShort).replace('class="segmented"', 'class="segmented res"');
+    return this._basisButtons(t, (k) => `data-select-entity="${PRICE_BASIS}" data-option="${k}"`);
+  }
+
+  // Buy / Spot buttons; ``attr(key)`` is what a tap acts on (the page's
+  // select, or a dashboard card's own choice).
+  _basisButtons(t, attr) {
+    const spot = this._spotMode();
+    return this._chartToggle([["buy", t.basisShort.buy, !spot], ["spot", t.basisShort.spot, spot]], attr);
+  }
+
+  // A small toggle above a chart: ``options`` [key, label, on];
+  // ``off`` greys it out with ``title`` saying why.
+  _chartToggle(options, attr, off = false, title = "") {
+    return `<div class="segmented res${off ? " off" : ""}"${title ? ` title="${title}"` : ""}>${options.map(([key, label, on]) =>
+      `<button ${attr(key)} class="${on ? "on" : ""}"${off ? " disabled" : ""}>${label}</button>`).join("")}</div>`;
   }
 
   // Two days in one chart (v0.94.2, the price card's ``two_days``): from
@@ -88,13 +102,12 @@ export class PricesPart {
     if (!byMs.size) return `<div class="card">${title}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     const end = new Date(Math.max(...byMs.keys()));
     end.setHours(24, 0, 0, 0);
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
+    const nowMs = this._hourStart();
     let cols = [];
     // Hour by hour in real time, so a DST day gets its 23 or 25 hours.
     for (let ms = start.getTime(); ms < end.getTime(); ms += 3600000) {
       const h = byMs.get(ms);
-      cols.push({ start: new Date(ms).toISOString(), price: h ? h.price : null, sell: h ? h.sell : undefined, past: ms < nowHour.getTime() });
+      cols.push({ start: new Date(ms).toISOString(), price: h ? h.price : null, sell: h ? h.sell : undefined, past: ms < nowMs });
     }
     cols = this._asSpot(cols, price);
     cols.map((c, i) => [i, c]).filter(([, c]) => this._hasPrice(c.price))
@@ -102,7 +115,7 @@ export class PricesPart {
       .slice(0, n)
       .forEach(([i]) => { cols[i] = { ...cols[i], kind: "low" }; });
     // Shown from the hour now on (v0.94.4).
-    const first = cols.findIndex((c) => new Date(c.start).getTime() === nowHour.getTime());
+    const first = cols.findIndex((c) => new Date(c.start).getTime() === nowMs);
     if (first > 0) cols = cols.slice(first);
     const nowIdx = first >= 0 ? 0 : -1;
     const now = nowIdx >= 0 ? cols[nowIdx] : null;
@@ -146,9 +159,8 @@ export class PricesPart {
       const v = spot.get(new Date(c.start).getTime());
       return { ...c, price: v === undefined ? null : v, sell: undefined, level: undefined };
     });
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
-    const ahead = (c) => new Date(c.start).getTime() >= nowHour.getTime() && this._hasPrice(c.price);
+    const nowMs = this._hourStart();
+    const ahead = (c) => new Date(c.start).getTime() >= nowMs && this._hasPrice(c.price);
     const lowMax = this._lowMax(shown.filter(ahead).map((c) => Number(c.price)));
     if (lowMax !== null) shown.forEach((c) => { if (ahead(c) && Number(c.price) <= lowMax) c.level = "low"; });
     return shown;
@@ -171,9 +183,8 @@ export class PricesPart {
       const v = i >= 0 && i < q.spot.length ? q.spot[i] : null;
       if (this._hasPrice(v)) return Number(v);
     }
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
-    const v = this._spotMap(price).get(nowHour.getTime());
+    const nowMs = this._hourStart();
+    const v = this._spotMap(price).get(nowMs);
     return v === undefined ? null : v;
   }
 
@@ -196,9 +207,7 @@ export class PricesPart {
     const eco = this._ecoPlanHours();
     const ecoAt = (start) => eco.has(new Date(start).getTime());
     const evAt = (start, fromPlan) => Math.max(ev.get(new Date(start).getTime()) || 0, Number(fromPlan) || 0);
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
-    const now = nowHour.getTime();
+    const now = this._hourStart();
     const planHours = plan && Array.isArray(plan.attributes.hours) ? plan.attributes.hours : [];
     // The inverter's own AI (v0.70.0): the hours are PowerPilot's suggestion.
     const suggested = !!(plan && plan.attributes.suggestion);
@@ -289,8 +298,7 @@ export class PricesPart {
   _readout(t, col, unit) {
     if (!col) return "";
     const d = new Date(col.start);
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
+    const nowMs = this._hourStart();
     const lang = (this._hass && this._hass.language) || "en";
     let when = `${this._hourLabel(col.start)}:00`;
     if (col.quarter) {
@@ -299,7 +307,7 @@ export class PricesPart {
       when = `${this._clock(d)}–${this._clock(end)}`;
       const nowQ = this._quarterStart(new Date());
       if (d.getTime() === nowQ) when = `${t.now} ${when}`;
-    } else if (d.getTime() === nowHour.getTime()) when = `${t.now} ${when}`;
+    } else if (d.getTime() === nowMs) when = `${t.now} ${when}`;
     else if (d.toDateString() !== new Date().toDateString()) {
       when = `${d.toLocaleDateString(lang, { weekday: "short" })} ${when}`;
     }
@@ -460,8 +468,7 @@ export class PricesPart {
     const byMs = new Map(all.map((c) => [new Date(c.start).getTime(), c]));
     const earlier = new Map((price && Array.isArray(price.attributes.earlier) ? price.attributes.earlier : [])
       .map((h) => [new Date(h.start).getTime(), h]));
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
+    const nowMs = this._hourStart();
     const cols = [];
     // Hour by hour in real time, so a DST day gets its 23 or 25 hours.
     for (let ms = start.getTime(); ms < end.getTime(); ms += 3600000) {
@@ -473,7 +480,7 @@ export class PricesPart {
         ? (this._spotMode()
           ? { start: e.start, price: this._hasPrice(e.spot) ? e.spot : null, past: true }
           : { start: e.start, price: e.price, sell: e.sell, past: true })
-        : { start: iso, price: null, past: ms < nowHour.getTime() });
+        : { start: iso, price: null, past: ms < nowMs });
     }
     return cols;
   }
@@ -515,6 +522,11 @@ export class PricesPart {
     const q = new Date(d);
     q.setMinutes(q.getMinutes() - (q.getMinutes() % 15), 0, 0);
     return q.getTime();
+  }
+
+  // The start of the hour ``d`` is in (now when left out), in ms.
+  _hourStart(d = new Date()) {
+    return new Date(d).setMinutes(0, 0, 0);
   }
 
   _clock(d) {
@@ -606,13 +618,15 @@ export class PricesPart {
 
   // 60 min / 15 min above the chart (v0.65.0); greyed without quarters.
   _resolutionToggle(t, price) {
-    const st = this._hass && this._hass.states[RESOLUTION];
-    if (!st) return "";
-    if (!this._hasQuarters(price)) {
-      return `<div class="segmented res off" title="${t.noQuarters}">
-        <button class="on" disabled>${t.resolution.hour}</button><button disabled>${t.resolution.quarter}</button></div>`;
-    }
-    return this._segmented(RESOLUTION, t.resolution).replace('class="segmented"', 'class="segmented res"');
+    if (!this._hass || !this._hass.states[RESOLUTION]) return "";
+    return this._resolutionButtons(t, price, (k) => `data-select-entity="${RESOLUTION}" data-option="${k}"`);
+  }
+
+  _resolutionButtons(t, price, attr) {
+    const quarter = this._quarterMode(price);
+    const off = !this._hasQuarters(price);
+    return this._chartToggle([["hour", t.resolution.hour, !quarter], ["quarter", t.resolution.quarter, quarter]],
+      attr, off, off ? t.noQuarters : "");
   }
 
   _priceCard(t, price, plan) {
@@ -639,18 +653,16 @@ export class PricesPart {
       return `<div class="card"><h2>${this._priceTitle(t)}</h2>${simple ? "" : this._dayNav(t, true)}<div class="muted">${this._noPricesText(t, price)}</div></div>`;
     }
 
-    const nowHour = new Date();
-    nowHour.setMinutes(0, 0, 0);
-    const nowMs = quarters ? this._quarterStart(new Date()) : nowHour.getTime();
+    const nowMs = quarters ? this._quarterStart(new Date()) : this._hourStart();
     const nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowMs);
     const selIdx = this._selected(cols, unit, nowIdx >= 0 ? nowIdx : 0);
 
-    const step = quarters ? 12 : cols.length > 24 ? 4 : 3;
     // Followed above the bars, controlled below (v0.50.0): the outcome
     // strip (Details) has a row on top, each device a row underneath.
     const lanes = this._chartLanes(t, hourCols);
     const top = detailed && planned;
-    const bars = quarters ? this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx) => {
+    const tick = this._tick(quarters ? 3 : cols.length > 24 ? 4 : 3);
+    const bars = quarters ? this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx) => {
       // The quarter view (v0.65.0): the line is drawn over the columns; each
       // column keeps its tap target, the plan's strip and the device rows.
       const cls = ["np-qstrip", planned && c.action ? `a-${c.action}` : "", c.past ? "past" : ""]
@@ -659,28 +671,9 @@ export class PricesPart {
           <div class="np-barbox"></div>
           ${planned ? `<i class="${cls}"></i>` : ""}
           ${this._laneMarks(lanes, c.hour)}`;
-    }) : this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % step === 0, (c, idx, h, has, style) => {
-      const isNow = idx === nowIdx;
-      // Every bar shows what the plan wanted; for a past hour the strip under
-      // it shows what the battery really did, red-edged when that did not
-      // follow the plan (v0.30.0; v0.20.0-v0.29.0 coloured past bars by the
-      // outcome too, so the plan could not be seen).
-      const shown = c.past ? c.action || c.actual : c.action;
-      const both = planned && c.action === shown ? this._bothBar(shown, c) : null;
-      if (both) style = `${style};${both.style}`;
-      const cls = [
-        "np-bar",
-        planned && shown ? `a-${shown}` : "",
-        both ? both.cls : "",
-        !planned && c.level === "low" ? "cheap" : "",
-        has ? "" : "unknown",
-        c.past ? "past" : "",
-        isNow ? "now" : "",
-      ].filter(Boolean).join(" ");
-      return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
-          <div class="np-barbox"><div class="${cls}" style="${style}"></div></div>
-          ${this._laneMarks(lanes, c)}`;
-    });
+    }) : this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, h, has, style) =>
+      this._batteryCol(t, c, has, style, { planned, top, extra: [c.past ? "past" : "", idx === nowIdx ? "now" : ""] })
+      + this._laneMarks(lanes, c));
 
     // Planned battery level as a line over the bars (details). Each hour's
     // level is its END level (v0.19.1): it is drawn at the hour's right edge,
@@ -715,9 +708,8 @@ export class PricesPart {
 
     const a = plan ? plan.attributes : {};
     const legend = planned
-      ? (live.suggested ? `<span class="suggest-key" title="${t.suggestionNote}"><b>${t.suggestion}:</b></span>` : "")
-        + this._actionKeys(cols).map((k) =>
-        `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
+      ? (live.suggested ? this._suggestKey(t) : "")
+        + this._actionLegend(t, cols)
         + this._laneLegend(t, lanes)
         + (detailed ? `<span><i class="dot soc"></i>${t.socLine}</span>` : "")
         + (detailed && price && (price.attributes.temps || []).length ? `<span><i class="dot temp"></i>${t.weather.line}</span>` : "")
@@ -755,17 +747,14 @@ export class PricesPart {
       const spot = this._spotNow(price, quarters);
       current = spot === null ? "–" : this._num(spot, 2);
     }
-    const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const basisToggle = this._basisToggle(t);
     const details = detailed ? `
-      <div class="stats">
-        ${stat(t.min, this._priceText(min, ""))}
-        ${stat(t.avg, this._priceText(known.reduce((x, y) => x + y, 0) / known.length, ""))}
-        ${stat(t.max, this._priceText(max, ""))}
-        ${plan && this._hasPrice(a.saving) ? stat(t.saving, this._priceText(a.saving, unit.split("/")[0])) : ""}
-        ${plan && this._hasPrice(a.load_kw) ? stat(t.load, `${this._num(Number(a.load_kw), 1)} kW`) : ""}
-        ${plan && this._hasPrice(a.solar_kwh) ? stat(t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`) : ""}
-      </div>
+      ${this._stats([
+        ...this._priceStats(t, min, known.reduce((x, y) => x + y, 0) / known.length, max),
+        plan && this._hasPrice(a.saving) && [t.saving, this._priceText(a.saving, unit.split("/")[0])],
+        plan && this._hasPrice(a.load_kw) && [t.load, `${this._num(Number(a.load_kw), 1)} kW`],
+        plan && this._hasPrice(a.solar_kwh) && [t.solarForecast, `${this._num(Number(a.solar_kwh), 1)} kWh`],
+      ])}
       ${!plan ? `<p class="muted small">${t.planHint}</p>`
         : a.strategy === "inverter" ? `<p class="muted small xp">${t.suggestionNote}</p>`
         : a.mode === "shadow" ? `<p class="muted small xp">${t.shadowNote}</p>` : ""}` : "";
@@ -950,26 +939,11 @@ export class PricesPart {
     const hi = spot ? scale.max : tot.price_max;
     const selIdx = this._selected(cols, unit, Math.max(0, cols.findIndex((c) => this._hasPrice(c.price))));
     const planned = cols.some((c) => c.action || c.actual);
-    const bars = this._priceBars(t, cols, unit, selIdx, scale, (c, idx) => idx % 3 === 0, (c, idx, h, has, style) => {
-      const shown = c.action || c.actual;
-      const both = planned && c.action === shown ? this._bothBar(shown, c) : null;
-      if (both) style = `${style};${both.style}`;
-      const cls = [
-        "np-bar",
-        planned && shown ? `a-${shown}` : "",
-        both ? both.cls : "",
-        !planned && c.level === "low" ? "cheap" : "",
-        has ? "" : "unknown",
-      ].filter(Boolean).join(" ");
-      return `${planned ? `<span class="np-top">${this._outcomeStrip(t, c)}</span>` : ""}
-          <div class="np-barbox"><div class="${cls}" style="${style}"></div></div>`;
-    });
+    const bars = this._priceBars(t, cols, unit, selIdx, scale, this._tick(3), (c, idx, h, has, style) =>
+      this._batteryCol(t, c, has, style, { planned, top: planned }));
     const legend = planned
-      ? this._actionKeys(cols).map((k) =>
-        `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
-        + this._stripLegend(t) + this._unknownLegend(t, cols)
+      ? this._actionLegend(t, cols) + this._stripLegend(t) + this._unknownLegend(t, cols)
       : `<span><i class="dot cheap"></i>${t.cheap}</span>` + this._unknownLegend(t, cols);
-    const stat = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
     const kwh = (v) => `${this._num(Number(v), 1)} kWh`;
     return `
       <div class="card">
@@ -981,13 +955,11 @@ export class PricesPart {
         ${this._priceChart(t, cols, unit, selIdx, scale, {
           cls: " detailed", grid: this._gridInset(planned, 0), bars, legend,
         })}
-        <div class="stats">
-          ${stat(t.min, this._priceText(lo, ""))}
-          ${stat(t.avg, this._priceText(avg, ""))}
-          ${stat(t.max, this._priceText(hi, ""))}
-          ${this._hasPrice(tot.house_kwh) ? stat(t.day.house, kwh(tot.house_kwh)) : ""}
-          ${Number(tot.solar_kwh) > 0 ? stat(t.day.solar, kwh(tot.solar_kwh)) : ""}
-        </div>
+        ${this._stats([
+          ...this._priceStats(t, lo, avg, hi),
+          this._hasPrice(tot.house_kwh) && [t.day.house, kwh(tot.house_kwh)],
+          Number(tot.solar_kwh) > 0 && [t.day.solar, kwh(tot.solar_kwh)],
+        ])}
         <p class="muted small xp">${this._dayNote(t, data.source)}</p>
       </div>`;
   }
@@ -1212,6 +1184,57 @@ export class PricesPart {
   // and the other day, so Today and Tomorrow share one scale); the raised
   // top line is orange with an arrow. Before, the axis ran from the day's
   // lowest to its highest price, so a cheap day looked as tall as a dear one.
+  // A column of the battery's plan (the Overview's price card and a past
+  // day): the bar shows what the plan wanted when the hour began; for a
+  // past hour the strip on top (``top``) shows what the battery really
+  // did, red-edged when that did not follow the plan. ``extra``: more
+  // classes on the bar.
+  _batteryCol(t, c, has, style, { planned, top, extra = [] }) {
+    const shown = c.past ? c.action || c.actual : c.action;
+    const both = planned && c.action === shown ? this._bothBar(shown, c) : null;
+    if (both) style = `${style};${both.style}`;
+    const cls = [
+      "np-bar",
+      planned && shown ? `a-${shown}` : "",
+      both ? both.cls : "",
+      !planned && c.level === "low" ? "cheap" : "",
+      has ? "" : "unknown",
+      ...extra,
+    ].filter(Boolean).join(" ");
+    return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, c) : ""}</span>` : ""}
+          <div class="np-barbox"><div class="${cls}" style="${style}"></div></div>`;
+  }
+
+  // "PowerPilot's suggestion:" ahead of the legend under the inverter's AI.
+  _suggestKey(t) {
+    return `<span class="suggest-key" title="${t.suggestionNote}"><b>${t.suggestion}:</b></span>`;
+  }
+
+  // The legend's battery actions, those the columns have.
+  _actionLegend(t, cols) {
+    return this._actionKeys(cols).map((k) => `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("");
+  }
+
+  // Which columns show their hour under the chart: every ``hours``-th
+  // clock hour, so a chart that starts at any hour, a DST day and the
+  // 15 min view label alike.
+  _tick(hours) {
+    return (c) => {
+      const d = new Date(c.start);
+      return d.getMinutes() === 0 && d.getHours() % hours === 0;
+    };
+  }
+
+  // Lowest, average and highest price as stat rows.
+  _priceStats(t, lo, avg, hi) {
+    return [[t.min, this._priceText(lo, "")], [t.avg, this._priceText(avg, "")], [t.max, this._priceText(hi, "")]];
+  }
+
+  // A row of stat tiles from [label, value] pairs; a falsy entry is left out.
+  _stats(rows) {
+    return `<div class="stats">${rows.filter(Boolean).map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}</div>`;
+  }
+
   _priceScale(cols, scaleCols = cols) {
     const prices = (list) => list.map((c) => c.price).filter((v) => this._hasPrice(v)).map(Number);
     const known = prices(cols);

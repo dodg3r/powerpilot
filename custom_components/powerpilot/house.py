@@ -27,7 +27,7 @@ from .const import (
 )
 from .devices import battery_extra_phases
 from .heat_pump import power_to_w
-from .values import state_number as _number
+from .values import rounded, state_number as _number
 
 # Below this a flow is drawn as idle (meter noise).
 IDLE_W = 30.0
@@ -208,4 +208,4 @@ class HouseReader:
 
 
 def _round(value: float | None) -> float | None:
-    return None if value is None else round(value, 1)
+    return rounded(value, 1)

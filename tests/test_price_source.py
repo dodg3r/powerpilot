@@ -16,13 +16,22 @@ from custom_components.powerpilot.price_source import (
     PRICE_SOURCE_NOT_MAPPED,
     PRICE_SOURCE_UNSUPPORTED,
     aggregate_hourly,
-    async_read_prices,
+    async_read_price_points,
     has_attribute_prices,
     parse_core_nordpool_response,
     parse_price_entries,
     parse_price_list,
-    prices_from_attributes,
+    points_from_attributes,
 )
+
+
+def prices_from_attributes(attributes, today):
+    return aggregate_hourly(points_from_attributes(attributes, today))
+
+
+async def async_read_prices(hass, entity_id):
+    hourly, _quarters, source = await async_read_price_points(hass, entity_id)
+    return hourly, source
 
 
 def _midnight(day: date) -> datetime:

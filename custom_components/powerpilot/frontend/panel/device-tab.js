@@ -162,17 +162,15 @@ export class DeviceTabPart {
       start: h.start, price: h.price, kind: h.action || "", action: h.action,
       batHouse: h.battery_house_kwh, batSold: h.battery_export_kwh, suggested: !!a.suggestion,
     }));
-    const legend = (a.suggestion ? `<span class="suggest-key" title="${t.suggestionNote}"><b>${t.suggestion}:</b></span>` : "")
-      + this._actionKeys(cols).map((k) => `<span><i class="dot a-${k}"></i>${t.action[k]}</span>`).join("")
-      + this._unknownLegend(t, cols);
+    const legend = (a.suggestion ? this._suggestKey(t) : "") + this._actionLegend(t, cols) + this._unknownLegend(t, cols);
     const action = a.suggestion ? a.suggestion_action : plan.state;
     const now = t.action[action] ? this._actionName(t, action, this._hourNow(a)) : "";
     const reason = !a.suggestion && a.reason && t.reason[a.reason];
     const count = (k) => hours.filter((h) => h.action === k).length;
-    const stats = this._actionKeys(cols).filter((k) => count(k) > 0).map((k) => `<div><span>${t.action[k]}</span><b>${count(k)} h</b></div>`);
-    if (this._hasPrice(a.outdoor_temperature)) stats.push(`<div><span>${t.outdoorNow}</span><b>${this._num(Number(a.outdoor_temperature), 1)} °C</b></div>`);
+    const stats = this._actionKeys(cols).filter((k) => count(k) > 0).map((k) => [t.action[k], `${count(k)} h`]);
+    if (this._hasPrice(a.outdoor_temperature)) stats.push([t.outdoorNow, `${this._num(Number(a.outdoor_temperature), 1)} °C`]);
     const slope = Number(a.load_slope_kw_per_c);
-    if (slope > 0) stats.push(`<div><span>${t.tempEffect}</span><b>+${this._num(slope, 2)} kW</b></div>`);
+    if (slope > 0) stats.push([t.tempEffect, `+${this._num(slope, 2)} kW`]);
     const day = hours.slice(0, 24);
     const temps = day.filter((h) => this._hasPrice(h.temp));
     const w = t.weather;
@@ -187,7 +185,7 @@ export class DeviceTabPart {
         ${now ? `<div class="plan-now">${a.suggestion ? `<span class="plan-label">${t.suggestion}:</span>` : ""}<b class="act a-${action}">${now}</b>${reason ? `<span class="plan-label">· ${reason}</span>` : ""}</div>` : ""}
         ${weather}
         ${this._planChart(t, cols, legend)}
-        ${stats.length ? `<div class="stats">${stats.join("")}</div>` : ""}
+        ${stats.length ? this._stats(stats) : ""}
       </div>`;
   }
 

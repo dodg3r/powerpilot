@@ -434,7 +434,7 @@ How it plans, for every known price hour from now on:
   for 60 days. Clear patterns (it charged when PowerPilot would not, it
   sold, ...) become suggested settings (min price spread, max cycles, wear
   cost, strategy) after 48 hours over 3 days on today's settings; a
-  suggestion changes a PowerPilot setting only when you tap Apply. The strategy is on the Settings tab under PowerPilot AI. The battery
+  suggestion changes a PowerPilot setting only when you tap Apply. The strategy is on the home battery's tab, under Planner settings. The battery
   is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the
   sell price), so it stores solar only when a later hour is dearer
   after losses.
@@ -594,7 +594,10 @@ page, below the schedule (also entities, kept over restarts):
 | Extra use after Eco (0.5 kWh in all) | `number.powerpilot_<slug>_eco_rebound_kwh` |
 | Hours the extra use spreads over (1) | `number.powerpilot_<slug>_eco_rebound_hours` |
 
-A stop before the start runs past midnight. The outdoor limit uses the
+Manual is set in a weekly planner like the EV charger's: a column per
+weekday with on / off and the start and stop times in 15-minute steps
+(All days sets every day at once; on a phone, one card per day). A stop
+before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
 
 **Solar surplus**: with solar panels (a battery is not needed) Auto
@@ -819,11 +822,34 @@ services). Each kind can be turned off on the Settings tab
 - **Plug in the car** (`plug_in`): from 20:00, the car is needed within a day,
   misses energy and is not plugged in (chargers with a status sensor).
 - **Main fuse stopped the chargers** (`hard_trip`): a phase went above the
-  hard limit.
+  hard limit and a charger in Control was stopped.
+- **Main fuse phase above the limit** (`fuse_overload`): a phase went above
+  the limit and there was no charger to lower (phase and amps in the text).
 - **Tomorrow's prices missing** (`prices_missing`): from 15:00, once a day.
+- **Battery plan changes** (`battery_plan`, Shadow), **Battery not following
+  the plan** (`battery_mismatch`, after 10 minutes) and **Battery starts
+  charging, discharging or resting** (`battery_state`, off by default).
+- **Heat pump Eco could not be set** (`heat_pump_eco`) and **Heat pump could
+  not be turned off** (`heat_pump_power`), in Control.
+- **Charger did not respond** (`charger_no_response`): a start / stop press
+  was not confirmed after three tries.
+- **Monthly report** (`monthly_report`): on the 1st from 08:00.
 
 Nothing is sent for the state found at start, and texts follow Home
-Assistant's language (English or Swedish).
+Assistant's language (English or Swedish). The latest 30 notifications are
+listed under Recent notifications on the Settings tab and written to Home
+Assistant's logbook.
+
+### Live activities on the phone
+
+The same phones can show a card on the lock screen that keeps itself up to
+date while something goes on: an iPhone Live Activity (iOS 17.2 and Home
+Assistant 2026.7 or later) or an ongoing Android notification. The
+Settings tab turns each case on or off (`switch.powerpilot_live_<case>`):
+EV charging (on; optionally also while the car waits for the charge plan),
+the home battery selling or charging from the grid (on) and a heat pump's
+Eco hours in Control (off). By default a card starts only while the phone
+is home.
 
 ## Kept over a restart, a reinstall and a backup
 
