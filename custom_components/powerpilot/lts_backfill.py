@@ -25,9 +25,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from .battery_cost import battery_from_stored, soc_energy
 from .energy_flow import FLOW_KEYS, HOUR_FLOW_KEYS, split
 from .energy_meters import PARTS, choose
-from .values import number as _num
+from .values import iso_time as _when, number as _num
 
 # Minutes after an hour's end before its statistics are read: Home
 # Assistant compiles the hourly statistics just after the hour.
@@ -288,3 +289,75 @@ def lts_parts(
     """The statistics' kWh per part for one hour (``energy``: per part, kWh
     per UTC hour start, from ``grid_energy.energy_changes``)."""
     return {p: (energy.get(p) or {}).get(start_utc) for p in PARTS}
+
+
+# ---------- the battery from its level (v0.100.0) ----------
+# A battery without energy meters is measured by its power alone, so an hour
+# Home Assistant was down in part has the battery's energy for the minutes it
+# ran only, while the grid meters' statistics give the whole hour: the house
+# came out near 0 while the level fell 14 %. Its level at both ends of the
+# hour covers the whole hour.
+
+
+def level_kwh(soc_before, soc_after, capacity_kwh, efficiency: float) -> float | None:
+    """The battery's own energy in an hour (+ charged, - discharged) from its
+    level (%) at both ends; None without both or a size."""
+    return battery_from_stored(soc_energy(soc_before, soc_after, capacity_kwh), efficiency)
+
+
+def level_battery(
+    configured, lts: dict[str, float | None], soc_kwh: float | None
+) -> dict[str, float | None]:
+    """The hour's parts with the battery's charge / discharge from its level
+    (``soc_kwh``) where the battery has no energy meters: the power measured
+    only part of a short or missing hour."""
+    out = dict(lts or {})
+    if soc_kwh is None or any(p in configured for p in ("charge", "discharge")):
+        return out
+    out["charge"] = round(max(0.0, soc_kwh), 4)
+    out["discharge"] = round(max(0.0, -soc_kwh), 4)
+    return out
+
+
+def repair_hours(days: dict, capacity_kwh, efficiency: float) -> int:
+    """Hours corrected from the statistics before v0.100.0 whose battery
+    contradicts its level (``battery_contradicts``): the battery from the
+    level, the house and the split following. ``days``: the day log's days
+    (local day → local hour start → hour), changed in place. Only hours with
+    the level at both ends (the hour before in the log); the grid and solar
+    are kept. Returns how many changed."""
+    hours = []
+    for day, records in (days or {}).items():
+        if not isinstance(records, dict):
+            continue
+        for key, record in records.items():
+            when = _when(key)
+            if when is not None and when.tzinfo is not None and isinstance(record, dict):
+                hours.append((when, day, key, record))
+    hours.sort(key=lambda h: h[0])
+    changed = 0
+    for (before, _d, _k, prev), (when, day, key, record) in zip(hours, hours[1:]):
+        if not record.get("lts") or (when - before).total_seconds() != 3600:
+            continue
+        soc_kwh = level_kwh(prev.get("soc"), record.get("soc"), capacity_kwh, efficiency)
+        battery = _num(record.get("battery_kwh"))
+        if soc_kwh is None or battery is None:
+            continue
+        if not battery_contradicts(
+            {"charge": max(0.0, battery), "discharge": max(0.0, -battery)}, soc_kwh
+        ):
+            continue
+        parts = {
+            "import": _num(record.get("import_kwh")),
+            "export": _num(record.get("export_kwh")),
+            "solar": _num(record.get("solar_kwh")),
+            "charge": round(max(0.0, soc_kwh), 4),
+            "discharge": round(max(0.0, -soc_kwh), 4),
+        }
+        fixed = apply_lts(record, parts)
+        if fixed is None:
+            continue
+        fixed["soc_fix"] = 1.0
+        days[day][key] = fixed
+        changed += 1
+    return changed

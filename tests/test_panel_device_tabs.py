@@ -41,6 +41,9 @@ def test_battery_plan_card_like_the_other_plans():
     chart = _part("  _planChart(t, cols, legend, ready = null", "  /* ---------- the price chart's parts (v0.60.0) ---------- */")
     assert 'discharge: "a-discharge", sell: "a-sell"' in chart
     assert 'batteryPlan: { title: "Batteriets plan" }' in PANEL and 'batteryPlan: { title: "Battery plan" }' in PANEL
+    # v0.100.0: the readout names the hour's action once, as the suggestion
+    # under the inverter's own AI (no planLabel repeating it).
+    assert "planLabel" not in plan and "suggested: !!a.suggestion" in plan
 
 
 def test_settings_card_always_named_settings_mode_first():

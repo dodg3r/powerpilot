@@ -13,13 +13,14 @@ It needs Python 3.10 or newer and nothing else. Run it from a copy of this
 repository (it uses `custom_components/powerpilot/planner.py`):
 
 ```
-python3 tools/battery_compare.py /config/.storage/powerpilot.<entry>.days \
+python3 tools/battery_compare.py /config/.storage/powerpilot.days \
     --month 2026-11 --capacity 24 --charge-kw 12 --discharge-kw 12 --min-soc 10 \
     --out battery-report
 ```
 
-- The day log file is `powerpilot.<entry id>.days` in Home Assistant's
-  `.storage` folder (one per PowerPilot entry). A copy works just as well.
+- The day log file is `powerpilot.days` in Home Assistant's `.storage`
+  folder (`powerpilot.<entry id>.days` before v0.86.0). A copy works just
+  as well.
 - Without `--month`, `--from` / `--to` give the period; without either it
   takes the last 30 days. `--from` also takes a clock time
   (`--from 2026-12-02T09:00`), e.g. when the battery's AI took over.

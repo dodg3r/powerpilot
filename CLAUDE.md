@@ -313,7 +313,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (`hours_to_check`: last 24 h, finished 10 min ago; only when every
   configured meter part has its sum, `missing_parts`, else retried;
   battery from the level where its meters lack statistics or contradict
-  it, `with_soc_battery`, `soc_checked`; `apply_lts`, `fit_flows`). The
+  it, `with_soc_battery`, `soc_checked`; a battery without meters from
+  its level, `level_battery`, the day log's levels where the planner has
+  none, `level_kwh`; `apply_lts`, `fit_flows`; `repair_hours` corrects
+  older such hours from the level when the day log is read). The
   hub runs it at minute 12 of each hour (`async_backfill`) and corrects the
   battery plan's outcome (`BatteryPlanner.correct_hour`,
   `savings.correct_actual`).
@@ -411,7 +414,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `InverterLearning` (the user's profiles: free name + compared strategy,
   at most 8; each profile's lessons, 60 days), `lesson` (the hour-start
   decision replayed on the real hour against what the AI did, `gain` in
-  money), `patterns_of`, `suggest`, `summarize` (plan sensor attribute
+  money), `patterns_of`, `suggest`, `suggestions` (none whose suggested value's
+  own lessons point back by more money, `points_back`), `summarize` (plan sensor attribute
   `inverter_learning`). The page's `_inverterCard` and `_learningCard`
   (Apply → `number.set_value` / strategy select).
 - `solar_learning.py` — pure: the solar forecast learnt from what the
