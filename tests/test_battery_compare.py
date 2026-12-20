@@ -166,3 +166,28 @@ def test_hours_contradicting_the_level_are_left_out():
     kept, flagged = bc.without_contradictions(hours, CAP)
     assert bad in flagged
     assert len(kept) == len(hours) - len(flagged)
+
+
+def test_hour_by_hour_from_the_real_level():
+    """v0.101.1: each hour PowerPilot's decision starts from the real level
+    it was made on, so a battery the AI kept full does not drain the
+    comparison: the same decisions give no gain, a different hour is worth
+    its money and the energy stored more or less."""
+    hours, _ = bc.hours_between(_log(ai_follows=True), date(2026, 11, 1), date(2026, 11, 3))
+    bat = bc.Battery(CAP, 2.5, 2.5, min_soc=10)
+    each = bc.hour_by_hour(hours, bat, 1.0)
+    assert all(abs(x["gain"]) < 0.05 for x in each if x["own"])
+    # The AI charged at 02, PowerPilot would have rested: 2.5 kWh not
+    # bought at 0.5, worth 1.0 each when stored.
+    h = next(h for h in hours if h.start.hour == 2)
+    h.planned = "idle"
+    x = bc.hour_by_hour([h], bat, 1.0)[0]
+    stored = bc.real_stored(h, bat)
+    assert x["stored"] == 0.0 and x["gain"] == round(h.cost - 0.5 - stored, 4)
+    # Without a level the hour counts as the real one.
+    h.soc_start = None
+    assert bc.hour_by_hour([h], bat, 1.0)[0]["gain"] == 0.0
+    result = bc.compare(hours, bat)
+    t = result["totals"]
+    assert t["powerpilot"]["cost"] is None and "powerpilot_period" in t
+    assert "pp_gain_kr" in result["days"][0] and "pp_gain_kr" in result["hours"][0]
