@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from custom_components.powerpilot.const import VERSION
-from .panel_source import panel_text
+from .panel_source import between, panel_text
 
 ROOT = Path(__file__).parent.parent / "custom_components" / "powerpilot"
 
@@ -126,12 +126,17 @@ def test_device_card():
     assert "static get anyDevice() { return true; }" in device
     # The same header as the device's tab, for every type.
     assert "this._deviceCard(t, device)" in device and "data-open-device" in device
+    # v0.104.0: its parts come from the panel's _deviceSection (shared with
+    # the Overview's device card).
+    assert "this._deviceSection(t, device, key)" in device
+    section = between(panel, "  _deviceSection(t, device, key) {", "  // v0.99.0: one header")
     for call in ("this._scheduleCard(", "this._evPlanCard(", "this._batteryPlanCard(", "this._hpWeekCard(",
                  "this._weeklyPlanner(", "this._batteryValueCard(", "this._solarValueCard("):
-        assert call in device
+        assert call in section
     # The weekly planner (PowerPilot's own settings) only in Advanced.
-    assert 'if (key === "week") {\n      if (this._simple()) return "";' in device
-    assert 'heat_pump: ["plan", "week"]' in cards and 'solar: ["value"]' in cards
+    assert 'if (key === "week") {\n      if (this._simple()) return "";' in section
+    assert 'heat_pump: ["plan", "week"]' in panel and 'solar: ["value"]' in panel
+    assert "DEVICE_SECTIONS } = await import(PANEL_URL)" in cards
     assert 'data-below="${k}"' in cards and "PowerPilot enhet" in cards
     # A narrow card stacks by its own width.
     assert "container-type: inline-size" in cards and "@container (max-width: 560px)" in cards

@@ -23,7 +23,7 @@ def test_every_part_is_loaded_with_the_panels_query():
             assert "${Q}" in spec, (path.name, spec)
     # Every part's methods become the panel's own.
     assert "Object.getOwnPropertyNames(Part.prototype)" in entry
-    assert "export { PowerPilotPanel, STYLE, TEXT };" in entry
+    assert "export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS };" in entry
 
 
 def test_panel_hash_follows_every_part(tmp_path, monkeypatch):
@@ -39,7 +39,8 @@ def test_panel_hash_follows_every_part(tmp_path, monkeypatch):
 def test_health_and_outcome_cards():
     panel = panel_text()
     assert "${this._viewCard(t)}${this._healthCard(t)}" in panel
-    assert "${this._flowCard(t, true, true)}\n          ${this._outcomeCard(t)}" in panel
+    default = panel[panel.index("function overviewDefault(devices) {"):]
+    assert '"energy", "outcome", "price", "devices"' in default[:400]
     assert '"powerpilot/health"' in panel and '"powerpilot/outcome"' in panel
     for code in ("entity_missing", "entity_unavailable", "entity_unknown", "no_price_sensor",
                  "prices_missing", "tomorrow_missing", "weather_no_forecast", "notify_missing",

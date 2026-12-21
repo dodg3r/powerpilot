@@ -223,6 +223,33 @@ export class DeviceTabPart {
     return picker + this._deviceCard(t, device) + extra;
   }
 
+  // One of a device's own cards under its header (v0.103.0 the dashboard
+  // device card, v0.104.0 also the Overview's device card), by
+  // DEVICE_SECTIONS: its plan, its weekly planner (a heat pump's only with
+  // a manual schedule; Advanced only: it sets PowerPilot's own settings)
+  // or what it gave. Empty where the device has nothing to show.
+  _deviceSection(t, device, key) {
+    const type = device.type;
+    if (key === "plan") {
+      if (type === "heat_pump") return this._scheduleCard(t, device);
+      if (type === "ev_charger") return this._evPlanCard(t, device);
+      if (type === "battery") return this._hass.states[PLAN] ? this._batteryPlanCard(t) : "";
+    }
+    if (key === "week") {
+      if (this._simple()) return "";
+      if (type === "ev_charger") return this._hass.states[this._chargePlanId(device)] ? this._weeklyPlanner(t, device) : "";
+      if (type === "heat_pump") {
+        const sched = this._hass.states[this._hpId(device, "select", "schedule_mode")];
+        return sched && sched.state === "manual" && this._hpUsesSchedule(device) ? this._hpWeekCard(t, device) : "";
+      }
+    }
+    if (key === "value") {
+      if (type === "battery") return this._batteryValueCard(t);
+      if (type === "solar") return this._solarValueCard(t);
+    }
+    return "";
+  }
+
   // v0.99.0: one header for every device (the hero: a circle, the name,
   // a status line and tiles). The tiles hold numbers only; the state is
   // the status line's.

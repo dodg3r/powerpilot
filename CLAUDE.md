@@ -55,9 +55,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the same (function before design): the same header (`_heroCard`), one
   order (the device, its plan, its direct controls, its weekly planner,
   what it gave, Settings last), a Settings card named Settings with Mode
-  first, one weekly planner (`_weekPlanner`). The Overview, top to bottom: the house (with the main fuse row under
-  the picture), each EV charger's card, energy statistics, plan against
-  outcome, the price chart, the devices. Controls are allowed there where
+  first, one weekly planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
+  under the picture), each EV charger's card, energy statistics, plan
+  against outcome, the price chart, the devices (`overviewDefault`); each
+  user can build their own in the Overview's edit mode (Advanced only,
+  `overview.js`). Controls are allowed there where
   the user wants them (today each charger's card with Force charging, its
   current and target); picking a day or month is navigation. PowerPilot
   always plans (no main mode); Stop charging is on the charger's tab. The
@@ -520,13 +522,22 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   card), `heat-pump.js`, `ev.js` (charger, car, fuse row), `battery.js`
   (battery settings, the inverter's AI, learning), `solar.js`,
   `simple.js` (the view, plain lines), `settings.js` (the Settings tab),
-  `month.js`, `device-tab.js`, `outcome.js`. A method name is unique over
+  `month.js`, `device-tab.js` (also `_deviceSection`, a device's plan /
+  weekly planner / what it gave by `DEVICE_SECTIONS`, shared with the
+  device card), `outcome.js`, `overview.js` (the user's own Overview:
+  `_overviewBody`, the edit mode `_overviewEditor` / `_wireOverview`, kept
+  per HA user in the frontend user data `powerpilot_overview` with a
+  browser copy; pure `overviewDefault` / `overviewCatalog` /
+  `overviewLayout` / `overviewMove` in `core.js`, tested in node by
+  `tests/test_panel_own_overview.py`; no redraw while a row is dragged).
+  A method name is unique over
   all parts. A new part goes in `PARTS` and `tests/panel_source.py`
   (`PANEL_FILES`). Tests read the page with `panel_text()` and slice a
   method with `between` (stops at the end of its file).
-- Tabs: Overview (house with the main fuse row `_fuseRow`, EV charger
-  cards, energy statistics with cost tiles (`_costTiles`) and Sankey, plan
-  against outcome, price chart, devices), one per device (or one Devices
+- Tabs: Overview (standard: house with the main fuse row `_fuseRow`, EV
+  charger cards, energy statistics with cost tiles (`_costTiles`) and
+  Sankey, plan against outcome, price chart, devices; or the user's own
+  cards, also device cards and the month card), one per device (or one Devices
   tab with a dropdown above three devices), Reports (Advanced: month card)
   and Settings (automation card `_autoCard` first). Texts EN / SV, language from the HA user.
   The page uses EV Smart Charger's design (`STYLE` tokens on `.shell`,

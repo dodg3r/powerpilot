@@ -51,7 +51,7 @@ const {
   LIVE_SWITCHES, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
   RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
   SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING, MONTH, VIEW_DATA_KEY, VIEW_KEY,
-  VIEW_EVENT, VIEWS, VIEW_STATE,
+  VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
 } = await import(`./panel/core.js${Q}`);
 const { TEXT } = await import(`./panel/text.js${Q}`);
 const { STYLE } = await import(`./panel/style.js${Q}`);
@@ -72,6 +72,7 @@ const PARTS = await Promise.all([
   import(`./panel/month.js${Q}`),
   import(`./panel/device-tab.js${Q}`),
   import(`./panel/outcome.js${Q}`),
+  import(`./panel/overview.js${Q}`),
 ]);
 
 class PowerPilotPanel extends HTMLElement {
@@ -664,13 +665,9 @@ class PowerPilotPanel extends HTMLElement {
     } else if (device || this._tab === "devices") {
       body = this._deviceTab(t, devices, device);
     } else {
-      body = `
-          ${this._houseCard(t, house, devices)}
-          ${this._chargerCards(t, devices)}
-          ${this._flowCard(t, true, true)}
-          ${this._outcomeCard(t)}
-          ${this._day ? this._priceDayCard(t) : this._priceCard(t, price, plan)}
-          ${this._devicesCard(t, devices)}`;
+      // v0.104.0: the user's own Overview (overview.js); without a saved
+      // layout the standard one (`overviewDefault`).
+      body = this._overviewBody(t, house, price, plan, devices);
     }
     // The EV Smart Charger design (v0.25.0, "Liquid Aurora"): an aurora
     // background with two slow glow blobs and a grain, glass cards on top,
@@ -689,6 +686,7 @@ class PowerPilotPanel extends HTMLElement {
         <div class="toolbar">
           <span class="menu"></span>
           <div class="title">${t.title}</div>
+          ${this._overviewEditButton(t)}
         </div>
         <div class="tabs-wrap"${tabs.length > 1 ? "" : " hidden"}>
           <div class="tabs" role="tablist">
@@ -709,12 +707,14 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   // Whether a redraw waits: a pressed pointer (HOLD_MS), a finger dragging
-  // along a price chart (DRAG_HOLD_MS, v0.90.1) or an open dropdown.
+  // along a price chart (DRAG_HOLD_MS, v0.90.1), an open dropdown or a
+  // card dragged in the Overview's editor (v0.104.0).
   _held() {
     const now = Date.now();
     return (this._pointer && now - this._pointer < HOLD_MS)
       || (this._drag && now - this._drag < DRAG_HOLD_MS)
-      || (this._select && now - this._select < SELECT_HOLD_MS);
+      || (this._select && now - this._select < SELECT_HOLD_MS)
+      || (this._ovDrag !== null && this._ovDrag !== undefined);
   }
 
   // The listeners of what was just drawn (v0.53.0: shared with the
@@ -784,6 +784,7 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {
       node.addEventListener("click", () => {
         this._tab = node.dataset.tab;
+        this._ovEdit = false;
         if (this._tab.startsWith("device:")) this._device = this._tab.slice(7);
         this._remember();
         this._key = "";
@@ -804,6 +805,7 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-open-device]").forEach((node) => {
       node.addEventListener("click", () => this._openDevice(node.dataset.openDevice, devices));
     });
+    this._wireOverview(devices);
     // The monthly report's bars (v0.89.0): tap (or hover with a mouse) a
     // day to read it; the mouse leaving the bars goes back to the last day,
     // a tapped day stays.
@@ -1056,4 +1058,4 @@ if (!customElements.get(PANEL_TAG)) {
 
 // The dashboard cards (powerpilot-cards.js, v0.53.0) draw single cards with
 // the page's own methods and styles.
-export { PowerPilotPanel, STYLE, TEXT };
+export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS };

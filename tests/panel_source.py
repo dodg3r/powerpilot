@@ -14,7 +14,7 @@ PANEL_FILES = (
     "panel/settings.js", "panel/controls.js", "panel/devices.js",
     "panel/heat-pump.js", "panel/ev.js", "panel/battery.js", "panel/solar.js",
     "panel/simple.js", "panel/month.js", "panel/device-tab.js", "panel/outcome.js",
-    "panel/style.js",
+    "panel/overview.js", "panel/style.js",
 )
 
 
