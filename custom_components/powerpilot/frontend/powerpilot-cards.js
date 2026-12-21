@@ -19,14 +19,21 @@
  * - powerpilot-house-card: the Overview's house picture with its flows
  *   (v0.78.0), live like the page; the house style the page's or its own;
  *   show_fuse (v0.96.0) adds the main fuse row under the picture
+ * - powerpilot-device-card (v0.103.0): any device's header from its tab
+ *   (the circle, name, status line and tiles); a tap opens the device's
+ *   tab. `below` adds the device's own cards under it: its plan, its
+ *   weekly planner, what it gave (`DEVICE_SECTIONS`).
  *
  * v0.66.0: each card follows the user's Simple / Advanced view (the page's
  * Settings), or is set to one in its editor (view: simple / advanced).
  * Simple: no explanations, no details, no 15 min, no past days.
  *
- * Display only: the cards never call a service. Settings and controls stay
- * on the PowerPilot page (the page's layout rule). Each card has a visual
- * editor (which device, today or today and tomorrow, title).
+ * Display only: the cards never call a service themselves. Settings and
+ * controls stay on the PowerPilot page (the page's layout rule); the one
+ * exception is the device card's weekly planner (v0.103.0), which sets only
+ * PowerPilot's own settings through the page's own controls, as on the
+ * device's tab. Each card has a visual editor (which device, today or
+ * today and tomorrow, title).
  */
 const PANEL_URL = (() => {
   const base = new URL("./powerpilot-panel.js", import.meta.url);
@@ -54,6 +61,14 @@ const SPOT_CEILING = "number.powerpilot_price_chart_spot_ceiling";
 const SPOT_GREEN_LINE = "number.powerpilot_price_chart_spot_green_line";
 const CHART_IDS = [CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE];
 const HOUSE_STYLES = ["neon", "iso"];
+// What the device card can show under the header, per device type and in
+// the order of the device's tab (v0.103.0).
+const DEVICE_SECTIONS = {
+  heat_pump: ["plan", "week"],
+  ev_charger: ["plan", "week"],
+  battery: ["plan", "value"],
+  solar: ["value"],
+};
 
 const CARD_TEXT = {
   en: {
@@ -62,6 +77,10 @@ const CARD_TEXT = {
     energy: { name: "PowerPilot energy statistics", description: "Where the day's energy came from and went (solar, battery, grid), as on the PowerPilot page." },
     price: { name: "PowerPilot price chart", description: "The electricity price per hour or quarter hour, today and tomorrow, as on the PowerPilot page." },
     house: { name: "PowerPilot house", description: "The house with its energy flows live (solar, battery, grid, heat pump, EV charger), as on the PowerPilot page's Overview." },
+    device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it." },
+    below: "Show under the picture",
+    belowNone: "This device has nothing more to show here.",
+    sections: { plan: "Its plan with the price chart", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
     houseStyle: "House picture",
     houseStylePage: "As on the PowerPilot page",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
@@ -79,7 +98,7 @@ const CARD_TEXT = {
     twoDays: "Today and tomorrow in one chart (like the charge plan)",
     cheapestHours: "Cheapest hours marked (over all hours shown)",
     noPowerPilot: "PowerPilot is not set up, or its house sensor is missing.",
-    noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot." },
+    noDevice: { heat_pump: "No heat pump in PowerPilot.", ev_charger: "No EV charger in PowerPilot.", any: "No devices in PowerPilot." },
     pickDevice: "The device of this card is gone. Pick one in the card's settings.",
     device: "Device",
     range: "Hours shown",
@@ -103,6 +122,10 @@ const CARD_TEXT = {
     energy: { name: "PowerPilot energistatistik", description: "Var dagens energi kom ifrån och tog vägen (sol, batteri, nät), som på PowerPilot-sidan." },
     price: { name: "PowerPilot prisgraf", description: "Elpriset per timme eller kvart, i dag och i morgon, som på PowerPilot-sidan." },
     house: { name: "PowerPilot huset", description: "Huset med energiflödena live (sol, batteri, nät, värmepump, elbilsladdare), som på PowerPilot-sidans Översikt." },
+    device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under." },
+    below: "Visa under bilden",
+    belowNone: "Den här enheten har inget mer att visa här.",
+    sections: { plan: "Planen med prisgrafen", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
     houseStyle: "Husbild",
     houseStylePage: "Som på PowerPilot-sidan",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
@@ -120,7 +143,7 @@ const CARD_TEXT = {
     twoDays: "I dag och i morgon i en graf (som laddplanen)",
     cheapestHours: "Billigaste timmar som markeras (över alla timmar som visas)",
     noPowerPilot: "PowerPilot är inte installerat, eller så saknas dess hussensor.",
-    noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot." },
+    noDevice: { heat_pump: "Ingen värmepump i PowerPilot.", ev_charger: "Ingen elbilsladdare i PowerPilot.", any: "Inga enheter i PowerPilot." },
     pickDevice: "Kortets enhet finns inte längre. Välj en i kortets inställningar.",
     device: "Enhet",
     range: "Timmar som visas",
@@ -194,6 +217,26 @@ const CARD_STYLE = `
     background: var(--ppx-accent); border-color: var(--ppx-accent); color: var(--text-primary-color, #fff);
     box-shadow: none; }
   .shell.embed.ha .link, .shell.embed.ha .link-btn { color: var(--ppx-accent); }
+  /* The device card (v0.103.0): the header and the cards under it as one
+     block; a narrow card (half a column, a phone) puts the circle on top
+     and the tiles in one row, by the card's own width. */
+  .shell.embed.device-card { container-type: inline-size; }
+  .shell.embed.device-card > .hero { border: none; box-shadow: none; border-radius: 0; margin: 0; cursor: pointer; }
+  .shell.embed.device-card.ha > .hero { background: transparent; }
+  .shell.embed.device-card > .card { margin: 0; border: none; border-top: 1px solid var(--evsc-stroke);
+    border-radius: 0; box-shadow: none; }
+  @container (max-width: 560px) {
+    .device-card .hero-body { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center;
+      gap: 14px; padding: 20px; }
+    .device-card .hero-main { width: 100%; }
+    .device-card .hero-main h1 { justify-content: center; }
+    .device-card .hero-ring { width: 150px; height: 150px; }
+    .device-card .hero-ring-legend { margin-top: 6px; }
+    .device-card .hero-main .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+    .device-card .hero-main .tiles .tile { padding: 10px 6px; min-width: 0; }
+    .device-card .hero-main .tiles .tile span { font-size: 9px; letter-spacing: 0.06em; }
+    .device-card .hero-main .tiles .tile b { font-size: 15px; }
+  }
 `;
 
 class PowerPilotCardBase extends PowerPilotPanel {
@@ -208,6 +251,12 @@ class PowerPilotCardBase extends PowerPilotPanel {
 
   // The device type the card shows, or null.
   static get deviceType() { return null; }
+
+  // A card for one device of any type (the device card).
+  static get anyDevice() { return false; }
+
+  // Extra classes on the card's shell.
+  _shellClass() { return ""; }
 
   // Simple / Advanced (v0.66.0): the card's own, else the user's.
   _simple() {
@@ -244,14 +293,14 @@ class PowerPilotCardBase extends PowerPilotPanel {
 
   static getStubConfig(hass) {
     const type = this.deviceType;
-    if (!type) return {};
+    if (!type && !this.anyDevice) return {};
     const first = devicesOf(hass, type)[0];
     return { device: first ? first.slug : "", range: "all" };
   }
 
   _cardDevice(devices) {
     const type = this.constructor.deviceType;
-    const ofType = devices.filter((d) => d.type === type);
+    const ofType = devices.filter((d) => !type || d.type === type);
     if (this._config.device) return ofType.find((d) => d.slug === this._config.device) || null;
     return ofType[0] || null;
   }
@@ -265,7 +314,7 @@ class PowerPilotCardBase extends PowerPilotPanel {
   _cardLiveIds() { return [HOUSE, PRICE]; }
 
   _liveIds(hass, devices) {
-    const type = this.constructor.deviceType;
+    const type = this.constructor.deviceType || this.constructor.anyDevice;
     const device = type ? this._cardDevice(devices) : null;
     if (type && !device) return [HOUSE];
     return this._cardLiveIds(device);
@@ -286,11 +335,11 @@ class PowerPilotCardBase extends PowerPilotPanel {
       body = this._message(c.noPowerPilot);
     } else {
       const type = this.constructor.deviceType;
-      if (type) {
+      if (type || this.constructor.anyDevice) {
         device = this._cardDevice(devices);
         if (!device) {
-          body = this._message(this._config.device && devices.some((d) => d.type === type)
-            ? c.pickDevice : c.noDevice[type]);
+          body = this._message(this._config.device && devices.some((d) => !type || d.type === type)
+            ? c.pickDevice : c.noDevice[type || "any"]);
         }
       }
       if (!body) {
@@ -307,10 +356,21 @@ class PowerPilotCardBase extends PowerPilotPanel {
     this._drawnAt = Date.now();
     this.shadowRoot.innerHTML = `
       <style>${STYLE}${CARD_STYLE}</style>
-      <div class="shell embed${this._dark() ? " dark" : ""}${this._config.appearance === "powerpilot" ? "" : " ha"}">${body}</div>`;
+      <div class="shell embed${this._shellClass()}${this._dark() ? " dark" : ""}${this._config.appearance === "powerpilot" ? "" : " ha"}">${body}</div>`;
     this._title(device);
     this._mountExplain(t);
     this._wire(devices);
+  }
+
+  // A device on a card (the house card's picture, the device card's
+  // header) opens its tab on the PowerPilot page.
+  _openDevice(slug, devices) {
+    this._device = slug;
+    this._tab = devices.length > 3 ? "devices" : `device:${slug}`;
+    this._remember();
+    this._tab = "card";
+    window.history.pushState(null, "", "/powerpilot");
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
   }
 
   // The card's title: the one set in its settings, else the device's name
@@ -453,14 +513,68 @@ class PowerPilotHouseCard extends PowerPilotCardBase {
 
   _fuseRow(t) { return this._showFuse() ? super._fuseRow(t, true) : ""; }
 
-  // A device on the card opens its tab on the PowerPilot page.
-  _openDevice(slug, devices) {
-    this._device = slug;
-    this._tab = devices.length > 3 ? "devices" : `device:${slug}`;
-    this._remember();
-    this._tab = "card";
-    window.history.pushState(null, "", "/powerpilot");
-    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+}
+
+// A device's header from its tab (v0.103.0), for every device type: the
+// circle, the name, the status line and the tiles, as on the page (the
+// device tabs share one header by rule). `below` adds the device's own
+// cards under it in the tab's order: its plan, its weekly planner (a heat
+// pump's only with a manual schedule; Advanced only: it sets PowerPilot's
+// own settings) and what it gave. A tap on the header opens the tab.
+class PowerPilotDeviceCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-device-card"; }
+  static get anyDevice() { return true; }
+  getCardSize() { return 4; }
+
+  // The charge plan card keeps the car, level and target only without a
+  // header (ev.js).
+  get _withHero() { return true; }
+
+  _shellClass() { return " device-card"; }
+
+  _cardLiveIds(d) { return [HOUSE, PRICE, PLAN, ...this._deviceLiveIds(d), ...CHART_IDS]; }
+
+  _sections(device) {
+    const asked = Array.isArray(this._config.below) ? this._config.below : [];
+    return (DEVICE_SECTIONS[device.type] || []).filter((key) => asked.includes(key));
+  }
+
+  _section(t, device, key) {
+    const type = device.type;
+    if (key === "plan") {
+      if (type === "heat_pump") return this._scheduleCard(t, device);
+      if (type === "ev_charger") return this._evPlanCard(t, device);
+      if (type === "battery") return this._hass.states[PLAN] ? this._batteryPlanCard(t) : "";
+    }
+    if (key === "week") {
+      if (this._simple()) return "";
+      if (type === "ev_charger") return this._hass.states[this._chargePlanId(device)] ? this._weeklyPlanner(t, device) : "";
+      if (type === "heat_pump") {
+        const sched = this._hass.states[this._hpId(device, "select", "schedule_mode")];
+        return sched && sched.state === "manual" && this._hpUsesSchedule(device) ? this._hpWeekCard(t, device) : "";
+      }
+    }
+    if (key === "value") {
+      if (type === "battery") return this._batteryValueCard(t);
+      if (type === "solar") return this._solarValueCard(t);
+    }
+    return "";
+  }
+
+  _cardBody(t, device) {
+    const hero = this._deviceCard(t, device)
+      .replace('<div class="hero', `<div data-open-device="${this._esc(device.slug)}" class="hero`);
+    return hero + this._sections(device).map((key) => this._section(t, device, key)).join("");
+  }
+
+  // The title set in the card's settings takes the device's name's place.
+  _title() {
+    const head = this.shadowRoot.querySelector(".hero-main h1");
+    const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
+    if (!head || !title) return;
+    const icon = head.querySelector("ha-icon");
+    head.textContent = title;
+    if (icon) head.prepend(icon);
   }
 }
 
@@ -476,6 +590,7 @@ const EDITOR_STYLE = `
     background: var(--card-background-color, #fff); }
   input[type="checkbox"] { width: 18px; height: 18px; }
   small { color: var(--secondary-text-color); font-size: 12px; }
+  .group { display: grid; gap: 8px; font-size: 14px; color: var(--primary-text-color); }
 `;
 
 class PowerPilotCardEditor extends HTMLElement {
@@ -522,7 +637,7 @@ class PowerPilotCardEditor extends HTMLElement {
     const cfg = this._config;
     const devices = devicesOf(this._hass, type);
     const fields = [];
-    if (type) {
+    if (type || this.card.anyDevice) {
       const current = cfg.device || (devices[0] && devices[0].slug) || "";
       const options = devices.map((d) => `<option value="${this._esc(d.slug)}"${d.slug === current ? " selected" : ""}>${this._esc(d.name || d.slug)}</option>`);
       if (cfg.device && !devices.some((d) => d.slug === cfg.device)) {
@@ -535,6 +650,15 @@ class PowerPilotCardEditor extends HTMLElement {
       </select></label>`);
       if (this.card.cardType === "powerpilot-charge-plan-card") {
         fields.push(`<label class="check"><input type="checkbox" data-key="chart_only"${cfg.chart_only === true ? " checked" : ""}>${c.chartOnly}</label>`);
+      }
+      if (this.card.anyDevice) {
+        // v0.103.0: what the chosen device can show under its header.
+        const chosen = devices.find((d) => d.slug === current);
+        const keys = chosen ? DEVICE_SECTIONS[chosen.type] || [] : [];
+        const below = Array.isArray(cfg.below) ? cfg.below : [];
+        fields.push(`<div class="group"><span>${c.below}</span>${keys.length
+          ? keys.map((k) => `<label class="check"><input type="checkbox" data-below="${k}"${below.includes(k) ? " checked" : ""}>${c.sections[k]}</label>`).join("")
+          : `<small>${c.belowNone}</small>`}</div>`);
       }
     } else if (this.card.cardType === "powerpilot-price-card") {
       // v0.94.2: today and tomorrow in one chart, the n cheapest in purple.
@@ -559,7 +683,7 @@ class PowerPilotCardEditor extends HTMLElement {
     } else {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
-    if (type || this.card.cardType === "powerpilot-price-card") {
+    if (type || this.card.anyDevice || this.card.cardType === "powerpilot-price-card") {
       const basis = cfg.price_basis === "buy" || cfg.price_basis === "spot" ? cfg.price_basis : "";
       fields.push(`<label>${c.basis}<select data-key="price_basis">
         <option value=""${!basis ? " selected" : ""}>${c.basisPage}</option>
@@ -579,12 +703,18 @@ class PowerPilotCardEditor extends HTMLElement {
     </select></label>`);
     fields.push(`<label>${c.title}<input type="text" data-key="title" value="${this._esc(cfg.title || "")}"><small>${c.titleHelp}</small></label>`);
     this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style>
-      <div class="form">${fields.join("")}<small>${c.displayOnly}</small></div>`;
+      <div class="form">${fields.join("")}${this.card.anyDevice ? "" : `<small>${c.displayOnly}</small>`}</div>`;
     this.shadowRoot.querySelectorAll("select[data-key]").forEach((node) => {
       node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.value }));
     });
     this.shadowRoot.querySelectorAll("input[type=checkbox][data-key]").forEach((node) => {
       node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.checked }));
+    });
+    this.shadowRoot.querySelectorAll("input[type=checkbox][data-below]").forEach((node) => {
+      node.addEventListener("change", () => {
+        const on = Array.from(this.shadowRoot.querySelectorAll("input[data-below]:checked")).map((x) => x.dataset.below);
+        this._changed({ below: on.length ? on : "" });
+      });
     });
     this.shadowRoot.querySelectorAll("input[type=number][data-key]").forEach((node) => {
       node.addEventListener("change", () => this._changed({ [node.dataset.key]: node.value === "" ? "" : Number(node.value) }));
@@ -603,6 +733,7 @@ const CARDS = [
   [PowerPilotEnergyCard, "energy"],
   [PowerPilotPriceCard, "price"],
   [PowerPilotHouseCard, "house"],
+  [PowerPilotDeviceCard, "device"],
 ];
 const TAGS = {
   "powerpilot-heat-pump-card": "powerpilot-heat-pump-card-editor",
@@ -610,6 +741,7 @@ const TAGS = {
   "powerpilot-energy-card": "powerpilot-energy-card-editor",
   "powerpilot-price-card": "powerpilot-price-card-editor",
   "powerpilot-house-card": "powerpilot-house-card-editor",
+  "powerpilot-device-card": "powerpilot-device-card-editor",
 };
 
 const texts = cardText(null);

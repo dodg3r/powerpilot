@@ -62,7 +62,7 @@ def test_settings_card_always_named_settings_mode_first():
 
 def test_charge_plan_on_the_tab_leaves_out_the_header():
     plan = _part("  _evPlanCard(t, d, chartOnly = false) {", "  _evChart(t, a) {")
-    assert "const card = !!this._config;" in plan
+    assert "const card = !!this._config && !this._withHero;" in plan
     assert "...(card && a.car ?" in plan and "card && charged" in plan
 
 

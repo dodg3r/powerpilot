@@ -137,8 +137,9 @@ export class EvPart {
       : (control ? e.sets : e.wouldSet).replace("{a}", e.off);
     // v0.99.0: on the charger's tab, not what its header shows (the car,
     // its level and target, the charger's state, charged today); the
-    // dashboard card has no header and keeps them.
-    const card = !!this._config;
+    // charge plan card has no header and keeps them (the device card,
+    // v0.103.0, has the header).
+    const card = !!this._config && !this._withHero;
     const stats = [
       ...(card && a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
       ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],

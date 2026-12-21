@@ -114,3 +114,28 @@ def test_house_card_fuse_row_is_an_option():
     panel = panel_text()
     assert "_fuseRow(t, always = false)" in panel
     assert "this._simple() && !always" in panel
+
+
+def test_device_card():
+    """v0.103.0: any device's header from its tab as a card, with the tab's
+    own cards under it on request; a tap opens the device's tab."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = panel_text()
+    assert '"powerpilot-device-card"' in cards and '"powerpilot-device-card-editor"' in cards
+    device = cards.split("class PowerPilotDeviceCard")[1].split("\nclass ")[0]
+    assert "static get anyDevice() { return true; }" in device
+    # The same header as the device's tab, for every type.
+    assert "this._deviceCard(t, device)" in device and "data-open-device" in device
+    for call in ("this._scheduleCard(", "this._evPlanCard(", "this._batteryPlanCard(", "this._hpWeekCard(",
+                 "this._weeklyPlanner(", "this._batteryValueCard(", "this._solarValueCard("):
+        assert call in device
+    # The weekly planner (PowerPilot's own settings) only in Advanced.
+    assert 'if (key === "week") {\n      if (this._simple()) return "";' in device
+    assert 'heat_pump: ["plan", "week"]' in cards and 'solar: ["value"]' in cards
+    assert 'data-below="${k}"' in cards and "PowerPilot enhet" in cards
+    # A narrow card stacks by its own width.
+    assert "container-type: inline-size" in cards and "@container (max-width: 560px)" in cards
+    # The charge plan keeps its car / level stats only without a header.
+    assert "const card = !!this._config && !this._withHero;" in panel
+    # Display only otherwise: the card itself calls no service.
+    assert "callService" not in cards
