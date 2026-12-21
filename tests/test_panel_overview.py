@@ -41,7 +41,10 @@ def test_neon_flows_and_art_respect_reduced_motion():
 
 
 def test_charger_card_on_the_overview():
-    assert PANEL.count("${this._chargerCards(t, devices)}") == 2
+    # The Simple view draws every charger's card; the Overview one card per
+    # charger in its place (v0.104.0, overview.js).
+    assert PANEL.count("${this._chargerCards(t, devices)}") == 1
+    assert 'if (kind === "charger") return this._chargerCard(t, device);' in PANEL
     # Force charging is the charger's own boost switch and numbers.
     card = between(PANEL, "  _chargerCard(t, d) {", "  _chargerCards(t, devices) {")
     assert 'data-toggle="${id("switch", "boost")}"' in card
@@ -72,7 +75,7 @@ def test_house_heading_has_no_price_level_and_shows_the_sell_price():
 def test_one_energy_statistics_card_with_cost_tiles():
     """v0.73.0: "Bought and sold" merged into Energy statistics."""
     assert "_gridValueCard" not in PANEL and "_gridDayCard" not in PANEL
-    assert "${this._flowCard(t, true, true)}" in PANEL
+    assert 'if (kind === "energy") return this._flowCard(t, true, true);' in PANEL
     start = PANEL.index("  _costTiles(t, house) {")
     tiles = PANEL[start:PANEL.index("  _flowCard(t, nav", start)]
     assert "c.cost" in tiles and "c.paid" in tiles and "a.has_battery" in tiles
@@ -340,11 +343,17 @@ def test_overview_reports_and_settings_layout():
     price and the devices; the monthly report has its own Reports tab and
     the automation card opens Settings."""
     body = PANEL[PANEL.index("    } else if (device || this._tab === \"devices\") {"):PANEL.index("    // The EV Smart Charger design (v0.25.0")]
-    order = ["_houseCard(", "_chargerCards(", "_flowCard(", "_outcomeCard(", "_priceCard(", "_devicesCard("]
-    places = [body.index(name) for name in order]
+    assert "this._overviewBody(t, house, price, plan, devices)" in body
+    # v0.104.0: the standard Overview is the default layout.
+    default = between(PANEL, "function overviewDefault(devices) {", "// Every card the Overview")
+    order = ['"house"', "`charger:${d.slug}`", '"energy"', '"outcome"', '"price"', '"devices"']
+    places = [default.index(name) for name in order]
     assert places == sorted(places)
+    card = between(PANEL, "  _overviewCard(t, item, house, price, plan, devices) {", "  // A card's name")
+    for call in ("_houseCard(", "_chargerCard(", "_flowCard(", "_outcomeCard(", "_priceCard(", "_devicesCard("):
+        assert call in card
     for gone in ("_monthCard(", "_fuseCard(", "_autoCard("):
-        assert gone not in body
+        assert gone not in body and gone not in card
     assert "_fuseCard(" not in PANEL
     tabs = between(PANEL, "  _tabList(devices) {", "  _tabDevice(devices) {")
     assert "tabs.push({ id: \"reports\" });\n    tabs.push({ id: \"settings\" });" in tabs

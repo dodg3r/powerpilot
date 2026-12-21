@@ -126,6 +126,13 @@ PowerPilot adds its own page to the sidebar:
   had before (Shadow by default, Control for a device that was in
   Control). On the Overview the EV chargers' cards (Force charging) are
   the controls.
+- **Your own Overview**: **Customise** at the top of the Overview
+  (Advanced view) picks which cards show and in which order: move a card
+  up or down (or drag it with a mouse), remove it, or add one, also a
+  card per device with its picture and, if you like, its plan, weekly
+  planner or what it gave under it. Kept per Home Assistant user;
+  **Back to standard** gives the standard Overview back. The Simple view
+  keeps its fixed cards.
 - **The devices**: one row per device on the Overview with when it is
   planned to run (tap to open it), and one tab per device with everything
   for that device: status, power, energy today, its planned run and, for a

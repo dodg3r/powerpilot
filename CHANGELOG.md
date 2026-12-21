@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.104.0
+Your own Overview.
+- **Customise** (top right of the Overview, Advanced view only) opens an
+  edit mode: the cards on the Overview in their order, each with move up
+  / move down / remove (on a computer also drag), and the cards that can
+  be added: energy statistics, plan against outcome, this month's saving,
+  each EV charger's card and a **device card** per device (the header of
+  its tab, as the dashboard device card, a tap opens the tab).
+- A device card can show its own cards **under the picture**: plan,
+  weekly planner, what it gave (as the dashboard device card,
+  `DEVICE_SECTIONS`; the parts are now drawn by the panel's
+  `_deviceSection`, shared with the card).
+- Kept per Home Assistant user in the frontend's user data
+  (`powerpilot_overview`), like the Simple / Advanced view, with a copy
+  in the browser; every change is kept at once. **Back to standard** drops
+  it. No saved layout = the Overview as before. A removed device's card
+  goes away; a new device or a card of a later version is offered under
+  Add, never put in by itself.
+- The Simple view keeps its fixed cards.
+
 ## v0.103.0
 Device cards for dashboards.
 - **PowerPilot device card** (`custom:powerpilot-device-card`): any

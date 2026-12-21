@@ -22,7 +22,8 @@
  * - powerpilot-device-card (v0.103.0): any device's header from its tab
  *   (the circle, name, status line and tiles); a tap opens the device's
  *   tab. `below` adds the device's own cards under it: its plan, its
- *   weekly planner, what it gave (`DEVICE_SECTIONS`).
+ *   weekly planner, what it gave (`DEVICE_SECTIONS`, the panel's
+ *   `_deviceSection`).
  *
  * v0.66.0: each card follows the user's Simple / Advanced view (the page's
  * Settings), or is set to one in its editor (view: simple / advanced).
@@ -43,7 +44,7 @@ const PANEL_URL = (() => {
   return base.href;
 })();
 
-const { PowerPilotPanel, STYLE } = await import(PANEL_URL);
+const { PowerPilotPanel, STYLE, DEVICE_SECTIONS } = await import(PANEL_URL);
 
 const HOUSE = "sensor.powerpilot_house";
 const FUSE = "sensor.powerpilot_main_fuse";
@@ -61,14 +62,6 @@ const SPOT_CEILING = "number.powerpilot_price_chart_spot_ceiling";
 const SPOT_GREEN_LINE = "number.powerpilot_price_chart_spot_green_line";
 const CHART_IDS = [CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE];
 const HOUSE_STYLES = ["neon", "iso"];
-// What the device card can show under the header, per device type and in
-// the order of the device's tab (v0.103.0).
-const DEVICE_SECTIONS = {
-  heat_pump: ["plan", "week"],
-  ev_charger: ["plan", "week"],
-  battery: ["plan", "value"],
-  solar: ["value"],
-};
 
 const CARD_TEXT = {
   en: {
@@ -539,32 +532,10 @@ class PowerPilotDeviceCard extends PowerPilotCardBase {
     return (DEVICE_SECTIONS[device.type] || []).filter((key) => asked.includes(key));
   }
 
-  _section(t, device, key) {
-    const type = device.type;
-    if (key === "plan") {
-      if (type === "heat_pump") return this._scheduleCard(t, device);
-      if (type === "ev_charger") return this._evPlanCard(t, device);
-      if (type === "battery") return this._hass.states[PLAN] ? this._batteryPlanCard(t) : "";
-    }
-    if (key === "week") {
-      if (this._simple()) return "";
-      if (type === "ev_charger") return this._hass.states[this._chargePlanId(device)] ? this._weeklyPlanner(t, device) : "";
-      if (type === "heat_pump") {
-        const sched = this._hass.states[this._hpId(device, "select", "schedule_mode")];
-        return sched && sched.state === "manual" && this._hpUsesSchedule(device) ? this._hpWeekCard(t, device) : "";
-      }
-    }
-    if (key === "value") {
-      if (type === "battery") return this._batteryValueCard(t);
-      if (type === "solar") return this._solarValueCard(t);
-    }
-    return "";
-  }
-
   _cardBody(t, device) {
     const hero = this._deviceCard(t, device)
       .replace('<div class="hero', `<div data-open-device="${this._esc(device.slug)}" class="hero`);
-    return hero + this._sections(device).map((key) => this._section(t, device, key)).join("");
+    return hero + this._sections(device).map((key) => this._deviceSection(t, device, key)).join("");
   }
 
   // The title set in the card's settings takes the device's name's place.

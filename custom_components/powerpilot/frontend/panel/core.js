@@ -186,6 +186,71 @@ const VIEW_EVENT = "powerpilot-view";
 const VIEWS = ["simple", "advanced"];
 // Shared by the page and the dashboard cards in one browser window.
 const VIEW_STATE = { user: undefined, value: null, loading: null };
+// What a device's card can show under its header, per device type and in
+// the order of the device's tab (v0.103.0: the dashboard device card;
+// v0.104.0: also a device card on the user's own Overview).
+const DEVICE_SECTIONS = {
+  heat_pump: ["plan", "week"],
+  ev_charger: ["plan", "week"],
+  battery: ["plan", "value"],
+  solar: ["value"],
+};
+// The user's own Overview (v0.104.0): which cards, in which order, kept per
+// Home Assistant user in the frontend's user data like the view, with a
+// copy per user in the browser. No saved layout: the standard Overview.
+const OVERVIEW_DATA_KEY = "powerpilot_overview";
+const OVERVIEW_KEY = "powerpilot-overview-";
+const OVERVIEW_STATE = { user: undefined, value: null, loading: null };
+// The Overview's own cards, apart from one per charger and per device.
+const OVERVIEW_CARDS = ["house", "energy", "outcome", "price", "devices", "month"];
+// The standard Overview: the house, each charger's card, energy
+// statistics, plan against outcome, the price and the devices.
+function overviewDefault(devices) {
+  return ["house", ...devices.filter((d) => d.type === "ev_charger").map((d) => `charger:${d.slug}`),
+    "energy", "outcome", "price", "devices"].map((id) => ({ id }));
+}
+// Every card the Overview can hold for these devices: its own cards, one
+// per EV charger (its card with Force charging) and one per device (the
+// header of its tab, with what it can show under it).
+function overviewCatalog(devices) {
+  return [
+    ...OVERVIEW_CARDS.map((id) => ({ id, kind: id })),
+    ...devices.filter((d) => d.type === "ev_charger").map((d) => ({ id: `charger:${d.slug}`, kind: "charger", device: d })),
+    ...devices.map((d) => ({ id: `device:${d.slug}`, kind: "device", device: d, sections: DEVICE_SECTIONS[d.type] || [] })),
+  ];
+}
+// A saved layout made safe for these devices: only cards that exist, each
+// once, a device card's parts only those its type has, in their tab's
+// order. Not a list: the standard Overview. A card that is not in the
+// layout (a new device, a card of a newer version) is offered under Add,
+// never put in by itself.
+function overviewLayout(saved, devices) {
+  if (!Array.isArray(saved)) return overviewDefault(devices);
+  const known = new Map(overviewCatalog(devices).map((c) => [c.id, c]));
+  const seen = new Set();
+  const out = [];
+  for (const item of saved) {
+    const id = item && typeof item.id === "string" ? item.id : null;
+    if (!id || seen.has(id) || !known.has(id)) continue;
+    seen.add(id);
+    const sections = known.get(id).sections;
+    if (sections) {
+      const below = Array.isArray(item.below) ? item.below : [];
+      out.push({ id, below: sections.filter((key) => below.includes(key)) });
+    } else {
+      out.push({ id });
+    }
+  }
+  return out;
+}
+// One card moved one step up (-1) or down (+1), or to `to` (a drag).
+function overviewMove(layout, from, to) {
+  if (from < 0 || from >= layout.length || to < 0 || to >= layout.length || from === to) return layout;
+  const out = layout.slice();
+  const [item] = out.splice(from, 1);
+  out.splice(to, 0, item);
+  return out;
+}
 // The house styles (filled in below); the gabled house and the villa were
 // removed in v0.84.0, a saved pick of them draws Neon glass.
 const HOUSE_LAYOUTS = {};
@@ -296,7 +361,9 @@ export {
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
   DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,
   SPOT_GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
-  VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, HOUSE_LAYOUTS,
+  VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
+  OVERVIEW_DATA_KEY, OVERVIEW_KEY, OVERVIEW_STATE, OVERVIEW_CARDS, overviewDefault,
+  overviewCatalog, overviewLayout, overviewMove, HOUSE_LAYOUTS,
   HOUSE_STYLE_KEYS, ISO, isoPt, isoPath, LEVEL_LOW, levelColor,
   levelGauge, ISO_PYLON, NEON_HUB, CHARGER_TONES,
 };
