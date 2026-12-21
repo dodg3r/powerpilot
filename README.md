@@ -176,6 +176,7 @@ and search for **PowerPilot**:
 | PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
 | PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
 | PowerPilot house | `custom:powerpilot-house-card` | The Overview's house picture with its energy flows, live |
+| PowerPilot device | `custom:powerpilot-device-card` | Any device's picture from its tab (level or power, status, figures), optionally with its plan, weekly planner or what it gave under it |
 
 The cards are the PowerPilot page's own cards. They follow
 your Home Assistant theme by default (card background, text, lines, corners,
@@ -221,7 +222,22 @@ style: iso             # neon / iso; empty = as on the PowerPilot page
 
 The house card follows the meters live, like the page. A tap on a device
 in it opens that device on the PowerPilot page.
-The cards only show: settings and controls stay on the PowerPilot page.
+
+```yaml
+type: custom:powerpilot-device-card
+device: heat_pump      # any device's slug; empty = the first device
+below:                 # optional: the device's own cards under the picture
+  - plan               # heat pump, EV charger, home battery: the plan with the price chart
+  - week               # heat pump (manual schedule), EV charger: the weekly planner
+  # - value            # home battery, solar: what it gave
+```
+
+The device card shows the header of the device's tab for every type (home
+battery, EV charger, heat pump, solar, car, other). A narrow card puts the
+circle above the figures. A tap on the picture opens the device's tab.
+The cards only show: settings and controls stay on the PowerPilot page,
+except the device card's weekly planner, which changes PowerPilot's own
+weekly settings as on the device's tab (Advanced view only).
 After an update, reload the browser page once to get the new cards.
 
 ### One-tap charge plan for tomorrow

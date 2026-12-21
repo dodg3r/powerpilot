@@ -249,7 +249,7 @@ def test_price_charts_share_a_fixed_axis():
     assert 'ceilingTitle: "Price chart"' in PANEL and 'ceilingTitle: "Prisgraf"' in PANEL
     cards = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend"
              / "powerpilot-cards.js").read_text(encoding="utf-8")
-    assert cards.count("...CHART_IDS]") == 3
+    assert cards.count("...CHART_IDS]") == 4
 
 
 def test_chart_scale_math():

@@ -3,6 +3,25 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.103.0
+Device cards for dashboards.
+- **PowerPilot device card** (`custom:powerpilot-device-card`): any
+  device's header from its tab on the PowerPilot page (the circle with the
+  level or the power now, the name, the status line and the tiles), for
+  every device type: home battery, EV charger, heat pump, solar, car and
+  others. The editor picks the device among all of them.
+- **Under the picture** (`below`): the device's own cards in its tab's
+  order. Heat pump and EV charger: its plan with the price chart and its
+  weekly planner (the heat pump's only with a manual schedule); home
+  battery: its plan and what it gave; solar: what it gave. The weekly
+  planner can be changed in the card, like on the device's tab (only
+  PowerPilot's own settings, Advanced view only).
+- A narrow card (half a column, a phone) puts the circle on top and the
+  tiles in one row, by the card's own width.
+- A tap on the header opens the device's tab on the PowerPilot page (like
+  the house card). Theme / PowerPilot design, Simple / Advanced, price
+  basis and title work as on the other cards.
+
 ## v0.102.2
 Cleanup, nothing new on the page: the large files split by area.
 - **Panel parts.** `devices.js`, `prices.js`, `settings.js` and the

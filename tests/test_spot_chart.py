@@ -102,7 +102,7 @@ def test_cards_pick_their_own_price_basis():
     assert 'this._config.price_basis === "spot"' in CARDS
     assert 'data-key="price_basis"' in CARDS
     assert "const CHART_IDS = [CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE];" in CARDS
-    assert CARDS.count("...CHART_IDS]") == 3
+    assert CARDS.count("...CHART_IDS]") == 4
     assert 'basisSpot: "Spotpris (utan moms)"' in CARDS
 
 
