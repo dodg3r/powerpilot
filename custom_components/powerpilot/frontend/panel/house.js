@@ -730,13 +730,8 @@ export class HousePart {
   // and Force charging with its current and target (the charger's own
   // switch and numbers, PowerPilot's settings).
   _chargerCard(t, d) {
-    const e = t.ev;
     const info = this._chargerInfo(t, this._liveDevice(d));
     const color = this._deviceColor(d) || DEVICE_COLORS.ev_charger;
-    const id = (dom, key) => this._hpId(d, dom, key);
-    const force = this._hass.states[id("switch", "boost")];
-    const on = force && force.state === "on";
-    const mode = this._hass.states[id("select", "mode")];
     const tone = CHARGER_TONES[info.tone];
     const soc = info.soc === null ? "" : `
       <div class="cc-car"><span class="muted">${this._esc(info.carName || "")}</span>
@@ -758,7 +753,23 @@ export class HousePart {
           <div class="cc-tile"><span>${t.iso.nextCharge}</span><b>${info.next ? this._esc(info.next.when) : t.iso.noPlan}</b>
             ${info.next && info.plannedKwh ? `<small>≈ ${this._num(info.plannedKwh, 0)} kWh</small>` : ""}</div>
         </div>
-        ${force ? `
+        ${this._forceBox(t, d)}
+      </div>`;
+  }
+
+  // Force charging with its current and target (the charger's own switch
+  // and numbers, PowerPilot's settings): on the charger's card and, as the
+  // section `force` (v0.108.0), under a charger's device card. Shown in
+  // Simple too, like the charger's card. Empty without the switch.
+  _forceBox(t, d) {
+    const e = t.ev;
+    const color = this._deviceColor(d) || DEVICE_COLORS.ev_charger;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const force = this._hass.states[id("switch", "boost")];
+    if (!force) return "";
+    const on = force.state === "on";
+    const mode = this._hass.states[id("select", "mode")];
+    return `
           <div class="cc-force${on ? " on" : ""}" style="--cc:${color}">
             <div class="cc-force-head">
               <ha-icon icon="mdi:flash"></ha-icon>
@@ -770,8 +781,7 @@ export class HousePart {
               <div><span>${t.iso.targetLabel}</span>${this._stepper(t, id("number", "boost_target"), 0)}</div>
             </div>
             ${mode && mode.state !== "control" ? `<p class="muted small">${t.iso.needsControl}</p>` : ""}
-          </div>` : ""}
-      </div>`;
+          </div>`;
   }
 
   // The charger card's mode badge (v0.73.0): what decides the charging

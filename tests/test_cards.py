@@ -161,3 +161,19 @@ def test_device_card_schedule_and_narrow_week():
     assert ".device-card .wp-mobile { display: flex;" in narrow
     # The card still asks for its section's whole width.
     assert "getGridOptions() { return { columns: 12, min_columns: 6 }; }" in cards
+
+
+def test_device_card_force_charging():
+    """v0.108.0: a charger's Force charging box (the charger card's own)
+    under its device card, after its plan as on its tab; also in Simple,
+    like the charger's card."""
+    panel = panel_text()
+    assert 'ev_charger: ["plan", "force", "week"]' in panel
+    section = between(panel, "  _deviceSection(t, device, key) {", "  _deviceCard(t, device) {")
+    force = section.split('if (key === "force") {')[1].split('if (key === "week")')[0]
+    assert "this._forceBox(t, device)" in force and "_simple()" not in force
+    card = between(panel, "  _chargerCard(t, d) {", "  _chargeBadge(t, d, info, color) {")
+    assert card.count("${this._forceBox(t, d)}") == 1
+    assert card.count('data-toggle="${id("switch", "boost")}"') == 1
+    assert 'plan: "Plan", force: "Force charging", week:' in panel
+    assert 'plan: "Plan", force: "Tvinga laddning", week:' in panel

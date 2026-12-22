@@ -3,6 +3,14 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.108.0
+- **Force charging on the device card.** An EV charger's device card
+  (dashboard and your own Overview) can show its Force charging box under
+  the picture (`below: force`, after its plan as on its tab): start /
+  stop, current and target, the same box as on the charger's card on the
+  Overview (`_forceBox`, shared). Shown in Simple view too, like the
+  charger's card.
+
 ## v0.107.0
 The device card, round two.
 - **Auto / Manual on the card.** A heat pump's device card (dashboard and

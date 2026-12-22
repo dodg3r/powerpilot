@@ -194,10 +194,11 @@ const VIEW_STATE = { user: undefined, value: null, loading: null };
 // What a device's card can show under its header, per device type and in
 // the order of the device's tab (v0.103.0: the dashboard device card;
 // v0.104.0: also a device card on the user's own Overview; v0.107.0: a
-// heat pump's Auto / Manual schedule choice, first).
+// heat pump's Auto / Manual schedule choice, first; v0.108.0: a charger's
+// Force charging box, after its plan as on its tab).
 const DEVICE_SECTIONS = {
   heat_pump: ["schedule", "plan", "week"],
-  ev_charger: ["plan", "week"],
+  ev_charger: ["plan", "force", "week"],
   battery: ["plan", "value"],
   solar: ["value"],
 };
