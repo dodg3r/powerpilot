@@ -313,7 +313,7 @@ export class HeatPumpPart {
     const limitUnit = ((this._hass.states[this._hpId(d, "number", "max_price")] || {}).attributes || {}).unit_of_measurement || "";
     return `
       <div class="card">
-        <h2>${h.title}</h2>
+        ${this._planHead(h.title)}
         ${(a.eco_now && a.eco_expensive) || a.schedule_used === false ? "" : `<div class="plan-now">
           <b>${a.mode === "control"
             ? (st.state === "run" ? h.willRun : h.willRest)

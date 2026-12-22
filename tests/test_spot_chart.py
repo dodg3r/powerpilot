@@ -140,7 +140,9 @@ def test_spot_heading_shows_the_price_now_on_tomorrow():
     """v0.94.3: the heading's spot price comes from the sensor, not from
     the day shown (Tomorrow showed "–")."""
     card = between(PANEL, "  _priceCard(t, price, plan) {", "  /* ---------- history per day")
-    assert "const spot = this._spotNow(price, quarters);" in card
+    assert "${this._nowPriceTag(price, unit, quarters)}" in card
+    now = between(PANEL, "  _nowPrice(price, quarter = false) {", "  _nowPriceTag(")
+    assert "if (this._spotMode()) return this._spotNow(price, quarter);" in now
     assert "  _spotNow(price, quarter = false) {" in PANEL
 
 

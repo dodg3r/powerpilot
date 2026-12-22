@@ -14,7 +14,7 @@ def test_recent_notices_keep_their_scroll_position():
     assert '<div class="notice-list" data-keep-scroll="notices">' in PANEL
     render = between(PANEL, "  _render() {", "  _wire(devices) {")
     saved = render.index('querySelectorAll("[data-keep-scroll]")')
-    drawn = render.index("this.shadowRoot.innerHTML = `")
+    drawn = render.index("this._swap(`")
     restored = render.index('querySelectorAll("[data-keep-scroll]")', drawn)
     assert saved < drawn < restored
     assert "el.scrollTop = top" in render

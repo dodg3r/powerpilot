@@ -181,7 +181,7 @@ export class DeviceTabPart {
         <p class="muted small xp">${slope > 0 ? w.slope.replace("{kw}", this._num(slope, 2)) : w.noSlope}</p>` : "";
     return `
       <div class="card">
-        <h2>${b.title}</h2>
+        ${this._planHead(b.title)}
         ${now ? `<div class="plan-now">${a.suggestion ? `<span class="plan-label">${t.suggestion}:</span>` : ""}<b class="act a-${action}">${now}</b>${reason ? `<span class="plan-label">· ${reason}</span>` : ""}</div>` : ""}
         ${weather}
         ${this._planChart(t, cols, legend)}

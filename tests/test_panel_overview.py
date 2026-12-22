@@ -142,7 +142,8 @@ def test_no_cheap_words_with_the_price():
     """v0.74.1: cheap is a matter of opinion; colour only, also in Simple."""
     for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
         assert gone not in PANEL
-    assert '<b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b>' in PANEL
+    assert "const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price));" in PANEL
+    assert '<div class="price-now"><b class="${tone}">' in PANEL
 
 
 def test_price_now_coloured_against_the_whole_day():

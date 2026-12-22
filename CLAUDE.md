@@ -634,7 +634,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   per hour. Battery quarters: per quarter outcome in the 15 min view,
   split strip and "Also charged" (`_alsoText`) in the 60 min view;
   "Covers the house + sells" (`_coversAndSells`, `_bothBar`).
-- Redraws: every PowerPilot setting entity (`_settingIds`) and the layout
+- The price now sits large at the top right of the price card
+  (`_nowPriceTag`) and of each device's plan card (`_planHead`; per hour,
+  as those charts are).
+- Redraws: a page or card puts its content in place through `_swap` only,
+  which holds the element's height until the new content is laid out
+  (WebKit lays out a size container without its content first, and the
+  page would jump up). Every PowerPilot setting entity (`_settingIds`) and the layout
   draw at once; live values (`_liveIds`, only what the open tab shows) at
   most every `LIVE_MS` (5 s). Add a new setting entity's id to
   `_settingIds`, or a tap on it shows late. The house view is a live card

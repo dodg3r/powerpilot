@@ -9,7 +9,7 @@
  */
 const Q = new URL(import.meta.url).search;
 const {
-  RESOLUTION, PRICE_BASIS,
+  PRICE, RESOLUTION, PRICE_BASIS,
 } = await import(`./core.js${Q}`);
 
 export class PricesPart {
@@ -175,6 +175,32 @@ export class PricesPart {
     const nowMs = this._hourStart();
     const v = this._spotMap(price).get(nowMs);
     return v === undefined ? null : v;
+  }
+
+  // The price now as the charts show it, or null: buy or spot, the
+  // quarter's own in the 15 min view (v0.65.0). From the price sensor, not
+  // the day shown (v0.94.3: Tomorrow has no column for now).
+  _nowPrice(price, quarter = false) {
+    if (this._spotMode()) return this._spotNow(price, quarter);
+    if (!price) return null;
+    const q = price.attributes.quarter_price;
+    if (quarter && this._hasPrice(q)) return Number(q);
+    return ["unknown", "unavailable"].includes(price.state) ? null : Number(price.state);
+  }
+
+  // The price now, large at a chart card's top right.
+  _nowPriceTag(price, unit, quarter = false) {
+    const now = this._nowPrice(price, quarter);
+    const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price));
+    return `<div class="price-now"><b class="${tone}">${now === null ? "–" : this._num(now, 2)}</b> ${unit}</div>`;
+  }
+
+  // A device's plan card's heading (v0.119.0): its title and the price now
+  // as on the price card. The plan charts are per hour, so the hour's.
+  _planHead(title) {
+    const price = this._hass.states[PRICE];
+    const unit = (price && price.attributes.unit_of_measurement) || "";
+    return `<div class="price-head"><h2>${title}</h2>${price ? this._nowPriceTag(price, unit) : ""}</div>`;
   }
 
   // The quarter series the charts show: the quarters' spot prices when the
@@ -495,19 +521,6 @@ export class PricesPart {
         </div>`;
     }
 
-    let current = price && !["unknown", "unavailable"].includes(price.state)
-      ? this._num(Number(price.state), 2) : "–";
-    // The quarter's own price in the quarter view (v0.65.0).
-    if (quarters && this._hasPrice(price.attributes.quarter_price)) {
-      current = this._num(Number(price.attributes.quarter_price), 2);
-    }
-    // The spot price now (v0.94.0): the quarter's in the 15 min view.
-    // v0.94.3: from the price sensor, not the day shown (Tomorrow has no
-    // column for now, so the heading showed "–").
-    if (this._spotMode()) {
-      const spot = this._spotNow(price, quarters);
-      current = spot === null ? "–" : this._num(spot, 2);
-    }
     const basisToggle = this._basisToggle(t);
     const details = detailed ? `
       ${this._stats([
@@ -524,7 +537,7 @@ export class PricesPart {
       <div class="card">
         <div class="price-head">
           <h2>${this._priceTitle(t)}</h2>
-          <div class="price-now"><b class="${this._priceTone(price, !!quarters && this._hasPrice(price.attributes.quarter_price))}">${current}</b> ${unit}</div>
+          ${this._nowPriceTag(price, unit, quarters)}
         </div>
         ${simple
           ? `${this._tomorrowOk || basisToggle ? `<div class="price-tools">${this._tomorrowOk ? this._simpleDayNav(t) : "<span></span>"}${basisToggle}</div>` : ""}`

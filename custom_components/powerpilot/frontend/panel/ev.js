@@ -161,7 +161,7 @@ export class EvPart {
     }
     const chart = this._evChart(t, a);
     if (chartOnly) {
-      return `<div class="card"><h2>${e.title}</h2>
+      return `<div class="card">${this._planHead(e.title)}
         ${chart || `<p class="muted">${this._noPricesText(t, this._hass.states[PRICE])}</p>`}</div>`;
     }
     const control = a.mode === "control";
@@ -214,7 +214,7 @@ export class EvPart {
     if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
     return `
       <div class="card">
-        <h2>${e.title}</h2>
+        ${this._planHead(e.title)}
         <div class="plan-now">
           <b>${now}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
