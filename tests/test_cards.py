@@ -207,3 +207,14 @@ def test_fuse_card():
     for lang in ("Load balancing lowers the chargers when needed", "Lastbalanseringen sänker laddarna vid behov",
                  "Most loaded phase {phase}", "Mest belastade fasen {phase}"):
         assert lang in panel
+
+
+def test_solar_value_prices_as_tiles():
+    """v0.111.0: the buy and sell price now are tiles, not a "Now:" line."""
+    panel = panel_text()
+    card = between(panel, "  _solarValueCard(t) {", "  _solarSettingsCard(t) {")
+    assert "tiles.push([s.useNow, this._priceText(buy, unit)], [s.sellNow, this._priceText(h.export_price, unit)])" in card
+    assert card.index("s.useNow") < card.index("s.usedToday")
+    assert "priceNow" not in panel
+    for text in ('useNow: "Use now"', 'sellNow: "Sell now"', 'useNow: "Använda nu"', 'sellNow: "Sälja nu"'):
+        assert text in panel

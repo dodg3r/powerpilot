@@ -111,7 +111,8 @@ const TEXT = {
     solarValue: {
       title: "What the solar is worth",
       usedToday: "Used at home today",
-      priceNow: "Now: use {buy} · sell {sell}",
+      useNow: "Use now",
+      sellNow: "Sell now",
       surplus: "Surplus left today",
       surplusWorth: "{kwh} kWh: worth {sold} sold, {used} used at home",
       note: "Solar used at home saves the buy price (spot with VAT, markup, grid fee and tax); the surplus earns the sell price (spot + grid benefit) if it is sold. Heat pumps on Auto are moved onto the surplus when that is cheaper. The price parts are set under Configure → Prices.",
@@ -999,7 +1000,8 @@ const TEXT = {
     solarValue: {
       title: "Vad solen är värd",
       usedToday: "Använt hemma i dag",
-      priceNow: "Nu: använda {buy} · sälja {sell}",
+      useNow: "Använda nu",
+      sellNow: "Sälja nu",
       surplus: "Överskott under resten av dagen",
       surplusWorth: "{kwh} kWh: värt {sold} sålt, {used} använt hemma",
       note: "Solel som används hemma sparar köppriset (spotpris med moms, påslag, nätavgift och skatt); överskottet ger säljpriset (spotpris + nätnytta) om det säljs. Värmepumpar på Auto flyttas till överskottet när det blir billigare. Prisdelarna ställs in under Konfigurera → Priser.",

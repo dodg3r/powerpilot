@@ -12,6 +12,10 @@ from these entries (in English).
   status line the load balancing mode (or "Over the fuse"), and the phase
   bars (house and EV chargers) sit under it. Read only, also in Simple
   view. The header's drawing is shared (`_hero`).
+- **Solar's worth, tidier.** "What the solar is worth" (the solar tab and
+  the device card) shows the prices now as two tiles, "Use now" and "Sell
+  now", in the row with "Used at home today", in place of the cramped
+  "Now: use … · sell …" line.
 
 ## v0.109.0
 - **Controls box on the charger's device card.** The charger's device card
