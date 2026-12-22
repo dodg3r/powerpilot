@@ -188,7 +188,8 @@ export class EvPart {
       const known = ceiling !== null && ceiling !== undefined;
       stats.push([e.fuseAllows, tripped && !(Number(ceiling) > 0) ? e.trip : known ? amps(ceiling) : "–"]);
     }
-    const priority = this._priorityText(t, a);
+    // v0.112.1: with one charger there is nothing to rank.
+    const priority = this._manyChargers() ? this._priorityText(t, a) : "";
     // v0.112.0: the priority is the car's setting, on its tab.
     const car = a.car && this._hass.states[this._hpId({ slug: a.car }, "select", "priority")] ? a.car : "";
     if (priority) stats.push([e.priority.title, priority, this._gotoAttr(car, "priority")]);
@@ -271,11 +272,17 @@ export class EvPart {
     return p.why[why] || "";
   }
 
+  // v0.112.1: the priority only decides which of two or more chargers
+  // gives way at the main fuse; with one it is not shown.
+  _manyChargers() {
+    return this._devices().filter((d) => d.type === "ev_charger").length > 1;
+  }
+
   // A car's priority at the main fuse (v0.28.0), on the car's tab.
   _carSettingsCard(t, d) {
     const p = t.ev.priority;
     const id = this._hpId(d, "select", "priority");
-    if (!this._hass.states[id]) return "";
+    if (!this._hass.states[id] || !this._manyChargers()) return "";
     return `
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>

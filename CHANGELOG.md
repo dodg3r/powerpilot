@@ -13,6 +13,11 @@ from these entries (in English).
   after 0.7 s and put in place if a redraw stopped it) and the glow lasts
   over a redraw. Taps on the tab itself use the same scroll. The
   glow is a plain blue ring (2 s), also in browsers without `color-mix`.
+- **Priority only with two chargers or more.** The priority only decides
+  which charger gives way first at the main fuse, so with one EV charger
+  the charge plan's Priority value and the car's Priority setting are not
+  shown (`_manyChargers`). The setting keeps its value and shows again
+  with a second charger.
 
 ## v0.112.0
 - **A tap on a setting's value goes to the setting.** Values that show a

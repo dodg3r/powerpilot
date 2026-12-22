@@ -73,3 +73,12 @@ def test_a_page_opened_from_a_card_waits_until_it_is_shown():
     assert "el.getRootNode().host" in scroll and "document.scrollingElement" in scroll
     assert "node.style.animationDelay = `-${gone}ms`;" in flash
     assert "this._keepFlash();" in show
+
+
+def test_priority_only_with_two_chargers_or_more():
+    # v0.112.1: the priority ranks chargers at the main fuse; with one
+    # charger neither the charge plan's Priority nor the car's setting shows.
+    many = between(PANEL, "  _manyChargers() {", "  // A car's priority at the main fuse")
+    assert '.filter((d) => d.type === "ev_charger").length > 1' in many
+    assert 'const priority = this._manyChargers() ? this._priorityText(t, a) : "";' in PANEL
+    assert 'if (!this._hass.states[id] || !this._manyChargers()) return "";' in PANEL
