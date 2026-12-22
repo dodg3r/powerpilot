@@ -34,6 +34,7 @@ from .const import (
 )
 from .data_store import async_open
 from .day_history import DayLog, add_plan
+from .price import dump_known_prices, load_known_prices
 from .lts_backfill import (
     apply_lts,
     hours_to_check,
@@ -104,6 +105,11 @@ class HistoryMixin:
         data["solar_meters"] = {
             d.slug: d.solar_meter.dump() for d in self.devices if d.solar_meter is not None
         }
+        prices = dump_known_prices(
+            self.price_entity, self._raw_prices, self._raw_quarters, dt_util.now().date()
+        )
+        if prices is not None:
+            data["prices"] = prices
         return data
 
     async def _async_restore_history(self) -> None:
@@ -120,6 +126,14 @@ class HistoryMixin:
             for device in self.devices:
                 if device.solar_meter is not None:
                     device.solar_meter.load((data.get("solar_meters") or {}).get(device.slug), today)
+            # Today's prices (v0.110.0), before the first read: a source that
+            # lists only from now on no longer has the past hours.
+            hours, quarters = load_known_prices(
+                data.get("prices"), self.price_entity, today,
+                lambda epoch: dt_util.as_local(dt_util.utc_from_timestamp(epoch)),
+            )
+            if hours:
+                self._set_raw_prices(hours, quarters)
             _LOGGER.debug("History restored: %s", sorted(data))
 
     # ---------- History per day (v0.24.0) ----------

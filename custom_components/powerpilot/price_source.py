@@ -9,7 +9,8 @@ Supported sources:
   or 96 (15-minute) numbers starting at local midnight.
 - Sensors with a ``forecast`` attribute: a list of ``{start, end, price}``
   from now on (1KOMMA5° Heartbeat, v0.95.0). Only today's and tomorrow's
-  entries are used; the hub keeps today's past prices between reads. With
+  entries are used; the hub keeps today's past prices between reads
+  and over a restart. With
   ``grid_costs`` and ``vat_rate`` beside it (1KOMMA5°'s full price) the
   prices are turned back into spot prices (``forecast_to_spot``).
 - The core Nord Pool integration: prices are fetched with the
