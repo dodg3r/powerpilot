@@ -11,13 +11,16 @@ Two things the fuse math (``fuse_math``) takes on trust:
   slow meter's old value is not held against the battery; without a new
   reading it counts after ``CONFIRM_MAX_S`` anyway.
 - ``PhaseWatch``: a reading that never changes looks like a calm house.
-  A meter where no phase reports anything for ``METER_SILENT_S`` counts as
-  frozen, and so does a single phase whose value has not moved for
+  While a charger draws, a meter where no phase reports anything for
+  ``METER_SILENT_S`` counts as frozen, and so does a single phase whose value has not moved for
   ``PHASE_STILL_S`` while a charger draws on it. A frozen phase has no reading: the chargers go to
   their lowest current, then stop (``FuseLimiter``). That also tests the
   meter: a healthy but steady one moves when the charger is lowered, and is
   trusted again at once and for twice as long the next time (at most
   ``MAX_PATIENCE`` times), so a coarse or slow meter soon is left alone.
+  Without a charger drawing nothing is judged (v0.113.1): many sensors only
+  report a change, so a calm house is silent too. The waits count from when
+  the charger began to draw. A reading found frozen stays so until it moves.
 
 Times are monotonic seconds. ``stamp`` is anything that changes when Home
 Assistant gets a report (``State.last_reported`` where it exists, else
@@ -98,6 +101,7 @@ class PhaseWatch:
         self._stamps: list[Any] = []
         self._values: list[float | None] = []
         self._moved_at: list[float] = []
+        self._draws_since: list[float | None] = []
         self._meter_silent = False
         self._meter_patience = 1
         self._patience: list[int] = []
@@ -117,8 +121,14 @@ class PhaseWatch:
             self._stamps, self._values = list(stamps), list(values)
             self.reported_at, self._moved_at = [now] * count, [now] * count
             self._patience = [1] * count
+            self._draws_since = [None] * count
         if not count:
             return []
+        for n in range(count):
+            if drawing_a[n] <= DRAWS_A:
+                self._draws_since[n] = None
+            elif self._draws_since[n] is None:
+                self._draws_since[n] = now
         reported, was_read = False, None not in self._values
         for n in range(count):
             if stamps[n] != self._stamps[n]:
@@ -141,7 +151,11 @@ class PhaseWatch:
             # Missing already: nothing to watch until it reads again.
             self.silent = [n for n in self.silent if values[n - 1] is not None]
             return self.silent
-        if now - max(self.reported_at) >= METER_SILENT_S * self._meter_patience:
+        drawing = [t for t in self._draws_since if t is not None]
+        if drawing and (
+            now - max(*self.reported_at, min(drawing))
+            >= METER_SILENT_S * self._meter_patience
+        ):
             self._meter_silent = True
             self.silent = list(range(1, count + 1))
             return self.silent
@@ -150,8 +164,9 @@ class PhaseWatch:
             # Once frozen it stays so until it moves, also when the charger
             # has stopped.
             if n + 1 in self.silent or (
-                drawing_a[n] > DRAWS_A
-                and now - self._moved_at[n] >= PHASE_STILL_S * self._patience[n]
+                self._draws_since[n] is not None
+                and now - max(self._moved_at[n], self._draws_since[n])
+                >= PHASE_STILL_S * self._patience[n]
             )
         ]
         return self.silent

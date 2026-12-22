@@ -331,8 +331,9 @@ hold), more current comes back only once the room has held for 60 s (in one
 step, to the lowest room seen meanwhile) and data that goes missing drops
 the charger to its minimum, then stops it after 2 minutes (the fuse logic
 of EV Smart Charger). One phase without a reading is enough. So is a
-frozen one: no report at all from the meter for 2 minutes, or a phase the
-charger draws on whose value has not changed for 5 minutes. A steady but
+frozen one, judged only while a charger draws: no report at all from the
+meter for 2 minutes, or a phase the charger draws on whose value has not
+changed for 5 minutes. A steady but
 healthy phase moves when the charger is lowered; it is then trusted again
 and for twice as long (at most 8 and 20 minutes). A frozen phase shows on
 the Health card. When the fuse stops a charger its current is also set to
