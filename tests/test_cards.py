@@ -112,7 +112,7 @@ def test_house_card_fuse_row_is_an_option():
     assert 'data-key="show_fuse"' in cards
     assert "showFuse:" in cards.split("sv: {")[1]
     panel = panel_text()
-    assert "_fuseRow(t, always = false)" in panel
+    assert "_fuseRow(t, always = false, head = true)" in panel
     assert "this._simple() && !always" in panel
 
 
@@ -183,3 +183,38 @@ def test_device_card_force_charging():
     assert card.count("${this._forceBox(t, d)}") == 1
     assert 'plan: "Plan", force: "Controls", week:' in panel
     assert 'plan: "Plan", force: "Styrning", week:' in panel
+
+
+def test_fuse_card():
+    """v0.111.0: the main fuse as a device header, for stacking with the
+    device cards."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = panel_text()
+    assert '"powerpilot-fuse-card"' in cards and '"powerpilot-fuse-card-editor"' in cards
+    assert "[PowerPilotFuseCard, \"fuse\"]" in cards
+    card = between(cards, "class PowerPilotFuseCard", "/* ---------- the visual editor")
+    assert "this._loadBalanceCard(t) || this._message(cardText(this._hass).noFuse)" in card
+    assert "[HOUSE, FUSE]" in card
+    fuse = between(panel, "  _loadBalanceCard(t) {", "  _fuseOrder(t, a) {")
+    # The shared header, the most loaded phase, the bars without their head
+    # and in Simple too.
+    assert "this._hero({" in fuse and 'icon: "mdi:fuse"' in fuse
+    assert "Number(p.grid_a) > Number(m.grid_a)" in fuse
+    assert "this._fuseRow(t, true, false)" in fuse
+    assert "load > 100" in fuse and "load >= 80" in fuse
+    hero = between(panel, "  _heroCard(t, device, a, tileHtml, live = {}) {", "  _hero(o) {")
+    assert "return this._hero({" in hero
+    for lang in ("Load balancing lowers the chargers when needed", "Lastbalanseringen sänker laddarna vid behov",
+                 "Most loaded phase {phase}", "Mest belastade fasen {phase}"):
+        assert lang in panel
+
+
+def test_solar_value_prices_as_tiles():
+    """v0.111.0: the buy and sell price now are tiles, not a "Now:" line."""
+    panel = panel_text()
+    card = between(panel, "  _solarValueCard(t) {", "  _solarSettingsCard(t) {")
+    assert "tiles.push([s.useNow, this._priceText(buy, unit)], [s.sellNow, this._priceText(h.export_price, unit)])" in card
+    assert card.index("s.useNow") < card.index("s.usedToday")
+    assert "priceNow" not in panel
+    for text in ('useNow: "Use now"', 'sellNow: "Sell now"', 'useNow: "Använda nu"', 'sellNow: "Sälja nu"'):
+        assert text in panel

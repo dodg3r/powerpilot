@@ -402,12 +402,26 @@ export class DeviceTabPart {
       status = this._deviceStateText(t, device.type, a.status || device.status);
       legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);
     }
+    const ringTone = { heat_pump: this._deviceColor(device) || DEVICE_COLORS.heat_pump, solar: DEVICE_COLORS.solar, other: DEVICE_COLORS.other };
+    const color = device.type === "battery" ? "var(--evsc-aurora-violet)" : ringTone[device.type] || "var(--evsc-aurora-green)";
+    return this._hero({
+      banner, bannerText: banner ? e.banner[banner] : "", outer, inner, tick, big, sub, legend, color,
+      icon: DEVICE_ICONS[device.type] || DEVICE_ICONS.other, name: this._esc(device.name), status, tone, tileHtml,
+    });
+  }
+
+  // The header's drawing (v0.111.0, shared with the load balancing card):
+  // the circle (outer value 0-100 in `color`, an optional inner violet
+  // one, a mark at `tick`, the headline `big` or the outer value, `sub`
+  // under it, `legend` lines under the circle), a banner, the icon and
+  // name, the status line and the tiles.
+  _hero(o) {
+    const { banner, bannerText, outer, inner, tick, big, sub, legend, color: outerColor, icon, name, status, tone, tileHtml } = o;
+    const pctText = (v) => `${this._num(v, 0)}%`;
     const R = 96;
     const r = 76;
     const C = 2 * Math.PI * R;
     const c = 2 * Math.PI * r;
-    const ringTone = { heat_pump: this._deviceColor(device) || DEVICE_COLORS.heat_pump, solar: DEVICE_COLORS.solar, other: DEVICE_COLORS.other };
-    const outerColor = device.type === "battery" ? "var(--evsc-aurora-violet)" : ringTone[device.type] || "var(--evsc-aurora-green)";
     const mark = (radius, v) => {
       if (v === null) return "";
       const ang = (v / 100) * 360;
@@ -438,11 +452,11 @@ export class DeviceTabPart {
       </div>`;
     return `
       <div class="hero${banner ? ` hero-state-${banner}` : ""}">
-        ${banner ? `<div class="hero-banner banner-${banner}" role="status"><span class="hero-banner-dot"></span>${e.banner[banner]}</div>` : ""}
+        ${banner ? `<div class="hero-banner banner-${banner}" role="status"><span class="hero-banner-dot"></span>${bannerText}</div>` : ""}
         <div class="hero-body">
           ${ring}
           <div class="hero-main">
-            <h1><ha-icon icon="${DEVICE_ICONS[device.type] || DEVICE_ICONS.other}"></ha-icon>${this._esc(device.name)}</h1>
+            <h1><ha-icon icon="${icon}"></ha-icon>${name}</h1>
             ${status ? `<p class="hero-status"${tone ? ` data-tone="${tone}"` : ""}>${status}</p>` : ""}
             <div class="tiles">${tileHtml}</div>
           </div>

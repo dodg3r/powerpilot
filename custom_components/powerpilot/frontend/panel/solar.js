@@ -24,6 +24,11 @@ export class SolarPart {
     const kwh = (v) => (this._hasPrice(v) ? `${this._num(Number(v), 1)} kWh` : "–");
     const today = h.solar_today || {};
     const tiles = [];
+    // v0.111.0: the prices now as two tiles (were a cramped "Now:" line).
+    const buy = price ? Number(price.state) : NaN;
+    if (this._hasPrice(h.export_price) && Number.isFinite(buy)) {
+      tiles.push([s.useNow, this._priceText(buy, unit)], [s.sellNow, this._priceText(h.export_price, unit)]);
+    }
     if (h.has_grid) {
       tiles.push([s.usedToday, `${kwh(today.self_use_kwh)} · ${kr(today.self_use_value)}`]);
     }
@@ -32,15 +37,10 @@ export class SolarPart {
       tiles.push([s.surplus, s.surplusWorth.replace("{kwh}", this._num(Number(sur.kwh), 1))
         .replace("{sold}", kr(sur.export_value)).replace("{used}", kr(sur.self_use_value))]);
     }
-    const buy = price ? Number(price.state) : NaN;
-    const now = this._hasPrice(h.export_price) && Number.isFinite(buy)
-      ? s.priceNow.replace("{buy}", this._priceText(buy, unit)).replace("{sell}", this._priceText(h.export_price, unit))
-      : "";
-    if (!tiles.length && !now) return "";
+    if (!tiles.length) return "";
     return `
       <div class="card">
         <h2>${s.title}</h2>
-        ${now ? `<p class="muted">${now}</p>` : ""}
         <div class="tiles">
           ${tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("")}
         </div>

@@ -383,7 +383,7 @@ def test_main_fuse_row_under_the_house_picture():
     room is per phase; not in Simple (the dashboard house card: only with show_fuse)."""
     iso = between(PANEL, "  _isoCard(t, a, s, flows, labels, others, style) {", "  _isoPrice(t) {")
     assert "${this._fuseRow(t)}" in iso
-    row = between(PANEL, "  _fuseRow(t, always = false) {", "  _fuseOrder(t, a) {")
+    row = between(PANEL, "  _fuseRow(t, always = false, head = true) {", "  _loadBalanceCard(t) {")
     assert 'data-part="fuse-row"' in row and "this._simple()" in row
     assert "this._fuseOrder(t, a)" in row
     # v0.99.0: no line for what the chargers can get (v0.98.0); the

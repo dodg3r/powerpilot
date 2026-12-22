@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.111.0
+- **Load balancing card.** A new dashboard card,
+  `custom:powerpilot-fuse-card` ("PowerPilot load balancing"), draws the
+  main fuse like a device's header so it stacks with the device cards:
+  the circle shows the most loaded phase against the fuse (green, orange
+  from 80 %, red over the fuse), the tiles each phase's current, the
+  status line the load balancing mode (or "Over the fuse"), and the phase
+  bars (house and EV chargers) sit under it. Read only, also in Simple
+  view. The header's drawing is shared (`_hero`).
+- **Solar's worth, tidier.** "What the solar is worth" (the solar tab and
+  the device card) shows the prices now as two tiles, "Use now" and "Sell
+  now", in the row with "Used at home today", in place of the cramped
+  "Now: use … · sell …" line.
+
 ## v0.110.0
 - **Today's prices survive a restart.** With a price sensor that lists
   only from now on (1KOMMA5°'s `forecast`), the price chart's hours before
@@ -468,7 +482,7 @@ Cleanup, nothing new on the page.
   `fuse-row` in the live house card): phases against the fuse, the room
   for the chargers per phase (`fuse.perPhase`, label "Free for the
   chargers"), status, load balancing mode as text lines, the priority
-  order. `_fuseCard` removed. Not in Simple, not on
+  order. `_loadBalanceCard` removed. Not in Simple, not on
   `powerpilot-house-card`.
 - **Automation card first on Settings** (was on the Overview); Settings
   follows each device's live sensors for it.

@@ -618,7 +618,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `week` (with `schedule` and `force` the card parts that change settings:
   PowerPilot's own, as on the tab; `week` Advanced only), `value`; a narrow card stacks by a container
   query, its weekly planner one card per day under 768 px; `_withHero` keeps the charge plan's stats as on the tab).
-  `_range === "today"` cuts `_planChart` to today. The cards follow the
+  `powerpilot-fuse-card` (load balancing: `_loadBalanceCard`, the main fuse as a
+  device header via the shared `_hero`, the most loaded phase in the
+  circle, L1-L3 tiles, `_fuseRow(t, true, false)` under it; also in
+  Simple). `_range === "today"` cuts `_planChart` to today. The cards follow the
   Home Assistant theme (`.shell.embed.ha`, `--ppx-*`) unless
   `appearance: powerpilot`; option `view` (simple / advanced / follow the
   user). Visual editors (`…-card-editor`), `window.customCards`. Display
