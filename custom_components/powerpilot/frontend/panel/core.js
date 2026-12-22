@@ -78,7 +78,7 @@ const TAB_KEY = "powerpilot-tab";
 const GOTO_KEY = "powerpilot-goto";
 // How long the page keeps looking for that group, and how long it glows.
 const GOTO_WAIT_MS = 5000;
-const GOTO_FLASH_MS = 1600;
+const GOTO_FLASH_MS = 2000;
 // Which cards show their explanations (v0.45.0), per browser.
 const EXPLAIN_KEY = "powerpilot-explain";
 // The mode a device had before automation was turned off on the Overview.

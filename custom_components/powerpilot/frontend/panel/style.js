@@ -940,9 +940,9 @@ const STYLE = `
   [data-goto] { cursor: pointer; }
   [data-goto]:hover b, [data-goto]:focus-visible b { text-decoration: underline dotted; text-underline-offset: 3px; }
   [data-goto]:focus-visible { outline: 2px solid var(--evsc-sys-blue); outline-offset: 2px; }
-  .goto-flash { animation: goto-flash 1.6s ease-out; }
+  .goto-flash { animation: goto-flash 2s ease-out; }
   @keyframes goto-flash {
-    0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--evsc-sys-blue) 70%, transparent); }
+    0%, 50% { box-shadow: 0 0 0 3px var(--evsc-sys-blue); }
     100% { box-shadow: 0 0 0 3px transparent; }
   }
   @media (prefers-reduced-motion: reduce) { .goto-flash { animation: none; outline: 3px solid var(--evsc-sys-blue); } }
