@@ -86,7 +86,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - A device's settings sit in groups (`_group`: a box with a small heading,
   `.setting-group`); a setting that does nothing in the current choice is
   left out (e.g. the outdoor limit's temperature while the limit is off,
-  Solar charging outside the Solar surplus profile).
+  Solar charging outside the Solar surplus profile). A heat pump's on / off
+  settings (schedule, run hours, price and outdoor limit) and its Eco
+  settings are two groups that never mix, each shown only when the control
+  type uses it.
 - Text that appears or disappears must never move a chart: readouts
   reserve their tallest text's height (`_fitReadouts` in `_wire`). New
   readout-like text over a chart goes there too.

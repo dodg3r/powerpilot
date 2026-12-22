@@ -924,6 +924,7 @@ const STYLE = `
     border-radius: var(--evsc-radius); background: var(--evsc-surface-strong); }
   .setting-group .group-title { margin: 10px 0 2px; font-size: 0.7rem; font-weight: 600; color: var(--evsc-fg-low);
     text-transform: uppercase; letter-spacing: 0.12em; }
+  .setting-group .group-sub { margin: 14px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--evsc-fg-mid, var(--evsc-fg)); }
   .setting-group .setting, .setting-group .setting-block { margin: 0; padding: 12px 0; border: none; border-radius: 0;
     background: none; border-bottom: 1px solid var(--evsc-stroke); }
   .setting-group > .setting:last-child, .setting-group > .setting-block:last-child,
@@ -931,6 +932,7 @@ const STYLE = `
   .setting-group .setting { flex-wrap: nowrap; }
   .setting-group .setting-name { flex: 1 1 auto; }
   .setting-group .setting-block .muted.small { margin: 8px 0 0; }
+  .setting-group > .setting + .muted.small { margin-left: 0; margin-right: 0; }
   /* The user's own Overview (v0.104.0): the edit button and the editor. */
   .ov-editbtn { appearance: none; cursor: pointer; border: 1px solid var(--evsc-stroke); background: transparent;
     color: var(--evsc-fg); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; }
