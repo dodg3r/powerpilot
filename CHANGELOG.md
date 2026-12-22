@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.107.0
+The device card, round two.
+- **Auto / Manual on the card.** A heat pump's device card (dashboard and
+  your own Overview) can show its schedule choice Auto / Manual (`below:
+  schedule`, first), as on its tab: Advanced view only, and only while the
+  schedule is used. Manual shows the weekly planner under it when that is
+  picked too. The heat pump is the only device with this choice.
+- **Weekly planner on a narrow card.** While the device card is narrower
+  than 768 px (a dashboard section is about 500 px) the weekly planner
+  shows one card per day, as on a phone, instead of seven columns that ran
+  into each other.
+
 ## v0.106.0
 The heat pump's on / off and Eco settings are kept apart.
 - The heat pump's Settings card has one group **On / off settings**

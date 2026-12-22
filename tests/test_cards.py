@@ -135,7 +135,7 @@ def test_device_card():
         assert call in section
     # The weekly planner (PowerPilot's own settings) only in Advanced.
     assert 'if (key === "week") {\n      if (this._simple()) return "";' in section
-    assert 'heat_pump: ["plan", "week"]' in panel and 'solar: ["value"]' in panel
+    assert 'heat_pump: ["schedule", "plan", "week"]' in panel and 'solar: ["value"]' in panel
     assert "DEVICE_SECTIONS } = await import(PANEL_URL)" in cards
     assert 'data-below="${k}"' in cards and "PowerPilot enhet" in cards
     # A narrow card stacks by its own width.
@@ -144,3 +144,20 @@ def test_device_card():
     assert "const card = !!this._config && !this._withHero;" in panel
     # Display only otherwise: the card itself calls no service.
     assert "callService" not in cards
+
+
+def test_device_card_schedule_and_narrow_week():
+    """v0.107.0: a heat pump's Auto / Manual on the device card (Advanced
+    only, only where its schedule is used) and the weekly planner one card
+    per day while the card is narrow."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = panel_text()
+    assert 'if (key === "schedule") {' in panel
+    assert 'if (this._simple() || type !== "heat_pump" || !this._hpUsesSchedule(device)) return "";' in panel
+    assert 'this._segmented(this._hpId(device, "select", "schedule_mode"), h.schedules)' in panel
+    assert panel.count('schedule: "Auto / Manual"') == 1 and panel.count('schedule: "Auto / Manuellt"') == 1
+    narrow = cards.split("@container (max-width: 768px) {")[1].split("}\n  }")[0]
+    assert ".device-card .wp-grid { display: none; }" in narrow
+    assert ".device-card .wp-mobile { display: flex;" in narrow
+    # The card still asks for its section's whole width.
+    assert "getGridOptions() { return { columns: 12, min_columns: 6 }; }" in cards
