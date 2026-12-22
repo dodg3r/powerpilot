@@ -205,3 +205,43 @@ async def test_control_sets_eco_on_an_expensive_hour_and_gives_it_back(hass):
     await hass.async_block_till_done()
     assert len(off) == 1
     assert hass.states.get(SCHEDULE).attributes["eco_set_by_powerpilot"] is False
+
+
+async def test_price_limit_settings(hass):
+    """v0.105.0: Auto's price limit, in the price's unit, kept over a restart."""
+    today = dt_util.now().replace(hour=0, minute=0, second=0, microsecond=0)
+    raw = [
+        {"start": (today + timedelta(hours=h)).isoformat(), "value": 2.0} for h in range(24)
+    ]
+    hass.states.async_set("sensor.nordpool", "2.0", {
+        "raw_today": raw, "raw_tomorrow": [], "unit_of_measurement": "SEK/kWh",
+    })
+    mock_restore_cache(hass, [
+        State("select.powerpilot_heat_pump_mode", "shadow"),
+        State("number.powerpilot_heat_pump_run_hours", "24"),
+        State("number.powerpilot_heat_pump_max_price", "1.5"),
+    ])
+    hass.states.async_set("switch.hp", "on")
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={
+            "name": "PowerPilot", CONF_HP_RUNNING: "switch.hp",
+            CONF_PRICE_SENSOR: "sensor.nordpool",
+        },
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    limit = hass.states.get("number.powerpilot_heat_pump_max_price")
+    assert float(limit.state) == 1.5
+    assert limit.attributes["unit_of_measurement"] == "SEK/kWh"
+    assert hass.states.get("switch.powerpilot_heat_pump_price_limit").state == "off"
+    assert hass.states.get(SCHEDULE).attributes["plan_state"] == "run"
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.powerpilot_heat_pump_price_limit"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    schedule = hass.states.get(SCHEDULE).attributes
+    assert schedule["plan_state"] == "off" and schedule["reason"] == "price_limit"
+    assert schedule["price_limit"] is True and schedule["max_price"] == 1.5

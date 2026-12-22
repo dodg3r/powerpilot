@@ -212,7 +212,7 @@ def test_monthly_report_card_and_simple_line():
     assert 'viewYear: "Year"' in PANEL and 'viewYear: "År"' in PANEL
     assert 'legendLost: "cost more than without PowerPilot"' in PANEL
     assert 'type: "powerpilot/month"' in PANEL
-    # A mouse leaving a price chart takes its readout back to now; touch stays.
+    # A mouse leaving a price chart takes its readout back to now.
     wire = between(PANEL, "  _wire(devices) {", "  _selected(cols, unit, fallback) {")
     assert 'chart.addEventListener("pointerleave"' in wire and 'ev.pointerType !== "mouse"' in wire
     assert "home: fallback" in PANEL
@@ -314,6 +314,15 @@ def test_no_redraw_while_a_finger_drags_a_price_chart():
     # A finger lifted anywhere (or the drag cancelled) lets the page catch up.
     release = between(PANEL, "    this._release = () => {", "    // v0.19.1: an open dropdown")
     assert "this._drag = 0;" in release and "this._catchUp();" in release
+
+
+def test_a_lifted_finger_takes_the_readout_back_to_now():
+    """v0.105.0: like a mouse leaving; only a quick tap stays."""
+    assert "const TAP_MS = 400;" in PANEL and "const TAP_MOVE_PX = 10;" in PANEL
+    stop = between(PANEL, "      const stop = (ev) => {", "      // The click a browser may send")
+    assert "if (read) goHome();" in stop and 'ev.type === "pointercancel"' in stop
+    wire = between(PANEL, "  _wire(devices) {", "  _fitReadouts() {")
+    assert 'if (ev.pointerType === "mouse") goHome();' in wire
 
 
 def test_eco_line_always_in_the_price_readout():

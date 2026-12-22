@@ -111,7 +111,8 @@ PowerPilot adds its own page to the sidebar:
   from 0 to a ceiling (`number.powerpilot_price_chart_ceiling`, raised in
   whole steps by a higher price); an optional green line marks a price
   (`number.powerpilot_price_chart_green_line`). Tap a bar, or drag a
-  finger along the chart, to read its price.
+  finger along the chart, to read its price (lift the finger after a drag
+  and it shows now again).
   With the battery planner each bar has the colour of the plan's decision:
   purple = charge from the grid, yellow = charge from solar, green = the
   battery covers the house, grey = rest. The past hours are dimmed.
@@ -607,6 +608,8 @@ page, below the schedule (also entities, kept over restarts):
 | Mode: Read (default) / Shadow / Control | `select.powerpilot_<slug>_mode` |
 | Schedule: Auto / Manual | `select.powerpilot_<slug>_schedule_mode` |
 | Auto: run hours per day (on the day's cheapest hours) | `number.powerpilot_<slug>_run_hours` |
+| Auto: only when price is below (off) | `switch.powerpilot_<slug>_price_limit` |
+| Auto: price limit (1.00, in the price's unit) | `number.powerpilot_<slug>_max_price` |
 | Manual: the weekday on / off | `switch.powerpilot_<slug>_monday` … `_sunday` |
 | Manual: start / stop time (every 15 minutes) | `select.powerpilot_<slug>_monday_start` / `_stop` … |
 | Only below outdoor temperature | `switch.powerpilot_<slug>_outdoor_limit` |
@@ -623,6 +626,13 @@ weekday with on / off and the start and stop times in 15-minute steps
 before the start runs past midnight. The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
 
+**Price limit**: with "Only when price is below" on, Auto picks its run
+hours only among the hours under the price limit. The run hours are then
+the most it runs: a day with too few such hours gets fewer, or none. The
+limit is compared with the buy price (an hour with solar surplus: with the
+lower price below). `price_limit` is the schedule sensor's reason when only
+the limit keeps the heat pump from running now.
+
 **Solar surplus**: with solar panels (a battery is not needed) Auto
 counts an hour with forecast solar surplus (the solar forecast minus the
 house use estimate) at what that solar would sell for (the spot price),
@@ -638,7 +648,7 @@ the surplus left of the day (worth the spot price if sold) (`sensor.powerpilot_h
 now (`run` / `off`, nothing in Read; with the control type Eco
 only, where the heat pump runs every hour, `eco` / `normal` instead, and
 the schedule's own run / off in the attribute `plan_state`), with the reason (`auto`, `manual`,
-`outdoor_limit`, `no_prices`), the hours ahead, the planned hours today
+`price_limit`, `outdoor_limit`, `no_prices`), the hours ahead, the planned hours today
 (`planned_today`) and the planned hours over every hour with a known price
 (`planned_hours`, up to `planned_until`; at least a day ahead, more once
 tomorrow's prices are in).

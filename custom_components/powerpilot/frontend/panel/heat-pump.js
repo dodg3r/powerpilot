@@ -44,7 +44,8 @@ export class HeatPumpPart {
           <div class="setting">
             <span class="setting-name">${h.runHours}</span>
             ${this._stepper(t, this._hpId(d, "number", "run_hours"), 0)}
-          </div>`}`) : "";
+          </div>
+          ${this._hpPriceLimit(t, d)}`}`) : "";
     const outdoorGroup = usesSchedule ? this._group(g.outdoor, `
         <div class="setting">
           <span class="setting-name">${h.outdoorLimit}</span>
@@ -63,6 +64,24 @@ export class HeatPumpPart {
         ${usesSchedule ? "" : `<p class="muted small xp">${this._eco(h.noScheduleNote)}</p>`}
         ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
       </div>`;
+  }
+
+  // Auto's price limit (v0.105.0): the run hours are then the most it runs.
+  _hpPriceLimit(t, d) {
+    const h = t.hp;
+    const sw = this._hpId(d, "switch", "price_limit");
+    const st = this._hass.states[sw];
+    if (!st) return "";
+    return `
+          <div class="setting">
+            <span class="setting-name">${h.priceLimit}</span>
+            ${this._switchButton(sw, h.priceLimit)}
+          </div>
+          ${st.state === "on" ? `<div class="setting">
+            <span class="setting-name">${h.maxPrice}</span>
+            ${this._stepper(t, this._hpId(d, "number", "max_price"), 2)}
+          </div>` : ""}
+          <p class="muted small xp">${h.priceLimitNote}</p>`;
   }
 
   // What Control controls (v0.39.0): Eco only / on-off only / both.
@@ -238,6 +257,7 @@ export class HeatPumpPart {
     }
     const chart = this._hpChart(t, a, this._deviceColor(d));
     const reason = h.reasons[a.reason] || "";
+    const limitUnit = ((this._hass.states[this._hpId(d, "number", "max_price")] || {}).attributes || {}).unit_of_measurement || "";
     return `
       <div class="card">
         <h2>${h.title}</h2>
@@ -255,7 +275,8 @@ export class HeatPumpPart {
           [this._eco(h.ecoMax), `${this._num(Number(a.eco_max_hours) || 0, 0)} h`],
         ] : [
           [h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until)), `${this._num(Number(a.planned_hours) || 0, 1)} h`],
-          a.schedule_mode === "auto" && [h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`],
+          a.schedule_mode === "auto" && [a.price_limit ? h.runHoursMax : h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`],
+          a.schedule_mode === "auto" && a.price_limit && [h.priceLimit, `${this._num(Number(a.max_price) || 0, 2)} ${this._esc(limitUnit)}`],
           Number(a.solar_hours) > 0 && [h.solarHours, `${this._num(Number(a.solar_hours), 1)} h`],
         ])}
       </div>`;

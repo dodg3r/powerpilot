@@ -63,6 +63,11 @@ async def async_setup_entry(
     if hub.has_solar:
         entities.append(SolarLearningSwitch(hub, entry))
     for device in heat_pumps(hub):
+        # Auto runs only in hours under the price limit (v0.105.0).
+        entities.append(
+            DeviceSwitch(hub, entry, device, "price_limit", "price_limit",
+                         "Only when price is below", "mdi:cash-clock")
+        )
         entities.append(
             DeviceSwitch(hub, entry, device, "outdoor_limit", "outdoor_limit",
                          "Only below outdoor temperature", "mdi:thermometer-low")

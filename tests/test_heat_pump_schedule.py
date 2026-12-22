@@ -165,3 +165,48 @@ def test_auto_moves_to_solar_surplus():
     assert {MONDAY + timedelta(hours=i) for i, r in enumerate(plain.hours) if r["run"] > 0} == {
         MONDAY + timedelta(hours=2), MONDAY + timedelta(hours=3)
     }
+
+
+def test_price_limit_makes_the_run_hours_a_maximum():
+    """v0.105.0: Auto runs only in hours under the limit."""
+    prices = {MONDAY + timedelta(hours=h): 0.5 + h / 10 for h in range(24)}
+    settings = ScheduleSettings(mode="shadow", run_hours=8, max_price=0.8)
+
+    def runs(plan):
+        return [datetime.fromisoformat(r["start"]).hour for r in plan.hours if r["run"]]
+
+    # Off: the limit does nothing.
+    assert runs(plan_heat_pump(settings, MONDAY, prices, None)) == list(range(8))
+    assert settings.set("price_limit", True)
+    # Only three hours are under it (0.8 itself is not).
+    plan = plan_heat_pump(settings, MONDAY, prices, None)
+    assert runs(plan) == [0, 1, 2]
+    assert plan.state == "run" and plan.reason == "auto"
+    assert plan.planned_hours_today == 3
+    # More hours under it than the run hours: the run hours are the most.
+    assert settings.set("max_price", 2)
+    assert runs(plan_heat_pump(settings, MONDAY, prices, None)) == list(range(8))
+    # No hour under it: no run hours.
+    settings.set("max_price", 0.5)
+    plan = plan_heat_pump(settings, MONDAY, prices, None)
+    assert runs(plan) == [] and plan.state == "off" and plan.reason == "price_limit"
+
+
+def test_price_limit_is_the_reason_only_when_it_decides():
+    prices = {MONDAY + timedelta(hours=h): 0.5 + h / 10 for h in range(24)}
+    settings = ScheduleSettings(mode="shadow", run_hours=8, price_limit=True, max_price=0.8)
+    assert plan_heat_pump(settings, MONDAY.replace(hour=5), prices, None).reason == "price_limit"
+    # Hour 12 is not among the eight cheapest anyway.
+    assert plan_heat_pump(settings, MONDAY.replace(hour=12), prices, None).reason == "auto"
+    assert plan_heat_pump(settings, MONDAY, {}, None).reason == "no_prices"
+
+
+def test_price_limit_counts_solar_at_its_own_price_and_not_in_manual():
+    prices = {MONDAY + timedelta(hours=h): 2.0 for h in range(24)}
+    noon = MONDAY.replace(hour=12)
+    settings = ScheduleSettings(mode="shadow", run_hours=4, price_limit=True, max_price=1.0)
+    plan = plan_heat_pump(settings, noon, prices, None, {**prices, noon: 0.6}, {noon: 2.0})
+    assert plan.state == "run" and plan.planned_hours_today == 1
+    settings.schedule_mode = "manual"
+    settings.days = _days(monday=DaySetting(True, "00:00", "04:00"))
+    assert plan_heat_pump(settings, MONDAY, prices, None).state == "run"

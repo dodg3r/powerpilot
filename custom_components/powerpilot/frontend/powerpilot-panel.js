@@ -45,7 +45,7 @@
 const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, HP_SETTINGS, EV_SETTINGS,
-  CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS,
+  CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX,
   SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, EXPLAIN_KEY,
   COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
   LIVE_SWITCHES, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
@@ -743,35 +743,21 @@ class PowerPilotPanel extends HTMLElement {
       const cols = [...chart.querySelectorAll("[data-idx]")];
       if (!cols.length) return;
       let active = null;
+      let from = null;    // where and when the finger came down
+      let read = false;   // a finger that read the chart, not a tap
       const at = (x) => cols.find((n) => {
         const r = n.getBoundingClientRect();
         return x >= r.left && x < r.right;
       });
       const follow = (ev) => {
         if (active !== ev.pointerId) return;
+        if (from && Math.abs(ev.clientX - from.x) > TAP_MOVE_PX) read = true;
         const node = at(ev.clientX);
         if (node) readCol(node);
       };
-      const stop = (ev) => {
-        if (active !== ev.pointerId) return;
-        active = null;
-        this._drag = 0;
-      };
-      // v0.90.1: no redraw while the finger is on the chart (it would
-      // replace the chart under the finger); the page catches up on release.
-      chart.addEventListener("pointerdown", (ev) => {
-        if (ev.pointerType === "mouse") return;
-        active = ev.pointerId;
-        this._drag = Date.now();
-        follow(ev);
-      });
-      chart.addEventListener("pointermove", follow);
-      chart.addEventListener("pointerup", stop);
-      chart.addEventListener("pointercancel", stop);
-      // v0.89.0: a mouse leaving the chart takes the readout back to the
-      // hour (or quarter) now; a finger lifted leaves it where it was.
-      chart.addEventListener("pointerleave", (ev) => {
-        if (ev.pointerType !== "mouse" || !this._cols) return;
+      // The readout back to the hour (or quarter) now.
+      const goHome = () => {
+        if (!this._cols) return;
         const home = cols.find((n) => Number(n.dataset.idx) === this._cols.home);
         this._sel = null;
         if (!home) return;
@@ -779,6 +765,41 @@ class PowerPilotPanel extends HTMLElement {
         const out = this.shadowRoot.querySelector("[data-readout]");
         const col = this._cols.cols[this._cols.home];
         if (out && col) out.innerHTML = this._readout(this._t(), col, this._cols.unit);
+      };
+      // v0.105.0: a finger that dragged along the chart or rested on it
+      // takes the readout back to now when lifted, like a mouse leaving
+      // (also when the browser takes the touch to scroll). A quick tap
+      // stays on its column, or it could never be read.
+      const stop = (ev) => {
+        if (active !== ev.pointerId) return;
+        active = null;
+        this._drag = 0;
+        if (ev.type === "pointercancel" || Date.now() - from.at > TAP_MS) read = true;
+        if (read) goHome();
+      };
+      // The click a browser may send after such a lift is no tap.
+      chart.addEventListener("click", (ev) => {
+        if (!read) return;
+        read = false;
+        ev.stopPropagation();
+      }, true);
+      // v0.90.1: no redraw while the finger is on the chart (it would
+      // replace the chart under the finger); the page catches up on release.
+      chart.addEventListener("pointerdown", (ev) => {
+        read = false;
+        if (ev.pointerType === "mouse") return;
+        active = ev.pointerId;
+        from = { x: ev.clientX, at: Date.now() };
+        this._drag = Date.now();
+        follow(ev);
+      });
+      chart.addEventListener("pointermove", follow);
+      chart.addEventListener("pointerup", stop);
+      chart.addEventListener("pointercancel", stop);
+      // v0.89.0: a mouse leaving the chart takes the readout back to the
+      // hour (or quarter) now.
+      chart.addEventListener("pointerleave", (ev) => {
+        if (ev.pointerType === "mouse") goHome();
       });
     });
     this.shadowRoot.querySelectorAll("[data-tab]").forEach((node) => {

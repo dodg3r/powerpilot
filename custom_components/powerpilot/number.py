@@ -87,6 +87,12 @@ HEAT_PUMP_SETTINGS = (
         "run_hours", "run_hours", "Run hours per day", "mdi:timer-outline",
         0, 24, 1, "h",
     ),
+    # Auto's price limit (v0.105.0, with the switch "Only when price is
+    # below"), in the price's own unit.
+    SettingDef(
+        "max_price", "max_price", "Run price limit", "mdi:cash-clock",
+        0, 1000, 0.05,
+    ),
     SettingDef(
         "max_outdoor_temp", "max_outdoor_c", "Max outdoor temperature",
         "mdi:thermometer-chevron-up", -30, 30, 0.5, "°C",
@@ -172,7 +178,10 @@ async def async_setup_entry(
         entities += [PlannerSettingNumber(hub, entry, d) for d in SETTINGS]
     for device in heat_pumps(hub):
         entities += [
-            DeviceNumber(hub, entry, device, d) for d in HEAT_PUMP_SETTINGS
+            (DevicePriceNumber if d.setting == "max_price" else DeviceNumber)(
+                hub, entry, device, d
+            )
+            for d in HEAT_PUMP_SETTINGS
         ]
     for device in ev_chargers(hub):
         entities += [DeviceNumber(hub, entry, device, d) for d in EV_SETTINGS]
@@ -263,6 +272,18 @@ class DeviceNumber(DeviceSettingEntity, NumberEntity):
         if self.native_min_value <= value <= self.native_max_value:
             return value
         return None
+
+
+class DevicePriceNumber(DeviceNumber):
+    """A device's price setting (v0.105.0), in the price's own unit."""
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        return self.hub.price_unit  # e.g. SEK/kWh, known once prices are read
+
+    def _shown(self):
+        # The unit too: it is written once the first prices bring it.
+        return self.setting_value, self.hub.price_unit
 
 
 class PriceCeilingNumber(NumberEntity, RestoreEntity):
