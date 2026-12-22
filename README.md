@@ -142,10 +142,12 @@ PowerPilot adds its own page to the sidebar:
   for solar its forecast and self-use. With more than three devices there is one
   **Devices** tab with a dropdown instead. Solar and the battery are drawn
   in the house view only when they exist.
-- **Settings**: under **Devices** what is set once per device (its mode, a
+- **Settings**: a row of buttons on top: **General** (automation, view,
+  house picture, price chart, battery covers EV), **Notifications**,
+  **Maintenance** (health, export / import, debug log, delete history) and
+  one per device with what is set once for it (its mode, a
   heat pump's control type, the battery's strategy and planner settings,
-  solar charging's fine-tuning, a car's priority), and what spans devices (view, house picture, battery covers
-  EV, notifications, debug log, export / import, delete history). A **Health** card on top says
+  solar charging's fine-tuning, a car's priority). The **Health** card says
   what is wrong now: a picked entity that is missing or unavailable, no
   price for the hour now or tomorrow's prices late, a weather entity
   without a forecast, a phone whose notify service is gone, an energy meter
@@ -440,7 +442,7 @@ both powers, and a price sensor (see Home battery below). Solar forecasts
 come from the solar devices.
 
 Settings that change over time are number entities, changed under
-Settings → Devices on the PowerPilot page (− / +) or anywhere in Home Assistant. They are kept over
+Settings → the battery on the PowerPilot page (− / +) or anywhere in Home Assistant. They are kept over
 restarts and the plan uses a change at once:
 
 | Entity | Notes |
@@ -451,7 +453,7 @@ restarts and the plan uses a change at once:
 | `switch.powerpilot_battery_covers_ev` | May the battery discharge into the car in planned charging hours (see below). Default off. On the Settings tab, since it spans two devices |
 
 The battery's mode is `select.powerpilot_battery_mode`, under
-Settings → Devices: **Read** (default) only shows the battery, **Shadow** plans
+Settings → the battery: **Read** (default) only shows the battery, **Shadow** plans
 and shows the plan. Control is not offered; nothing is sent to the battery.
 
 The battery's tab shows **plan against outcome** for the last 14 days: what
@@ -485,7 +487,7 @@ How it plans, for every known price hour from now on:
   for 60 days. Clear patterns (it charged when PowerPilot would not, it
   sold, ...) become suggested settings (min price spread, max cycles, wear
   cost, strategy) after 48 hours over 3 days on today's settings; a
-  suggestion changes a PowerPilot setting only when you tap Apply. The strategy and what was learnt are under Settings → Devices. The battery
+  suggestion changes a PowerPilot setting only when you tap Apply. The strategy and what was learnt are under Settings → the battery. The battery
   is never controlled: the strategy changes the plan only. Solar the battery stores costs what it would have sold for (the
   sell price), so it stores solar only when a later hour is dearer
   after losses.
@@ -510,9 +512,9 @@ How it plans, for every known price hour from now on:
   much the forecast misses on dull, mixed and clear days and how the sun
   spreads over the hours (shade, roof direction), and from 10:00 today's
   rest follows how the day has gone. The plan uses the corrected forecast
-  after 7 days ("Correct the solar forecast" under Settings → Devices, on; the solar tab shows the
+  after 7 days ("Correct the solar forecast" under Settings → the solar panels, on; the solar tab shows the
   forecast against the outcome).
-- **Fewer Eco hours when it is cold** (Settings → Devices, off by
+- **Fewer Eco hours when it is cold** (Settings → the heat pump, off by
   default): the day's Eco hours shrink from the maximum at 0 °C to none at
   a limit (default -20 °C), by the day's mean forecast temperature.
 - **EV charging**: an EV charger in Shadow or Control adds the
@@ -632,7 +634,7 @@ Works with any brand: you pick the entities its integration offers.
 #### Schedule (shadow mode)
 
 Each heat pump has its own settings on the PowerPilot page: the schedule
-and Eco's hours on its own tab, the rest under Settings → Devices (also
+and Eco's hours on its own tab, the rest under Settings → the heat pump (also
 entities, kept over restarts):
 
 | Setting | Entity |
@@ -874,7 +876,7 @@ opens with a menu, **Devices** (only the device list) or **All settings**
 
 PowerPilot can send notifications to the Home Assistant mobile app.
 Pick the phones under **Configure → Notifications** (the `notify.mobile_app_…`
-services). Each kind can be turned off on the Settings tab
+services). Each kind can be turned off under Settings → Notifications
 (`switch.powerpilot_notify_<kind>`, all on by default):
 
 - **Charging started / stopped** (`charging`): an EV charger started or
@@ -902,7 +904,7 @@ services). Each kind can be turned off on the Settings tab
 
 Nothing is sent for the state found at start, and texts follow Home
 Assistant's language (English or Swedish). The latest 30 notifications are
-listed under Recent notifications on the Settings tab and written to Home
+listed under Settings → Notifications → Recent notifications and written to Home
 Assistant's logbook.
 
 ### Live activities on the phone

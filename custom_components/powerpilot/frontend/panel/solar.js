@@ -48,7 +48,7 @@ export class SolarPart {
       </div>`;
   }
 
-  // The solar panels' setting (since v0.114.0 under Settings → Devices):
+  // The solar panels' setting (since v0.114.0 on the Settings tab):
   // the forecast correction.
   _solarSetup(t) {
     if (!this._hass.states[SOLAR_LEARNING]) return "";

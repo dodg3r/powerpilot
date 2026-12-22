@@ -63,6 +63,27 @@ def test_one_time_settings_under_settings_devices():
         assert text in PANEL
 
 
+def test_settings_tab_in_groups():
+    """v0.115.0: General, Notifications, Maintenance and one per device;
+    only the picked group is shown."""
+    tab = _part("  _settingsTab(t, devices = this._devices()) {", "  _notifyCard(t) {")
+    assert "return `${this._setupTabs(t, groups)}${bodies[groups.group]()}`;" in tab
+    general = tab[tab.index("general: ()"):tab.index("notices: ()")]
+    for call in ("_autoCard(", "_viewCard(", "_houseStyleCard(", "_ceilingCard(", "${covers}"):
+        assert call in general
+    assert "notices: () => `${this._notifyCard(t)}${this._liveCard(t, devices)}`" in tab
+    assert ("maintenance: () => `${this._healthCard(t)}${this._xferCard(t)}${this._debugCard(t)}"
+            "${this._wipeCard(t)}`") in tab
+    assert 'this._setupGroup = "general";' in PANEL
+    # A setting's link, on the page and from a card, lands on its device.
+    assert 'this._setupGroup = "device";' in _part("  _openSetup(slug) {", "\n}\n")
+    assert 'if (this._isSetupAnchor(anchor)) this._setupGroup = "device";' in _part("  _render() {", "    const t = this._t();")
+    # The open delete form holds redraws only while it is on screen.
+    assert "this._wipe.open && maintenance)" in PANEL
+    assert 'setupGroups: { general: "Allmänt", notices: "Notiser", maintenance: "Underhåll" }' in PANEL
+    assert 'setupGroups: { general: "General", notices: "Notifications", maintenance: "Maintenance" }' in PANEL
+
+
 def test_battery_plan_card_like_the_other_plans():
     plan = _part("  _batteryPlanCard(t) {", "  _deviceTab(t, devices, device) {")
     assert "this._planChart(t, cols, legend)" in plan and '<div class="plan-now">' in plan

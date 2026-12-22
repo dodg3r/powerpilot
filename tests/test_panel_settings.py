@@ -24,7 +24,7 @@ def test_export_import_card_for_admins():
     websocket message)."""
     card = between(PANEL, "  _xferCard(t) {", "  _wireXfer() {")
     assert 'if (!this._admin()) return "";' in card
-    assert "${this._xferCard(t)}${this._wipeCard(t)}" in PANEL
+    assert "${this._xferCard(t)}${this._debugCard(t)}${this._wipeCard(t)}" in PANEL
     assert "/api/powerpilot/export?learning=" in PANEL
     assert "/api/powerpilot/import?check=1" in PANEL
     assert "/api/powerpilot/import?parts=" in PANEL

@@ -52,7 +52,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   use (its planned run, results, and what is changed in use: a heat pump's
   Auto / Manual, schedule, limits, Eco on / off and hours; a charger's
   Stop / Force charging, weekly planner, car, profile, current; the
-  inverter profile). What is set once sits under Settings → Devices
+  inverter profile). What is set once sits on the Settings tab under the
+  device's button
   (`device-settings.js`: mode, control type, Eco in the cold and in the
   battery plan, solar charging's fine-tuning, the battery's strategy,
   planner numbers and `_learningCard`, solar learning, a car's priority).
@@ -60,7 +61,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the same (function before design): the same header (`_heroCard`), one
   order (the device, its plan, its direct controls, its weekly planner,
   what it gave, "Everyday settings", the link to its settings
-  (`_setupLink`) last), Mode first under Settings → Devices, one weekly
+  (`_setupLink`) last), Mode first in its settings, one weekly
   planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
   under the picture), each EV charger's card, energy statistics, plan
   against outcome, the price chart, the devices (`overviewDefault`); each
@@ -70,12 +71,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   current and target); picking a day or month is navigation. PowerPilot
   always plans (no main mode); Stop charging is on the charger's tab. The
   Reports tab (Advanced) holds the monthly report (Month / Year) and the
-  report on demand. The Settings tab holds the automation on / off per
-  device (first), Devices (one-time settings, a button per device,
-  `_deviceSettingsCard`) and what spans devices: view, the health card, house
-  picture, price chart, battery covers EV, notifications,
-  debug log, and, for administrators only, export / import and delete
-  history.
+  report on demand. The Settings tab (v0.115.0) has a row of buttons on
+  top (`_setupTabs`, the open group `_setupGroup`) and shows only the
+  picked group: General (first: the automation on / off per device, view,
+  house picture, price chart, battery covers EV), Notifications (phones,
+  recent notices, live activities), Maintenance (health card, debug log
+  and, for administrators only, export / import and delete history) and
+  one per device (`_deviceSettingsCard`). A new card goes in one group.
 - Simple / Advanced view per Home Assistant user (frontend user data
   `powerpilot_view`; no choice = Advanced for admins, Simple else). Simple:
   house, each EV charger's card, price chart (60 min; the price now green /
@@ -551,7 +553,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   card), `heat-pump.js`, `ev.js` (charger, car, fuse row), `battery.js`
   (battery settings, the inverter's AI, learning), `solar.js`,
   `simple.js` (the view, plain lines), `settings.js` (the Settings tab),
-  `device-settings.js` (its Devices card, `_deviceSetup` per type),
+  `device-settings.js` (its groups, `_deviceSetup` per type),
   `month.js`, `device-tab.js` (also `_deviceSection`, a device's plan /
   weekly planner / what it gave by `DEVICE_SECTIONS`, shared with the
   device card), `outcome.js`, `overview.js` (the user's own Overview:
@@ -569,7 +571,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Sankey, plan against outcome, price chart, devices; or the user's own
   cards, also device cards and the month card), one per device (or one Devices
   tab with a dropdown above three devices), Reports (Advanced: month card)
-  and Settings (automation card `_autoCard` first). Texts EN / SV, language from the HA user.
+  and Settings (in groups, General first). Texts EN / SV, language from the HA user.
   The page uses EV Smart Charger's design (`STYLE` tokens on `.shell`,
   `.shell.dark` from `hass.themes.darkMode`) and `_heroCard` for every
   device's header (a level ring for chargers, cars and the battery; the

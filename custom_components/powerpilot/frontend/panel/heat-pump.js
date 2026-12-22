@@ -61,7 +61,7 @@ export class HeatPumpPart {
     return !ctype || ctype.state !== "onoff";
   }
 
-  // Set once (v0.114.0, Settings → Devices): the mode and what Control
+  // Set once (v0.114.0, the Settings tab): the mode and what Control
   // controls, and, while Eco is used, fewer Eco hours in the cold and Eco's
   // numbers in the battery plan.
   _hpSetup(t, d) {

@@ -1,6 +1,6 @@
 /*
- * PowerPilot panel part (v0.114.0): Settings → Devices: the settings a user
- * makes once per device (its mode, the planner's numbers, fine-tuning). What
+ * PowerPilot panel part (v0.114.0): the Settings tab's groups and the settings
+ * a user makes once per device (its mode, the planner's numbers, fine-tuning). What
  * is changed in daily use stays on the device's tab.
  *
  * Methods of PowerPilotPanel, mixed into it by powerpilot-panel.js. Loaded
@@ -22,23 +22,35 @@ export class DeviceSettingsPart {
     return html.trim();
   }
 
-  // The Devices card on the Settings tab: a button per device and the
-  // picked one's settings (the device last opened, else the first). The
-  // battery's lessons from the inverter's AI follow in their own card.
-  _deviceSettingsCard(t, devices) {
+  // The Settings tab's groups (v0.115.0): General, Notifications,
+  // Maintenance and one per device with one-time settings. The open one is
+  // `_setupGroup` ("device" = the one in `_device`); General at first and
+  // when the device has none.
+  _setupGroups(t, devices) {
     const list = devices.map((d) => ({ d, html: this._deviceSetup(t, d) })).filter((x) => x.html);
-    if (!list.length) return "";
-    const picked = list.find((x) => x.d.slug === this._device) || list[0];
+    const picked = this._setupGroup === "device" ? list.find((x) => x.d.slug === this._device) : null;
+    const group = picked ? "device" : ["notices", "maintenance"].includes(this._setupGroup) ? this._setupGroup : "general";
+    return { list, picked, group };
+  }
+
+  _setupTabs(t, { list, picked, group }) {
+    const button = (attr, name, on) => `<button ${attr} aria-pressed="${on}" class="${on ? "on" : ""}">${name}</button>`;
+    return `
+      <div class="segmented setup-tabs">
+        ${["general", "notices", "maintenance"].map((g) => button(`data-setup-group="${g}"`, t.setupGroups[g], group === g)).join("")}
+        ${list.map(({ d }) => button(`data-setup-device="${this._esc(d.slug)}"`, this._esc(d.name), !!picked && picked.d.slug === d.slug)).join("")}
+      </div>`;
+  }
+
+  // One device's settings. The battery's lessons from the inverter's AI
+  // follow in their own card.
+  _deviceSettingsCard(t, { d, html }) {
     return `
       <div class="card" data-anchor="devices" data-xp-key="devices">
-        <h2>${t.tabs.devices}</h2>
-        <div class="segmented setup-devices">
-          ${list.map(({ d }) => `<button data-setup-device="${this._esc(d.slug)}" aria-pressed="${d.slug === picked.d.slug}"
-            class="${d.slug === picked.d.slug ? "on" : ""}">${this._esc(d.name)}</button>`).join("")}
-        </div>
-        ${picked.html}
+        <h2>${this._esc(d.name)}</h2>
+        ${html}
       </div>
-      ${picked.d.type === "battery" ? this._learningCard(t) : ""}`;
+      ${d.type === "battery" ? this._learningCard(t) : ""}`;
   }
 
   // Last on a device's tab: the way to its settings.
@@ -54,6 +66,13 @@ export class DeviceSettingsPart {
   }
 
   _wireSetup() {
+    this.shadowRoot.querySelectorAll("[data-setup-group]").forEach((node) => {
+      node.addEventListener("click", () => {
+        this._setupGroup = node.dataset.setupGroup;
+        this._key = "";
+        this._render();
+      });
+    });
     this.shadowRoot.querySelectorAll("[data-setup-device]").forEach((node) => {
       node.addEventListener("click", () => this._openSetup(node.dataset.setupDevice));
     });
@@ -61,6 +80,7 @@ export class DeviceSettingsPart {
 
   // The Settings tab with this device picked.
   _openSetup(slug) {
+    this._setupGroup = "device";
     this._device = slug;
     this._tab = "settings";
     this._remember();

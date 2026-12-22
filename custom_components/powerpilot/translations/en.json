@@ -175,7 +175,7 @@
       },
       "device_battery": {
         "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → Devices.",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
@@ -421,7 +421,7 @@
       },
       "device_battery": {
         "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → Devices.",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
@@ -478,7 +478,7 @@
       },
       "notifications": {
         "title": "Notifications",
-        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off on the Settings tab of the PowerPilot page. None picked = no notifications.",
+        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off under Settings → Notifications on the PowerPilot page. None picked = no notifications.",
         "data": {
           "notify_services": "Phones"
         }

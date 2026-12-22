@@ -106,7 +106,7 @@ export class EvPart {
         ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "";
   }
 
-  // Set once (v0.114.0, Settings → Devices): the mode, the charge plan's
+  // Set once (v0.114.0, the Settings tab): the mode, the charge plan's
   // sun and battery limits, and Solar charging (only with the Solar surplus
   // profile, the only one that uses it).
   _evSetup(t, d) {
@@ -205,7 +205,7 @@ export class EvPart {
     }
     // v0.112.1: with one charger there is nothing to rank.
     const priority = this._manyChargers() ? this._priorityText(t, a) : "";
-    // v0.112.0: the priority is the car's setting (Settings → Devices).
+    // v0.112.0: the priority is the car's setting (the Settings tab).
     const car = a.car && this._hass.states[this._hpId({ slug: a.car }, "select", "priority")] ? a.car : "";
     if (priority) stats.push([e.priority.title, priority, this._gotoAttr(car, "priority")]);
     const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
@@ -294,7 +294,7 @@ export class EvPart {
   }
 
   // A car's priority at the main fuse (v0.28.0; since v0.114.0 under
-  // Settings → Devices).
+  // the Settings tab).
   _carSetup(t, d) {
     const p = t.ev.priority;
     const id = this._hpId(d, "select", "priority");

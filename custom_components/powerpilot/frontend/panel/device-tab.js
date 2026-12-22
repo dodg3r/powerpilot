@@ -203,7 +203,7 @@ export class DeviceTabPart {
     // v0.99.0: every device tab in the same order: the device, its plan,
     // what controls it now (an EV charger's Force charging), its weekly
     // planner, what it gave and what is changed in daily use. v0.114.0:
-    // what is set once is under Settings → Devices, linked last.
+    // what is set once is on the Settings tab, linked last.
     let extra = "";
     if (device.type === "solar") extra = this._solarValueCard(t) + this._solarLearnCard(t);
     if (device.type === "ev_charger" && this._hass.states[this._chargePlanId(device)]) {

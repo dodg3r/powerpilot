@@ -120,8 +120,8 @@ export class BatteryPart {
 
   /* ---------- planner settings ---------- */
 
-  // The battery's settings (v0.98.0; since v0.114.0 under Settings →
-  // Devices): its mode, the strategy and its own numbers, and the
+  // The battery's settings (v0.98.0; since v0.114.0 on the
+  // Settings tab): its mode, the strategy and its own numbers, and the
   // planner's. The wear cost sits with the planner. Both follow the
   // strategy in use (under the inverter's own AI: the profile's compared
   // strategy). The inverter's profile is picked on the battery's tab.

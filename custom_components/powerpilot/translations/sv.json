@@ -175,7 +175,7 @@
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → Enheter.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → batteriet.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
@@ -421,7 +421,7 @@
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → Enheter.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → batteriet.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
@@ -478,7 +478,7 @@
       },
       "notifications": {
         "title": "Notiser",
-        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen, fas över gränsen vid huvudsäkringen, priser saknas och månadsrapporten. Varje typ kan stängas av på fliken Inställningar på PowerPilot-sidan. Ingen vald = inga notiser.",
+        "description": "Telefonerna (Home Assistants mobilapp) som får PowerPilots notiser: laddning startad / stoppad, bilen klar, målet i fara, koppla in bilen, stopp vid huvudsäkringen, fas över gränsen vid huvudsäkringen, priser saknas och månadsrapporten. Varje typ kan stängas av under Inställningar → Notiser på PowerPilot-sidan. Ingen vald = inga notiser.",
         "data": {
           "notify_services": "Telefoner"
         }

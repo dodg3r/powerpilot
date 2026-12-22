@@ -38,7 +38,7 @@ def test_panel_hash_follows_every_part(tmp_path, monkeypatch):
 
 def test_health_and_outcome_cards():
     panel = panel_text()
-    assert "${this._viewCard(t)}${this._healthCard(t)}" in panel
+    assert "maintenance: () => `${this._healthCard(t)}" in panel
     default = panel[panel.index("function overviewDefault(devices) {"):]
     assert '"energy", "outcome", "price", "devices"' in default[:400]
     assert '"powerpilot/health"' in panel and '"powerpilot/outcome"' in panel
