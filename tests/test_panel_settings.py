@@ -81,7 +81,7 @@ def test_device_settings_in_groups():
     hp = between(PANEL, "  _hpSettingsCard(t, d) {", "  _hpControlType(t, d) {")
     assert "this._group(g.modeControl" in between(PANEL, "  _hpSetup(t, d) {", "  _hpPriceLimit(t, d) {")
     # v0.106.0: on / off and Eco apart, each only when the control type uses it.
-    assert "const onoffGroup = usesSchedule ? this._group(g.onoff" in hp
+    assert "const onoffGroup = usesSchedule ? this._groupCard(g.onoff" in hp
     assert "this._hpPriceLimit(t, d)" in hp and '"outdoor_limit"' in hp and "this._hpPowerNote(t, d)" in hp
     # v0.115.0: which entity Control switches, or that none is picked, is
     # only behind the "i".
@@ -94,12 +94,12 @@ def test_device_settings_in_groups():
     assert 'onoff: "On / off settings", eco: "Eco settings"' in PANEL
     assert "${limitOn ? `<div class=\"setting\">" in hp
     eco = between(PANEL, "  _hpEcoSettings(t, d) {", "  _ecoLoadSettings(t, d) {")
-    assert eco.count("this._group(") == 1
+    assert eco.count("this._groupCard(") == 1
     load = between(PANEL, "  _ecoLoadSettings(t, d) {", "  _ecoColdSettings(t, d) {")
     assert "t.groups.ecoPlan" in load and 'x.type === "battery"' in load
     ev = between(PANEL, "  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
     # v0.109.0: Force charging sits in the Controls card (_evControlsCard).
-    assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._group(t.groups.chargePlan" in ev
+    assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._groupCard(t.groups.chargePlan" in ev
     # v0.116.0: the group has the on / off toggle; the fine-tuning only while on.
     assert ev.index("this._group(g.solar") < ev.index("e.solarOnNote") < ev.index("${solar ? `") < ev.index('"solar_start_offset"')
     assert "weekSub" not in PANEL and "wp-sub" not in PANEL

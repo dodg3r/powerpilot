@@ -60,7 +60,9 @@ def test_one_time_settings_under_settings_devices():
     assert 'const SETUP_ANCHORS = ["devices", "planner", "priority"];' in PANEL
     go = _part("  _goSetting(slug, anchor, devices) {", "  _gotoAttr(slug, anchor) {")
     assert "if (this._isSetupAnchor(anchor)) {" in go and "this._openSetup(slug);" in go
-    for text in ('dailyTitle: "Everyday settings"', 'dailyTitle: "Dagliga inställningar"',
+    # v0.117.0: no common heading, each group a card of its own.
+    assert "dailyTitle" not in PANEL
+    for text in ('nightAmps: "Charge plan max current"', 'nightAmps: "Laddplanens maxström"',
                  'setupLink: "More settings for {name}"', 'setupLink: "Fler inställningar för {name}"'):
         assert text in PANEL
 

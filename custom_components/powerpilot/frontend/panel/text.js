@@ -665,7 +665,6 @@ const TEXT = {
     },
     // A device's tab (v0.114.0): what is changed in daily use, and the link to
     // the rest on the Settings tab.
-    dailyTitle: "Everyday settings",
     setupLink: "More settings for {name}",
     // The Settings tab's groups (v0.115.0); then one per device.
     setupGroups: { general: "General", notices: "Notifications", maintenance: "Maintenance" },
@@ -720,7 +719,7 @@ const TEXT = {
     groups: {
       modeControl: "Mode and control", onoff: "On / off settings", eco: "Eco settings",
       ecoPlan: "Eco in the battery plan", current: "Current", target: "Target",
-      chargePlan: "Charge plan", planLimits: "Sun and battery in the charge plan", solar: "Solar charging", mode: "Mode", strategy: "Strategy", planner: "Planner",
+      chargePlan: "Charge plan settings", planLimits: "Sun and battery in the charge plan", solar: "Solar charging", mode: "Mode", strategy: "Strategy", planner: "Planner",
     },
     modeNote: "Read: PowerPilot only shows the battery. Shadow: PowerPilot also makes a plan and shows it. Nothing is ever sent to the battery.",
     modes: { read: "Read", shadow: "Shadow", control: "Control" },
@@ -774,7 +773,7 @@ const TEXT = {
       plan: "Charge plan",
       solarOn: "Charge on solar surplus",
       solarOnNote: "On: the car also takes live solar surplus outside the planned hours, and a charge started outside PowerPilot is stopped unless it is part of the plan. Off: no charging on live surplus, and a charge you start yourself, e.g. in the charger's app, goes on; only the main fuse can lower or stop it. The weekly planner and Force charging work the same either way.",
-      nightAmps: "Charge plan current",
+      nightAmps: "Charge plan max current",
       keepWeekly: "Keep weekly charging",
       keepWeeklyNote: "Off: a car-ready day turns itself off once its ready time has passed (one-off days).",
       solarSkip: "Skip the night before a sunny day",
@@ -1549,7 +1548,6 @@ const TEXT = {
       read_mode: "läsläge, ingen plan",
     },
     // En enhets flik (v0.114.0).
-    dailyTitle: "Dagliga inställningar",
     setupLink: "Fler inställningar för {name}",
     setupGroups: { general: "Allmänt", notices: "Notiser", maintenance: "Underhåll" },
     tabs: { overview: "Översikt", reports: "Rapporter", settings: "Inställningar", devices: "Enheter" },
@@ -1603,7 +1601,7 @@ const TEXT = {
     groups: {
       modeControl: "Läge och styrning", onoff: "På/Av-inställningar", eco: "Eco-inställningar",
       ecoPlan: "Eco i batteriplanen", current: "Ström", target: "Mål",
-      chargePlan: "Laddplan", planLimits: "Sol och batteri i laddplanen", solar: "Solladdning", mode: "Läge", strategy: "Strategi", planner: "Planeraren",
+      chargePlan: "Laddplanens inställningar", planLimits: "Sol och batteri i laddplanen", solar: "Solladdning", mode: "Läge", strategy: "Strategi", planner: "Planeraren",
     },
     modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: PowerPilot gör också en plan och visar den. Inget skickas någonsin till batteriet.",
     modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
@@ -1657,7 +1655,7 @@ const TEXT = {
       plan: "Laddplan",
       solarOn: "Ladda med solöverskott",
       solarOnNote: "På: bilen tar även direkt solöverskott utanför de planerade timmarna, och en laddning som startas utanför PowerPilot stoppas om den inte ingår i planen. Av: ingen laddning på direkt överskott, och en laddning du startar själv, till exempel i laddboxens app, får fortsätta; bara huvudsäkringen kan sänka eller stoppa den. Veckoplaneraren och Tvinga laddning fungerar likadant i båda fallen.",
-      nightAmps: "Laddplanens ström",
+      nightAmps: "Laddplanens maxström",
       keepWeekly: "Behåll veckoladdning",
       keepWeeklyNote: "Av: en dag med Bil klar stängs av automatiskt när klartiden har passerat (engångsdagar).",
       solarSkip: "Hoppa över natten före en solig dag",

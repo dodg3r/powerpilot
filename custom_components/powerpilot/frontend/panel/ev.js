@@ -72,9 +72,7 @@ export class EvPart {
     return `
       ${this._evControlsCard(t, d)}
       ${this._weeklyPlanner(t, d)}
-      <div class="card">
-        <h2>${t.dailyTitle}</h2>
-        ${this._group(t.groups.chargePlan, `
+      ${this._groupCard(t.groups.chargePlan, `
         ${this._hass.states[id("select", "car")] ? `
         <div class="setting">
           <span class="setting-name">${e.car}</span>
@@ -86,9 +84,8 @@ export class EvPart {
           <span class="setting-name">${e.keepWeekly}</span>
           ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
         </div>
-        <p class="muted small xp">${e.keepWeeklyNote}</p>`)}
-        <p class="muted small xp">${e.settingsNote}</p>
-      </div>`;
+        <p class="muted small xp">${e.keepWeeklyNote}</p>
+        <p class="muted small xp">${e.settingsNote}</p>`, "chargeplan")}`;
   }
 
   // One number of a charger with its note; "" when it does not exist.

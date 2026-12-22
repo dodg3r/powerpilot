@@ -61,7 +61,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   A new device setting goes to one of the two, never both. Device tabs look as alike as possible where the function is
   the same (function before design): the same header (`_heroCard`), one
   order (the device, its plan, its direct controls, its weekly planner,
-  what it gave, "Everyday settings", the link to its settings
+  what it gave, its everyday settings (a card per group, `_groupCard`), the link to its settings
   (`_setupLink`) last), Mode first in its settings, one weekly
   planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
   under the picture), each EV charger's card, energy statistics, plan
@@ -94,12 +94,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - A chart's colour legend (`np-legend`) is always shown, in every card and
   view; the card's "i" (class `xp`) shows or hides only explanatory text.
 - A device's settings sit in groups (`_group`: a box with a small heading,
-  `.setting-group`); a setting that does nothing in the current choice is
+  `.setting-group`; on a device's tab a card, `_groupCard`); a setting that does nothing in the current choice is
   left out (e.g. the outdoor limit's temperature while the limit is off,
   solar charging's fine-tuning while it is off). A heat pump's on / off
   settings (schedule, run hours, price and outdoor limit) and its Eco
   settings are two groups that never mix, each shown only when the control
-  type uses it.
+  type uses it; with On / off only no Eco reading shows anywhere
+  (`_ecoShown`).
 - A value that shows a setting goes to it (v0.112.0): `_gotoAttr(slug,
   anchor)` on the value (stats' and tiles' third item), `data-anchor` on
   the group (`_group(title, body, anchor)`) or card; `_goSetting` opens

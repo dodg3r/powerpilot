@@ -107,6 +107,16 @@ export class ControlsPart {
     return body.trim() ? `<div class="setting-group"${anchor ? ` data-anchor="${anchor}"` : ""}><h3 class="group-title">${title}</h3>${body}</div>` : "";
   }
 
+  // A group as a card of its own on a device's tab (v0.117.0), its name as
+  // the card's title.
+  _groupCard(title, body, anchor) {
+    return body.trim() ? `
+      <div class="card" data-anchor="${anchor}" data-xp-key="group-${anchor}">
+        <h2><span>${title}</span></h2>
+        <div class="setting-group plain">${body}</div>
+      </div>` : "";
+  }
+
   _entityName(entityId) {
     const st = this._hass.states[entityId];
     return (st && st.attributes.friendly_name) || entityId;

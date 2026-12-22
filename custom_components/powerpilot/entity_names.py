@@ -95,7 +95,7 @@ NAMES_SV = {
     "Correct the solar forecast": "Rätta solprognosen",
     "Charging profile": "Laddprofil",
     "Car": "Bil",
-    "Charge plan current": "Laddplanens ström",
+    "Charge plan max current": "Laddplanens maxström",
     "Skip night before sunny day": "Hoppa över natten före en solig dag",
     "Force charging current": "Ström för tvingad laddning",
     "Force charging target": "Mål för tvingad laddning",

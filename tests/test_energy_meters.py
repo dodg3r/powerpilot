@@ -265,6 +265,10 @@ def test_battery_meter_fields_have_texts():
 def test_panel_separates_pump_and_eco():
     panel = panel_text()
     assert "_hpParts(status, eco)" in panel
+    # v0.117.0: no Eco reading with the control type On / off only.
+    assert 'const ecoOn = eco === "hidden" ? null' in panel
+    assert "this._hpParts(pump.status, this._ecoShown(pump))" in panel
+    assert "d.status, d.eco)" not in panel
     assert 'eco_off: "Eco · Av"' not in panel
     assert 'eco_off: "Pump står still · Eco på"' in panel
     # The energy statistics boxes are filled by their bands at both ends.
