@@ -797,7 +797,8 @@ PowerPilot assumes a car is plugged in.
   not restart); raising the target re-opens it. A car without a level (the
   guest) gets the 5 cheapest hours.
 - `select.powerpilot_<slug>_profile`: `solar_surplus` (default; the car
-  takes live solar surplus outside the planned hours) or `manual`.
+  takes live solar surplus outside the planned hours) or `manual`. On the
+  page: "Charge on solar surplus" on / off, under Settings → the charger.
 - **Solar surplus** (EV Smart Charger's rules): the car may take what
   is sold, what it already takes and what the home battery charges, less
   what the battery discharges. It starts at 6.5 A per phase of surplus and

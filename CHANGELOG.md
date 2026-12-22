@@ -3,6 +3,16 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.116.0
+- **"Charge on solar surplus" instead of the charging profile.** The choice
+  Manual / Solar surplus on an EV charger's tab is now an on / off toggle
+  under Settings → the charger, Solar charging. On = `solar_surplus` (the
+  default), off = `manual`; the behaviour, the entity
+  `select.powerpilot_<slug>_profile` and each charger's current choice are
+  unchanged. What off means for a charge started by hand is behind the "i".
+- The line under the weekly planners' title is gone (EV charger and heat
+  pump).
+
 ## v0.115.0
 - **The Settings tab in groups.** A row of buttons on top picks what is
   shown, so the common cards are no longer under every device: **General**

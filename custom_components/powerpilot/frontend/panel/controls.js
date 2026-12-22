@@ -82,6 +82,15 @@ export class ControlsPart {
       aria-checked="${on}" aria-label="${this._esc(label)}" ${st ? "" : "disabled"}><i></i></button>`;
   }
 
+  // A select with two options as an on / off toggle (v0.116.0): `on` and
+  // `off` are its options.
+  _optionToggle(entityId, on, off, label) {
+    const st = this._hass.states[entityId];
+    const isOn = !!st && st.state === on;
+    return `<button class="toggle ${isOn ? "on" : ""}" data-select-entity="${entityId}" data-option="${isOn ? off : on}" role="switch"
+      aria-checked="${isOn}" aria-label="${this._esc(label)}" ${st ? "" : "disabled"}><i></i></button>`;
+  }
+
   _timeSelect(entityId, label) {
     const st = this._hass.states[entityId];
     if (!st) return "";
@@ -172,7 +181,6 @@ export class ControlsPart {
     return `
       <div class="card weekly"${spec.anchor ? ` data-anchor="${spec.anchor}"` : ""}>
         <h2>${spec.title}</h2>
-        <p class="wp-sub">${spec.sub}</p>
         <div class="wp-grid">
           ${allToggle}${headers}
           ${grid}

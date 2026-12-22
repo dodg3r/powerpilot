@@ -100,7 +100,9 @@ def test_device_settings_in_groups():
     ev = between(PANEL, "  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
     # v0.109.0: Force charging sits in the Controls card (_evControlsCard).
     assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._group(t.groups.chargePlan" in ev
-    assert "${solar ? this._group(g.solar" in ev
+    # v0.116.0: the group has the on / off toggle; the fine-tuning only while on.
+    assert ev.index("this._group(g.solar") < ev.index("e.solarOnNote") < ev.index("${solar ? `") < ev.index('"solar_start_offset"')
+    assert "weekSub" not in PANEL and "wp-sub" not in PANEL
     bat = between(PANEL, "  _batterySetup(t) {", "  _settingRow(t, def) {")
     assert "this._group(g.mode" in bat and "this._group(g.strategy" in bat and "this._group(g.planner" in bat
     assert "_strategyLine" not in PANEL

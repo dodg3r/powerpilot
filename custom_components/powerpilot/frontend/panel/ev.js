@@ -16,7 +16,7 @@ export class EvPart {
     const e = t.ev;
     const id = (dom, key) => this._hpId(d, dom, key);
     return this._weekPlanner(t, {
-      title: e.week, sub: e.weekSub, note: e.weekNote, toggleLabel: e.carReady, anchor: "week",
+      title: e.week, note: e.weekNote, toggleLabel: e.carReady, anchor: "week",
       toggle: (day) => id("switch", `${day}_ready`),
       rows: [
         { label: e.weekEv, kind: "ev", cell: (day) => this._wpNumber(id("number", `${day}_target`)) },
@@ -81,10 +81,6 @@ export class EvPart {
           ${this._carSelect(t, id("select", "car"))}
         </div>
         <p class="muted small xp">${e.carNote}</p>` : ""}
-        <div class="setting-block">
-          <span class="setting-name">${e.profile}</span>
-          ${this._segmented(id("select", "profile"), e.profiles)}
-        </div>
         ${this._evStep(t, d, "night_amps", e.nightAmps)}
         <div class="setting">
           <span class="setting-name">${e.keepWeekly}</span>
@@ -107,8 +103,8 @@ export class EvPart {
   }
 
   // Set once (v0.114.0, the Settings tab): the mode, the charge plan's
-  // sun and battery limits, and Solar charging (only with the Solar surplus
-  // profile, the only one that uses it).
+  // sun and battery limits, and Solar charging: on / off (v0.116.0, the
+  // charger's `profile` select) and, while on, its fine-tuning.
   _evSetup(t, d) {
     const e = t.ev;
     const g = t.groups;
@@ -127,12 +123,18 @@ export class EvPart {
         ${this._group(g.planLimits, `
         ${step("solar_skip_kwh", e.solarSkip, e.solarSkipNote)}
         ${step("battery_first", e.batteryFirst, e.batteryFirstNote)}`)}
-        ${solar ? this._group(g.solar, `
+        ${this._group(g.solar, `
+        <div class="setting">
+          <span class="setting-name">${e.solarOn}</span>
+          ${this._optionToggle(id("select", "profile"), "solar_surplus", "manual", e.solarOn)}
+        </div>
+        <p class="muted small xp">${e.solarOnNote}</p>
+        ${solar ? `
         ${step("solar_start_offset", e.solarStart, e.solarStartNote, 1)}
         ${step("solar_max_amps", e.solarMax, e.solarMaxNote)}
         ${step("solar_drop_delay", e.solarDrop, e.solarDropNote)}
         ${step("spike_delay", e.spikeDelay, e.spikeDelayNote)}
-        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}`) : ""}`;
+        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}` : ""}`)}`;
   }
 
   // The car on a charger (v0.17.0): the guest shown in the page's language.
