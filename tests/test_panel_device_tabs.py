@@ -113,5 +113,5 @@ def test_day_nav_in_one_spot_with_now():
 
 
 def test_fuse_row_without_the_charger_line():
-    row = _part("  _fuseRow(t, always = false) {", "  _fuseOrder(t, a) {")
+    row = _part("  _fuseRow(t, always = false, head = true) {", "  _loadBalanceCard(t) {")
     assert "room_a" not in row and "roomOne" not in PANEL

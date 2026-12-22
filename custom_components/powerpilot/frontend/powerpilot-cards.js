@@ -71,6 +71,8 @@ const CARD_TEXT = {
     price: { name: "PowerPilot price chart", description: "The electricity price per hour or quarter hour, today and tomorrow, as on the PowerPilot page." },
     house: { name: "PowerPilot house", description: "The house with its energy flows live (solar, battery, grid, heat pump, EV charger), as on the PowerPilot page's Overview." },
     device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it." },
+    fuse: { name: "PowerPilot load balancing", description: "The main fuse like a device's picture: the most loaded phase against the fuse, each phase's current and the load per phase (house and EV chargers)." },
+    noFuse: "No main fuse set in PowerPilot (Configure → All settings).",
     below: "Show under the picture",
     belowNone: "This device has nothing more to show here.",
     sections: { schedule: "Schedule Auto / Manual (can be changed here, Advanced view)", plan: "Its plan with the price chart", force: "Controls (Stop charging, Force charging with current and target)", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
@@ -116,6 +118,8 @@ const CARD_TEXT = {
     price: { name: "PowerPilot prisgraf", description: "Elpriset per timme eller kvart, i dag och i morgon, som på PowerPilot-sidan." },
     house: { name: "PowerPilot huset", description: "Huset med energiflödena live (sol, batteri, nät, värmepump, elbilsladdare), som på PowerPilot-sidans Översikt." },
     device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under." },
+    fuse: { name: "PowerPilot lastbalansering", description: "Huvudsäkringen som en enhets bild: den mest belastade fasen mot säkringen, varje fas ström och belastningen per fas (hus och elbilsladdare)." },
+    noFuse: "Ingen huvudsäkring inställd i PowerPilot (Konfigurera → Alla inställningar).",
     below: "Visa under bilden",
     belowNone: "Den här enheten har inget mer att visa här.",
     sections: { schedule: "Schema Auto / Manuellt (kan ändras här, Avancerad visning)", plan: "Planen med prisgrafen", force: "Styrning (Stoppa laddning, Tvinga laddning med ström och mål)", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
@@ -216,6 +220,8 @@ const CARD_STYLE = `
   .shell.embed.device-card { container-type: inline-size; }
   .shell.embed.device-card > .hero { border: none; box-shadow: none; border-radius: 0; margin: 0; cursor: pointer; }
   .shell.embed.device-card.ha > .hero { background: transparent; }
+  .shell.embed.fuse-shell > .hero { cursor: default; }
+  .fuse-card .fuse-row { margin: 0; padding: 0; border: none; }
   .shell.embed.device-card > .card { margin: 0; border: none; border-top: 1px solid var(--evsc-stroke);
     border-radius: 0; box-shadow: none; }
   @container (max-width: 560px) {
@@ -377,6 +383,17 @@ class PowerPilotCardBase extends PowerPilotPanel {
     this._tab = "card";
     window.history.pushState(null, "", "/powerpilot");
     window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  // A header card's title (v0.103.0): the one set in its settings takes
+  // the name's place.
+  _heroTitle() {
+    const head = this.shadowRoot.querySelector(".hero-main h1");
+    const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
+    if (!head || !title) return;
+    const icon = head.querySelector("ha-icon");
+    head.textContent = title;
+    if (icon) head.prepend(icon);
   }
 
   // The card's title: the one set in its settings, else the device's name
@@ -551,15 +568,19 @@ class PowerPilotDeviceCard extends PowerPilotCardBase {
     return hero + this._sections(device).map((key) => this._deviceSection(t, device, key)).join("");
   }
 
-  // The title set in the card's settings takes the device's name's place.
-  _title() {
-    const head = this.shadowRoot.querySelector(".hero-main h1");
-    const title = typeof this._config.title === "string" ? this._config.title.trim() : "";
-    if (!head || !title) return;
-    const icon = head.querySelector("ha-icon");
-    head.textContent = title;
-    if (icon) head.prepend(icon);
-  }
+  _title() { this._heroTitle(); }
+}
+
+// The load balancing card (v0.111.0): the main fuse drawn like a device's
+// header (`_loadBalanceCard`), so it stacks with the device cards; the phase bars
+// under it. Read only, also in Simple.
+class PowerPilotFuseCard extends PowerPilotCardBase {
+  static get cardType() { return "powerpilot-fuse-card"; }
+  getCardSize() { return 4; }
+  _shellClass() { return " device-card fuse-shell"; }
+  _cardLiveIds() { return [HOUSE, FUSE]; }
+  _cardBody(t) { return this._loadBalanceCard(t) || this._message(cardText(this._hass).noFuse); }
+  _title() { this._heroTitle(); }
 }
 
 /* ---------- the visual editor ---------- */
@@ -664,7 +685,7 @@ class PowerPilotCardEditor extends HTMLElement {
         ${HOUSE_STYLES.map((k) => `<option value="${k}"${style === k ? " selected" : ""}>${c.houseStyles[k]}</option>`).join("")}
       </select></label>`);
       fields.push(`<label class="check"><input type="checkbox" data-key="show_fuse"${cfg.show_fuse === true ? " checked" : ""}>${c.showFuse}</label>`);
-    } else {
+    } else if (this.card.cardType === "powerpilot-energy-card") {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
     if (type || this.card.anyDevice || this.card.cardType === "powerpilot-price-card") {
@@ -718,6 +739,7 @@ const CARDS = [
   [PowerPilotPriceCard, "price"],
   [PowerPilotHouseCard, "house"],
   [PowerPilotDeviceCard, "device"],
+  [PowerPilotFuseCard, "fuse"],
 ];
 const TAGS = {
   "powerpilot-heat-pump-card": "powerpilot-heat-pump-card-editor",
@@ -726,6 +748,7 @@ const TAGS = {
   "powerpilot-price-card": "powerpilot-price-card-editor",
   "powerpilot-house-card": "powerpilot-house-card-editor",
   "powerpilot-device-card": "powerpilot-device-card-editor",
+  "powerpilot-fuse-card": "powerpilot-fuse-card-editor",
 };
 
 const texts = cardText(null);

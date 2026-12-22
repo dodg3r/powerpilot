@@ -310,7 +310,9 @@ export class EvPart {
   // since v0.16.0): the current per phase against the fuse and the room
   // left for the chargers. Read only. Not in the Simple view, unless a
   // house card asks for it (`always`, v0.96.0: the card's show_fuse).
-  _fuseRow(t, always = false) {
+  // `head` false (v0.111.0, the load balancing card): without the
+  // fuse's own heading, which the card's header shows.
+  _fuseRow(t, always = false, head = true) {
     const st = this._hass.states[FUSE];
     if (!st || (this._simple() && !always)) return "";
     const f = t.fuse;
@@ -336,7 +338,7 @@ export class EvPart {
     // v0.99.0: no line for what the chargers can get (the user's wish).
     return `
       <div class="fuse-row" data-part="fuse-row">
-        <div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span></div>
+        ${head ? `<div class="fuse-head"><span>${f.title} <b>${this._num(fuse, 0)} A</b></span></div>` : ""}
         ${a.valid ? rows : `<p class="muted small">${f.noData}</p>`}
         <div class="np-legend">
           <span><i class="dot fuse-house"></i>${f.house}</span>
@@ -347,6 +349,42 @@ export class EvPart {
         ${a.battery_self_balancing ? `<p class="muted small xp">${f.battery}</p>` : ""}
         ${this._fuseOrder(t, a)}
       </div>`;
+  }
+
+  // The load balancing card (v0.111.0): the main fuse as a device header,
+  // so that it stacks with the device cards. The circle is the most loaded
+  // phase against the fuse (green, amber from 80 %, red over the fuse),
+  // the tiles each phase's current, and the phase bars (house and EV
+  // chargers) under it. Read only; also in Simple. "" without a fuse.
+  _loadBalanceCard(t) {
+    const st = this._hass.states[FUSE];
+    const f = t.fuse;
+    const a = st ? st.attributes : {};
+    const fuse = Number(a.fuse_a) || 0;
+    if (!st || !fuse) return "";
+    const phases = Array.isArray(a.phases) ? a.phases : [];
+    const known = phases.filter((p) => p.grid_a !== null && p.grid_a !== undefined && Number.isFinite(Number(p.grid_a)));
+    const top = a.valid && known.length
+      ? known.reduce((m, p) => (Number(p.grid_a) > Number(m.grid_a) ? p : m)) : null;
+    const load = top ? (Number(top.grid_a) / fuse) * 100 : null;
+    const color = load === null ? "var(--evsc-fg-mid)" : load > 100 ? "var(--evsc-sys-red)"
+      : load >= 80 ? "var(--evsc-sys-orange)" : "var(--evsc-aurora-green)";
+    const tiles = (phases.length ? phases : [{ phase: 1 }, { phase: 2 }, { phase: 3 }]).map((p) => {
+      const ok = a.valid && known.includes(p);
+      return `<div class="tile"><span>L${this._esc(p.phase)}</span><b>${ok ? `${this._num(Number(p.grid_a), 1)} A` : "–"}</b></div>`;
+    }).join("");
+    let status = f.modes[a.mode] || "";
+    let tone = "";
+    if (a.overloaded) [status, tone] = [f.overloaded, "alert"];
+    else if (!a.valid) status = f.noDataShort;
+    const legend = top
+      ? [`<div style="color:${color}"><span class="ring-dot"></span>${f.mostLoaded.replace("{phase}", `L${this._esc(top.phase)}`)}</div>`] : [];
+    const hero = this._hero({
+      banner: "", bannerText: "", outer: load === null ? null : Math.min(100, load), inner: null, tick: null,
+      big: top ? `${this._num(Number(top.grid_a), 1)} A` : "–", sub: f.of.replace("{a}", `${this._num(fuse, 0)} A`),
+      legend, color, icon: "mdi:fuse", name: f.title, status, tone, tileHtml: tiles,
+    });
+    return `${hero}<div class="card fuse-card">${this._fuseRow(t, true, false)}</div>`;
   }
 
   // v0.28.0: the chargers in the order they keep their current; the last

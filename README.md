@@ -185,6 +185,7 @@ and search for **PowerPilot**:
 | PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
 | PowerPilot house | `custom:powerpilot-house-card` | The Overview's house picture with its energy flows, live |
 | PowerPilot device | `custom:powerpilot-device-card` | Any device's picture from its tab (level or power, status, figures), optionally with its plan, weekly planner or what it gave under it |
+| PowerPilot load balancing | `custom:powerpilot-fuse-card` | The main fuse like a device's picture: the most loaded phase against the fuse, each phase's current and the load per phase (house and EV chargers) |
 
 The cards are the PowerPilot page's own cards. They follow
 your Home Assistant theme by default (card background, text, lines, corners,
@@ -245,6 +246,17 @@ below:                 # optional: the device's own cards under the picture
 The device card shows the header of the device's tab for every type (home
 battery, EV charger, heat pump, solar, car, other). A narrow card puts the
 circle above the figures. A tap on the picture opens the device's tab.
+```yaml
+type: custom:powerpilot-fuse-card   # no options besides title, view and appearance
+```
+
+The load balancing card looks like a device card, so it stacks with them:
+the circle is the most loaded phase against the main fuse (green, orange
+from 80 %, red over the fuse), the tiles each phase's current, and the
+phase bars (house and EV chargers) sit under it. It needs the main fuse
+set in PowerPilot; without phase current sensors the phases come from the
+grid power split evenly. It shows in Simple view too.
+
 The cards only show: settings and controls stay on the PowerPilot page,
 except the device card's weekly planner, which changes PowerPilot's own
 weekly settings as on the device's tab (Advanced view only).
