@@ -11,6 +11,8 @@ from these entries (in English).
   activities), **Maintenance** (health, export / import, debug log, delete
   history) and one per device with its one-time settings. A device's "More
   settings" link and a tap on a value open its button.
+- The inverter profiles moved from the battery's tab to the battery's
+  settings, under the strategy.
 
 ## v0.114.0
 - **Settings → Devices: what is set once has moved there.** A device's tab

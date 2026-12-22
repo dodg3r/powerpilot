@@ -477,7 +477,7 @@ How it plans, for every known price hour from now on:
   down to the lowest level and only goes for the most money. **Inverter's
   own AI** leaves the battery to its manufacturer's AI.
   PowerPilot only reads the battery then (no battery plan, no plan
-  notices). You make **inverter profiles** on the battery's tab: a name of
+  notices). You make **inverter profiles** under Settings → the battery: a name of
   your own for the mode the inverter runs (inverters name their modes
   differently, e.g. "Profit Max" or "Self-consumption") and the PowerPilot
   strategy it is compared with; `select.powerpilot_inverter_profile` picks
@@ -606,8 +606,9 @@ the grid (tried again after 10 min). A meter slower than 10 s gets until
 its next reading, at most 30 s. A hard limit trip never waits.
 
 Status: `charging`, `discharging`, `idle` or `unknown`, with `level`. No
-energy-today sensor. The battery's tab has its mode, planner settings and
-plan against outcome (see Home battery planner above).
+energy-today sensor. The battery's tab shows its plan and plan against
+outcome; its mode and planner settings are under Settings → the battery
+(see Home battery planner above).
 
 ### Heat pump
 

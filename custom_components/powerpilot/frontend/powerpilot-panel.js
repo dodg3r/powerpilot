@@ -353,7 +353,8 @@ class PowerPilotPanel extends HTMLElement {
       return;
     }
     // ... and so does the inverter profile form (v0.69.0).
-    if (this._profileEdit && !["overview", "reports", "settings"].includes(this._tab)) {
+    if (this._profileEdit && this._tab === "settings" && this._setupGroup === "device"
+      && devices.some((d) => d.slug === this._device && d.type === "battery")) {
       this._pending = true;
       return;
     }

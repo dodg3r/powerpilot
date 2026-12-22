@@ -214,11 +214,10 @@ export class DeviceTabPart {
       const week = sched && sched.state === "manual" && this._hpUsesSchedule(device) ? this._hpWeekCard(t, device) : "";
       extra = this._scheduleCard(t, device) + week + this._hpSettingsCard(t, device);
     } else if (device.type === "battery") {
-      // The battery's plan, what it gave and, under the inverter's own AI,
-      // its profile.
+      // The battery's plan and what it gave.
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}${this._cyclesCard(t, device)}${this._inverter() ? this._inverterCard(t) : ""}`
+        ? `${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}${this._cyclesCard(t, device)}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);

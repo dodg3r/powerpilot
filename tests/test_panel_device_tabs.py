@@ -30,7 +30,7 @@ def test_device_tabs_share_one_order():
     tab = _part("  _deviceTab(t, devices, device) {", "  // v0.99.0: one header for every device")
     assert "this._scheduleCard(t, device) + week + this._hpSettingsCard(t, device)" in tab
     assert ("${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}"
-            "${this._cyclesCard(t, device)}${this._inverter() ? this._inverterCard(t) : \"\"}`") in tab
+            "${this._cyclesCard(t, device)}`") in tab
     assert "this._solarLearnCard(t);" in tab
     assert "return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);" in tab
     # The learning card is under Settings only.
@@ -123,7 +123,11 @@ def test_battery_strategy_and_wear_cost_in_its_settings():
     assert 'def.key === "wearCost" && def.strategies.includes(used)' in bat
     assert 'def.key !== "wearCost"' in bat
     assert "_strategyCard" not in PANEL and "aiTitle" not in PANEL
-    inv = _part("  _inverterCard(t) {", "  _wireProfiles() {")
+    inv = _part("  _inverterProfiles(t) {", "  _wireProfiles() {")
+    # v0.115.0: with the battery's settings, not on its tab.
+    assert "this._inverter() ? this._inverterProfiles(t)" in bat
+    assert "_inverterProfiles" not in _part("  _deviceTab(t, devices, device) {", "  // v0.99.0: one header for every device")
+    assert 'this._profileEdit && this._tab === "settings"' in PANEL
     # v0.114.0: only the profile, no planner numbers.
     assert "_settingRow" not in inv
     assert inv.index("${tools}") < inv.index('<p class="muted small">${v.note}</p>')

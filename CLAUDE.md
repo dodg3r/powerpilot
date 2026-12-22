@@ -51,11 +51,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - Panel layout (user, v0.114.0): a device's tab is for reading and daily
   use (its planned run, results, and what is changed in use: a heat pump's
   Auto / Manual, schedule, limits, Eco on / off and hours; a charger's
-  Stop / Force charging, weekly planner, car, profile, current; the
-  inverter profile). What is set once sits on the Settings tab under the
+  Stop / Force charging, weekly planner, car, profile, current). What is set once sits on the Settings tab under the
   device's button
   (`device-settings.js`: mode, control type, Eco in the cold and in the
   battery plan, solar charging's fine-tuning, the battery's strategy,
+  inverter profiles (`_inverterProfiles`),
   planner numbers and `_learningCard`, solar learning, a car's priority).
   A new device setting goes to one of the two, never both. Device tabs look as alike as possible where the function is
   the same (function before design): the same header (`_heroCard`), one
@@ -410,7 +410,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   decision replayed on the real hour against what the AI did, `gain` in
   money), `patterns_of`, `suggest`, `suggestions` (none whose suggested value's
   own lessons point back by more money, `points_back`), `summarize` (plan sensor attribute
-  `inverter_learning`). The page's `_inverterCard` and `_learningCard`
+  `inverter_learning`). The page's `_inverterProfiles` and `_learningCard`
   (Apply → `number.set_value` / strategy select).
 - `solar_learning.py` — pure: the solar forecast learnt from what the
   panels gave (`note_forecast`, `learn_day`, `factor` per kind of day,
