@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+import math
 
 
 def price_level(price: float, prices: list[float]) -> str:
@@ -290,6 +291,54 @@ def keep_known_prices(
         return {**earlier, **new}, False
     kept = {start: price for start, price in old.items() if start.date() >= today}
     return kept, bool(kept)
+
+
+def dump_known_prices(
+    entity_id: str | None,
+    hours: dict[datetime, float],
+    quarters: dict[datetime, float],
+    today: date,
+) -> dict | None:
+    """Today's and later raw prices for the history file (v0.110.0), so the
+    chart's past hours survive a restart also with a source that lists only
+    from now on. Each price is ``[epoch seconds, price]``. None without any."""
+
+    def pack(prices: dict[datetime, float]) -> list[list]:
+        return [
+            [int(start.timestamp()), price]
+            for start, price in sorted(prices.items())
+            if start.date() >= today
+        ]
+
+    packed = pack(hours)
+    if not entity_id or not packed:
+        return None
+    return {"entity": entity_id, "hours": packed, "quarters": pack(quarters)}
+
+
+def load_known_prices(
+    data, entity_id: str | None, today: date, from_epoch
+) -> tuple[dict[datetime, float], dict[datetime, float]]:
+    """(hours, quarters) back from ``dump_known_prices``: only today's and
+    later, and only for the same price sensor (another one may have other
+    prices). ``from_epoch`` gives the local time of an epoch second.
+    Anything broken is left out."""
+    if not isinstance(data, dict) or not entity_id or data.get("entity") != entity_id:
+        return {}, {}
+
+    def unpack(rows) -> dict[datetime, float]:
+        out: dict[datetime, float] = {}
+        for row in rows if isinstance(rows, list) else []:
+            try:
+                epoch, price = row
+                start, value = from_epoch(float(epoch)), float(price)
+            except (TypeError, ValueError, OverflowError, OSError):
+                continue
+            if math.isfinite(value) and start.date() >= today:
+                out[start] = value
+        return out
+
+    return unpack(data.get("hours")), unpack(data.get("quarters"))
 
 
 # ---------------------------------------------------------------------------

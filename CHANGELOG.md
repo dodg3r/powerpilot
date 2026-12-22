@@ -17,6 +17,20 @@ from these entries (in English).
   now", in the row with "Used at home today", in place of the cramped
   "Now: use … · sell …" line.
 
+## v0.110.0
+- **Today's prices survive a restart.** With a price sensor that lists
+  only from now on (1KOMMA5°'s `forecast`), the price chart's hours before
+  a restart were empty for the rest of the day, and Eco and the heat pump's
+  Auto picked among the remaining hours only. Today's and tomorrow's known
+  prices (hours and quarters) are now kept in the history file and put back
+  before the first price read; new prices still win. Prices kept for
+  another price sensor are not used.
+- **Starts on the saved prices.** When they cover the hour now, the plans
+  and the chart start on them at once and the price sensor is read beside
+  the setup, so a slow price source does not hold up the start.
+- The quick re-reads at start still run until the sensor has given prices,
+  also when restored ones are shown meanwhile.
+
 ## v0.109.0
 - **Controls box on the charger's device card.** The charger's device card
   (`below: force`, the key unchanged so a card that has it keeps it) shows

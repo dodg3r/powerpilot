@@ -219,7 +219,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Ellevio's by default; `price_settings` reads the entry), levels
   (`day_level`: against the calendar day 00-24, the price sensor's `level`
   / `quarter_level`), chart snapshot, `keep_known_prices` (an empty read
-  keeps today's known prices), `PriceCache` (`buy_quarters` /
+  keeps today's known prices; `dump_known_prices` / `load_known_prices` keep
+  them over a restart in the history file, key `prices`, same sensor only),
+  `PriceCache` (`buy_quarters` /
   `sell_quarters`), `quarter_series` (the price sensor's compact `quarters`
   and `quarter_price`).
 - `price_source.py` (from EV Smart Charger) — reads the price sensor:
