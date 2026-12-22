@@ -223,9 +223,11 @@ async def test_hub_keeps_todays_past_quarters_from_a_forecast(hass):
     assert hub._raw_prices[midnight + timedelta(hours=1)] == 2.055
 
 
-async def test_todays_past_prices_survive_a_restart(hass, hass_storage):
+async def test_todays_past_prices_survive_a_restart(hass, hass_storage, monkeypatch):
     """v0.110.0: a source that lists only from now on has lost the past
     quarters after a restart; they come from the history file."""
+    # Two hours are all this source has, whatever the time is now.
+    monkeypatch.setattr("custom_components.powerpilot.hub.prices_complete", lambda *_: True)
     midnight = _midnight(dt_util.now().date())
     slots = _onekomma5(dt_util.as_utc(midnight), 8)
     hass.states.async_set("sensor.onekomma5", "2.0", {"forecast": slots})
@@ -261,6 +263,57 @@ async def test_todays_past_prices_survive_a_restart(hass, hass_storage):
     assert quarters[:3] == [2.0, 2.01, 2.02]
     assert quarters[7] == 5.0
     assert hub._raw_prices[midnight] == 2.015
+
+
+async def test_tomorrow_survives_a_restart_with_only_today_in_the_sensor(hass, hass_storage, monkeypatch):
+    """v0.118.0: right after a restart the sensor first lists only today:
+    tomorrow's saved prices stay, and without them the quick re-reads go on
+    until tomorrow is there."""
+    monkeypatch.setattr("custom_components.powerpilot.price.TOMORROW_FROM_MINUTE", 0)
+    today = dt_util.now().date()
+    tomorrow = today + timedelta(days=1)
+
+    def slots(day, price):
+        first = _midnight(day)
+        return [
+            {"start": (first + timedelta(hours=h)).isoformat(),
+             "end": (first + timedelta(hours=h + 1)).isoformat(), "value": price}
+            for h in range(24)
+        ]
+
+    def show(**days):
+        hass.states.async_set("sensor.spot", "1.0", {
+            "raw_today": slots(today, days["now"]),
+            "raw_tomorrow": slots(tomorrow, days["next"]) if "next" in days else [],
+        })
+
+    show(now=1.0)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.spot", CONF_HP_RUNNING: None,
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hub._prices_read and hub._retry_unsubs
+    show(now=1.0, next=2.0)
+    await hub.async_refresh_prices(force=True)
+    assert not hub._retry_unsubs
+    assert hub._raw_prices[_midnight(tomorrow)] == 2.0
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    show(now=1.5)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hub._raw_prices[_midnight(today)] == 1.5
+    assert hub._raw_prices[_midnight(tomorrow)] == 2.0
+    assert not hub._retry_unsubs
+    # The sensor's own tomorrow wins once it is there.
+    show(now=1.5, next=3.0)
+    await hub.async_refresh_prices(force=True)
+    assert hub._raw_prices[_midnight(tomorrow)] == 3.0
 
 
 def test_onekomma5_full_price_back_to_spot():

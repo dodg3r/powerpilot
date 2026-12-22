@@ -3,6 +3,29 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.118.0
+- **Tomorrow's prices survive a restart.** When the price sensor first
+  answers with today only, tomorrow's saved prices are kept until it has
+  tomorrow itself, and the prices are read again every 30 s for up to 10 min
+  until none is missing. The battery plan, charge plan and Eco hours use
+  the same prices.
+- **A health line on top of the Overview** ("2 things to check", red for an
+  error, orange for a warning), only while the Health card finds something;
+  a tap opens Settings → Maintenance. Advanced view only.
+- **Learn from the heat pump** (`switch.powerpilot_<slug>_eco_learn`, on):
+  how much less the heat pump uses during Eco and how much more after it is
+  learnt from its own hours (`eco_learning.py`) and used in the battery plan
+  and the monthly report's estimate. Until it is certain enough the numbers
+  set before count; the page says so. Off: set the numbers yourself. The day
+  log now keeps each hour's outdoor temperature (`outdoor_c`).
+- **Quiet nights** (`switch.powerpilot_quiet_nights`, on, 22:00 to 07:00):
+  notifications arrive without sound or vibration. The main fuse still
+  sounds unless `switch.powerpilot_quiet_fuse_sound` is off. An iPhone
+  always sounds when a live activity starts, so a new one waits until the
+  night is over there.
+- **New notification: Something is wrong (health)**
+  (`switch.powerpilot_notify_health`, on), when the health turns red, with what is wrong, once per fault.
+
 ## v0.117.0
 - **No "Everyday settings" heading.** The groups on a device's tab are cards
   of their own with their own names: Charge plan settings (EV charger),

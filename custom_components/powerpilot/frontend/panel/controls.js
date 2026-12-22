@@ -10,7 +10,7 @@ const Q = new URL(import.meta.url).search;
 const {
   DAYS, COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
   LIVE_SWITCHES, SETTINGS, SELECTS_OWN, CEILING, GREEN_LINE, SPOT_CEILING,
-  SPOT_GREEN_LINE, VIEW_LOCK,
+  SPOT_GREEN_LINE, VIEW_LOCK, QUIET, QUIET_FUSE,
 } = await import(`./core.js${Q}`);
 
 export class ControlsPart {
@@ -234,7 +234,7 @@ export class ControlsPart {
 
   // Only a heat pump's own switches.
   async _toggle(entityId) {
-    if (!this._hass || !(entityId === COVERS_EV || entityId === DEBUG_LOG || (entityId === VIEW_LOCK && this._admin())
+    if (!this._hass || !([COVERS_EV, DEBUG_LOG, QUIET, QUIET_FUSE].includes(entityId) || (entityId === VIEW_LOCK && this._admin())
       || NOTIFY_EVENTS.some((e) => entityId === `${NOTIFY_PREFIX}${e}`)
       || LIVE_SWITCHES.some((k) => entityId === `${LIVE_PREFIX}${k}`) || this._isHpSetting(entityId, "switch"))) return;
     const st = this._hass.states[entityId];

@@ -9,7 +9,8 @@ causes:
   for it when the hour began (a charger's planned kWh, a heat pump's Eco),
   and whether a heat pump in Control really was in Eco. A finished hour is
   kept in the day log under ``devices``: ``{slug: {"kind", "kwh",
-  "plan_kwh", "plan_eco", "eco"}}``.
+  "plan_kwh", "plan_eco", "eco"}}``, with ``"off": True`` (v0.118.0) when
+  Control had turned the heat pump off for some of it.
 - ``summarize`` reads a day's finished hours: the battery's planned
   against measured saving, the solar and house use the battery plan
   counted on against what came (the hour-start basis, v0.64.0), each
@@ -93,6 +94,8 @@ class DeviceHours:
                 entry["seen_s"] += seconds
                 if eco:
                     entry["eco_s"] += seconds
+            if reading.get("off") is True:
+                entry["off"] = True
 
     def finish(self) -> dict:
         out = {}
@@ -103,6 +106,7 @@ class DeviceHours:
                 "plan_kwh": None if entry["plan_kwh"] is None else round(entry["plan_kwh"], 3),
                 "plan_eco": entry["plan_eco"],
                 "eco": round(entry["eco_s"] / entry["seen_s"], 2) if entry["seen_s"] > 0 else None,
+                **({"off": True} if entry.get("off") else {}),
             }
         return out
 
@@ -122,6 +126,7 @@ def clean_devices(value) -> dict | None:
             "plan_kwh": _number(entry.get("plan_kwh")),
             "plan_eco": plan_eco if isinstance(plan_eco, bool) else None,
             "eco": _number(entry.get("eco")),
+            **({"off": True} if entry.get("off") is True else {}),
         }
     return out or None
 
@@ -143,6 +148,7 @@ def merge_devices(old, new) -> dict | None:
             "plan_kwh": before["plan_kwh"] if before["plan_kwh"] is not None else entry["plan_kwh"],
             "plan_eco": before["plan_eco"] if before["plan_eco"] is not None else entry["plan_eco"],
             "eco": entry["eco"] if entry["eco"] is not None else before["eco"],
+            **({"off": True} if entry.get("off") or before.get("off") else {}),
         }
     return out or None
 

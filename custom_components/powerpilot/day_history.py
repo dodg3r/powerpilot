@@ -70,6 +70,8 @@ HOUR_KEYS = (
     # quarter had and its 5-minute split added up (kWh per path in
     # ``energy_flow.FLOW_KEYS`` order; None for a quarter not measured).
     *QUARTER_LOG_KEYS,
+    # The hour's mean outdoor temperature (v0.118.0, ``eco_learning.py``).
+    "outdoor_c",
 )
 # Copied from the battery planner's history entry with the outcome (v0.71.0).
 QUARTER_KEYS = ("actual_q", "charged_kwh", "discharged_kwh", "also")
@@ -112,6 +114,9 @@ class HourMeter:
     meter_money: dict = field(default_factory=lambda: {"import": 0.0, "export": 0.0})
     # Where the energy went, split per 5 minutes (v0.46.0).
     flows: FlowMeter = field(default_factory=FlowMeter)
+    # The outdoor temperature over the hour (°C·s) and for how long.
+    temp_s: float = 0.0
+    temp_seconds: float = 0.0
     _last: datetime | None = None
     _values: dict = field(default_factory=dict)
 
@@ -172,7 +177,8 @@ class HourMeter:
         spot_now: float | None = None,
     ) -> dict | None:
         """``values``: W per flow (import / export >= 0, solar, house,
-        battery + = charging), None where not measured. ``price_now`` /
+        battery + = charging) and the ``outdoor`` temperature (°C), None
+        where not measured. ``price_now`` /
         ``spot_now`` (v0.65.0): the quarter hour's buy / sell price, which
         the energy bought / sold from now on costs / earns (the hour's
         prices when not given)."""
@@ -223,6 +229,7 @@ class HourMeter:
         self.meter_kwh = {k: None for k in METER_PARTS}
         self.meter_money = {"import": 0.0, "export": 0.0}
         self.flows = FlowMeter()
+        self.temp_s = self.temp_seconds = 0.0
 
     def _count(self, seconds: float, at: datetime | None = None) -> None:
         """The readings held for ``seconds`` (from ``at``)."""
@@ -231,6 +238,10 @@ class HourMeter:
         self.seconds += seconds
         if at is not None:
             self.flows.count(at, seconds, self._values)
+        temp = _number(self._values.get("outdoor"))
+        if temp is not None:
+            self.temp_s += temp * seconds
+            self.temp_seconds += seconds
         for key in FLOWS:
             w = _number(self._values.get(key))
             if w is None:
@@ -318,6 +329,7 @@ class HourMeter:
             "q_price": _prices4(self.q_price),
             "q_sell": _prices4(self.q_sell),
             "q_flows": quarters if quarters and any(q is not None for q in quarters) else None,
+            "outdoor_c": round(self.temp_s / self.temp_seconds, 1) if self.temp_seconds else None,
         }
 
 

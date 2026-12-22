@@ -154,6 +154,9 @@ PowerPilot adds its own page to the sidebar:
   without a forecast, a phone whose notify service is gone, an energy meter
   that stands still while the power runs, or a part of PowerPilot that
   keeps failing (logged once in Home Assistant's log, then once an hour).
+  While it finds something, one line on top of the Overview says how many
+  things there are to check (red for an error, orange for a warning) and
+  opens the card.
 
 Only what you map is shown.
 
@@ -655,6 +658,7 @@ entities, kept over restarts):
 | Less use during Eco (0.2 kWh per hour) | `number.powerpilot_<slug>_eco_during_kwh` |
 | Extra use after Eco (0.5 kWh in all) | `number.powerpilot_<slug>_eco_rebound_kwh` |
 | Hours the extra use spreads over (1) | `number.powerpilot_<slug>_eco_rebound_hours` |
+| Learn from the heat pump (on) | `switch.powerpilot_<slug>_eco_learn` |
 
 Manual is set in a weekly planner like the EV charger's: a column per
 weekday with on / off and the start and stop times in 15-minute steps
@@ -690,6 +694,19 @@ the schedule's own run / off in the attribute `plan_state`), with the reason (`a
 tomorrow's prices are in).
 The heat pump's tab on the page draws the hours ahead. The schedule itself
 is never sent to the heat pump.
+
+#### Learn from the heat pump
+
+What Eco gives (less use during it, more use after it) is learnt from the
+heat pump's own use while **Learn from the heat pump** is on: the Eco hours,
+and up to four hours after them, are compared with the same clock hour on
+other days, with the outdoor temperature taken into account. It needs
+Control with an Eco entity, the heat pump's power or energy and an outdoor
+temperature, and usually a few weeks (at least 21 days and 40 Eco hours).
+Until the values are certain enough the three numbers above count. The
+battery plan and the monthly report use them; they never control the heat
+pump. The Eco hours must move a little from day to day, else there is
+nothing to compare with.
 
 #### Eco on expensive hours
 
@@ -904,11 +921,26 @@ services). Each kind can be turned off under Settings → Notifications
 - **Charger did not respond** (`charger_no_response`): a start / stop press
   was not confirmed after three tries.
 - **Monthly report** (`monthly_report`): on the 1st from 08:00.
+- **Something is wrong** (`health`): the Health card has a red finding, with
+  what is wrong. Once per fault; again only when it was gone and came back.
+  Orange warnings are not sent.
 
 Nothing is sent for the state found at start, and texts follow Home
 Assistant's language (English or Swedish). The latest 30 notifications are
 listed under Settings → Notifications → Recent notifications and written to Home
 Assistant's logbook.
+
+### Quiet nights
+
+Settings → Notifications → Quiet nights (`switch.powerpilot_quiet_nights`, on
+by default) takes the sound away between two times
+(`select.powerpilot_quiet_start` / `_quiet_end`, 22:00 to 07:00). The
+notifications still arrive, without sound or vibration. The main fuse's two
+notifications sound anyway unless `switch.powerpilot_quiet_fuse_sound` is
+off. On Android the quiet notifications use a channel of their own,
+"PowerPilot quiet". A live activity already shown goes on without sound; a
+new one starts without sound on Android, but an iPhone always sounds when a
+live activity starts, so there it waits until the night is over.
 
 ### Live activities on the phone
 

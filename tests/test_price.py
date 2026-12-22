@@ -54,12 +54,20 @@ def test_keep_known_prices():
     # New prices always win; today's earlier known prices stay with them
     # (a source that lists only from now on, v0.95.0), yesterday's do not.
     assert keep_known_prices(old, {now: 5.0}, now) == (
-        {now - timedelta(hours=2): 1.0, now: 5.0}, False
+        {now - timedelta(hours=2): 1.0, now: 5.0, now + timedelta(hours=5): 3.0}, False
     )
     later = now + timedelta(hours=1)
     assert keep_known_prices(old, {now - timedelta(hours=3): 4.0, later: 6.0}, now) == (
-        {now - timedelta(hours=3): 4.0, later: 6.0}, False
+        {now - timedelta(hours=3): 4.0, later: 6.0, now + timedelta(hours=5): 3.0}, False
     )
+    # Only today after a restart: tomorrow's known prices stay, until the
+    # source has tomorrow itself (v0.118.0).
+    tomorrow = now + timedelta(hours=6)
+    known = {now: 2.0, tomorrow: 7.0, tomorrow + timedelta(hours=1): 8.0}
+    assert keep_known_prices(known, {now: 5.0}, now)[0] == {
+        now: 5.0, tomorrow: 7.0, tomorrow + timedelta(hours=1): 8.0,
+    }
+    assert keep_known_prices(known, {now: 5.0, tomorrow: 6.0}, now)[0] == {now: 5.0, tomorrow: 6.0}
     # An empty read keeps today and later, not yesterday.
     kept, was_kept = keep_known_prices(old, {}, now)
     assert was_kept is True
@@ -68,11 +76,22 @@ def test_keep_known_prices():
     assert keep_known_prices({yesterday: 9.0}, {}, now) == ({}, False)
 
 
+def test_prices_complete():
+    morning = datetime(2026, 11, 26, 9, 20, tzinfo=timezone.utc)
+    hour = morning.replace(minute=0)
+    assert not prices_complete({}, morning)
+    assert prices_complete({hour: 1.0}, morning)
+    evening = {hour.replace(hour=20): 1.0}
+    now = morning.replace(hour=20)
+    assert not prices_complete(evening, now)
+    assert prices_complete({**evening, hour + timedelta(days=1): 1.0}, now)
+
+
 # ---------- When the core Nord Pool service is asked (v0.55.0) ----------
 
 from datetime import timezone as _tz
 
-from custom_components.powerpilot.price import PriceCache, price_read_due
+from custom_components.powerpilot.price import PriceCache, price_read_due, prices_complete
 
 _TZ = _tz(timedelta(hours=1))
 

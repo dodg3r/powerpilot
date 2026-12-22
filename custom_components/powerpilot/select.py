@@ -38,6 +38,7 @@ from .ev_charge import PROFILES
 from .heat_pump_power import CONTROL_TYPES
 from .charger_priority import PRIORITIES
 from .planner import STRATEGIES
+from .quiet import DEFAULT_START, DEFAULT_STOP, QUIET_END, QUIET_START
 
 
 async def async_setup_entry(
@@ -47,6 +48,9 @@ async def async_setup_entry(
     entities: list[SelectEntity] = [
         HouseStyleSelect(entry), PriceResolutionSelect(entry), PriceBasisSelect(entry),
     ]
+    # No sound from the phones at night (v0.118.0), once phones are picked.
+    if hub.notify_services:
+        entities += [QuietStartSelect(hub, entry), QuietEndSelect(hub, entry)]
     if hub.planner is not None:
         entities.append(BatteryModeSelect(hub, entry))
         entities.append(BatteryStrategySelect(hub, entry))
@@ -169,6 +173,37 @@ class PriceBasisSelect(HouseStyleSelect):
     _attr_options = list(PRICE_BASES)
     _key = "price_chart_basis"
     _default = PRICE_BASIS_BUY
+
+
+class QuietStartSelect(HouseStyleSelect):
+    """When Quiet nights begins (v0.118.0, ``quiet.py``)."""
+
+    _attr_name = "Quiet nights from"
+    _attr_translation_key = None
+    _attr_icon = "mdi:bell-sleep-outline"
+    _attr_options = list(TIME_OPTIONS)
+    _key = QUIET_START
+    _default = DEFAULT_START
+
+    def __init__(self, hub: PowerPilotHub, entry: ConfigEntry) -> None:
+        super().__init__(entry)
+        self.hub = hub
+
+    async def async_select_option(self, option: str) -> None:
+        await super().async_select_option(option)
+        self.hub.set_quiet(self._key, self._attr_current_option)
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.hub.set_quiet(self._key, self._attr_current_option)
+
+
+class QuietEndSelect(QuietStartSelect):
+    """When Quiet nights ends."""
+
+    _attr_name = "Quiet nights until"
+    _key = QUIET_END
+    _default = DEFAULT_STOP
 
 
 class BatteryModeSelect(SelectEntity, RestoreEntity):

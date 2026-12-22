@@ -357,7 +357,12 @@ class LivePhone:
     def showing(self) -> dict[str, str]:
         return {tag: o.card.kind for tag, o in self.open.items()}
 
-    def step(self, wanted: list[Card], mono: float, home: bool | None, only_home: bool) -> list[Push]:
+    def step(
+        self, wanted: list[Card], mono: float, home: bool | None, only_home: bool,
+        hold_start: bool = False,
+    ) -> list[Push]:
+        """``hold_start`` (v0.118.0): start no new card now (a quiet night on
+        a phone where a start always sounds); those shown go on."""
         pushes: list[Push] = []
         by_tag = {c.tag: c for c in wanted}
         for tag, o in list(self.open.items()):
@@ -373,7 +378,7 @@ class LivePhone:
         for tag, card in by_tag.items():
             o = self.open.get(tag)
             if o is None:
-                if only_home and home is False:
+                if hold_start or only_home and home is False:
                     continue
                 ended = self.ended.get(tag)
                 if ended is not None and mono - ended < RESTART_COOLDOWN_S:
@@ -411,8 +416,9 @@ def _soc_moved(before: float | None, now: float | None) -> bool:
     return abs(now - before) >= SOC_STEP
 
 
-def payload(push: Push) -> dict:
-    """The ``notify.mobile_app_*`` service data for a push."""
+def payload(push: Push, extra: dict | None = None) -> dict:
+    """The ``notify.mobile_app_*`` service data for a push; ``extra``: more
+    for its ``data`` (``quiet.silent_data``)."""
     if push.action == "clear" or push.card is None:
         return {"message": "clear_notification", "data": {"tag": push.tag}}
     card = push.card
@@ -443,6 +449,7 @@ def payload(push: Push) -> dict:
         data["when"] = int(card.when.timestamp())
     if push.action == "update":
         data["silent"] = True
+    data.update(extra or {})
     return {"title": card.title, "message": card.message, "data": data}
 
 

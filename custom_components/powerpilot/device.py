@@ -102,6 +102,7 @@ from .solar_surplus import (
 from .heat_pump_power import (
     PowerControl,
 )
+from .eco_learning import EcoLearning
 from .heat_pump_eco import (
     EcoControl,
     EcoPlan,
@@ -193,6 +194,8 @@ class Device:
         # The hours that were Eco while they were the hour now (v0.85.0),
         # for the monthly report's Eco estimate.
         self.eco_seen: set = set()
+        # What Eco gives, learnt from the heat pump's own use (v0.118.0).
+        self.eco_learning = EcoLearning()
         # The Eco entity's real state (v0.41.1): True / False / None.
         self.eco_actual: bool | None = None
         # On / off by the schedule (v0.39.0, control type onoff / both).
@@ -291,6 +294,17 @@ class Device:
         self.plan = plan_heat_pump(
             self.settings, current_hour, prices, outdoor, effective, surplus
         )
+
+    @property
+    def eco_effect(self) -> tuple[float, float, float]:
+        """What a heat pump's Eco gives (v0.118.0): kWh less per Eco hour,
+        kWh more after it and over how many hours; learnt from its own use
+        when that is on and certain, else the settings."""
+        if self.settings.eco_learn and self.eco_learning.ready:
+            learnt = self.eco_learning
+            return learnt.during, learnt.rebound, learnt.hours
+        s = self.settings
+        return s.eco_during_kwh, s.eco_rebound_kwh, s.eco_rebound_hours
 
     # ---------- EV charging (v0.16.0) ----------
 

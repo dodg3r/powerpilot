@@ -75,7 +75,7 @@ def test_settings_tab_in_groups():
     general = tab[tab.index("general: ()"):tab.index("notices: ()")]
     for call in ("_autoCard(", "_viewCard(", "_houseStyleCard(", "_ceilingCard(", "${covers}"):
         assert call in general
-    assert "notices: () => `${this._notifyCard(t)}${this._liveCard(t, devices)}`" in tab
+    assert "notices: () => `${this._notifyCard(t)}${this._quietCard(t)}${this._liveCard(t, devices)}`" in tab
     assert ("maintenance: () => `${this._healthCard(t)}${this._xferCard(t)}${this._debugCard(t)}"
             "${this._wipeCard(t)}`") in tab
     assert 'this._setupGroup = "general";' in PANEL

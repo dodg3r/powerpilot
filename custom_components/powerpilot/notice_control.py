@@ -35,6 +35,7 @@ from .live_activity import (
 )
 from .notices import BatteryView, ChargerView, HouseView
 from .planner import quarter_windows
+from .quiet import holds_start, silent_data
 from .values import state_number as _number
 
 
@@ -42,6 +43,8 @@ _LOGGER = logging.getLogger(__name__)
 # The name notices carry in Home Assistant's logbook (the hub has no
 # ``name``).
 LOGBOOK_NAME = "PowerPilot"
+# The health is looked at for a notice at most this often (v0.118.0).
+HEALTH_CHECK_SECONDS = 60.0
 
 
 class NoticeMixin:
@@ -147,6 +150,7 @@ class NoticeMixin:
     def _deliver(self, notices: list, now: datetime) -> None:
         services = self.notify_services
         added = False
+        local = dt_util.as_local(now)
         for notice in notices:
             # The switch per kind only turns off the phones (v0.43.0): every
             # notice is kept for the page and the logbook.
@@ -159,8 +163,11 @@ class NoticeMixin:
             _LOGGER.info("Notice %s: %s", notice.event, notice.title)
             if not phone:
                 continue
+            data = silent_data(self.notifier.lang) if self.quiet.silences(notice.event, local) else None
             for service in services:
-                self.hass.async_create_task(self._async_notify(service, notice.title, notice.message))
+                self.hass.async_create_task(
+                    self._async_notify(service, notice.title, notice.message, data)
+                )
         if added:
             self._store.async_delay_save(self._history_data, 1)
 
@@ -181,7 +188,29 @@ class NoticeMixin:
         else:
             self._solved("logbook", "Writing to the logbook failed")
 
-    async def _async_notify(self, service: str, title: str, message: str) -> None:
+    def _send_health_notice(self, now: datetime) -> None:
+        """Tell the phones when the health turns red (v0.118.0)."""
+        mono = time.monotonic()
+        if self._health_checked is not None and mono - self._health_checked < HEALTH_CHECK_SECONDS:
+            return
+        self._health_checked = mono
+        uptime = (now - self.started_at).total_seconds() / 60
+        new = self.health_watch.step(self.health(), mono, uptime)
+        if new:
+            names = {d.slug: d.name for d in self.devices}
+            for finding in new:
+                state = self.hass.states.get(finding.get("entity") or "")
+                if state is not None:
+                    names[state.entity_id] = state.name
+            self._deliver([self.notifier.health(new, names)], now)
+
+    def set_quiet(self, key: str, value) -> None:
+        """One of the Quiet nights settings (``quiet.py``) changed."""
+        self.quiet.set(key, value)
+
+    async def _async_notify(
+        self, service: str, title: str, message: str, data: dict | None = None
+    ) -> None:
         if not self.hass.services.has_service("notify", service):
             # Shown on the health card too (``health.py``).
             _LOGGER.warning("Notify service notify.%s is missing", service)
@@ -189,7 +218,9 @@ class NoticeMixin:
         what = f"Sending to notify.{service} failed"
         try:
             await self.hass.services.async_call(
-                "notify", service, {"title": title, "message": message}, blocking=False
+                "notify", service,
+                {"title": title, "message": message, **({"data": data} if data else {})},
+                blocking=False,
             )
         except Exception as err:  # noqa: BLE001 - a failing phone must not stop the hub
             self._problem(f"notify:{service}", what, err)
@@ -277,15 +308,22 @@ class NoticeMixin:
         lang = self.notifier.lang
         mono = time.monotonic()
         only_home = self.live_settings.get(LIVE_ONLY_HOME, True)
+        # At night (v0.118.0): no new card where its start always sounds.
+        quiet = self.quiet.now(dt_util.as_local(now))
+        apps = [
+            dict(e.data) for e in self.hass.config_entries.async_entries("mobile_app")
+        ] if quiet else []
+        silent = silent_data(lang) if quiet else None
         for service in services:
             phone = self.live_phones.setdefault(service, LivePhone())
             wanted = live_cards(
                 dt_util.as_local(now), chargers, battery, pumps,
                 self.live_settings, lang, phone.showing(),
             )
-            for push in phone.step(wanted, mono, self._phone_home(service), only_home):
+            hold = quiet and holds_start(service, apps)
+            for push in phone.step(wanted, mono, self._phone_home(service), only_home, hold):
                 _LOGGER.debug("Live activity %s %s on notify.%s", push.action, push.tag, service)
-                self.hass.async_create_task(self._async_live(service, push))
+                self.hass.async_create_task(self._async_live(service, push, silent))
 
     async def async_clear_live(self) -> None:
         """End every card PowerPilot shows (on unload)."""
@@ -294,13 +332,13 @@ class NoticeMixin:
             for push in phone.clear_all(mono):
                 await self._async_live(service, push)
 
-    async def _async_live(self, service: str, push: Push) -> None:
+    async def _async_live(self, service: str, push: Push, silent: dict | None = None) -> None:
         if not self.hass.services.has_service("notify", service):
             return
         what = f"Live activity on notify.{service} failed"
         try:
             await self.hass.services.async_call(
-                "notify", service, live_payload(push), blocking=False
+                "notify", service, live_payload(push, silent), blocking=False
             )
         except Exception as err:  # noqa: BLE001 - a failing phone must not stop the hub
             self._problem(f"live:{service}", what, err)

@@ -3,7 +3,10 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_mock_service,
+)
 
 from homeassistant.util import dt as dt_util
 
@@ -18,10 +21,14 @@ from custom_components.powerpilot.health import (
     STALL_KWH,
     EntityCheck,
     HealthInput,
+    HealthWatch,
     MeterWatch,
     check,
     tomorrow_known,
 )
+from custom_components.powerpilot.notices import HEALTH_AREAS, HEALTH_TEXTS, Notifier
+
+from .panel_source import panel_text
 
 NOW = datetime(2026, 12, 16, 15, 0, tzinfo=timezone(timedelta(hours=1)))
 
@@ -173,3 +180,85 @@ async def test_heat_pump_in_control_without_its_entity(hass):
     assert codes() == {"no_power_entity"}
     device.config["heat_pump_power_control"] = "switch.pump"
     assert "no_power_entity" not in codes()
+
+
+def test_health_watch_tells_a_fault_once():
+    """v0.118.0: held for two minutes, told once, again only when it was
+    gone for ten and came back; warnings never."""
+    red = {"code": "entity_missing", "level": "error", "entity": "sensor.a", "count": 1}
+    orange = {"code": "tomorrow_missing", "level": "warning"}
+    watch = HealthWatch()
+    assert watch.step([red], 0, 1) == []            # still starting
+    assert watch.step([red, orange], 60, 6) == []
+    assert watch.step([], 120, 7) == []             # a blink starts over
+    assert watch.step([red], 180, 8) == []
+    assert watch.step([{**red, "count": 9}], 300, 10) == [{**red, "count": 9}]
+    assert watch.step([red], 360, 11) == []
+    assert watch.step([], 600, 15) == []
+    assert watch.step([red], 900, 20) == []         # away five minutes: the same
+    assert watch.step([], 1600, 32) == []
+    assert watch.step([red], 1700, 34) == []
+    assert watch.step([red], 1820, 36) == [red]     # it came back
+
+
+def test_health_watch_over_a_restart():
+    red = {"code": "failing", "level": "error", "area": "ev"}
+    watch = HealthWatch()
+    watch.step([red], 0, 10)
+    assert watch.step([red], 200, 13) == [red]
+    after = HealthWatch()
+    after.load(watch.dump())
+    assert after.step([], 0, 6) == []
+    assert after.step([red], 1000, 20) == [] and after.step([red], 1200, 24) == []
+    gone = HealthWatch()
+    gone.load(watch.dump())
+    gone.step([], 0, 70)
+    gone.step([red], 60, 71)
+    assert gone.step([red], 200, 74) == [red]
+    gone.load("nonsense")
+
+
+async def test_notice_when_the_health_turns_red(hass, monkeypatch):
+    """v0.118.0: the notice names the fault, once."""
+    clock = {"t": 10_000.0}
+    monkeypatch.setattr("custom_components.powerpilot.notice_control.time.monotonic", lambda: clock["t"])
+    calls = async_mock_service(hass, "notify", "mobile_app_phone")
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", "notify_services": ["mobile_app_phone"],
+        "devices": [{"type": "heat_pump", "name": "Pump", "slug": "pump"}],
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hass.states.get("switch.powerpilot_notify_health").state == "on"
+    hub.started_at -= timedelta(minutes=30)
+    hub.heat_pumps[0].settings.mode = "control"
+    for _ in range(6):
+        clock["t"] += 61
+        hub.refresh()
+    await hass.async_block_till_done()
+    assert [c.data["title"] for c in calls] == ["Something is wrong"]
+    assert calls[0].data["message"].startswith("Pump: no Eco entity is picked.")
+    assert hub._history_data()["health"] == ["no_eco_entity||pump|"]
+
+
+def test_health_notice_names_every_part_like_the_page():
+    text = panel_text()
+    for lang, areas in HEALTH_AREAS.items():
+        assert set(areas) == set(HEALTH_AREAS["en"])
+        for key, name in areas.items():
+            assert f'{key}: "{name}"' in text
+    assert set(HEALTH_TEXTS["sv"]) == set(HEALTH_TEXTS["en"])
+    notice = Notifier("sv").health([
+        {"code": "failing", "area": "schedule:pump"},
+        {"code": "failing", "area": "notify:mobile_app_x"},
+        {"code": "entity_unavailable", "entity": "sensor.spot"},
+        {"code": "phase_frozen", "phases": ["L1", "L2"]},
+        {"code": "something_new"},
+    ], {"pump": "Pumpen", "sensor.spot": "Elpris"})
+    assert notice.title == "Något är fel"
+    assert notice.message.startswith(
+        "Schemat för Pumpen fallerar. Utskicket till notify.mobile_app_x fallerar. "
+        "Prissensorn Elpris svarar inte. Huvudsäkringens mätvärde står still (L1, L2). something_new"
+    )

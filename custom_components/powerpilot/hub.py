@@ -78,7 +78,15 @@ from .notices import Notifier, RecentNotices
 from .live_activity import LIVE_SETTINGS, LivePhone
 from .problems import ProblemLog
 from .day_outcome import DeviceHours
-from .health import EntityCheck, HealthInput, MeterWatch, check as check_health, tomorrow_known
+from .quiet import QuietNights
+from .health import (
+    EntityCheck,
+    HealthInput,
+    HealthWatch,
+    MeterWatch,
+    check as check_health,
+    tomorrow_known,
+)
 from .cars import CarAutoSelect
 from .fuse_math import FuseLimit
 from .charger_priority import (
@@ -107,6 +115,7 @@ from .price import (
     PriceSnapshot,
     build_snapshot,
     keep_known_prices,
+    prices_complete,
     price_read_due,
     price_settings,
 )
@@ -258,6 +267,10 @@ class PowerPilotHub(
         # Live activities on the phones' lock screens (v0.101.0).
         self.live_settings: dict[str, bool] = dict(LIVE_SETTINGS)
         self.live_phones: dict[str, LivePhone] = {}
+        # No sound at night (v0.118.0), and the faults the phones were told of.
+        self.quiet = QuietNights()
+        self.health_watch = HealthWatch()
+        self._health_checked: float | None = None
         self.surplus: dict[datetime, float] = {}
         self.surplus_today: dict = {}
         self.export_price: float | None = None
@@ -311,8 +324,7 @@ class PowerPilotHub(
                 hours.discard(current_hour)
             cuts.append(eco_load_cut(
                 (h for h in hours if h >= current_hour),
-                device.settings.eco_during_kwh, device.settings.eco_rebound_kwh,
-                device.settings.eco_rebound_hours,
+                *device.eco_effect,
             ))
         return {s: v for s, v in add_cuts(*cuts).items() if s >= current_hour}
 
@@ -496,10 +508,14 @@ class PowerPilotHub(
             )
 
     async def _async_first_price_read(self) -> None:
-        """The first price read, with quick re-reads until one succeeds."""
+        """The first price read, with quick re-reads until the price sensor
+        has answered and no price is missing (v0.118.0: tomorrow's too)."""
         await self.async_refresh_prices(force=True)
-        if self.price_entity and not self._prices_read:
+        if self.price_entity and not self._prices_settled():
             self._start_price_retry()
+
+    def _prices_settled(self) -> bool:
+        return self._prices_read and prices_complete(self._raw_prices, dt_util.now())
 
     async def _async_read_saved_first(self) -> None:
         """The first price read when the hub already runs on saved prices."""
@@ -719,19 +735,20 @@ class PowerPilotHub(
                 self.price_entity, source, len(prices),
                 min(prices).isoformat(), max(prices).isoformat(),
             )
-            self._stop_price_retry()
+            if self._prices_settled():
+                self._stop_price_retry()
         else:
             _LOGGER.debug("No prices from %s (%s)", self.price_entity, source)
 
     @callback
     def _start_price_retry(self) -> None:
-        """Re-read prices quickly until the price sensor answers: when Home
+        """Re-read prices quickly until none is missing: when Home
         Assistant has started, when the Nord Pool service is registered and
         every ``PRICE_RETRY_SECONDS`` for a few minutes."""
         if self._retry_unsubs:
             return
         self._retry_tries = 0
-        _LOGGER.debug("No prices at start; retrying every %d s", PRICE_RETRY_SECONDS)
+        _LOGGER.debug("Prices missing at start; retrying every %d s", PRICE_RETRY_SECONDS)
 
         async def retry(reason: str) -> None:
             if not self._retry_unsubs:
@@ -743,7 +760,7 @@ class PowerPilotHub(
         async def on_interval(now) -> None:
             self._retry_tries += 1
             if self._retry_tries >= PRICE_RETRY_TRIES:
-                _LOGGER.debug("Still no prices; back to the %d min re-read",
+                _LOGGER.debug("Prices still missing; back to the %d min re-read",
                               PRICE_REFRESH_SECONDS // 60)
                 self._stop_price_retry()
             await retry("timer")
@@ -1182,6 +1199,7 @@ class PowerPilotHub(
             self._note_eco_hours(current_hour)
         with self._guard("day_log", "Day log failed"):
             self._update_day_log(now, current_hour, prices)
+            self._update_eco_learning(now)
         # Keep what was learnt and counted: at most once a minute (a delayed
         # save restarts its timer on every call, so it is only asked for
         # once a minute) and when Home Assistant stops.
@@ -1191,6 +1209,8 @@ class PowerPilotHub(
             self._store.async_delay_save(self._history_data, 1)
         with self._guard("notices", "Notifications failed"):
             self._send_notices(now)
+        with self._guard("health_notice", "Checking the health failed"):
+            self._send_health_notice(now)
         with self._guard("live_activities", "Live activities failed"):
             self._send_live(now, current_hour, prices)
         for listener in list(self._listeners):
