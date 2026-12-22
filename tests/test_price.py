@@ -205,3 +205,33 @@ def test_quarter_now_level_against_the_day_quarters():
     assert snap.quarter_level == "high"
     snap = add_quarters(PriceSnapshot(), buy, {}, day + timedelta(hours=1, minutes=5))
     assert snap.quarter_level == "low"
+
+
+# ---------- Known prices over a restart (v0.110.0) ----------
+
+def test_known_prices_round_trip():
+    import json
+
+    from custom_components.powerpilot.price import dump_known_prices, load_known_prices
+
+    now = datetime(2026, 12, 22, 10, tzinfo=timezone.utc)
+    hours = {now - timedelta(days=1): 9.0, now: 1.5, now + timedelta(days=1): -0.2}
+    quarters = {now + timedelta(minutes=15): 1.6}
+    data = json.loads(json.dumps(dump_known_prices("sensor.p", hours, quarters, now.date())))
+
+    def at(epoch):
+        return datetime.fromtimestamp(epoch, timezone.utc)
+
+    # Yesterday's are not kept.
+    kept = {now: 1.5, now + timedelta(days=1): -0.2}
+    assert load_known_prices(data, "sensor.p", now.date(), at) == (kept, quarters)
+    # The next day only that day's; another sensor or broken data gives none.
+    tomorrow = now.date() + timedelta(days=1)
+    assert load_known_prices(data, "sensor.p", tomorrow, at) == (
+        {now + timedelta(days=1): -0.2}, {}
+    )
+    assert load_known_prices(data, "sensor.other", now.date(), at) == ({}, {})
+    assert load_known_prices(None, "sensor.p", now.date(), at) == ({}, {})
+    broken = {"entity": "sensor.p", "hours": [None, [1], ["x", 2], [0, None]], "quarters": 5}
+    assert load_known_prices(broken, "sensor.p", now.date(), at) == ({}, {})
+    assert dump_known_prices("sensor.p", {}, {}, now.date()) is None

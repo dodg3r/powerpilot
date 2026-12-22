@@ -223,6 +223,46 @@ async def test_hub_keeps_todays_past_quarters_from_a_forecast(hass):
     assert hub._raw_prices[midnight + timedelta(hours=1)] == 2.055
 
 
+async def test_todays_past_prices_survive_a_restart(hass, hass_storage):
+    """v0.110.0: a source that lists only from now on has lost the past
+    quarters after a restart; they come from the history file."""
+    midnight = _midnight(dt_util.now().date())
+    slots = _onekomma5(dt_util.as_utc(midnight), 8)
+    hass.states.async_set("sensor.onekomma5", "2.0", {"forecast": slots})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.onekomma5", CONF_HP_RUNNING: None,
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # The sensor is not ready at start: the known prices show, and the quick
+    # re-reads run until it answers.
+    hass.states.async_remove("sensor.onekomma5")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert len(hub._raw_quarters) == 8
+    assert hub._retry_unsubs
+
+    prices = hass.states.get("sensor.powerpilot_price").attributes
+    assert len(prices["quarters"]["buy"]) == 8
+
+    # Then it lists from 00:30 on, the last slot with a new price.
+    later = [dict(s) for s in slots[2:]]
+    later[-1]["price"] = 5.0
+    hass.states.async_set("sensor.onekomma5", "2.02", {"forecast": later})
+    await hub.async_refresh_prices(force=True)
+    hub.refresh()
+    assert not hub._retry_unsubs
+    quarters = hass.states.get("sensor.powerpilot_price").attributes["quarters"]["buy"]
+    assert quarters[:3] == [2.0, 2.01, 2.02]
+    assert quarters[7] == 5.0
+    assert hub._raw_prices[midnight] == 2.015
+
+
 def test_onekomma5_full_price_back_to_spot():
     """(spot + grid_costs) x (1 + vat) back to spot with the sensor's own
     ``grid_costs`` and ``vat_rate``."""
@@ -237,3 +277,39 @@ def test_onekomma5_full_price_back_to_spot():
     assert points_from_attributes(attrs, today)[0][1] == spot
     # Without the parts the price is read as it is.
     assert points_from_attributes({"forecast": [entry]}, today)[0][1] == entry["price"]
+
+
+async def test_start_does_not_wait_for_a_slow_price_source(hass, hass_storage, monkeypatch):
+    """v0.110.0: saved prices that cover the hour now are used at once; the
+    first read runs beside the setup, and an unload in the middle stops it."""
+    import asyncio
+
+    from custom_components.powerpilot import hub as hub_module
+
+    midnight = _midnight(dt_util.now().date())
+    slots = _onekomma5(dt_util.as_utc(midnight), 100)
+    hass.states.async_set("sensor.onekomma5", "2.0", {"forecast": slots})
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.onekomma5", CONF_HP_RUNNING: None,
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+    never = asyncio.Event()
+
+    async def slow(_hass, _entity_id):
+        await never.wait()
+
+    monkeypatch.setattr(hub_module, "async_read_price_points", slow)
+    assert await asyncio.wait_for(hass.config_entries.async_setup(entry.entry_id), 10)
+    hub = hass.data[DOMAIN][entry.entry_id]
+    assert hub.price_snapshot.current is not None
+    task = hub._first_read
+    assert not task.done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    assert task.cancelled()
+    assert not hub._retry_unsubs

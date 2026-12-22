@@ -179,6 +179,11 @@ class PowerPilotHub(
         # worked out once per read (v0.55.0).
         self._prices_version = 0
         self._price_cache = PriceCache()
+        # Whether a read has given prices since the start (v0.110.0): those
+        # restored from the history file do not count.
+        self._prices_read = False
+        # The first read when it runs beside the setup (saved prices).
+        self._first_read = None
         # When the core Nord Pool service was last asked (v0.55.0).
         self._prices_read_at: datetime | None = None
         # What a sold kWh earns per hour (v0.40.0).
@@ -405,7 +410,12 @@ class PowerPilotHub(
             VERSION, self.price_entity, len(self.devices),
             "on" if self.planner else "off",
         )
-        await self.async_refresh_prices(force=True)
+        if hour_start(dt_util.now()) in self._raw_prices:
+            # Saved prices cover the hour now (v0.110.0): start on them and
+            # let the price sensor add what is new when it answers.
+            self._first_read = self.hass.async_create_task(self._async_read_saved_first())
+        else:
+            await self._async_first_price_read()
         await self.async_refresh_weather()
         self.refresh()
         # Old days for the solar learning from the recorder (v0.85.0).
@@ -413,8 +423,6 @@ class PowerPilotHub(
         # A solar total from only a daily sensor starts from its statistics
         # sum (v0.86.0).
         self.hass.async_create_task(self._async_seed_solar_totals())
-        if self.price_entity and not self._raw_prices:
-            self._start_price_retry()
         entities = self.tracked_entities()
         if entities:
             self._unsubs.append(
@@ -466,7 +474,21 @@ class PowerPilotHub(
                 )
             )
 
+    async def _async_first_price_read(self) -> None:
+        """The first price read, with quick re-reads until one succeeds."""
+        await self.async_refresh_prices(force=True)
+        if self.price_entity and not self._prices_read:
+            self._start_price_retry()
+
+    async def _async_read_saved_first(self) -> None:
+        """The first price read when the hub already runs on saved prices."""
+        await self._async_first_price_read()
+        self.refresh()
+
     async def async_unload(self) -> None:
+        if self._first_read is not None:
+            self._first_read.cancel()
+            self._first_read = None
         self._stop_price_retry()
         await self.async_clear_live()
         self._cancel_deferred_refresh()
@@ -665,6 +687,7 @@ class PowerPilotHub(
         if kept_prices != self._raw_prices or kept_quarters != self._raw_quarters:
             self._set_raw_prices(kept_prices, kept_quarters)
         if prices:
+            self._prices_read = True
             _LOGGER.debug(
                 "Prices from %s (%s): %d hours, %s to %s",
                 self.price_entity, source, len(prices),
