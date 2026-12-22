@@ -83,6 +83,12 @@ def test_device_settings_in_groups():
     # v0.106.0: on / off and Eco apart, each only when the control type uses it.
     assert "const onoffGroup = usesSchedule ? this._group(g.onoff" in hp
     assert "this._hpPriceLimit(t, d)" in hp and '"outdoor_limit"' in hp and "this._hpPowerNote(t, d)" in hp
+    # v0.115.0: which entity Control switches, or that none is picked, is
+    # only behind the "i".
+    assert '<p class="muted small xp">${h.powerEntity.' in PANEL
+    assert '<p class="small warn-text xp">${h.powerEntityMissing}' in PANEL
+    assert '<p class="muted small xp">${this._eco(h.ecoEntity.' in PANEL
+    assert '<p class="small warn-text xp">${this._eco(h.ecoEntityMissing)}' in PANEL
     assert '${this._hpUsesEco(d) ? this._hpEcoSettings(t, d) : ""}' in hp
     assert 'onoff: "På/Av-inställningar", eco: "Eco-inställningar"' in PANEL
     assert 'onoff: "On / off settings", eco: "Eco settings"' in PANEL

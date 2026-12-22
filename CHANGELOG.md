@@ -13,6 +13,10 @@ from these entries (in English).
   settings" link and a tap on a value open its button.
 - The inverter profiles moved from the battery's tab to the battery's
   settings, under the strategy.
+- A heat pump's "Everyday settings" show which entity Control switches, or
+  that none is picked, only behind the "i". The health card now reports a
+  heat pump in Control without its on / off or Eco entity
+  (`no_power_entity`, `no_eco_entity`).
 
 ## v0.114.0
 - **Settings → Devices: what is set once has moved there.** A device's tab

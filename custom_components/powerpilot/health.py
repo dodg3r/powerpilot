@@ -13,6 +13,8 @@ What is wrong now, so it shows before it turns into odd numbers:
   says ``STALL_KWH`` went through it (``MeterWatch``),
 - ``phase_frozen``: a main fuse reading that stands still
   (``fuse_watch.PhaseWatch``),
+- ``no_power_entity`` / ``no_eco_entity``: a heat pump in Control without
+  the entity its control type switches,
 - ``failing``: a part of PowerPilot that keeps failing (``problems.py``).
 
 Nothing is checked in the first ``STARTUP_GRACE_MINUTES`` after a start for
@@ -64,6 +66,8 @@ class HealthInput:
     stalled: list[dict] = field(default_factory=list)
     problems: list[dict] = field(default_factory=list)
     frozen_phases: list[int] = field(default_factory=list)  # fuse_watch
+    # (code, device slug): a heat pump in Control without its entity
+    unpicked: list[tuple[str, str]] = field(default_factory=list)
 
 
 def _minutes(now: datetime, since: datetime | None) -> float:
@@ -120,6 +124,8 @@ def check(data: HealthInput) -> list[dict]:
             "code": "phase_frozen", "level": LEVEL_ERROR,
             "phases": [f"L{n}" for n in data.frozen_phases],
         })
+    for code, slug in data.unpicked:
+        out.append({"code": code, "level": LEVEL_ERROR, "device": slug})
     for item in data.stalled:
         out.append({"code": "meter_stalled", "level": LEVEL_WARNING, **item})
     for problem in data.problems:

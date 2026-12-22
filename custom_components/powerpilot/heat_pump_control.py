@@ -45,6 +45,24 @@ CONTROL_STARTUP_GRACE_SECONDS = 30.0
 class HeatPumpControlMixin:
     """Eco hours and, in Control, the Eco and on / off entities."""
 
+    def _heat_pumps_without_entity(self) -> list[tuple[str, str]]:
+        """Heat pumps in Control that lack the entity their control type
+        switches, as (health code, slug) (v0.115.0)."""
+        out = []
+        for device in self.heat_pumps:
+            settings = device.settings
+            if settings is None or settings.mode != DEVICE_MODE_CONTROL:
+                continue
+            if controls_onoff(settings.control_type) and not device.config.get(CONF_HP_POWER_CONTROL):
+                out.append(("no_power_entity", device.slug))
+            if (
+                settings.eco_expensive
+                and controls_eco(settings.control_type)
+                and not device.config.get(CONF_HP_ECO_CONTROL)
+            ):
+                out.append(("no_eco_entity", device.slug))
+        return out
+
     # ---------- Heat pump Eco (v0.35.0) ----------
 
     def _update_eco(self, current_hour: datetime, prices: dict) -> None:

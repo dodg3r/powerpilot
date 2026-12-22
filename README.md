@@ -149,7 +149,8 @@ PowerPilot adds its own page to the sidebar:
   heat pump's control type, the battery's strategy and planner settings,
   solar charging's fine-tuning, a car's priority). The **Health** card says
   what is wrong now: a picked entity that is missing or unavailable, no
-  price for the hour now or tomorrow's prices late, a weather entity
+  price for the hour now or tomorrow's prices late, a heat pump in Control
+  without its on / off or Eco entity, a weather entity
   without a forecast, a phone whose notify service is gone, an energy meter
   that stands still while the power runs, or a part of PowerPilot that
   keeps failing (logged once in Home Assistant's log, then once an hour).
