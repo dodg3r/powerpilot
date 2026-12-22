@@ -120,13 +120,12 @@ export class BatteryPart {
 
   /* ---------- planner settings ---------- */
 
-  // The battery's settings in one card (v0.98.0, were three): its mode,
-  // the strategy and its own numbers, and the planner's. v0.99.0: the
-  // strategy is picked here (was on the Settings tab) and the wear cost
-  // sits with the planner, shown while the strategy in use sells (under
-  // the inverter's own AI: the profile's compared strategy). The inverter's
-  // own AI keeps its own card.
-  _settingsCard(t) {
+  // The battery's settings (v0.98.0; since v0.114.0 under Settings →
+  // Devices): its mode, the strategy and its own numbers, and the
+  // planner's. The wear cost sits with the planner. Both follow the
+  // strategy in use (under the inverter's own AI: the profile's compared
+  // strategy). The inverter's profile is picked on the battery's tab.
+  _batterySetup(t) {
     const g = t.groups;
     const st = this._hass.states[MODE];
     const strat = this._hass.states[STRATEGY];
@@ -134,13 +133,10 @@ export class BatteryPart {
     const used = this._plannedStrategy();
     const rows = SETTINGS.filter((def) => !def.strategies || (def.key === "wearCost" && def.strategies.includes(used)))
       .map((def) => this._settingRow(t, def)).join("");
-    const srows = strat ? SETTINGS.filter((def) => def.strategies && def.key !== "wearCost" && def.strategies.includes(strat.state))
-      .map((def) => this._settingRow(t, def)).join("") : "";
+    const srows = SETTINGS.filter((def) => def.strategies && def.key !== "wearCost" && def.strategies.includes(used))
+      .map((def) => this._settingRow(t, def)).join("");
     const picks = strat ? (strat.attributes.options || []).filter((o) => t.strategies[o]) : [];
-    return `
-      <div class="card">
-        <h2>${t.hp.settingsTitle}</h2>
-        ${this._inverter() || !st ? "" : this._group(g.mode, `<div class="setting-block">
+    return `${this._inverter() || !st ? "" : this._group(g.mode, `<div class="setting-block">
           <div class="segmented">
           ${options.map((o) => `<button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
           </div>
@@ -154,8 +150,7 @@ export class BatteryPart {
         </div>${srows}
         <p class="muted small xp">${t.strategyRead}</p>`) : ""}
         ${this._group(g.planner, rows, "planner")}
-        <p class="muted small xp">${t.settingsNote}</p>
-      </div>`;
+        <p class="muted small xp">${t.settingsNote}</p>`;
   }
 
   // The strategy the battery is planned with: the picked one, or under the
@@ -168,23 +163,6 @@ export class BatteryPart {
     const profiles = l && Array.isArray(l.profiles) ? l.profiles : [];
     const current = profiles.find((p) => p.id === (l && l.profile));
     return current ? current.strategy : null;
-  }
-
-  _modeCard(t) {
-    const st = this._hass.states[MODE];
-    if (!st) return "";
-    // The inverter's own AI (v0.69.0): Read, with the user's profiles.
-    if (this._inverter()) return this._inverterCard(t);
-    const options = (st.attributes.options || []).filter((o) => t.modes[o]);
-    return `
-      <div class="card">
-        <h2>${t.modeTitle}</h2>
-        <div class="segmented">
-          ${options.map((o) => `
-            <button data-mode="${o}" class="${st.state === o ? "on" : ""}">${t.modes[o]}</button>`).join("")}
-        </div>
-        <p class="muted small xp">${t.modeNote}</p>
-      </div>`;
   }
 
   // The inverter's own AI runs the battery (v0.69.0, was Shadow since
@@ -248,12 +226,6 @@ export class BatteryPart {
           ${ed.id && profiles.length > 1 ? `<p class="muted small">${v.removeNote}</p>` : ""}
         </div>`;
     }
-    // The settings the compared strategy uses (the reserve; v0.99.0: the
-    // wear cost is in the planner settings).
-    const rows = current
-      ? SETTINGS.filter((def) => def.strategies && def.key !== "wearCost" && def.strategies.includes(current.strategy))
-        .map((def) => this._settingRow(t, def)).join("")
-      : "";
     return `
       <div class="card">
         <h2>${v.title}</h2>
@@ -266,7 +238,6 @@ export class BatteryPart {
         ${current ? `<p class="muted small">${v.comparedWith.replace("{strategy}", `<b>${t.strategies[current.strategy] || current.strategy}</b>`)}</p>` : ""}
         ${tools}
         <p class="muted small">${v.note}</p>
-        ${rows}
       </div>`;
   }
 

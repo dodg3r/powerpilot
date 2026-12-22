@@ -24,14 +24,43 @@ def test_every_device_gets_the_same_header():
     assert 'hero: { today: "{kwh} today", solar: "Produced against the forecast" }' in PANEL
 
 
-def test_device_tabs_share_one_order_settings_last():
-    """Device, plan, controls, weekly planner, results, settings last."""
+def test_device_tabs_share_one_order():
+    """Device, plan, controls, weekly planner, results, everyday settings,
+    the link to the rest (v0.114.0)."""
     tab = _part("  _deviceTab(t, devices, device) {", "  // v0.99.0: one header for every device")
     assert "this._scheduleCard(t, device) + week + this._hpSettingsCard(t, device)" in tab
     assert ("${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}"
-            "${this._cyclesCard(t, device)}${this._learningCard(t)}${this._inverter() ? this._modeCard(t) : \"\"}"
-            "${this._settingsCard(t)}") in tab
-    assert "this._solarLearnCard(t) + this._solarSettingsCard(t)" in tab
+            "${this._cyclesCard(t, device)}${this._inverter() ? this._inverterCard(t) : \"\"}`") in tab
+    assert "this._solarLearnCard(t);" in tab
+    assert "return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);" in tab
+    # The learning card is under Settings only.
+    assert "_learningCard" not in tab
+
+
+def test_one_time_settings_under_settings_devices():
+    """v0.114.0: what is set once is under Settings → Devices, what is
+    changed in daily use on the device's tab; no setting on both."""
+    setup = _part("  _deviceSetup(t, d) {", "  _setupLink(t, d) {")
+    for call in ("_hpSetup(t, d)", "_evSetup(t, d)", "_batterySetup(t)", "_solarSetup(t)", "_carSetup(t, d)", "_learningCard(t)"):
+        assert call in setup
+    hp_day = _part("  _hpSettingsCard(t, d) {", "  _hpUsesEco(d) {") + _part("  _hpEcoSettings(t, d) {", "  _ecoLoadSettings(t, d) {")
+    hp_once = _part("  _hpSetup(t, d) {", "  // Auto's price limit") + _part("  _ecoLoadSettings(t, d) {", "  _ecoColdLines(t, d, a) {")
+    for key in ('"schedule_mode"', '"run_hours"', '"outdoor_limit"', '"eco_max_hours"', "this._switchButton(ecoSw"):
+        assert key in hp_day and key not in hp_once
+    for key in ('t.modes', "this._hpControlType(t, d)", '"eco_cold_limit"', '"eco_min_outdoor"', '"eco_during_kwh"', '"eco_rebound_kwh"'):
+        assert key in hp_once and key not in hp_day
+    ev_day = _part("  _evSettingsCard(t, d) {", "  _evStep(")
+    ev_once = _part("  _evSetup(t, d) {", "  _carSelect(t, entityId) {")
+    for key in ('id("select", "car")', '"night_amps"', '"keep_weekly"', "e.profiles"):
+        assert key in ev_day and key not in ev_once
+    for key in ("t.modes", '"solar_skip_kwh"', '"battery_first"', '"solar_start_offset"', '"import_threshold"'):
+        assert key in ev_once and key not in ev_day
+    assert 'const SETUP_ANCHORS = ["devices", "planner", "priority"];' in PANEL
+    go = _part("  _goSetting(slug, anchor, devices) {", "  _gotoAttr(slug, anchor) {")
+    assert "if (this._isSetupAnchor(anchor)) {" in go and "this._openSetup(slug);" in go
+    for text in ('dailyTitle: "Everyday settings"', 'dailyTitle: "Dagliga inställningar"',
+                 'setupLink: "More settings for {name}"', 'setupLink: "Fler inställningar för {name}"'):
+        assert text in PANEL
 
 
 def test_battery_plan_card_like_the_other_plans():
@@ -46,14 +75,13 @@ def test_battery_plan_card_like_the_other_plans():
     assert "planLabel" not in plan and "suggested: !!a.suggestion" in plan
 
 
-def test_settings_card_always_named_settings_mode_first():
-    ev = _part("  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
-    assert ev.index("this._group(g.mode") < ev.index("this._group(g.chargePlan")
-    assert ev.index("this._group(g.chargePlan") < ev.index('id("select", "car")')
-    assert "basics" not in PANEL
-    car = _part("  _carSettingsCard(t, d) {", "  _solarLine(e, a) {")
-    assert "<h2>${t.hp.settingsTitle}</h2>" in car and "this._group(p.title" in car
-    solar = _part("  _solarSettingsCard(t) {", "  _solarLearnCard(t) {")
+def test_setup_groups_mode_first():
+    ev = _part("  _evSetup(t, d) {", "  _carSelect(t, entityId) {")
+    assert ev.index("this._group(g.mode") < ev.index("this._group(g.planLimits") < ev.index("this._group(g.solar")
+    bat = _part("  _batterySetup(t) {", "  _plannedStrategy() {")
+    assert bat.index("this._group(g.mode") < bat.index("this._group(g.strategy") < bat.index("this._group(g.planner")
+    assert "this._group(p.title" in _part("  _carSetup(t, d) {", "  _solarLine(e, a) {")
+    solar = _part("  _solarSetup(t) {", "  _solarLearnCard(t) {")
     assert "this._group(s.group" in solar and "SOLAR_LEARNING" in solar
     learn = PANEL[PANEL.index("  _solarLearnCard(t) {"):]
     assert "this._switchButton(SOLAR_LEARNING" not in learn[:learn.index("\n  }\n")]
@@ -67,16 +95,17 @@ def test_charge_plan_on_the_tab_leaves_out_the_header():
 
 
 def test_battery_strategy_and_wear_cost_in_its_settings():
-    """The strategy is picked on the battery's tab; the wear cost sits with
-    the planner while the strategy in use sells."""
-    bat = _part("  _settingsCard(t) {", "  _plannedStrategy() {")
+    """The strategy is picked with the battery's settings; the wear cost
+    sits with the planner while the strategy in use sells."""
+    bat = _part("  _batterySetup(t) {", "  _plannedStrategy() {")
     assert 'data-select-entity="${STRATEGY}"' in bat and "strategyChange" not in PANEL
     assert 'def.key === "wearCost" && def.strategies.includes(used)' in bat
     assert 'def.key !== "wearCost"' in bat
     assert "_strategyCard" not in PANEL and "aiTitle" not in PANEL
     inv = _part("  _inverterCard(t) {", "  _wireProfiles() {")
-    assert 'def.key !== "wearCost"' in inv
-    assert inv.index("${tools}") < inv.index('<p class="muted small">${v.note}</p>') < inv.index("${rows}")
+    # v0.114.0: only the profile, no planner numbers.
+    assert "_settingRow" not in inv
+    assert inv.index("${tools}") < inv.index('<p class="muted small">${v.note}</p>')
 
 
 def test_heat_pump_week_in_the_weekly_planner():

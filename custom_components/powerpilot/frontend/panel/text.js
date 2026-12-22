@@ -106,7 +106,7 @@ const TEXT = {
       onSolar: "{h} h on solar",
       allOff: "Nothing is on automation now. Turn a device on with its switch.",
       toggle: "Automation for {name}",
-      toggleNote: "The switch turns a device's automation on (Shadow, or Control for a device that had it) or off (Read). The rest of the settings are on the device's tab.",
+      toggleNote: "The switch turns a device's automation on (Shadow, or Control for a device that had it) or off (Read). What you change in daily use is on the device's tab, the rest under Devices below.",
     },
     solarValue: {
       title: "What the solar is worth",
@@ -135,7 +135,7 @@ const TEXT = {
       noSize: "Set the battery size under Configure → Devices to count cycles.",
       legend: "Cycles per day",
       legendLimit: "The plan's limit",
-      note: "One cycle is one battery size of energy taken out of the battery: a 10 kWh battery that delivers 5 kWh in a day has done 0.5 cycles. Counted from the battery's power every 5 minutes, so charging and discharging in the same hour both count. The battery plan's own limit is \"Max cycles per day\" under Planner settings below.",
+      note: "One cycle is one battery size of energy taken out of the battery: a 10 kWh battery that delivers 5 kWh in a day has done 0.5 cycles. Counted from the battery's power every 5 minutes, so charging and discharging in the same hour both count. The battery plan's own limit is \"Max cycles per day\" under Settings → Devices.",
     },
     flow: {
       title: "Energy statistics",
@@ -342,10 +342,9 @@ const TEXT = {
       willRun: "Will run now",
       willRest: "Will not run now",
       plannedUntil: "Planned until {until}",
-      settingsTitle: "Settings",
       next: "next {time}",
       notPlanned: "not planned",
-      readNote: "Read mode: no schedule. Pick Shadow below to see one.",
+      readNote: "Read mode: no schedule. Pick Shadow under Settings → Devices to see one.",
       reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet", price_limit: "price above your limit" },
       legendRun: "Would run",
       legendWillRun: "Will run",
@@ -663,6 +662,10 @@ const TEXT = {
       no_prices: "no prices yet",
       read_mode: "read mode, no plan",
     },
+    // A device's tab (v0.114.0): what is changed in daily use, and the link to
+    // the rest under Settings → Devices.
+    dailyTitle: "Everyday settings",
+    setupLink: "More settings for {name}",
     tabs: { overview: "Overview", reports: "Reports", settings: "Settings", devices: "Devices" },
     // Simple / Advanced view (v0.66.0).
     overview: {
@@ -714,9 +717,8 @@ const TEXT = {
     groups: {
       modeControl: "Mode and control", onoff: "On / off settings", eco: "Eco settings",
       ecoPlan: "Eco in the battery plan", current: "Current", target: "Target",
-      chargePlan: "Charge plan", solar: "Solar charging", mode: "Mode", strategy: "Strategy", planner: "Planner",
+      chargePlan: "Charge plan", planLimits: "Sun and battery in the charge plan", solar: "Solar charging", mode: "Mode", strategy: "Strategy", planner: "Planner",
     },
-    modeTitle: "Battery mode",
     modeNote: "Read: PowerPilot only shows the battery. Shadow: PowerPilot also makes a plan and shows it. Nothing is ever sent to the battery.",
     modes: { read: "Read", shadow: "Shadow", control: "Control" },
     ecoHour: "Heat pump Eco",
@@ -996,7 +998,7 @@ const TEXT = {
       onSolar: "{h} h på sol",
       allOff: "Inget går på automatik nu. Slå på en enhet med dess reglage.",
       toggle: "Automatik för {name}",
-      toggleNote: "Reglaget slår på en enhets automatik (Skugga, eller Styra för en enhet som hade det) eller av (Läsa). Övriga inställningar finns på enhetens flik.",
+      toggleNote: "Reglaget slår på en enhets automatik (Skugga, eller Styra för en enhet som hade det) eller av (Läsa). Det du ändrar i vardagen finns på enhetens flik, resten under Enheter nedan.",
     },
     solarValue: {
       title: "Vad solen är värd",
@@ -1025,7 +1027,7 @@ const TEXT = {
       noSize: "Ställ in batteriets storlek under Konfigurera → Enheter för att räkna cykler.",
       legend: "Cykler per dag",
       legendLimit: "Planens gräns",
-      note: "En cykel är en batteristorlek energi som tagits ur batteriet: ett batteri på 10 kWh som levererar 5 kWh under en dag har gjort 0,5 cykler. Räknas från batteriets effekt var 5:e minut, så laddning och urladdning inom samma timme räknas båda. Batteriplanens egen gräns är \"Max cykler per dygn\" under Inställningar för planen nedan.",
+      note: "En cykel är en batteristorlek energi som tagits ur batteriet: ett batteri på 10 kWh som levererar 5 kWh under en dag har gjort 0,5 cykler. Räknas från batteriets effekt var 5:e minut, så laddning och urladdning inom samma timme räknas båda. Batteriplanens egen gräns är \"Max cykler per dygn\" under Inställningar → Enheter.",
     },
     flow: {
       title: "Energistatistik",
@@ -1232,10 +1234,9 @@ const TEXT = {
       willRun: "Ska gå nu",
       willRest: "Ska inte gå nu",
       plannedUntil: "Planerat till {until}",
-      settingsTitle: "Inställningar",
       next: "nästa {time}",
       notPlanned: "inget planerat",
-      readNote: "Läsläge: inget schema. Välj Skugga nedan för att se ett.",
+      readNote: "Läsläge: inget schema. Välj Skugga under Inställningar → Enheter för att se ett.",
       reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än", price_limit: "priset är över din gräns" },
       legendRun: "Skulle gå",
       legendWillRun: "Ska gå",
@@ -1544,6 +1545,9 @@ const TEXT = {
       no_prices: "inga priser än",
       read_mode: "läsläge, ingen plan",
     },
+    // En enhets flik (v0.114.0).
+    dailyTitle: "Dagliga inställningar",
+    setupLink: "Fler inställningar för {name}",
     tabs: { overview: "Översikt", reports: "Rapporter", settings: "Inställningar", devices: "Enheter" },
     // Enkelt / Avancerat läge (v0.66.0).
     overview: {
@@ -1595,9 +1599,8 @@ const TEXT = {
     groups: {
       modeControl: "Läge och styrning", onoff: "På/Av-inställningar", eco: "Eco-inställningar",
       ecoPlan: "Eco i batteriplanen", current: "Ström", target: "Mål",
-      chargePlan: "Laddplan", solar: "Solladdning", mode: "Läge", strategy: "Strategi", planner: "Planeraren",
+      chargePlan: "Laddplan", planLimits: "Sol och batteri i laddplanen", solar: "Solladdning", mode: "Läge", strategy: "Strategi", planner: "Planeraren",
     },
-    modeTitle: "Batteriets läge",
     modeNote: "Läsa: PowerPilot visar bara batteriet. Skugga: PowerPilot gör också en plan och visar den. Inget skickas någonsin till batteriet.",
     modes: { read: "Läsa", shadow: "Skugga", control: "Styra" },
     ecoHour: "Värmepump Eco",

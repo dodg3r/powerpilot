@@ -175,7 +175,7 @@
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → Enheter.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",
@@ -421,7 +421,7 @@
       },
       "device_battery": {
         "title": "Hemmabatteri: {name}",
-        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på batteriets flik.",
+        "description": "Välj de entiteter som batteriets eller växelriktarens integration har, och ange batteriets fasta fakta. Med storlek, båda effekterna, nivån och en prissensor planerar PowerPilot batteriet (skuggläge: planen visas bara, inget skickas till batteriet). Lägsta nivå, max cykler och minsta prisskillnad ställs in på PowerPilot-sidan under Inställningar → Enheter.",
         "data": {
           "battery_power": "Batterieffekt (totalen, eller L1) *",
           "battery_soc": "Batterinivå *",

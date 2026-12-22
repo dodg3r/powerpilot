@@ -73,6 +73,7 @@ const PARTS = await Promise.all([
   import(`./panel/device-tab.js${Q}`),
   import(`./panel/outcome.js${Q}`),
   import(`./panel/overview.js${Q}`),
+  import(`./panel/device-settings.js${Q}`),
 ]);
 
 class PowerPilotPanel extends HTMLElement {
@@ -850,6 +851,7 @@ class PowerPilotPanel extends HTMLElement {
       node.addEventListener("click", go);
       node.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(ev); } });
     });
+    this._wireSetup();
     this._wireOverview(devices);
     // The monthly report's bars (v0.89.0): tap (or hover with a mouse) a
     // day to read it; the mouse leaving the bars goes back to the last day,
@@ -961,10 +963,15 @@ class PowerPilotPanel extends HTMLElement {
 
   // v0.112.0: a tap on a value that is a setting (a heat pump's run hours,
   // a charger's ready time, ...) goes to the group that sets it: the
-  // device's tab, scrolled to the group, which glows a moment. A card
+  // device's tab, or since v0.114.0 the Settings tab for what is set once
+  // (SETUP_ANCHORS), scrolled to the group, which glows a moment. A card
   // (powerpilot-cards.js) hands it to the page instead.
   _goSetting(slug, anchor, devices) {
     this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS };
+    if (this._isSetupAnchor(anchor)) {
+      this._openSetup(slug);
+      return;
+    }
     const tab = devices.length > MAX_DEVICE_TABS ? "devices" : `device:${slug}`;
     if (this._tab !== tab || (tab === "devices" && this._device !== slug)) this._openDevice(slug, devices);
     else this._showGoto();

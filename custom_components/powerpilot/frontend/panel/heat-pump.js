@@ -16,25 +16,17 @@ export class HeatPumpPart {
   }
 
   // v0.98.0: the settings in groups; what is not in use is left out.
-  // v0.106.0: mode and control, on / off settings and Eco settings, the last
-  // two only when the control type uses them.
+  // v0.106.0: on / off settings and Eco settings, each only when the control
+  // type uses it. v0.114.0: only what is changed in daily use; the rest is
+  // in `_hpSetup`.
   _hpSettingsCard(t, d) {
     const h = t.hp;
     const g = t.groups;
     const sched = this._hass.states[this._hpId(d, "select", "schedule_mode")];
     const manual = sched && sched.state === "manual";
-    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
-    const onoffOnly = ctype && ctype.state === "onoff";
     const usesSchedule = this._hpUsesSchedule(d);
     const limitSw = this._hpId(d, "switch", "outdoor_limit");
     const limitOn = (this._hass.states[limitSw] || {}).state === "on";
-    const modeGroup = this._group(g.modeControl, `
-        <div class="setting-block">
-          <span class="setting-name">${h.mode}</span>
-          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
-          <p class="muted small xp">${this._eco(h.modeNote)}</p>
-        </div>
-        ${this._hpControlType(t, d)}`);
     const onoffGroup = usesSchedule ? this._group(g.onoff, `
         <div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
@@ -58,11 +50,32 @@ export class HeatPumpPart {
         ${this._hpPowerNote(t, d)}`, "onoff") : "";
     return `
       <div class="card">
-        <h2>${h.settingsTitle}</h2>
-        ${modeGroup}
+        <h2>${t.dailyTitle}</h2>
         ${onoffGroup}
-        ${onoffOnly ? "" : this._hpEcoSettings(t, d)}
+        ${this._hpUsesEco(d) ? this._hpEcoSettings(t, d) : ""}
       </div>`;
+  }
+
+  _hpUsesEco(d) {
+    const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
+    return !ctype || ctype.state !== "onoff";
+  }
+
+  // Set once (v0.114.0, Settings → Devices): the mode and what Control
+  // controls, and, while Eco is used, fewer Eco hours in the cold and Eco's
+  // numbers in the battery plan.
+  _hpSetup(t, d) {
+    const h = t.hp;
+    const g = t.groups;
+    const eco = this._hpUsesEco(d) && (this._hass.states[this._hpId(d, "switch", "eco_expensive")] || {}).state === "on";
+    return `${this._group(g.modeControl, `
+        <div class="setting-block">
+          <span class="setting-name">${h.mode}</span>
+          ${this._segmented(this._hpId(d, "select", "mode"), t.modes)}
+          <p class="muted small xp">${this._eco(h.modeNote)}</p>
+        </div>
+        ${this._hpControlType(t, d)}`)}
+        ${eco ? this._group(this._eco(g.eco), `${this._ecoColdSettings(t, d)}${this._ecoLoadSettings(t, d)}`) : ""}`;
   }
 
   // Auto's price limit (v0.105.0): the run hours are then the most it runs.
@@ -122,8 +135,7 @@ export class HeatPumpPart {
   }
 
   // Eco on the day's most expensive hours (v0.35.0, v0.41.0).
-  // v0.98.0: the Eco hours' own settings only while Eco is on, and the
-  // battery plan's Eco numbers under a heading of their own.
+  // v0.98.0: the Eco hours' own settings only while Eco is on.
   _hpEcoSettings(t, d) {
     const h = t.hp;
     const g = t.groups;
@@ -131,7 +143,6 @@ export class HeatPumpPart {
     const a = sched ? sched.attributes : {};
     const mode = this._hass.states[this._hpId(d, "select", "mode")];
     const control = mode && mode.state === "control";
-    const hasBattery = this._devices().some((x) => x.type === "battery");
     const ecoSw = this._hpId(d, "switch", "eco_expensive");
     const ecoOn = (this._hass.states[ecoSw] || {}).state === "on";
     let entityNote = "";
@@ -140,21 +151,6 @@ export class HeatPumpPart {
     } else if (control) {
       entityNote = `<p class="small warn-text">${this._eco(h.ecoEntityMissing)}</p>`;
     }
-    const load = ecoOn && hasBattery ? `
-        <h4 class="group-sub">${this._eco(g.ecoPlan)}</h4>
-        <div class="setting">
-          <span class="setting-name">${this._eco(h.ecoDuring)}</span>
-          ${this._stepper(t, this._hpId(d, "number", "eco_during_kwh"), 1)}
-        </div>
-        <div class="setting">
-          <span class="setting-name">${this._eco(h.ecoRebound)}</span>
-          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_kwh"), 1)}
-        </div>
-        <div class="setting">
-          <span class="setting-name">${this._eco(h.ecoReboundHours)}</span>
-          ${this._stepper(t, this._hpId(d, "number", "eco_rebound_hours"), 0)}
-        </div>
-        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>` : "";
     return this._group(this._eco(g.eco), `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoTitle)}</span>
@@ -165,43 +161,64 @@ export class HeatPumpPart {
           ${this._stepper(t, this._hpId(d, "number", "eco_max_hours"), 0)}
         </div>
         <p class="muted small xp">${this._eco(h.ecoNote)}</p>
-        ${this._ecoColdSettings(t, d, a)}` : ""}
-        ${entityNote}
-        ${load}`, "eco");
+        ${this._ecoColdLines(t, d, a)}` : ""}
+        ${entityNote}`, "eco");
   }
 
-  // Fewer Eco hours when it is cold (v0.85.0): the switch, the limit and
-  // what the weather leaves of today's and tomorrow's Eco hours.
-  _ecoColdSettings(t, d, a) {
+  // Eco's numbers in the battery plan, under a heading of their own
+  // (v0.98.0); only with a home battery.
+  _ecoLoadSettings(t, d) {
+    if (!this._devices().some((x) => x.type === "battery")) return "";
+    const h = t.hp;
+    const mode = this._hass.states[this._hpId(d, "select", "mode")];
+    const control = mode && mode.state === "control";
+    const row = (key, name, digits) => `
+        <div class="setting">
+          <span class="setting-name">${this._eco(name)}</span>
+          ${this._stepper(t, this._hpId(d, "number", key), digits)}
+        </div>`;
+    return `
+        <h4 class="group-sub">${this._eco(t.groups.ecoPlan)}</h4>
+        ${row("eco_during_kwh", h.ecoDuring, 1)}
+        ${row("eco_rebound_kwh", h.ecoRebound, 1)}
+        ${row("eco_rebound_hours", h.ecoReboundHours, 0)}
+        <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>`;
+  }
+
+  // Fewer Eco hours when it is cold (v0.85.0): the switch and the limit.
+  _ecoColdSettings(t, d) {
     const h = t.hp;
     const sw = this._hpId(d, "switch", "eco_cold_limit");
-    if (!this._hass.states[sw]) return "";
-    const on = this._hass.states[sw].state === "on";
-    const lines = [];
-    if (on) {
-      const max = Math.ceil(Number(a.eco_max_hours) || 0);
-      const counts = a.eco_day_hours || {};
-      const temps = a.day_mean_temperatures || {};
-      const days = Object.keys(temps).sort();
-      days.slice(0, 2).forEach((day, i) => {
-        const n = counts[day] !== undefined ? counts[day] : max;
-        const text = (i === 0 ? h.ecoColdToday : h.ecoColdTomorrow)
-          .replace("{n}", n).replace("{max}", max).replace("{temp}", this._num(Number(temps[day]), 1));
-        lines.push(this._eco(text));
-      });
-    }
+    const st = this._hass.states[sw];
+    if (!st) return "";
     return `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoCold)}</span>
           ${this._switchButton(sw, h.ecoCold)}
         </div>
-        ${on ? `
+        ${st.state === "on" ? `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoMinOutdoor)}</span>
           ${this._stepper(t, this._hpId(d, "number", "eco_min_outdoor"), 0)}
-        </div>
-        ${lines.length ? `<p class="muted small">${lines.join("<br>")}</p>` : ""}` : ""}
+        </div>` : ""}
         <p class="muted small xp">${this._eco(h.ecoColdNote)}</p>`;
+  }
+
+  // What the weather leaves of today's and tomorrow's Eco hours.
+  _ecoColdLines(t, d, a) {
+    const st = this._hass.states[this._hpId(d, "switch", "eco_cold_limit")];
+    if (!st || st.state !== "on") return "";
+    const h = t.hp;
+    const max = Math.ceil(Number(a.eco_max_hours) || 0);
+    const counts = a.eco_day_hours || {};
+    const temps = a.day_mean_temperatures || {};
+    const lines = Object.keys(temps).sort().slice(0, 2).map((day, i) => {
+      const n = counts[day] !== undefined ? counts[day] : max;
+      const text = (i === 0 ? h.ecoColdToday : h.ecoColdTomorrow)
+        .replace("{n}", n).replace("{max}", max).replace("{temp}", this._num(Number(temps[day]), 1));
+      return this._eco(text);
+    });
+    return lines.length ? `<p class="muted small">${lines.join("<br>")}</p>` : "";
   }
 
   // A heat pump's manual schedule (v0.99.0): its start and stop per weekday

@@ -48,14 +48,20 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   file (sets only these, a device mode at most Shadow). The panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
   `switch.turn_off` on them, and on nothing else.
-- Panel layout: a device's tab holds everything for that device (heat
-  pump: mode, Auto / Manual, schedule, outdoor limit, run hours; home
-  battery: mode, strategy, planner settings, plan against outcome) and its
-  planned run. Device tabs look as alike as possible where the function is
+- Panel layout (user, v0.114.0): a device's tab is for reading and daily
+  use (its planned run, results, and what is changed in use: a heat pump's
+  Auto / Manual, schedule, limits, Eco on / off and hours; a charger's
+  Stop / Force charging, weekly planner, car, profile, current; the
+  inverter profile). What is set once sits under Settings → Devices
+  (`device-settings.js`: mode, control type, Eco in the cold and in the
+  battery plan, solar charging's fine-tuning, the battery's strategy,
+  planner numbers and `_learningCard`, solar learning, a car's priority).
+  A new device setting goes to one of the two, never both. Device tabs look as alike as possible where the function is
   the same (function before design): the same header (`_heroCard`), one
   order (the device, its plan, its direct controls, its weekly planner,
-  what it gave, Settings last), a Settings card named Settings with Mode
-  first, one weekly planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
+  what it gave, "Everyday settings", the link to its settings
+  (`_setupLink`) last), Mode first under Settings → Devices, one weekly
+  planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
   under the picture), each EV charger's card, energy statistics, plan
   against outcome, the price chart, the devices (`overviewDefault`); each
   user can build their own in the Overview's edit mode (Advanced only,
@@ -64,8 +70,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   current and target); picking a day or month is navigation. PowerPilot
   always plans (no main mode); Stop charging is on the charger's tab. The
   Reports tab (Advanced) holds the monthly report (Month / Year) and the
-  report on demand. The Settings tab holds what spans devices: the
-  automation on / off per device (first), view, the health card, house
+  report on demand. The Settings tab holds the automation on / off per
+  device (first), Devices (one-time settings, a button per device,
+  `_deviceSettingsCard`) and what spans devices: view, the health card, house
   picture, price chart, battery covers EV, notifications,
   debug log, and, for administrators only, export / import and delete
   history.
@@ -93,7 +100,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - A value that shows a setting goes to it (v0.112.0): `_gotoAttr(slug,
   anchor)` on the value (stats' and tiles' third item), `data-anchor` on
   the group (`_group(title, body, anchor)`) or card; `_goSetting` opens
-  the device's tab and `_showGoto` scrolls there and glows
+  the device's tab, or the Settings tab for an anchor in `SETUP_ANCHORS`,
+  and `_showGoto` scrolls there and glows
   (`goto-flash`); a card hands it to the page through `GOTO_KEY`.
   Advanced only. A new value that is a setting gets one.
 - Text that appears or disappears must never move a chart: readouts
@@ -543,6 +551,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   card), `heat-pump.js`, `ev.js` (charger, car, fuse row), `battery.js`
   (battery settings, the inverter's AI, learning), `solar.js`,
   `simple.js` (the view, plain lines), `settings.js` (the Settings tab),
+  `device-settings.js` (its Devices card, `_deviceSetup` per type),
   `month.js`, `device-tab.js` (also `_deviceSection`, a device's plan /
   weekly planner / what it gave by `DEVICE_SECTIONS`, shared with the
   device card), `outcome.js`, `overview.js` (the user's own Overview:

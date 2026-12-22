@@ -227,7 +227,7 @@ def test_monthly_report_card_and_simple_line():
 def test_solar_learning_card_and_weather():
     """v0.85.0: the solar tab's forecast against outcome, the weather."""
     assert 'const SOLAR_LEARNING = "switch.powerpilot_solar_learning";' in PANEL
-    assert "this._solarValueCard(t) + this._solarLearnCard(t) + this._solarSettingsCard(t)" in PANEL
+    assert "this._solarValueCard(t) + this._solarLearnCard(t);" in PANEL
     assert "SOLAR_LEARNING," in between(PANEL, "  _settingIds(hass, devices) {", "  _deviceLiveIds(d) {")
     # v0.99.0: the weather in the plan is part of the battery's plan card.
     assert "_weatherCard" not in PANEL
@@ -373,7 +373,7 @@ def test_overview_reports_and_settings_layout():
     assert 'this._tab === "reports" && !this._simple()' in PANEL
     assert 'reports: "Reports"' in PANEL and 'reports: "Rapporter"' in PANEL
     settings = between(PANEL, "  _settingsTab(t, devices = this._devices()) {", "  _notifyCard(t) {")
-    assert "return `${this._autoCard(t, devices)}${this._viewCard(t)}" in settings
+    assert "return `${this._autoCard(t, devices)}${this._deviceSettingsCard(t, devices)}${this._viewCard(t)}" in settings
     # The report form holds redraws on its own tab.
     assert 'this._report.open && this._tab === "reports"' in PANEL
 

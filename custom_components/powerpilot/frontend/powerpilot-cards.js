@@ -377,8 +377,12 @@ class PowerPilotCardBase extends PowerPilotPanel {
   // A device on a card (the house card's picture, the device card's
   // header) opens its tab on the PowerPilot page.
   _openDevice(slug, devices) {
+    this._openPage(slug, devices.length > 3 ? "devices" : `device:${slug}`);
+  }
+
+  _openPage(slug, tab) {
     this._device = slug;
-    this._tab = devices.length > 3 ? "devices" : `device:${slug}`;
+    this._tab = tab;
     this._remember();
     this._tab = "card";
     window.history.pushState(null, "", "/powerpilot");
@@ -397,14 +401,16 @@ class PowerPilotCardBase extends PowerPilotPanel {
   }
 
   // v0.112.0: a value that is a setting opens the PowerPilot page at the
-  // device's tab, which shows the setting's group.
+  // device's tab (v0.114.0: the Settings tab for what is set once), which
+  // shows the setting's group.
   _goSetting(slug, anchor, devices) {
     try {
       window.localStorage.setItem(GOTO_KEY, anchor);
     } catch (err) {
       // No storage: the tab opens at its top.
     }
-    this._openDevice(slug, devices);
+    if (this._isSetupAnchor(anchor)) this._openPage(slug, "settings");
+    else this._openDevice(slug, devices);
   }
 
   // The card's title: the one set in its settings, else the device's name
