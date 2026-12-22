@@ -6,7 +6,9 @@ Charger:
 - Auto: a number of run hours per calendar day, placed on the day's
   cheapest hours (total price). Since v0.15.0 an hour with forecast solar
   surplus counts at what the surplus would have been sold for, so the heat
-  pump is placed on the sun when that is cheaper (``solar_surplus``).
+  pump is placed on the sun when that is cheaper (``solar_surplus``). With
+  the price limit on (v0.105.0) only hours under it count, so the run hours
+  are the most it runs and a day may get fewer hours, or none.
 - Manual: a start and a stop time per weekday, each day switched on or off.
   A stop at or before the start runs past midnight into the next day.
 
@@ -42,6 +44,8 @@ TIME_OPTIONS = [f"{h:02d}:{m:02d}" for h in range(24) for m in (0, 15, 30, 45)]
 
 DEFAULT_RUN_HOURS = 8.0
 DEFAULT_MAX_OUTDOOR_C = 5.0
+# Auto's price limit (v0.105.0), in the price sensor's unit.
+DEFAULT_MAX_PRICE = 1.0
 DEFAULT_START = "06:00"
 DEFAULT_STOP = "22:00"
 # Hours shown ahead when no prices reach further.
@@ -52,6 +56,7 @@ MAX_HOURS_AHEAD = 48
 REASON_READ_MODE = "read_mode"
 REASON_OUTDOOR = "outdoor_limit"
 REASON_NO_PRICES = "no_prices"
+REASON_PRICE = "price_limit"
 REASON_AUTO = "auto"
 REASON_MANUAL = "manual"
 
@@ -75,6 +80,9 @@ class ScheduleSettings:
     mode: str = "read"
     schedule_mode: str = SCHEDULE_AUTO
     run_hours: float = DEFAULT_RUN_HOURS
+    # Auto: only hours whose price is below ``max_price`` (v0.105.0).
+    price_limit: bool = False
+    max_price: float = DEFAULT_MAX_PRICE
     outdoor_limit: bool = False
     max_outdoor_c: float = DEFAULT_MAX_OUTDOOR_C
     days: dict[str, DaySetting] = field(default_factory=_default_days)
@@ -105,7 +113,8 @@ class ScheduleSettings:
     def set(self, key: str, value) -> bool:
         """Change one setting; True when it changed.
 
-        Keys: mode, schedule_mode, run_hours, outdoor_limit, max_outdoor_c,
+        Keys: mode, schedule_mode, run_hours, price_limit, max_price,
+        outdoor_limit, max_outdoor_c,
         eco_expensive, eco_max_hours, eco_during_kwh, eco_rebound_kwh,
         eco_rebound_hours, eco_cold_limit, eco_min_outdoor_c, control_type,
         <day>_enabled, <day>_start, <day>_stop.
@@ -124,11 +133,11 @@ class ScheduleSettings:
             self.days[day] = new
             return True
         if key in (
-            "run_hours", "max_outdoor_c", "eco_max_hours", "eco_during_kwh",
+            "run_hours", "max_price", "max_outdoor_c", "eco_max_hours", "eco_during_kwh",
             "eco_rebound_kwh", "eco_rebound_hours", "eco_min_outdoor_c",
         ):
             value = float(value)
-        elif key in ("outdoor_limit", "eco_expensive", "eco_cold_limit"):
+        elif key in ("price_limit", "outdoor_limit", "eco_expensive", "eco_cold_limit"):
             value = bool(value)
         elif key == "control_type":
             if value not in CONTROL_TYPES:
@@ -168,16 +177,19 @@ def manual_fraction(hour: datetime, days: dict[str, DaySetting]) -> float:
     return min(1.0, round(total, 4))
 
 
-def cheapest_hours(prices: dict[datetime, float | None], run_hours: float) -> set[datetime]:
+def cheapest_hours(
+    prices: dict[datetime, float | None], run_hours: float, below: float | None = None
+) -> set[datetime]:
     """The cheapest ``run_hours`` hours of every calendar day with prices.
 
     Hours without a price are never picked; equal prices go to the earlier
-    hour. A part of an hour (e.g. 7.5) rounds up.
+    hour. A part of an hour (e.g. 7.5) rounds up. With ``below`` only hours
+    under that price are picked, so a day may get fewer.
     """
     count = max(0, int(-(-float(run_hours) // 1)))
     by_day: dict = {}
     for start, price in prices.items():
-        if price is None:
+        if price is None or (below is not None and price >= below):
             continue
         by_day.setdefault(start.date(), []).append((price, start))
     picked: set[datetime] = set()
@@ -235,7 +247,8 @@ def plan_heat_pump(
     if effective:
         # Only hours with a total price can be picked.
         picked_on = {s: (effective.get(s, p) if p is not None else None) for s, p in prices.items()}
-    cheap = cheapest_hours(picked_on, settings.run_hours) if auto else set()
+    limit = settings.max_price if auto and settings.price_limit else None
+    cheap = cheapest_hours(picked_on, settings.run_hours, limit) if auto else set()
     rows = []
     for start in hours:
         if auto:
@@ -258,6 +271,13 @@ def plan_heat_pump(
         reason = REASON_OUTDOOR
     elif auto and not any(p is not None for p in prices.values()):
         reason = REASON_NO_PRICES
+    elif (
+        limit is not None
+        and current_hour not in cheap
+        and current_hour in cheapest_hours(picked_on, settings.run_hours)
+    ):
+        # Only the price limit keeps it from running now.
+        reason = REASON_PRICE
     else:
         reason = REASON_AUTO if auto else REASON_MANUAL
     state = "run" if rows and rows[0]["run"] > 0 else "off"

@@ -754,6 +754,9 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "outdoor_temperature": getattr(self.device.snapshot, "outdoor_c", None),
             "blocked": plan.blocked if plan else False,
             "run_hours": settings.run_hours,
+            # Auto only in hours under this price (v0.105.0).
+            "price_limit": settings.price_limit,
+            "max_price": settings.max_price,
             "planned_hours_today": plan.planned_hours_today if plan else 0.0,
             "planned_hours": plan.planned_hours if plan else 0.0,
             "planned_until": (

@@ -75,6 +75,8 @@ NAMES_SV = {
     "Schedule mode": "Schemaläge",
     "Control type": "Styrning",
     "Run hours per day": "Drifttimmar per dygn",
+    "Only when price is below": "Bara när priset är under",
+    "Run price limit": "Prisgräns för drift",
     "Max outdoor temperature": "Högsta utetemperatur",
     "Only below outdoor temperature": "Bara under utetemperatur",
     "Eco on expensive hours": "Eco vid dyra timmar",

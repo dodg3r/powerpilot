@@ -3,6 +3,22 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.105.0
+Price limit for the heat pump, and the price chart goes back to now.
+- **Only when price is below** (heat pump, Auto schedule, under Run hours
+  per day; off by default): with it on, the heat pump is planned only in
+  hours under the **price limit**. Run hours per day is then the most it
+  runs; a day with too few hours under the limit gets fewer, or none.
+  `switch.powerpilot_<slug>_price_limit`,
+  `number.powerpilot_<slug>_max_price` (default 1.00, in the price's
+  unit). Compared with the same price Auto picks on: the buy price, or the
+  lower price of an hour with forecast solar surplus. New schedule reason
+  `price_limit`. Like the run hours it is used with the control types
+  On / off only and Both, not with Eco only.
+- **Price charts on touch**: when a finger that was dragged along or held
+  on the chart is lifted, the readout goes back to now, as when a mouse
+  leaves the chart. A quick tap still stays on its hour.
+
 ## v0.104.0
 Your own Overview.
 - **Customise** (top right of the Overview, Advanced view only) opens an

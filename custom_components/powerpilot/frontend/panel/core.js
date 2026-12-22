@@ -10,6 +10,7 @@ const DAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday"
 // A heat pump's own settings (v0.9.0): [domain, entity key].
 const HP_SETTINGS = [
   ["select", "mode"], ["select", "schedule_mode"], ["select", "control_type"], ["number", "run_hours"],
+  ["switch", "price_limit"], ["number", "max_price"],
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
   ["number", "eco_during_kwh"], ["number", "eco_rebound_kwh"], ["number", "eco_rebound_hours"],
@@ -44,6 +45,10 @@ const HOLD_MS = 3000;
 // v0.90.1): a redraw would replace the chart under the finger and the drag
 // would stop until the finger was lifted and put down again.
 const DRAG_HOLD_MS = 60000;
+// A touch on a price chart shorter (ms) and stiller (px) than this is a tap
+// that picks its column; any other goes back to now when lifted (v0.105.0).
+const TAP_MS = 400;
+const TAP_MOVE_PX = 10;
 // v0.91.0: the least kWh to the house and to the grid for an hour to be
 // named "Covers the house + sells".
 const BOTH_MIN_KWH = 0.1;
@@ -353,7 +358,7 @@ const CHARGER_TONES = { charging: "#00d35a", waiting: "#ffb547", complete: "#58a
 export {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, DAYS, HP_SETTINGS,
   EV_SETTINGS, CAR_SETTINGS, GUEST_CAR, FUSE, LIVE_MS, LIVE_STALE_MS,
-  HOLD_MS, DRAG_HOLD_MS, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
+  HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
   TAB_KEY, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
   NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS, IDLE_W, GRID_IDLE_W,

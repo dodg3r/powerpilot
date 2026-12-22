@@ -451,8 +451,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 ### Heat pump
 
 - `heat_pump_schedule.py` — pure: `ScheduleSettings` (mode, Auto / Manual,
-  run hours, outdoor limit, start / stop per weekday), Auto = the day's
-  cheapest hours, Manual = windows per weekday; shown in Shadow and
+  run hours, Auto's price limit, outdoor limit, start / stop per weekday),
+  Auto = the day's cheapest hours (`price_limit` / `max_price`: only those
+  under it, the run hours are then a maximum), Manual = windows per weekday; shown in Shadow and
   Control, never sent. The Eco settings (`eco_expensive`,
   `eco_max_hours`) live here too.
 - `heat_pump_eco.py` — pure: Eco on the `eco_max_hours` most expensive
@@ -578,7 +579,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (Overview), `_priceDayCard` (a past day) and `_planChart` (heat pump and
   charge plan). Always calendar days (Today 00-24, Tomorrow when its
   prices exist). Tap to read, drag a finger to read (touch pointers on
-  `.np-chart`; no redraw while a finger drags, `_drag` / `DRAG_HOLD_MS`).
+  `.np-chart`; no redraw while a finger drags, `_drag` / `DRAG_HOLD_MS`;
+  lifted, the readout goes back to now like a mouse leaving, only a quick
+  tap, `TAP_MS` / `TAP_MOVE_PX`, stays).
   The 15 min view (`_quarterMode`, `_quarterFrame`, `_quarterLine`,
   `np-qstrip`, `_resolutionToggle`); the level line and device rows stay
   per hour. Battery quarters: per quarter outcome in the 15 min view,
