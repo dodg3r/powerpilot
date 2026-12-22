@@ -154,6 +154,8 @@ class PowerPilotPanel extends HTMLElement {
     window.addEventListener("pointerup", this._release, true);
     window.addEventListener("pointercancel", this._release, true);
     if (this._hass) this._subscribeLive();
+    // v0.112.1: Home Assistant draws a panel before it puts it on the page.
+    this._showGoto();
   }
 
   disconnectedCallback() {
@@ -636,7 +638,7 @@ class PowerPilotPanel extends HTMLElement {
         const anchor = window.localStorage.getItem(GOTO_KEY);
         if (anchor) {
           window.localStorage.removeItem(GOTO_KEY);
-          this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS };
+          this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS, waited: true };
         }
       } catch (err) {
         // No storage: nothing asked.
@@ -974,20 +976,81 @@ class PowerPilotPanel extends HTMLElement {
     return slug && !this._simple() ? ` data-goto="${this._esc(`${slug}|${anchor}`)}" role="button" tabindex="0"` : "";
   }
 
+  // v0.112.1: Home Assistant draws a panel before it puts it on the page,
+  // and a card's tap opens a page that is not drawn yet: the group is
+  // looked for again until it is on screen (or GOTO_WAIT_MS has passed).
+  // The glow lasts over a redraw of the page.
   _showGoto() {
+    this._keepFlash();
     const go = this._goto;
     if (!go) return;
     if (Date.now() > go.until) {
       this._goto = null;
       return;
     }
-    const node = this.shadowRoot.querySelector(`[data-anchor="${go.anchor}"]`);
-    if (!node) return;
+    const node = this.shadowRoot && this.shadowRoot.querySelector(`[data-anchor="${go.anchor}"]`);
+    if (!node || !this.isConnected || !node.getClientRects().length) {
+      if (!this._gotoTimer) {
+        this._gotoTimer = window.setTimeout(() => {
+          this._gotoTimer = null;
+          this._showGoto();
+        }, 100);
+      }
+      return;
+    }
     this._goto = null;
     const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    this._scrollTo(go.anchor, reduce || go.waited ? "auto" : "smooth");
+    // A redraw or Home Assistant's own layout can stop a smooth scroll:
+    // checked again, and put in place at once if it did not get there.
+    window.setTimeout(() => this._scrollTo(go.anchor, "auto", true), 700);
+    this._flash = { anchor: go.anchor, at: Date.now() };
+    this._keepFlash();
+  }
+
+  // v0.112.1: scrolls the element that really scrolls (in Home Assistant
+  // a container outside the panel, not the window) so the group sits in
+  // the middle. With `onlyIfOff` it scrolls only when the group is not on
+  // screen.
+  _scrollTo(anchor, behavior, onlyIfOff = false) {
+    const node = this.shadowRoot && this.shadowRoot.querySelector(`[data-anchor="${anchor}"]`);
+    if (!node || !this.isConnected) return;
+    let scroller = null;
+    let el = node.parentElement || (node.getRootNode() && node.getRootNode().host);
+    while (el && el !== document.body && el !== document.documentElement) {
+      const style = window.getComputedStyle(el);
+      if (/(auto|scroll|overlay)/.test(style.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+        scroller = el;
+        break;
+      }
+      el = el.parentElement || (el.getRootNode() && el.getRootNode().host) || null;
+    }
+    const page = !scroller;
+    if (page) scroller = document.scrollingElement || document.documentElement;
+    const box = node.getBoundingClientRect();
+    const view = page ? { top: 0, height: window.innerHeight } : scroller.getBoundingClientRect();
+    if (onlyIfOff && box.top >= view.top && box.bottom <= view.top + view.height) return;
+    const top = Math.max(0, scroller.scrollTop + box.top - view.top - Math.max(0, (view.height - box.height) / 2));
+    if (typeof scroller.scrollTo === "function") scroller.scrollTo({ top, behavior });
+    else scroller.scrollTop = top;
+  }
+
+  _keepFlash() {
+    const f = this._flash;
+    if (!f || !this.shadowRoot) return;
+    const gone = Date.now() - f.at;
+    if (gone >= GOTO_FLASH_MS) {
+      this._flash = null;
+      return;
+    }
+    const node = this.shadowRoot.querySelector(`[data-anchor="${f.anchor}"]`);
+    if (!node || node.classList.contains("goto-flash")) return;
+    node.style.animationDelay = `-${gone}ms`;
     node.classList.add("goto-flash");
-    window.setTimeout(() => node.classList.remove("goto-flash"), GOTO_FLASH_MS);
+    window.setTimeout(() => {
+      node.classList.remove("goto-flash");
+      node.style.animationDelay = "";
+    }, GOTO_FLASH_MS - gone);
   }
 
   // v0.91.1: a chart's readout keeps the height of its tallest text, so

@@ -3,6 +3,22 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.112.1
+- **Fix: a setting's value tapped on a dashboard card now scrolls to the
+  setting.** The PowerPilot page opened at the device's tab but stayed at
+  its top: Home Assistant draws a panel before it puts it on the page, and
+  the page looked for the group only then. It now looks again until the
+  group is on screen (at most 5 s), scrolls the element that really
+  scrolls (in Home Assistant a container outside the panel; checked again
+  after 0.7 s and put in place if a redraw stopped it) and the glow lasts
+  over a redraw. Taps on the tab itself use the same scroll. The
+  glow is a plain blue ring (2 s), also in browsers without `color-mix`.
+- **Priority only with two chargers or more.** The priority only decides
+  which charger gives way first at the main fuse, so with one EV charger
+  the charge plan's Priority value and the car's Priority setting are not
+  shown (`_manyChargers`). The setting keeps its value and shows again
+  with a second charger.
+
 ## v0.112.0
 - **A tap on a setting's value goes to the setting.** Values that show a
   setting open the device's tab scrolled to the group that sets it, which
