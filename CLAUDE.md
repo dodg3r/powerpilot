@@ -433,8 +433,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `input_number`) and on / off (`switch` / `input_boolean`).
 - `fuse_watch.py` — pure: `BatteryBackoff` (a self-balancing battery's
   credit ends when a phase stays above the fuse for `BACKOFF_S`, 10 s),
-  `PhaseWatch` (a frozen phase reading is a missing one; a healthy steady
-  phase gets more patience). `EvControlMixin._update_fuse_limit` uses both;
+  `PhaseWatch` (a frozen phase reading is a missing one, judged only while
+  a charger draws; a healthy steady phase gets more patience). `EvControlMixin._update_fuse_limit` uses both;
   a missing phase is never guessed from the grid power.
   `async_shutdown_chargers` lowers running chargers in Control to their
   lowest current when Home Assistant stops (`shutdown_amps` in the history

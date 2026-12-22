@@ -88,14 +88,14 @@ def test_limiter_lower_now_and_slow_meter():
 
 def test_silent_meter_is_frozen_until_it_reports():
     watch = PhaseWatch()
-    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], 0) == []
-    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], METER_SILENT_S - 1) == []
-    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], METER_SILENT_S) == [1, 2, 3]
+    assert watch.update([1, 1, 1], [5, 5, 5], [9, 9, 9], 0) == []
+    assert watch.update([1, 1, 1], [5, 5, 5], [9, 9, 9], METER_SILENT_S - 1) == []
+    assert watch.update([1, 1, 1], [5, 5, 5], [9, 9, 9], METER_SILENT_S) == [1, 2, 3]
     # One phase answers: the whole meter is back.
-    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000) == []
+    assert watch.update([2, 1, 1], [5, 5, 5], [9, 9, 9], 1000) == []
     # It was steady, not dead: trusted for twice as long.
-    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000 + METER_SILENT_S) == []
-    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000 + 2 * METER_SILENT_S) == [1, 2, 3]
+    assert watch.update([2, 1, 1], [5, 5, 5], [9, 9, 9], 1000 + METER_SILENT_S) == []
+    assert watch.update([2, 1, 1], [5, 5, 5], [9, 9, 9], 1000 + 2 * METER_SILENT_S) == [1, 2, 3]
 
 
 def test_one_phase_that_stands_still_while_charging():
@@ -116,6 +116,28 @@ def test_calm_house_without_a_car_is_not_frozen():
     watch = PhaseWatch()
     for t in range(0, 7200, 60):
         assert watch.update([t] * 3, [1.0, 0.4, 0.0], [0, 0, 0], t) == []
+
+
+def test_calm_house_with_sensors_that_only_report_changes():
+    """v0.113.1: nothing reported for hours and no car: not frozen. The
+    waits count from when the car begins to draw."""
+    watch = PhaseWatch()
+    still = ([1, 1, 1], [1.1, 2.0, 0.9])
+    for t in range(0, 7200, 60):
+        assert watch.update(*still, [0, 0, 0], t) == []
+    assert watch.update(*still, [9, 9, 9], 7200) == []
+    assert watch.update(*still, [9, 9, 9], 7200 + METER_SILENT_S - 1) == []
+    assert watch.update(*still, [9, 9, 9], 7200 + METER_SILENT_S) == [1, 2, 3]
+    # A dead meter stays frozen when the car has stopped: no new start on it.
+    assert watch.update(*still, [0, 0, 0], 9000) == [1, 2, 3]
+    assert watch.update([2, 1, 1], [1.2, 2.0, 0.9], [0, 0, 0], 9010) == []
+
+
+def test_still_phase_counts_from_the_charge():
+    watch = PhaseWatch()
+    for t in range(0, 7200, 60):
+        watch.update([t] * 3, [1.1, 2.0, 0.9], [0, 0, 0], t)
+    assert watch.update([7200] * 3, [1.1, 2.0, 0.9], [9, 9, 9], 7200) == []
 
 
 def test_missing_phase_is_not_called_frozen():
@@ -244,6 +266,20 @@ async def test_frozen_meter_lowers_the_car(hass, clock):
     assert _ceiling(hass, entry) == 6
     await _phases(hass, clock, (14, 12, 12), 1)
     assert hass.states.get(FUSE).attributes["frozen_phases"] == []
+
+
+async def test_calm_house_keeps_its_readings(hass, clock):
+    """v0.113.1: about 1 A per phase, no report for an hour, no car."""
+    await _setup(hass, fuse=20, phases=True, grid="700")
+    await _select(hass, MODE, "control")
+    await _phases(hass, clock, (1.1, 2, 0.9))
+    for _ in range(60):
+        clock.t += 60
+        hass.states.async_set("sensor.volvo_soc", "40", {"n": clock.t})
+        await hass.async_block_till_done()
+    fuse = hass.states.get(FUSE)
+    assert fuse.state == "2.0"
+    assert fuse.attributes["valid"] is True and fuse.attributes["frozen_phases"] == []
 
 
 async def test_attribute_phases_that_vanish(hass, clock):

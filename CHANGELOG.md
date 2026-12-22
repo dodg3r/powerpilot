@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.113.1
+- **Fix: the main fuse's values vanished in a calm house.** v0.113.0 took
+  a meter that reported nothing for 2 min as frozen, also without a car
+  charging. Many sensors only report a change, so a house at a steady 1 A
+  lost its phase values until the next change and a charge could not
+  start. A reading is now judged only while a charger draws, and the waits
+  count from when it began (`fuse_watch.PhaseWatch`). A reading found
+  frozen during a charge stays so until it moves.
+
 ## v0.113.0
 - **The home battery gets 10 s to back off** (`fuse_watch.BatteryBackoff`).
   With "The battery balances against the main fuse itself" its grid

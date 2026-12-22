@@ -564,10 +564,6 @@ async def test_room_goes_by_priority_and_read_is_left_out(hass, clock):
     # restart block of a stopped charger).
     await _select(hass, MODE, "read")
     await _later(hass, clock, 130, grid="6900")
-    # The meter has said nothing for 130 s (v0.113.0): no start on it.
-    assert hass.states.get(FUSE).attributes["frozen_phases"] == [1, 2, 3]
-    hass.states.async_set("sensor.l1", "10", {"unit_of_measurement": "A", "n": 1})
-    await hass.async_block_till_done()
     garage = hass.states.get(PLAN).attributes
     carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
     assert garage["fuse_excluded"] is True
