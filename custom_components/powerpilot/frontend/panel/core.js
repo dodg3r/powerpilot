@@ -73,6 +73,12 @@ const LEARN_SETTINGS = {
   wear_cost: "number.powerpilot_battery_wear_cost",
 };
 const TAB_KEY = "powerpilot-tab";
+// A setting a card asked the page to show (v0.112.0): the anchor of its
+// group, read once by the page.
+const GOTO_KEY = "powerpilot-goto";
+// How long the page keeps looking for that group, and how long it glows.
+const GOTO_WAIT_MS = 5000;
+const GOTO_FLASH_MS = 1600;
 // Which cards show their explanations (v0.45.0), per browser.
 const EXPLAIN_KEY = "powerpilot-explain";
 // The mode a device had before automation was turned off on the Overview.
@@ -362,7 +368,7 @@ export {
   EV_SETTINGS, CAR_SETTINGS, GUEST_CAR, FUSE, LIVE_MS, LIVE_STALE_MS,
   HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
-  TAB_KEY, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
+  TAB_KEY, GOTO_KEY, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
   NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS, IDLE_W, GRID_IDLE_W,
   COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,

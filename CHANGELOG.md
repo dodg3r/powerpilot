@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.112.0
+- **A tap on a setting's value goes to the setting.** Values that show a
+  setting open the device's tab scrolled to the group that sets it, which
+  glows a moment (no motion with reduced motion): a heat pump's run hours
+  and price limit (On / off settings), its Eco tile and "Eco at most"
+  (Eco settings), a charger's ready time, target and the target under its
+  ring (the weekly planner), its priority (the car's Priority), the home
+  battery's "Usable above the lowest level" (Planner settings). On the
+  page it scrolls within the tab; on a dashboard card it opens the
+  PowerPilot page there. Advanced view only (Simple shows no device
+  settings). Groups carry `data-anchor`, values `_gotoAttr`.
+
 ## v0.111.0
 - **Load balancing card.** A new dashboard card,
   `custom:powerpilot-fuse-card` ("PowerPilot load balancing"), draws the

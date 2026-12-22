@@ -136,7 +136,7 @@ def test_device_card():
     # The weekly planner (PowerPilot's own settings) only in Advanced.
     assert 'if (key === "week") {\n      if (this._simple()) return "";' in section
     assert 'heat_pump: ["schedule", "plan", "week"]' in panel and 'solar: ["value"]' in panel
-    assert "DEVICE_SECTIONS } = await import(PANEL_URL)" in cards
+    assert "DEVICE_SECTIONS, GOTO_KEY } = await import(PANEL_URL)" in cards
     assert 'data-below="${k}"' in cards and "PowerPilot enhet" in cards
     # A narrow card stacks by its own width.
     assert "container-type: inline-size" in cards and "@container (max-width: 560px)" in cards

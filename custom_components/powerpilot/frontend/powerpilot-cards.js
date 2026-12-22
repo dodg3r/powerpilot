@@ -44,7 +44,7 @@ const PANEL_URL = (() => {
   return base.href;
 })();
 
-const { PowerPilotPanel, STYLE, DEVICE_SECTIONS } = await import(PANEL_URL);
+const { PowerPilotPanel, STYLE, DEVICE_SECTIONS, GOTO_KEY } = await import(PANEL_URL);
 
 const HOUSE = "sensor.powerpilot_house";
 const FUSE = "sensor.powerpilot_main_fuse";
@@ -394,6 +394,17 @@ class PowerPilotCardBase extends PowerPilotPanel {
     const icon = head.querySelector("ha-icon");
     head.textContent = title;
     if (icon) head.prepend(icon);
+  }
+
+  // v0.112.0: a value that is a setting opens the PowerPilot page at the
+  // device's tab, which shows the setting's group.
+  _goSetting(slug, anchor, devices) {
+    try {
+      window.localStorage.setItem(GOTO_KEY, anchor);
+    } catch (err) {
+      // No storage: the tab opens at its top.
+    }
+    this._openDevice(slug, devices);
   }
 
   // The card's title: the one set in its settings, else the device's name

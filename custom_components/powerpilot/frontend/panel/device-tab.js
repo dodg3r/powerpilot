@@ -286,7 +286,7 @@ export class DeviceTabPart {
     const tiles = [];
     if (device.type === "heat_pump") {
       const hp = this._hpParts(status ? status.state : device.status, a.eco !== undefined ? a.eco : device.eco);
-      if (hp.eco !== null) tiles.push([this._eco(t.hpState.eco), hp.eco ? t.hpState.on : t.hpState.off]);
+      if (hp.eco !== null) tiles.push([this._eco(t.hpState.eco), hp.eco ? t.hpState.on : t.hpState.off, this._gotoAttr(device.slug, "eco")]);
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
     } else if (device.type === "ev_charger") {
       tiles.push([t.power, power]);
@@ -305,7 +305,7 @@ export class DeviceTabPart {
     } else if (device.type === "battery") {
       tiles.push([t.power, power]);
       // What the house can still take from it before the plan's lowest level (v0.36.0).
-      if (this._hasPrice(a.usable_kwh)) tiles.push([t.usableEnergy, kwhOf(a.usable_kwh)]);
+      if (this._hasPrice(a.usable_kwh)) tiles.push([t.usableEnergy, kwhOf(a.usable_kwh), this._gotoAttr(device.slug, "planner")]);
       const cyc = this._hass.states[this._cyclesId(device)];
       if (cyc && this._hasPrice(cyc.state)) tiles.push([t.cycles.todayTile, this._num(Number(cyc.state), 2)]);
     } else if (device.type === "solar") {
@@ -316,7 +316,8 @@ export class DeviceTabPart {
       // Sold is one figure for the whole house on the Overview (v0.20.0).
       if (h.has_grid) tiles.push([t.selfUse, this._power(h.solar_self_use_w)]);
     }
-    const tileHtml = tiles.map(([label, value]) => `<div class="tile"><span>${label}</span><b>${value}</b></div>`).join("");
+    // v0.112.0: a tile that is a setting goes to it (`_gotoAttr`).
+    const tileHtml = tiles.map(([label, value, go]) => `<div class="tile"${go || ""}><span>${label}</span><b>${value}</b></div>`).join("");
     return this._heroCard(t, device, a, tileHtml, { power, energy: energy ? energy.state : null });
   }
 
@@ -366,7 +367,7 @@ export class DeviceTabPart {
         tone = charging ? "charging" : plan.state === "paused" ? "alert" : "";
       }
       const name = pa.car ? this._esc(this._carName(t, pa.car)) : e.ringCar;
-      legend.push(`<div class="ring-ev"><span class="ring-dot"></span>${name}${tick !== null ? ` · ${e.ringTarget.replace("{v}", pctText(tick))}` : ""}</div>`);
+      legend.push(`<div class="ring-ev"${tick !== null ? this._gotoAttr(device.slug, "week") : ""}><span class="ring-dot"></span>${name}${tick !== null ? ` · ${e.ringTarget.replace("{v}", pctText(tick))}` : ""}</div>`);
       if (inner !== null) legend.push(`<div class="ring-home"><span class="ring-dot"></span>${e.ringBattery}</div>`);
     } else if (device.type === "car") {
       outer = pct(a.level);

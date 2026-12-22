@@ -1,0 +1,56 @@
+"""A tap on a value that is a setting goes to its group (v0.112.0)."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from .panel_source import between, panel_text
+
+PANEL = panel_text()
+CARDS = (Path(__file__).parent.parent / "custom_components" / "powerpilot" / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+
+
+def test_groups_carry_anchors():
+    assert '_group(title, body, anchor = "")' in PANEL
+    assert 'data-anchor="${anchor}"' in PANEL
+    assert '`, "onoff") : "";' in PANEL
+    assert '${load}`, "eco");' in PANEL
+    assert 'this._group(g.planner, rows, "planner")' in PANEL
+    assert '<p class="muted small xp">${p.note}</p>`, "priority")}' in PANEL
+    assert 'anchor: "week",' in PANEL
+    assert 'data-anchor="${spec.anchor}"' in PANEL
+
+
+def test_values_that_are_settings_go_there():
+    # Heat pump plan: run hours, price limit, Eco max; Eco tile in the header.
+    assert PANEL.count('this._gotoAttr(d.slug, "onoff")') == 2
+    assert 'this._gotoAttr(d.slug, "eco")' in PANEL
+    assert 'this._gotoAttr(device.slug, "eco")' in PANEL
+    # Charge plan: ready by, target, priority (the car's); ring target.
+    assert PANEL.count('this._gotoAttr(d.slug, "week")') == 2
+    assert 'this._gotoAttr(car, "priority")' in PANEL
+    assert 'this._gotoAttr(device.slug, "week")' in PANEL
+    # Battery: usable above the lowest level.
+    assert 'this._gotoAttr(device.slug, "planner")' in PANEL
+    # Stats and tiles take the third item.
+    assert "([label, value, go]) => `<div${go || \"\"}>" in PANEL
+    assert '`<div class="tile"${go || ""}>' in PANEL
+
+
+def test_the_page_scrolls_and_glows():
+    attr = between(PANEL, "  _gotoAttr(slug, anchor) {", "  _showGoto() {")
+    assert "slug && !this._simple()" in attr
+    show = between(PANEL, "  _showGoto() {", "  // v0.91.1: a chart's readout")
+    assert 'scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" })' in show
+    assert 'node.classList.add("goto-flash")' in show
+    assert "Date.now() > go.until" in show
+    assert "this._showGoto();" in PANEL
+    assert "ev.stopPropagation();" in PANEL
+    assert ".goto-flash { animation: goto-flash" in PANEL
+
+
+def test_cards_hand_it_to_the_page():
+    go = between(CARDS, "  _goSetting(slug, anchor, devices) {", "  // The card's title")
+    assert "window.localStorage.setItem(GOTO_KEY, anchor)" in go and "this._openDevice(slug, devices)" in go
+    assert "GOTO_KEY } = await import(PANEL_URL)" in CARDS
+    render = between(PANEL, "  _render() {", "    const t = this._t();")
+    assert 'this._tab !== "card"' in render and "window.localStorage.removeItem(GOTO_KEY)" in render
