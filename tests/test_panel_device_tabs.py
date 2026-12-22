@@ -51,9 +51,11 @@ def test_one_time_settings_under_settings_devices():
         assert key in hp_once and key not in hp_day
     ev_day = _part("  _evSettingsCard(t, d) {", "  _evStep(")
     ev_once = _part("  _evSetup(t, d) {", "  _carSelect(t, entityId) {")
-    for key in ('id("select", "car")', '"night_amps"', '"keep_weekly"', "e.profiles"):
+    for key in ('id("select", "car")', '"night_amps"', '"keep_weekly"'):
         assert key in ev_day and key not in ev_once
-    for key in ("t.modes", '"solar_skip_kwh"', '"battery_first"', '"solar_start_offset"', '"import_threshold"'):
+    # v0.116.0: the charging profile is an on / off toggle, set once.
+    for key in ('this._optionToggle(id("select", "profile"), "solar_surplus", "manual", e.solarOn)',
+                "t.modes", '"solar_skip_kwh"', '"battery_first"', '"solar_start_offset"', '"import_threshold"'):
         assert key in ev_once and key not in ev_day
     assert 'const SETUP_ANCHORS = ["devices", "planner", "priority"];' in PANEL
     go = _part("  _goSetting(slug, anchor, devices) {", "  _gotoAttr(slug, anchor) {")

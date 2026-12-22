@@ -51,10 +51,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - Panel layout (user, v0.114.0): a device's tab is for reading and daily
   use (its planned run, results, and what is changed in use: a heat pump's
   Auto / Manual, schedule, limits, Eco on / off and hours; a charger's
-  Stop / Force charging, weekly planner, car, profile, current). What is set once sits on the Settings tab under the
+  Stop / Force charging, weekly planner, car, current). What is set once sits on the Settings tab under the
   device's button
   (`device-settings.js`: mode, control type, Eco in the cold and in the
-  battery plan, solar charging's fine-tuning, the battery's strategy,
+  battery plan, solar charging on / off (a charger's `profile` select,
+  `_optionToggle`) and its fine-tuning, the battery's strategy,
   inverter profiles (`_inverterProfiles`),
   planner numbers and `_learningCard`, solar learning, a car's priority).
   A new device setting goes to one of the two, never both. Device tabs look as alike as possible where the function is
@@ -95,7 +96,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - A device's settings sit in groups (`_group`: a box with a small heading,
   `.setting-group`); a setting that does nothing in the current choice is
   left out (e.g. the outdoor limit's temperature while the limit is off,
-  Solar charging outside the Solar surplus profile). A heat pump's on / off
+  solar charging's fine-tuning while it is off). A heat pump's on / off
   settings (schedule, run hours, price and outdoor limit) and its Eco
   settings are two groups that never mix, each shown only when the control
   type uses it.

@@ -228,7 +228,7 @@ export class HeatPumpPart {
     const h = t.hp;
     const id = (dom, key) => this._hpId(d, dom, key);
     return this._weekPlanner(t, {
-      title: h.week, sub: h.weekSub, note: h.manualNote, toggleLabel: h.dayOn, dims: true,
+      title: h.week, note: h.manualNote, toggleLabel: h.dayOn, dims: true,
       toggle: (day) => id("switch", day),
       rows: [
         { toggle: true, label: h.dayOn },

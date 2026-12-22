@@ -746,7 +746,6 @@ const STYLE = `
   .cc-steps .stepper b { min-width: 0; min-height: 32px; padding: 0 4px; font-size: 1rem; }
 
   /* Weekly planner for a charger (v0.29.0): EV Smart Charger's layout. */
-  .wp-sub { margin: -6px 0 14px; font-size: 11px; color: var(--evsc-fg-low); }
   .wp-grid { display: grid; grid-template-columns: 70px repeat(7, minmax(0, 1fr)); gap: 6px; align-items: center; }
   .wp-grid > * { min-width: 0; }
   .wp-header { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--evsc-fg-low);
