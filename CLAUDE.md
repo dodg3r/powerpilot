@@ -609,15 +609,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   main fuse row only with `show_fuse`, then also in Simple),
   `powerpilot-device-card` (any device's `_deviceCard` header, a tap opens
   its tab; `below` adds the tab's own cards per `DEVICE_SECTIONS`: `schedule`
-  (a heat pump's Auto / Manual, Advanced only), `plan`,
-  `week` (the only card part that changes settings: PowerPilot's own, as
-  on the tab, Advanced only), `value`; a narrow card stacks by a container
+  (a heat pump's Auto / Manual, Advanced only), `plan`, `force` (a
+  charger's Force charging box `_forceBox`, shared with `_chargerCard`,
+  also in Simple),
+  `week` (with `schedule` and `force` the card parts that change settings:
+  PowerPilot's own, as on the tab; `week` Advanced only), `value`; a narrow card stacks by a container
   query, its weekly planner one card per day under 768 px; `_withHero` keeps the charge plan's stats as on the tab).
   `_range === "today"` cuts `_planChart` to today. The cards follow the
   Home Assistant theme (`.shell.embed.ha`, `--ppx-*`) unless
   `appearance: powerpilot`; option `view` (simple / advanced / follow the
   user). Visual editors (`…-card-editor`), `window.customCards`. Display
-  only, except the device card's weekly planner.
+  only, except the device card's schedule, Force charging and weekly
+  planner.
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
   512 px, `icon.svg` source).
 

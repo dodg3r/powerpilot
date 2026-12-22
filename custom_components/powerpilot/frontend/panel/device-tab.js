@@ -249,6 +249,10 @@ export class DeviceTabPart {
       if (type === "ev_charger") return this._evPlanCard(t, device);
       if (type === "battery") return this._hass.states[PLAN] ? this._batteryPlanCard(t) : "";
     }
+    if (key === "force") {
+      const box = type === "ev_charger" ? this._forceBox(t, device) : "";
+      return box ? `<div class="card section-force">${box}</div>` : "";
+    }
     if (key === "week") {
       if (this._simple()) return "";
       if (type === "ev_charger") return this._hass.states[this._chargePlanId(device)] ? this._weeklyPlanner(t, device) : "";

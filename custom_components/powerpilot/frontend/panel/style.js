@@ -298,6 +298,7 @@ const STYLE = `
   .cc-tile span { display: block; font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); }
   .cc-tile b { font-size: 16px; }
   .cc-tile small { font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); margin-left: 4px; }
+  .section-force .cc-force { margin-top: 0; }
   .cc-force { margin-top: 12px; padding: 12px; border-radius: 16px;
     border: 1.5px solid color-mix(in srgb, var(--cc) 55%, transparent);
     background: linear-gradient(135deg, color-mix(in srgb, var(--cc) 16%, transparent), color-mix(in srgb, var(--cc) 5%, transparent)); }

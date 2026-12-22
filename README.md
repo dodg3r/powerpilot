@@ -237,6 +237,7 @@ device: heat_pump      # any device's slug; empty = the first device
 below:                 # optional: the device's own cards under the picture
   - schedule           # heat pump: Auto / Manual (Advanced view)
   - plan               # heat pump, EV charger, home battery: the plan with the price chart
+  - force              # EV charger: Force charging (start, current, target), also in Simple
   - week               # heat pump (manual schedule), EV charger: the weekly planner
   # - value            # home battery, solar: what it gave
 ```
