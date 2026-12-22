@@ -164,16 +164,22 @@ def test_device_card_schedule_and_narrow_week():
 
 
 def test_device_card_force_charging():
-    """v0.108.0: a charger's Force charging box (the charger card's own)
-    under its device card, after its plan as on its tab; also in Simple,
-    like the charger's card."""
+    """v0.108.0 / v0.109.0: a charger's Controls card from its tab (Stop
+    charging and Force charging, grey like the tab) under its device card,
+    after its plan; in Simple without Stop charging."""
     panel = panel_text()
     assert 'ev_charger: ["plan", "force", "week"]' in panel
     section = between(panel, "  _deviceSection(t, device, key) {", "  _deviceCard(t, device) {")
     force = section.split('if (key === "force") {')[1].split('if (key === "week")')[0]
-    assert "this._forceBox(t, device)" in force and "_simple()" not in force
+    assert "return this._evControlsCard(t, device, !this._simple());" in force
+    assert "_forceBox" not in force
+    controls = between(panel, "  _evControlsCard(t, d, withStop = true) {", "  _evSettingsCard(t, d) {")
+    assert 'withStop ? `' in controls and 'id("switch", "stop")' in controls
+    assert 'id("switch", "boost")' in controls and 'step("boost_amps", c.currentCap, t.groups.current)' in controls
+    settings = between(panel, "  _evSettingsCard(t, d) {", "  _carSettingsCard(")
+    assert "${this._evControlsCard(t, d)}" in settings
+    # The Overview's charger card keeps its own coloured box.
     card = between(panel, "  _chargerCard(t, d) {", "  _chargeBadge(t, d, info, color) {")
     assert card.count("${this._forceBox(t, d)}") == 1
-    assert card.count('data-toggle="${id("switch", "boost")}"') == 1
-    assert 'plan: "Plan", force: "Force charging", week:' in panel
-    assert 'plan: "Plan", force: "Tvinga laddning", week:' in panel
+    assert 'plan: "Plan", force: "Controls", week:' in panel
+    assert 'plan: "Plan", force: "Styrning", week:' in panel

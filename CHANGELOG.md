@@ -3,6 +3,22 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.109.0
+- **Controls box on the charger's device card.** The charger's device card
+  (`below: force`, the key unchanged so a card that has it keeps it) shows
+  the grey Controls box from the charger's tab in place of the coloured
+  Force charging box: Stop charging and Force charging, each in its own
+  box with a toggle, and the current and target. In Simple view the box
+  shows without Stop charging.
+- **New look for Controls.** The Controls box (`_evControlsCard`, the same
+  on the charger's tab and the card) has a small caption over each name
+  ("Stop and hold", "High priority", "Charges at", "Stops at the target"),
+  the hint in the heading, and the current and target side by side with
+  wide steppers, stacked on a narrow card or phone.
+- **Toggle on the Overview.** The Overview charger card's Force charging
+  is a toggle in place of the Start / Stop button; the box keeps its
+  colour.
+
 ## v0.108.0
 - **Force charging on the device card.** An EV charger's device card
   (dashboard and your own Overview) can show its Force charging box under

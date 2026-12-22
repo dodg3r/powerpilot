@@ -298,7 +298,6 @@ const STYLE = `
   .cc-tile span { display: block; font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); }
   .cc-tile b { font-size: 16px; }
   .cc-tile small { font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); margin-left: 4px; }
-  .section-force .cc-force { margin-top: 0; }
   .cc-force { margin-top: 12px; padding: 12px; border-radius: 16px;
     border: 1.5px solid color-mix(in srgb, var(--cc) 55%, transparent);
     background: linear-gradient(135deg, color-mix(in srgb, var(--cc) 16%, transparent), color-mix(in srgb, var(--cc) 5%, transparent)); }
@@ -308,9 +307,6 @@ const STYLE = `
   .cc-force-head div { flex: 1; min-width: 0; }
   .cc-force-head b { display: block; font-size: 15px; }
   .cc-force-head small { display: block; font-size: 11px; font-weight: 600; color: var(--evsc-fg-mid); }
-  .cc-go { flex: none; cursor: pointer; font: inherit; font-size: 12px; font-weight: 700; color: #fff; background: var(--cc);
-    border: 1px solid var(--cc); padding: 6px 14px; border-radius: 999px; }
-  .cc-force.on .cc-go { background: none; color: var(--cc); }
   .cc-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
   .cc-steps > div { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 4px;
     border-radius: 12px; border: 1px solid var(--evsc-stroke-strong); background: var(--evsc-surface); }
@@ -918,6 +914,25 @@ const STYLE = `
   .flow-total b { font-size: 1.6rem; font-weight: 700; letter-spacing: -0.02em; }
   .flow-total span { color: var(--evsc-fg-mid); }
   .flow-total small { display: block; margin-top: 2px; color: var(--evsc-fg-mid); font-size: 0.8rem; }
+
+  /* A charger's Controls (v0.109.0): a caption over each name, Stop
+     charging in its own box, Force charging's steppers side by side. */
+  .ctl-card h2 .ctl-hint { margin-left: auto; font-size: 0.7rem; font-weight: 500; letter-spacing: 0;
+    text-transform: none; color: var(--evsc-fg-low); }
+  .ctl-box { margin: 0 0 12px; border: 1px solid var(--evsc-stroke); border-radius: var(--evsc-radius);
+    background: var(--evsc-surface-strong); }
+  .ctl-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; }
+  .ctl-name { min-width: 0; }
+  .ctl-cap { display: block; margin-bottom: 2px; font-size: 0.65rem; font-weight: 600; letter-spacing: 0.1em;
+    text-transform: uppercase; color: var(--evsc-fg-low); }
+  .ctl-name b, .ctl-step > b { display: block; font-size: 0.92rem; }
+  .ctl-steps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 12px 16px 14px;
+    border-top: 1px solid var(--evsc-stroke); }
+  .ctl-step { min-width: 0; }
+  .ctl-step .stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; margin-top: 10px; }
+  .ctl-step .stepper b { min-width: 0; padding: 8px 0; border: 1px solid var(--evsc-stroke); border-radius: 12px; }
+  .ctl-step .stepper button { width: 40px; height: 40px; border-radius: 12px; }
+  @media (max-width: 600px) { .ctl-steps { grid-template-columns: 1fr; } }
 
   /* Settings in groups (v0.98.0): one box with a small heading, the rows
      inside without their own boxes. */

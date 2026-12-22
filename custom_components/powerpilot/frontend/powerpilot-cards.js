@@ -73,7 +73,7 @@ const CARD_TEXT = {
     device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it." },
     below: "Show under the picture",
     belowNone: "This device has nothing more to show here.",
-    sections: { schedule: "Schedule Auto / Manual (can be changed here, Advanced view)", plan: "Its plan with the price chart", force: "Force charging (start, current, target)", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
+    sections: { schedule: "Schedule Auto / Manual (can be changed here, Advanced view)", plan: "Its plan with the price chart", force: "Controls (Stop charging, Force charging with current and target)", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
     houseStyle: "House picture",
     houseStylePage: "As on the PowerPilot page",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
@@ -118,7 +118,7 @@ const CARD_TEXT = {
     device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under." },
     below: "Visa under bilden",
     belowNone: "Den här enheten har inget mer att visa här.",
-    sections: { schedule: "Schema Auto / Manuellt (kan ändras här, Avancerad visning)", plan: "Planen med prisgrafen", force: "Tvinga laddning (start, ström, laddmål)", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
+    sections: { schedule: "Schema Auto / Manuellt (kan ändras här, Avancerad visning)", plan: "Planen med prisgrafen", force: "Styrning (Stoppa laddning, Tvinga laddning med ström och mål)", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
     houseStyle: "Husbild",
     houseStylePage: "Som på PowerPilot-sidan",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
@@ -232,6 +232,9 @@ const CARD_STYLE = `
   }
   /* v0.107.0: the weekly planner as one card per day, as on a phone, while
      the card is too narrow for seven columns (a section of a dashboard). */
+  @container (max-width: 520px) {
+    .device-card .ctl-steps { grid-template-columns: 1fr; }
+  }
   @container (max-width: 768px) {
     .device-card .wp-grid { display: none; }
     .device-card .wp-mobile { display: flex; flex-direction: column; gap: 10px; }
