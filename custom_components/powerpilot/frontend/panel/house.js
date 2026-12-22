@@ -120,7 +120,7 @@ export class HousePart {
       const w = Number(pump.power_w);
       // The pump's run state and Eco on lines of their own (v0.52.0), so a
       // pump standing still never reads as Eco turned off.
-      const hp = this._hpParts(pump.status, pump.eco);
+      const hp = this._hpParts(pump.status, this._ecoShown(pump));
       s.running = w > IDLE_W || hp.pump === true;
       flow(L.paths.pump, DEVICE_COLORS.heat_pump, w, s.running ? 1 : 0, "pump");
       const h = t.hpState;

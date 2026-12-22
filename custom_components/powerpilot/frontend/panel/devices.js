@@ -44,7 +44,7 @@ export class DevicesPart {
             <span class="device-name">${this._esc(d.name)} ${this._modeBadge(t, d)}
               <small>${run ? this._eco(run.text) : t.deviceTypes[d.type] || ""}</small>
               ${run && run.strip ? run.strip : ""}</span>
-            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, d.eco))}</span>
+            <span class="device-state">${this._eco(this._deviceStateText(t, d.type, d.status, this._ecoShown(d)))}</span>
             <b>${this._power(d.power_w)}</b>
           </button>`;
         }).join("")}
@@ -199,7 +199,7 @@ export class DevicesPart {
       const on = modeOf(d) !== "read";
       const run = label ? this._plannedRun(t, d) : null;
       // On a phone the state goes under the name (v0.74.0, CSS).
-      const state = this._eco(this._deviceStateText(t, d.type, d.status, d.eco));
+      const state = this._eco(this._deviceStateText(t, d.type, d.status, this._ecoShown(d)));
       let solar = "";
       const solarOf = d.type === "heat_pump" ? this._scheduleId(d) : d.type === "ev_charger" ? this._chargePlanId(d) : null;
       if (label && solarOf) {

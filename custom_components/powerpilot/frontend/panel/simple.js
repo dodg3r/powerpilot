@@ -51,7 +51,7 @@ export class SimplePart {
   // when, in everyday words.
   _plainLine(t, d) {
     const p = t.plain;
-    const state = this._deviceStateText(t, d.type, d.status, d.eco);
+    const state = this._deviceStateText(t, d.type, d.status, this._ecoShown(d));
     const time = (ms) => this._clock(new Date(ms));
     if (d.type === "heat_pump") {
       const st = this._hass.states[this._scheduleId(d)];

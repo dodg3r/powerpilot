@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.117.0
+- **No "Everyday settings" heading.** The groups on a device's tab are cards
+  of their own with their own names: Charge plan settings (EV charger),
+  On / off settings and Eco settings (heat pump).
+- "Charge plan current" is now called "Charge plan max current" (the main
+  fuse can lower it). Only the name; `number.powerpilot_<slug>_night_amps`
+  and its value are unchanged.
+- **No Eco where Eco is not used.** With the control type On / off only, a
+  heat pump's Eco reading no longer shows in the house picture, its header,
+  the device lists and the Simple view.
+- **The ring in a device's header has colour.** Its empty part has a light
+  tone of the device's own colour instead of grey, and the filled part glows
+  more. Also on the dashboard cards and the load balancing card.
+
 ## v0.116.0
 - **"Charge on solar surplus" instead of the charging profile.** The choice
   Manual / Solar surplus on an EV charger's tab is now an on / off toggle

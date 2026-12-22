@@ -824,11 +824,12 @@ const STYLE = `
   .hero-status[data-tone="alert"] { color: var(--evsc-sys-red); }
   .hero-ring-wrap { display: flex; flex-direction: column; align-items: center; }
   .hero-ring { position: relative; width: 200px; height: 200px; display: grid; place-items: center; }
-  .hero-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; }
+  .hero-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); display: block; overflow: visible; }
   .hero-ring circle { fill: none; stroke-linecap: round; }
-  .hero-ring .ring-track { stroke: var(--evsc-stroke-strong); }
+  /* v0.117.0: the empty part in a light tone of the ring's own colour. */
+  .hero-ring .ring-track { stroke: color-mix(in srgb, currentColor 26%, transparent); }
   .hero-ring .ring-progress { transition: stroke-dashoffset 800ms var(--evsc-spring);
-    filter: drop-shadow(0 0 6px color-mix(in srgb, currentColor 50%, transparent)); }
+    filter: drop-shadow(0 0 9px color-mix(in srgb, currentColor 75%, transparent)); }
   .hero-ring .ring-target line { stroke: var(--evsc-fg); stroke-width: 4; stroke-linecap: round; opacity: 0.9; }
   .hero-ring-center { position: absolute; inset: 0; display: flex; flex-direction: column;
     align-items: center; justify-content: center; gap: 2px; }
@@ -950,6 +951,7 @@ const STYLE = `
   @media (prefers-reduced-motion: reduce) { .goto-flash { animation: none; outline: 3px solid var(--evsc-sys-blue); } }
   .setting-group { margin: 0 0 12px; padding: 4px 16px 6px; border: 1px solid var(--evsc-stroke);
     border-radius: var(--evsc-radius); background: var(--evsc-surface-strong); }
+  .setting-group.plain { margin: 0; padding: 0; border: none; border-radius: 0; background: none; }
   .setting-group .group-title { margin: 10px 0 2px; font-size: 0.7rem; font-weight: 600; color: var(--evsc-fg-low);
     text-transform: uppercase; letter-spacing: 0.12em; }
   .setting-group .group-sub { margin: 14px 0 0; font-size: 0.85rem; font-weight: 600; color: var(--evsc-fg-mid, var(--evsc-fg)); }

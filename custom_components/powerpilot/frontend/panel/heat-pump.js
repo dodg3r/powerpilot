@@ -27,7 +27,7 @@ export class HeatPumpPart {
     const usesSchedule = this._hpUsesSchedule(d);
     const limitSw = this._hpId(d, "switch", "outdoor_limit");
     const limitOn = (this._hass.states[limitSw] || {}).state === "on";
-    const onoffGroup = usesSchedule ? this._group(g.onoff, `
+    const onoffGroup = usesSchedule ? this._groupCard(g.onoff, `
         <div class="setting-block">
           <span class="setting-name">${h.schedule}</span>
           ${this._segmented(this._hpId(d, "select", "schedule_mode"), h.schedules)}
@@ -48,17 +48,19 @@ export class HeatPumpPart {
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
         </div>` : ""}
         ${this._hpPowerNote(t, d)}`, "onoff") : "";
-    return `
-      <div class="card">
-        <h2>${t.dailyTitle}</h2>
-        ${onoffGroup}
-        ${this._hpUsesEco(d) ? this._hpEcoSettings(t, d) : ""}
-      </div>`;
+    return `${onoffGroup}${this._hpUsesEco(d) ? this._hpEcoSettings(t, d) : ""}`;
   }
 
   _hpUsesEco(d) {
     const ctype = this._hass.states[this._hpId(d, "select", "control_type")];
     return !ctype || ctype.state !== "onoff";
+  }
+
+  // A heat pump's Eco reading for the page (v0.117.0): "hidden" while the
+  // control type is On / off only, so no "Eco off" shows where Eco is not
+  // used (`_hpParts`). Other devices have none.
+  _ecoShown(d, eco = d.eco) {
+    return d.type === "heat_pump" && !this._hpUsesEco(d) ? "hidden" : eco;
   }
 
   // Set once (v0.114.0, the Settings tab): the mode and what Control
@@ -152,7 +154,7 @@ export class HeatPumpPart {
     } else if (control) {
       entityNote = `<p class="small warn-text xp">${this._eco(h.ecoEntityMissing)}</p>`;
     }
-    return this._group(this._eco(g.eco), `
+    return this._groupCard(this._eco(g.eco), `
         <div class="setting">
           <span class="setting-name">${this._eco(h.ecoTitle)}</span>
           ${this._switchButton(ecoSw, h.ecoTitle)}

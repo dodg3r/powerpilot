@@ -202,7 +202,8 @@ export class DeviceTabPart {
       </div>` : "";
     // v0.99.0: every device tab in the same order: the device, its plan,
     // what controls it now (an EV charger's Force charging), its weekly
-    // planner, what it gave and what is changed in daily use. v0.114.0:
+    // planner, what it gave and the settings changed in daily use, each
+    // group a card of its own (v0.117.0). v0.114.0:
     // what is set once is on the Settings tab, linked last.
     let extra = "";
     if (device.type === "solar") extra = this._solarValueCard(t) + this._solarLearnCard(t);
@@ -285,7 +286,7 @@ export class DeviceTabPart {
     if (a.power_source === "current" && power !== "–") power = `≈ ${power}`;
     const tiles = [];
     if (device.type === "heat_pump") {
-      const hp = this._hpParts(status ? status.state : device.status, a.eco !== undefined ? a.eco : device.eco);
+      const hp = this._hpParts(status ? status.state : device.status, this._ecoShown(device, a.eco !== undefined ? a.eco : device.eco));
       if (hp.eco !== null) tiles.push([this._eco(t.hpState.eco), hp.eco ? t.hpState.on : t.hpState.off, this._gotoAttr(device.slug, "eco")]);
       tiles.push([t.indoor, temp(a.indoor_temperature)], [t.outdoor, temp(a.outdoor_temperature)]);
     } else if (device.type === "ev_charger") {
@@ -379,7 +380,7 @@ export class DeviceTabPart {
       // now in the circle and its energy today under it; solar fills the
       // circle with produced today against the forecast.
       big = live.power;
-      status = this._deviceStateText(t, device.type, (this._hass.states[this._statusId(device)] || {}).state || device.status, device.eco);
+      status = this._deviceStateText(t, device.type, (this._hass.states[this._statusId(device)] || {}).state || device.status, this._ecoShown(device));
       const kwh = device.type === "solar" ? Number(a.produced_today_kwh) : Number(live.energy);
       if (live.energy !== null || device.type === "solar") {
         if (Number.isFinite(kwh)) sub = t.hero.today.replace("{kwh}", `${this._num(kwh, 1)} kWh`);
@@ -433,11 +434,11 @@ export class DeviceTabPart {
       <div class="hero-ring-wrap">
         <div class="hero-ring">
           <svg viewBox="0 0 220 220" aria-hidden="true">
-            <circle class="ring-track" cx="110" cy="110" r="${R}" stroke-width="13"/>
+            <circle class="ring-track" cx="110" cy="110" r="${R}" stroke-width="13" style="color:${outerColor}"/>
             ${outer !== null ? `<circle class="ring-progress" cx="110" cy="110" r="${R}" stroke-width="13"
               style="color:${outerColor};stroke:${outerColor}" stroke-dasharray="${C.toFixed(1)}"
               stroke-dashoffset="${(C * (1 - outer / 100)).toFixed(1)}"/>` : ""}
-            ${inner !== null ? `<circle class="ring-track" cx="110" cy="110" r="${r}" stroke-width="13"/>
+            ${inner !== null ? `<circle class="ring-track" cx="110" cy="110" r="${r}" stroke-width="13" style="color:var(--evsc-aurora-violet)"/>
             <circle class="ring-progress" cx="110" cy="110" r="${r}" stroke-width="13"
               style="color:var(--evsc-aurora-violet);stroke:var(--evsc-aurora-violet)" stroke-dasharray="${c.toFixed(1)}"
               stroke-dashoffset="${(c * (1 - inner / 100)).toFixed(1)}"/>` : ""}

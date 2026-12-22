@@ -129,7 +129,7 @@ HEAT_PUMP_SETTINGS = (
 # current, the solar forecast that makes the night before a reserve, Force
 # charging's current and target (the former Boost's keys), and the target level per weekday.
 EV_SETTINGS = (
-    SettingDef("night_amps", "night_amps", "Charge plan current",
+    SettingDef("night_amps", "night_amps", "Charge plan max current",
                "mdi:current-ac", 6, 32, 1, "A"),
     SettingDef("solar_skip_kwh", "solar_skip_kwh", "Skip night before sunny day",
                "mdi:weather-sunny", 0, 100, 1, "kWh"),

@@ -591,12 +591,13 @@ class PowerPilotPanel extends HTMLElement {
 
   // A heat pump's run state and its Eco apart (v0.52.0). ``status`` is the
   // status sensor's state (off / on / eco / eco_off / unknown), ``eco`` its
-  // Eco reading (null without an Eco entity). pump: true running, false
+  // Eco reading (null without an Eco entity, "hidden" where Eco is not
+  // used, `_ecoShown`). pump: true running, false
   // stopped, null unknown; eco: true on, false off, null not known.
   _hpParts(status, eco) {
     const pump = status === "on" || status === "eco" ? true
       : status === "off" || status === "eco_off" ? false : null;
-    const ecoOn = status === "eco" || status === "eco_off" ? true
+    const ecoOn = eco === "hidden" ? null : status === "eco" || status === "eco_off" ? true
       : eco === true ? true : eco === false ? false : null;
     return { pump, eco: ecoOn };
   }
