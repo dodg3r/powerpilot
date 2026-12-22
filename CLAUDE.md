@@ -427,10 +427,19 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   surplus), `apply_ceiling` (the main fuse), `QuickPlan`. Force charging
   keeps the keys `boost` / `boost_amps` / `boost_target`.
   `charge_planner.py` and `fuse_math.py` are EV Smart Charger's (v2.56.0)
-  planner and fuse logic, verbatim. The hub reads the fuse (phase current
+  planner and fuse logic (the limiter with `lower_now` / `reported_at`). The hub reads the fuse (phase current
   sensors, else the grid power split evenly), shares the room between
   chargers by priority and, in Control only, sets the current (`number` /
   `input_number`) and on / off (`switch` / `input_boolean`).
+- `fuse_watch.py` — pure: `BatteryBackoff` (a self-balancing battery's
+  credit ends when a phase stays above the fuse for `BACKOFF_S`, 10 s),
+  `PhaseWatch` (a frozen phase reading is a missing one; a healthy steady
+  phase gets more patience). `EvControlMixin._update_fuse_limit` uses both;
+  a missing phase is never guessed from the grid power.
+  `async_shutdown_chargers` lowers running chargers in Control to their
+  lowest current when Home Assistant stops (`shutdown_amps` in the history
+  store gives a hand-started charge its current back);
+  `charger._lower_on_stop` is a stop's backup.
 - The one-tap charge plan: `switch.powerpilot_<slug>_quick_plan`
   ("Charge plan for tomorrow"): on → `hub.quick_charge_plan` →
   `QuickPlan.start` sets tomorrow's (today before 04:00) car ready, ready

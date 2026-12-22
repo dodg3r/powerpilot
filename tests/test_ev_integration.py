@@ -487,11 +487,16 @@ async def test_self_balancing_battery_is_credited(hass, clock):
     assert fuse.attributes["battery_self_balancing"] is True
     assert fuse.attributes["phases"][0]["battery_flex_a"] == 15
     assert fuse.attributes["overloaded"] is False
-    # A lower current waits 15 s for the battery's power sensor …
+    # A lower current waits for the battery's power sensor (v0.113.0: 10 s)…
     assert hass.states.get(PLAN).attributes["current_a"] == 16
-    # … then 20 - 1 margin - (24 - 15) = 10 A for the charger.
-    await _later(hass, clock, 16, grid="6900")
-    assert hass.states.get(PLAN).attributes["current_a"] == 10
+    # … then, once the phases are read again, 20 - 1 margin - 24 (the
+    # battery did not back off, so its 15 A no longer count back).
+    clock.t += 11
+    for n in (1, 2, 3):
+        hass.states.async_set(f"sensor.l{n}", "23.9", {"unit_of_measurement": "A"})
+    await hass.async_block_till_done()
+    assert hass.states.get(FUSE).attributes["battery_backed_off"] is False
+    assert hass.states.get(PLAN).attributes["current_a"] == 0
 
 
 def _carport(**extra) -> dict:
@@ -559,6 +564,10 @@ async def test_room_goes_by_priority_and_read_is_left_out(hass, clock):
     # restart block of a stopped charger).
     await _select(hass, MODE, "read")
     await _later(hass, clock, 130, grid="6900")
+    # The meter has said nothing for 130 s (v0.113.0): no start on it.
+    assert hass.states.get(FUSE).attributes["frozen_phases"] == [1, 2, 3]
+    hass.states.async_set("sensor.l1", "10", {"unit_of_measurement": "A", "n": 1})
+    await hass.async_block_till_done()
     garage = hass.states.get(PLAN).attributes
     carport = hass.states.get("sensor.powerpilot_carport_charge_plan").attributes
     assert garage["fuse_excluded"] is True

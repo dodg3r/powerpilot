@@ -3,6 +3,30 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.113.0
+- **The home battery gets 10 s to back off** (`fuse_watch.BatteryBackoff`).
+  With "The battery balances against the main fuse itself" its grid
+  charging was credited back without a limit, so a phase could stay up to
+  the hard limit above the fuse if the battery did not lower it. Now a
+  phase above the fuse (+0.5 A) for 10 s ends the credit and the chargers
+  are lowered at once, until the battery stops charging from the grid or
+  for 10 min. The wait before a decrease is 10 s too (was 15 s). A slow
+  meter must be read again first, at most 30 s.
+- **A missing or frozen phase is a fault** (`fuse_watch.PhaseWatch`). With
+  phase sensors a phase without a reading was guessed from the grid power,
+  and a frozen reading was trusted (the charger could even be raised). Now
+  both drop the chargers to their lowest current and stop them after 2 min.
+  Frozen = no report from the meter for 2 min, or a phase the charger
+  draws on unchanged for 5 min; a steady but healthy phase is trusted
+  again when it moves, and for twice as long (at most 8 / 20 min). Health
+  finding `phase_frozen`; main fuse sensor attributes `frozen_phases` and
+  `battery_backed_off`.
+- **A stop also lowers the current** to the charger's lowest: at once when
+  the main fuse stops it, else when it still runs 30 s later.
+- **Home Assistant stopping** lowers every running charger in Control to
+  its lowest current (load balancing on "Show and limit"). A charge
+  started by hand gets its current back after the start.
+
 ## v0.112.1
 - **Fix: a setting's value tapped on a dashboard card now scrolls to the
   setting.** The PowerPilot page opened at the device's tab but stayed at

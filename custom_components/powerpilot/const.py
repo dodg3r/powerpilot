@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.112.1"
+VERSION = "0.113.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -84,7 +84,7 @@ HOUSE_CHOICE_KEYS = {CONF_FUSE_MODE: FUSE_MODES}
 # until the room has held this long; with a self-balancing battery a
 # decrease waits for the battery's power sensor.
 FUSE_INCREASE_DELAY_SECONDS = 60
-FUSE_BATTERY_BALANCE_GRACE_SECONDS = 15
+FUSE_BATTERY_BALANCE_GRACE_SECONDS = 10
 
 # Electricity price (v0.2.0).
 CONF_PRICE_SENSOR = "price_sensor"

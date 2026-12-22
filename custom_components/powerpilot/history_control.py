@@ -110,6 +110,9 @@ class HistoryMixin:
         )
         if prices is not None:
             data["prices"] = prices
+        # Chargers lowered when Home Assistant stopped (v0.113.0).
+        if self.shutdown_amps:
+            data["shutdown_amps"] = dict(self.shutdown_amps)
         return data
 
     async def _async_restore_history(self) -> None:
@@ -126,6 +129,10 @@ class HistoryMixin:
             for device in self.devices:
                 if device.solar_meter is not None:
                     device.solar_meter.load((data.get("solar_meters") or {}).get(device.slug), today)
+            saved = data.get("shutdown_amps")
+            for slug, amps in (saved if isinstance(saved, dict) else {}).items():
+                if _number(amps) is not None:
+                    self.shutdown_amps[slug] = _number(amps)
             # Today's prices (v0.110.0), before the first read: a source that
             # lists only from now on no longer has the past hours.
             hours, quarters = load_known_prices(

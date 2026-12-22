@@ -329,8 +329,18 @@ as high). A charger whose automation is off (Read) takes no part. An overload lo
 a phase above fuse + the hard limit stops charging at once (with a 120 s
 hold), more current comes back only once the room has held for 60 s (in one
 step, to the lowest room seen meanwhile) and data that goes missing drops
-the charger to its minimum, then stops it (the fuse logic of EV Smart
-Charger). With **Only show** the room is worked out and shown
+the charger to its minimum, then stops it after 2 minutes (the fuse logic
+of EV Smart Charger). One phase without a reading is enough. So is a
+frozen one: no report at all from the meter for 2 minutes, or a phase the
+charger draws on whose value has not changed for 5 minutes. A steady but
+healthy phase moves when the charger is lowered; it is then trusted again
+and for twice as long (at most 8 and 20 minutes). A frozen phase shows on
+the Health card. When the fuse stops a charger its current is also set to
+the lowest, in case it misses the stop (for any other stop when it still
+runs 30 s later), and when Home Assistant stops normally a running charger
+in Control goes to its lowest current first; a charge started by hand gets
+its current back after the start. Nothing in Home Assistant helps in a
+crash: only the charger's own protection does. With **Only show** the room is worked out and shown
 (`fuse_would_a` on the charge plan) but the chargers are not limited;
 **Off** has no load balancing and no fuse sensor.
 
@@ -584,7 +594,11 @@ tick it for a battery with its own fuse control and map its grid power per
 phase (L1-L3, plus = charging from the grid; an invert box for the other
 way round). Its grid charging is credited back before the chargers are
 limited (it will lower that itself), and a lower charger current waits
-15 s for the battery's power sensor. A hard limit trip never waits.
+10 s for the battery's power sensor. A phase still above the fuse after
+10 s means the battery did not back off: its charging then counts as house
+load and the chargers are lowered at once, until it stops charging from
+the grid (tried again after 10 min). A meter slower than 10 s gets until
+its next reading, at most 30 s. A hard limit trip never waits.
 
 Status: `charging`, `discharging`, `idle` or `unknown`, with `level`. No
 energy-today sensor. The battery's tab has its mode, planner settings and
