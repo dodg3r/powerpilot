@@ -10,6 +10,8 @@ import asyncio
 import logging
 import time
 
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -26,6 +28,8 @@ from .const import (
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SELF_BALANCING,
+    CONF_GRID_EXPORT,
+    CONF_GRID_POWER,
     CONF_PHASE_CURRENTS,
     DEFAULT_FUSE_MARGIN,
 )
@@ -39,7 +43,7 @@ from .ev_charge import (
     SunInfo,
 )
 from .cars import pick_charger, resolve_active
-from .fuse_math import PhaseReading, compute_fuse_limit
+from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit
 from .charger_priority import (
     DEFAULT_PRIORITY,
     gave_way,
@@ -52,6 +56,9 @@ from .charger import press_pending, press_rejected, rejection_state
 from .device import CarChoice, Device
 
 _LOGGER = logging.getLogger(__name__)
+
+FUSE_RECHECK_SECONDS = 2        # while the battery or a decrease has its wait
+SHUTDOWN_SECONDS = 15           # for the chargers when Home Assistant stops
 
 class EvControlMixin:
     """EV chargers, cars and the main fuse."""
@@ -160,15 +167,44 @@ class EvControlMixin:
         if not mapped:
             return None
         states = [self.hass.states.get(e) for e in mapped]
-        if len(mapped) == 1 and states[0] is not None:
-            attrs = phase_attributes(states[0].attributes, _number(states[0].state))
+        if len(mapped) == 1:
+            attrs = None if states[0] is None else phase_attributes(
+                states[0].attributes, _number(states[0].state)
+            )
             if attrs is not None and all(v is not None for v in attrs):
+                self._phase_attributes_seen = True
                 return attrs
+            if self._phase_attributes_seen:
+                # v0.113.0: a phase it had is gone; the state alone would
+                # pass for a single phase.
+                return attrs or [None, None, None]
         return [_number(st.state) if st is not None else None for st in states]
+
+    def _phase_stamps(self, phases: int) -> list:
+        """When each phase was last reported (v0.113.0): the phase sensors,
+        else the grid power's. ``last_reported`` (Home Assistant 2024.3)
+        also moves when the same value comes again."""
+        mapped = [self.config[k] for k in CONF_PHASE_CURRENTS if self.config.get(k)]
+        shared = not mapped or len(mapped) != phases
+        if not mapped:
+            mapped = [
+                self.config[k] for k in (CONF_GRID_POWER, CONF_GRID_EXPORT) if self.config.get(k)
+            ]
+        stamps = []
+        for entity in mapped:
+            state = self.hass.states.get(entity)
+            stamps.append(
+                None if state is None
+                else getattr(state, "last_reported", None) or state.last_updated
+            )
+        return [tuple(stamps)] * phases if shared else stamps
 
     def _fuse_readings(self) -> list[PhaseReading]:
         """One reading per phase: the phase current sensors (else the grid
-        power split evenly) and what the chargers draw on each phase."""
+        power split evenly) and what the chargers draw on each phase. With
+        phase sensors a phase without a reading, or with a frozen one
+        (``fuse_watch.PhaseWatch``), is missing: it is never guessed from
+        the grid power (v0.113.0)."""
         house = self.house_snapshot
         grid = house.grid_w if house else None
         grid_currents = self._grid_phase_currents()
@@ -189,10 +225,16 @@ class EvControlMixin:
             amps = device.ev.current_for(device.charger_power_w)
             for n in range(min(device.ev.phases, phases)):
                 charger_a[n] += amps
+        values = list(grid_currents) if grid_currents is not None else [grid] * phases
+        frozen = self.phase_watch.update(
+            self._phase_stamps(phases), values, charger_a, time.monotonic()
+        )
         readings = []
         for n in range(phases):
             current = grid_currents[n] if grid_currents is not None else None
             share = None if grid is None else grid / phases
+            if n + 1 in frozen or (grid_currents is not None and current is None):
+                current = share = None
             readings.append(
                 PhaseReading(
                     grid_current_a=current,
@@ -275,6 +317,88 @@ class EvControlMixin:
             "charging": any(d.charging for d in chargers),
         }
 
+    def _update_fuse_limit(self, balanced: list[Device]) -> bool:
+        """The main fuse's room; True when the self-balancing battery had
+        its time to back off and did not (v0.113.0): its charging is house
+        load then and the chargers are lowered at once."""
+        margin = self.config.get(CONF_FUSE_MARGIN)
+        margin = DEFAULT_FUSE_MARGIN if margin is None else float(margin)
+        commanded = sum(d.setpoint_a or 0.0 for d in balanced) or None
+
+        def limit(readings: list[PhaseReading]) -> FuseLimit:
+            return compute_fuse_limit(
+                readings, self.fuse_a, margin,
+                commanded_a=commanded, charger_on=any(d.charging for d in balanced),
+                hard_limit_a=self.hard_limit_a,
+            )
+
+        readings = self._fuse_readings()
+        self.fuse_limit = limit(readings)
+        failed = self.battery_backoff.update(
+            self.fuse_limit, self.fuse_a, time.monotonic(), self.phase_watch.reported_at
+        )
+        if failed:
+            self.fuse_limit = limit([replace(r, flexible_a=None) for r in readings])
+        self._log_change(
+            "battery_backoff", (failed,),
+            "Main fuse: the battery's grid charging is %s",
+            "not credited, it did not back off" if failed else "credited",
+        )
+        self._log_change(
+            "phase_watch", tuple(self.phase_watch.silent),
+            "Main fuse: phases with a frozen reading: %s", self.phase_watch.silent or "none",
+        )
+        return failed
+
+    def _recheck_fuse(self) -> None:
+        """A wait of seconds is not left to the next state change
+        (v0.113.0)."""
+        waiting = self.battery_backoff.pending or any(
+            d.limiter is not None and d.limiter.lowering for d in self.ev_chargers
+        )
+        if waiting and self._fuse_unsub is None:
+            @callback
+            def again(_now) -> None:
+                self._fuse_unsub = None
+                self.refresh()
+
+            self._fuse_unsub = async_call_later(self.hass, FUSE_RECHECK_SECONDS, again)
+
+    async def async_shutdown_chargers(self, _event=None) -> None:
+        """Home Assistant stops normally (v0.113.0): with load balancing on,
+        every running charger in Control goes to its lowest current, since
+        nothing watches the main fuse until PowerPilot is back."""
+        self._stopping = True
+        if self.fuse_mode != FUSE_MODE_ADJUST:
+            return
+        jobs = []
+        for device in self.ev_chargers:
+            before = device.setpoint_a
+            steps = device.shutdown_steps(time.monotonic())
+            if steps:
+                _LOGGER.info("EV %s: lowered, Home Assistant is stopping", device.slug)
+                if before is not None:
+                    self.shutdown_amps[device.slug] = before
+                jobs.append(self._async_run_steps(device, steps))
+        if not jobs:
+            return
+        self._store.async_delay_save(self._history_data, 0)
+        try:
+            await asyncio.wait_for(asyncio.gather(*jobs), SHUTDOWN_SECONDS)
+        except asyncio.TimeoutError:
+            _LOGGER.warning("A charger did not answer before Home Assistant stopped")
+
+    def _restore_after_shutdown(self, device: Device, mono: float) -> list[tuple]:
+        """The current from before the stop for a charge started by hand."""
+        amps = self.shutdown_amps.get(device.slug)
+        if amps is None:
+            return []
+        steps = device.restore_after_shutdown(amps)
+        if steps is None and mono - self._ev_started_mono < EV_STARTUP_GRACE_S:
+            return []
+        self.shutdown_amps.pop(device.slug, None)
+        return steps or []
+
     def _update_ev(self, now: datetime, current_hour: datetime, prices: dict) -> None:
         chargers = self.ev_chargers
         self.fuse_limit = None
@@ -282,15 +406,9 @@ class EvControlMixin:
         house = self.house_snapshot
         mode = self.fuse_mode
         balanced = [d for d in chargers if d.balanced]
+        lower_now = False
         if mode != FUSE_MODE_NONE:
-            margin = self.config.get(CONF_FUSE_MARGIN)
-            margin = DEFAULT_FUSE_MARGIN if margin is None else float(margin)
-            commanded = sum(d.setpoint_a or 0.0 for d in balanced) or None
-            self.fuse_limit = compute_fuse_limit(
-                self._fuse_readings(), self.fuse_a, margin,
-                commanded_a=commanded, charger_on=any(d.charging for d in balanced),
-                hard_limit_a=self.hard_limit_a,
-            )
+            lower_now = self._update_fuse_limit(balanced)
         trip = self.fuse_trip()
         self._log_change(
             "fuse_trip", (bool(trip), trip.get("phase")),
@@ -325,6 +443,9 @@ class EvControlMixin:
         room = None
         if self.fuse_limit is not None and self.fuse_limit.valid:
             room = self.fuse_limit.limit_a
+        phase = self.fuse_limit.bottleneck_phase if self.fuse_limit is not None else None
+        times = self.phase_watch.reported_at
+        reported_at = times[phase - 1] if phase and phase <= len(times) else None
         used = 0.0
         for ranked in self.charger_order:
             device = by_slug[ranked.slug]
@@ -337,7 +458,8 @@ class EvControlMixin:
                 if offered is not None:
                     limit = replace(limit, limit_a=offered)
                 used += device.apply_fuse(
-                    limit, mono, adjust=mode == FUSE_MODE_ADJUST
+                    limit, mono, adjust=mode == FUSE_MODE_ADJUST,
+                    lower_now=lower_now, reported_at=reported_at,
                 ) or 0
                 device.fuse_offered_a = offered
                 want = device.ev_plan.want_a if device.ev_plan is not None else 0
@@ -351,12 +473,13 @@ class EvControlMixin:
                     device.slug, plan.state, plan.reason, plan.want_a, plan.allowed_a,
                     device.fuse_state, ranked.rank, ranked.why, len(plan.planned), plan.needed_kwh,
                 )
-            if device.controls and not device.busy:
-                steps = device.control_steps(mono)
+            if device.controls and not device.busy and not self._stopping:
+                steps = device.control_steps(mono) or self._restore_after_shutdown(device, mono)
                 if steps:
                     device.busy = True
                     self.hass.async_create_task(self._async_run_steps(device, steps))
                 self._button_failed_notice(device)
+        self._recheck_fuse()
 
     def _button_failed_notice(self, device: Device) -> None:
         """A start / stop button the charger did not answer after the

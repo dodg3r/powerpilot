@@ -39,6 +39,9 @@ Brought in from EV Smart Charger (``power_model`` status classifiers and
   again until the readings show it or the status changes. Switch chargers
   are not affected.
 
+- A stop has a backup (v0.113.0): the lowest current is set too
+  (``_lower_on_stop``), so a charger that misses the stop draws little.
+
 ``control_steps`` returns the steps the hub carries out: ``("call", domain,
 service, data)`` or ``("sleep", seconds)``.
 """
@@ -180,6 +183,8 @@ class ChargerMemory:
     failed: bool = False
     failed_status: str | None = None
     failed_told: bool = False
+    # v0.113.0: since when a stop is wanted while the charger still runs.
+    stop_since: float | None = None
 
     def recent(self, on: bool, now: float) -> bool:
         return (
@@ -337,18 +342,61 @@ def _off_steps(state: ChargerState, memory: ChargerMemory, now: float, force: bo
     return []
 
 
+def _lower_on_stop(
+    state: ChargerState, memory: ChargerMemory, model: str, now: float,
+    min_a: int | None, fuse_stop: bool, stopping: bool,
+) -> list:
+    """The lowest current as a backup for a stop the charger misses
+    (v0.113.0): at once when the main fuse stops it, else when it still runs
+    ``RESEND_STOP_S`` after the stop was wanted (an ordinary stop that takes
+    leaves the current as it was)."""
+    running = (
+        _reads(state) is True if state.uses_buttons
+        else bool(state.switch_on) or (state.power_w or 0.0) > DRAWING_W
+    )
+    if not running:
+        memory.stop_since = None
+        return []
+    if memory.stop_since is None:
+        memory.stop_since = now
+    if min_a is None or state.current is None:
+        return []
+    if not fuse_stop and now - memory.stop_since < RESEND_STOP_S:
+        return []
+    current = state.current_a if state.current_a is not None else memory.sent_a
+    if current is not None and current <= min_a:
+        return []
+    if (
+        memory.sent_a == min_a and memory.current_sent_at is not None
+        and now - memory.current_sent_at < RESEND_CURRENT_S
+    ):
+        return []
+    memory.sent_a, memory.current_sent_at = min_a, now
+    steps = [set_current_call(state.current, min_a)]
+    if stopping and model == CHARGER_MODEL_TUYA:
+        steps.insert(0, ("sleep", STOP_DELAY_S))
+    return steps
+
+
 def control_steps(
     target_a: int,
     state: ChargerState,
     memory: ChargerMemory,
     model: str,
     now: float,
+    min_a: int | None = None,
+    fuse_stop: bool = False,
 ) -> list:
-    """The steps that bring the charger to ``target_a`` (0 = stop)."""
+    """The steps that bring the charger to ``target_a`` (0 = stop). With
+    ``min_a`` a stop also lowers the current (``_lower_on_stop``)."""
     note_readings(state, memory)
     on = is_on(state, memory, now)
     if target_a <= 0:
-        return _off_steps(state, memory, now) if on else []
+        steps = _off_steps(state, memory, now) if on else []
+        return steps + _lower_on_stop(
+            state, memory, model, now, min_a, fuse_stop, bool(steps)
+        )
+    memory.stop_since = None
     steps: list = []
     current = state.current_a if state.current_a is not None else memory.sent_a
     differs = state.current is not None and (current is None or round(current) != target_a)

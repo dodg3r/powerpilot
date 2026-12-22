@@ -200,7 +200,7 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
           "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
           "battery_phase_power_l2": "Optional.",
           "battery_phase_power_l3": "Optional."
@@ -446,7 +446,7 @@
           "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
           "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
           "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 15 s for the battery's power sensor. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
           "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
           "battery_phase_power_l2": "Optional.",
           "battery_phase_power_l3": "Optional."

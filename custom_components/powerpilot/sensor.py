@@ -984,6 +984,9 @@ class MainFuseSensor(PowerPilotEntity):
             "bottleneck_phase": limit.bottleneck_phase if limit else None,
             "overloaded": limit.overloaded if limit else False,
             "reason": limit.reason if limit else "no EV charger",
+            # v0.113.0 (fuse_watch.py).
+            "frozen_phases": list(self.hub.phase_watch.silent),
+            "battery_backed_off": self.hub.battery_backoff.failed_at is None,
             # v0.28.0: the chargers in the order they get the room (the
             # last is lowered first); excluded ones (automation off) last.
             "priority_order": [

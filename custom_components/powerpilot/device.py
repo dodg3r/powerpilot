@@ -34,6 +34,7 @@ from .const import (
     CONF_CHARGER_STOP_BUTTON,
     CONF_CHARGER_STATUS,
     CONF_CHARGER_MODEL,
+    CHARGER_MODEL_TUYA,
     CONF_CHARGER_PHASES,
     CONF_CHARGER_MIN_A,
     CONF_CHARGER_MAX_A,
@@ -80,6 +81,8 @@ from .charger import (
     control_steps,
     is_active_charging,
     is_evse_paused,
+    level_at_or_below,
+    set_current_call,
 )
 from .fuse_math import FuseLimit, FuseLimiter
 from .charger_priority import (
@@ -508,6 +511,7 @@ class Device:
 
     def apply_fuse(
         self, limit: FuseLimit | None, mono_now: float, adjust: bool = True,
+        lower_now: bool = False, reported_at: float | None = None,
     ) -> int | None:
         """The main fuse's ceiling for this charger; returns the current it
         uses of the room (A). ``adjust`` False (load balancing "display",
@@ -520,7 +524,8 @@ class Device:
         self.fuse_would_a = None
         if limit is not None and self.limiter is not None:
             decision = self.limiter.update(
-                limit, mono_now, self.charging, current_a=self.setpoint_a
+                limit, mono_now, self.charging, current_a=self.setpoint_a,
+                lower_now=lower_now, reported_at=reported_at,
             )
             ceiling = decision.allowed_a
             self.fuse_state = decision.state
@@ -566,10 +571,50 @@ class Device:
                 return []
             if ceiling > 0 and (setpoint is None or setpoint <= ceiling):
                 return []
-            return control_steps(ceiling, state, self.memory, self.ev.model, mono_now)
+            return control_steps(
+                ceiling, state, self.memory, self.ev.model, mono_now,
+                min_a=self.ev.levels[0], fuse_stop=ceiling == 0,
+            )
         return control_steps(
             plan.allowed_a, state, self.memory, self.ev.model, mono_now,
+            min_a=self.ev.levels[0], fuse_stop=self.fuse_ceiling_a == 0,
         )
+
+    def shutdown_steps(self, mono_now: float) -> list[tuple]:
+        """Home Assistant stops (v0.113.0): nobody watches the main fuse for
+        a while, so a running charger goes to its lowest current."""
+        state = self.charger_state()
+        lowest = self.ev.levels[0] if self.ev is not None else None
+        if (
+            not self.controls or lowest is None or state.current is None
+            or not self.charging
+            or (state.current_a is not None and state.current_a <= lowest)
+        ):
+            return []
+        if self.ev.model == CHARGER_MODEL_TUYA and state.switch_on:
+            return control_steps(lowest, state, self.memory, self.ev.model, mono_now)
+        return [set_current_call(state.current, lowest)]    # never a start
+
+    def restore_after_shutdown(self, amps: float) -> list[tuple] | None:
+        """A charge started by hand gets back the current it had before Home
+        Assistant stopped, within the main fuse (v0.113.0); PowerPilot sets
+        its own charges anyway. None: wait for the readings; empty: nothing
+        to give back."""
+        plan = self.ev_plan
+        if plan is None or not self.controls or plan.want_a > 0:
+            return []
+        if self.charger_power_w is None or self.setpoint_a is None:
+            return None
+        if not self.hands_off or not self.charging:
+            return []
+        state = self.charger_state()
+        ceiling = self.fuse_ceiling_a
+        target = int(amps if ceiling is None else min(amps, ceiling))
+        target = level_at_or_below(target, self.ev.levels)
+        if target <= self.setpoint_a:
+            # The fuse has no room yet: wait (the hub gives up in time).
+            return None if self.setpoint_a < amps else []
+        return [set_current_call(state.current, target)]
 
     def device_info(self, entry_id: str) -> DeviceInfo:
         """The device's own Home Assistant device, under PowerPilot's."""

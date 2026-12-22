@@ -152,6 +152,7 @@ export class OutcomePart {
       .replace("{service}", this._esc(f.service || ""))
       .replace("{part}", this._esc((h.parts || {})[f.part] || f.part || ""))
       .replace("{entities}", this._esc((f.entities || []).join(", ")))
+      .replace("{phases}", this._esc((f.phases || []).join(", ")))
       .replace("{kwh}", typeof f.kwh === "number" ? this._num(f.kwh, 1) : "")
       .replace("{area}", this._esc(area.charAt(0).toUpperCase() + area.slice(1)))
       .replace("{count}", f.count || "")

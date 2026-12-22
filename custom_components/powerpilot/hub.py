@@ -12,8 +12,12 @@ from datetime import datetime, timedelta
 import logging
 import time
 
-from homeassistant.const import EVENT_HOMEASSISTANT_STARTED, EVENT_SERVICE_REGISTERED
-from homeassistant.core import CoreState, Event, HomeAssistant, callback
+from homeassistant.const import (
+    EVENT_HOMEASSISTANT_STARTED,
+    EVENT_HOMEASSISTANT_STOP,
+    EVENT_SERVICE_REGISTERED,
+)
+from homeassistant.core import CoreState, Event, HassJob, HomeAssistant, callback
 from homeassistant.helpers.entity import DeviceInfo
 from homeassistant.helpers.event import (
     async_call_later,
@@ -57,6 +61,7 @@ from .const import (
 from .battery_plan import BatteryPlanner, PlanSnapshot
 from .live import live_values
 from .refresh_gate import RefreshGate
+from .fuse_watch import BatteryBackoff, PhaseWatch
 from .devices import (
     devices_from_config,
     effective_config,
@@ -258,6 +263,15 @@ class PowerPilotHub(
         self.export_price: float | None = None
         # The main fuse's room for the chargers (v0.16.0).
         self.fuse_limit: FuseLimit | None = None
+        # v0.113.0 (``fuse_watch.py``): the self-balancing battery's time to
+        # back off, frozen phase readings, and the chargers lowered when
+        # Home Assistant stopped (slug -> the current before).
+        self.battery_backoff = BatteryBackoff()
+        self.phase_watch = PhaseWatch()
+        self._phase_attributes_seen = False
+        self._fuse_unsub: Callable[[], None] | None = None
+        self._stopping = False
+        self.shutdown_amps: dict[str, float] = {}
         # The chargers in the order they get the room (v0.28.0).
         self.charger_order: list[Ranked] = []
 
@@ -423,6 +437,13 @@ class PowerPilotHub(
         # A solar total from only a daily sensor starts from its statistics
         # sum (v0.86.0).
         self.hass.async_create_task(self._async_seed_solar_totals())
+        # Before Home Assistant's own stop event where that exists (2023.7),
+        # so the chargers' integrations still answer (v0.113.0).
+        add_job = getattr(self.hass, "async_add_shutdown_job", None)
+        self._unsubs.append(
+            add_job(HassJob(self.async_shutdown_chargers)) if add_job is not None
+            else self.hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, self.async_shutdown_chargers)
+        )
         entities = self.tracked_entities()
         if entities:
             self._unsubs.append(
@@ -492,6 +513,9 @@ class PowerPilotHub(
         self._stop_price_retry()
         await self.async_clear_live()
         self._cancel_deferred_refresh()
+        if self._fuse_unsub is not None:
+            self._fuse_unsub()
+            self._fuse_unsub = None
         try:
             await self._store.async_save(self._history_data())
         except Exception:  # noqa: BLE001 - unloading must not fail on it
@@ -614,6 +638,7 @@ class PowerPilotHub(
             notify_missing=[
                 s for s in self.notify_services if not self.hass.services.has_service("notify", s)
             ],
+            frozen_phases=list(self.phase_watch.silent),
             stalled=self.meter_watch.stalled(self._watched_meters()),
             problems=self.problems.active(),
         ))

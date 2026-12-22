@@ -1,0 +1,296 @@
+"""The main fuse's watches (v0.113.0): the battery's time to back off, a
+frozen phase, the lowest current as a stop's backup and at a shutdown."""
+from __future__ import annotations
+
+import pytest
+from pytest_homeassistant_custom_component.common import async_mock_service
+
+from custom_components.powerpilot.charger import ChargerMemory, ChargerState, control_steps
+from custom_components.powerpilot.const import CONF_PHASE_CURRENTS, DOMAIN
+from custom_components.powerpilot.fuse_math import FuseLimiter, PhaseReading, compute_fuse_limit
+from custom_components.powerpilot.fuse_watch import (
+    METER_SILENT_S, PHASE_STILL_S, RETRY_S, BatteryBackoff, PhaseWatch,
+)
+from custom_components.powerpilot.health import HealthInput, check
+
+from .test_ev_integration import (  # noqa: F401 - clock is a fixture
+    FUSE, MODE, _battery, _car, _charger, _select, _setup, _switch, clock,
+)
+
+
+def _limit(grid, car=9.0, flex=11.0, fuse=20):
+    return compute_fuse_limit(
+        [PhaseReading(grid_current_a=g, charger_current_a=car, flexible_a=flex) for g in grid],
+        fuse, 1, commanded_a=car, charger_on=True, hard_limit_a=fuse + 10,
+    )
+
+
+# ---------- the battery ----------
+
+def test_battery_that_backs_off_keeps_its_credit():
+    watch = BatteryBackoff()
+    assert watch.update(_limit([29, 22, 22]), 20, 0, [0] * 3) is False
+    assert watch.pending
+    assert watch.update(_limit([29, 22, 22]), 20, 6, [6] * 3) is False
+    assert watch.update(_limit([19, 12, 12], flex=1), 20, 8, [8] * 3) is False
+    assert not watch.pending
+    assert watch.update(_limit([29, 22, 22]), 20, 12, [12] * 3) is False   # starts over
+
+
+def test_battery_at_the_fuse_is_not_a_failure():
+    """A battery that regulates to the fuse sits at it, above the margin."""
+    watch = BatteryBackoff()
+    for t in range(0, 120, 2):
+        assert watch.update(_limit([20.3, 15, 15]), 20, t, [t] * 3) is False
+
+
+def test_battery_that_does_not_back_off_loses_its_credit():
+    watch = BatteryBackoff()
+    for t in range(0, 10, 2):
+        assert watch.update(_limit([29, 22, 22]), 20, t, [t] * 3) is False
+    assert watch.update(_limit([29, 22, 22]), 20, 10, [10] * 3) is True
+    # Kept while the battery still charges, also when the car has made room.
+    assert watch.update(_limit([19, 13, 13], car=0), 20, 100, [100] * 3) is True
+    # Given back when it stops charging from the grid, else after a while.
+    assert watch.update(_limit([9, 9, 9], car=0, flex=0), 20, 110, [110] * 3) is False
+    watch.failed_at = 200
+    assert watch.update(_limit([19, 13, 13], car=0), 20, 200 + RETRY_S, []) is False
+
+
+def test_slow_meter_is_waited_for():
+    watch = BatteryBackoff()
+    watch.update(_limit([29, 22, 22]), 20, 0, [0] * 3)
+    assert watch.update(_limit([29, 22, 22]), 20, 14, [0] * 3) is False    # an old value
+    assert watch.update(_limit([19, 12, 12], flex=1), 20, 20, [20] * 3) is False
+    watch.update(_limit([29, 22, 22]), 20, 40, [40] * 3)
+    assert watch.update(_limit([29, 22, 22]), 20, 70, [40] * 3) is True    # not for ever
+
+
+def test_limiter_lower_now_and_slow_meter():
+    def limiter():
+        out = FuseLimiter(list(range(6, 17)), 16, increase_delay_s=60, decrease_delay_s=10)
+        out.allowed_a = 16
+        return out
+
+    high = _limit([28, 20, 20], car=16, flex=0)
+    assert limiter().update(high, 0, True, lower_now=True).allowed_a == 7
+    slow = limiter()
+    assert slow.update(high, 0, True, reported_at=0).allowed_a == 16
+    assert slow.lowering
+    assert slow.update(high, 12, True, reported_at=0).allowed_a == 16
+    assert slow.update(high, 12, True, reported_at=11).allowed_a == 7
+    never = limiter()
+    never.update(high, 0, True, reported_at=0)
+    assert never.update(high, 30, True, reported_at=0).allowed_a == 7
+
+
+# ---------- a frozen phase ----------
+
+def test_silent_meter_is_frozen_until_it_reports():
+    watch = PhaseWatch()
+    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], 0) == []
+    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], METER_SILENT_S - 1) == []
+    assert watch.update([1, 1, 1], [5, 5, 5], [0, 0, 0], METER_SILENT_S) == [1, 2, 3]
+    # One phase answers: the whole meter is back.
+    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000) == []
+    # It was steady, not dead: trusted for twice as long.
+    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000 + METER_SILENT_S) == []
+    assert watch.update([2, 1, 1], [5, 5, 5], [0, 0, 0], 1000 + 2 * METER_SILENT_S) == [1, 2, 3]
+
+
+def test_one_phase_that_stands_still_while_charging():
+    watch = PhaseWatch()
+    car = [10, 10, 0]
+    watch.update([0] * 3, [15, 13, 0.4], car, 0)
+    out = []
+    for t in range(10, int(PHASE_STILL_S) + 1, 10):
+        out = watch.update([t] * 3, [15, 13 + t / 100, 0.4], car, t)
+    # L3 is as still, but no charger draws on it: a calm phase.
+    assert out == [1]
+    t = PHASE_STILL_S + 10
+    assert watch.update([t] * 3, [15, 14, 0.4], [0, 0, 0], t) == [1]
+    assert watch.update([t + 1] * 3, [11, 14, 0.4], car, t + 1) == []
+
+
+def test_calm_house_without_a_car_is_not_frozen():
+    watch = PhaseWatch()
+    for t in range(0, 7200, 60):
+        assert watch.update([t] * 3, [1.0, 0.4, 0.0], [0, 0, 0], t) == []
+
+
+def test_missing_phase_is_not_called_frozen():
+    watch = PhaseWatch()
+    for t in range(0, 1200, 60):
+        assert watch.update([1] * 3, [None, 5, 5], [9, 9, 9], t) == []
+
+
+def test_health_names_the_phases():
+    from datetime import datetime, timezone
+
+    now = datetime(2026, 12, 22, tzinfo=timezone.utc)
+    found = check(HealthInput(now=now, started_at=now, frozen_phases=[1]))
+    assert found == [{"code": "phase_frozen", "level": "error", "phases": ["L1"]}]
+
+
+# ---------- a stop's backup ----------
+
+SET6 = ("call", "number", "set_value", {"entity_id": "number.a", "value": 6})
+
+
+def _state(**kw):
+    base = {"switch": "switch.c", "current": "number.a", "switch_on": True,
+            "current_a": 16, "power_w": 9000}
+    return ChargerState(**{**base, **kw})
+
+
+def test_fuse_stop_also_lowers():
+    memory = ChargerMemory()
+    steps = control_steps(0, _state(), memory, "generic", 100, min_a=6, fuse_stop=True)
+    assert [s[2] for s in steps] == ["turn_off", "set_value"]
+    assert steps[1] == SET6
+    assert control_steps(0, _state(), memory, "generic", 102, min_a=6, fuse_stop=True) == []
+    tuya = control_steps(0, _state(), ChargerMemory(), "tuya", 100, min_a=6, fuse_stop=True)
+    assert [s[0] for s in tuya] == ["call", "sleep", "call"]        # never started again
+
+
+def test_ordinary_stop_lowers_only_when_missed():
+    memory = ChargerMemory()
+    steps = control_steps(0, _state(), memory, "generic", 100, min_a=6)
+    assert [s[2] for s in steps] == ["turn_off"]
+    assert control_steps(0, _state(switch_on=False, power_w=0), memory, "generic", 135, min_a=6) == []
+    control_steps(0, _state(), memory, "generic", 200, min_a=6)
+    assert SET6 in control_steps(0, _state(), memory, "generic", 231, min_a=6)
+
+
+def test_button_stop_not_confirmed_lowers():
+    """A stop press waits 180 s for an answer; the current does not."""
+    state = _state(switch=None, switch_on=None, start_button="button.on",
+                   stop_button="button.off", status="Charging")
+    memory = ChargerMemory()
+    first = control_steps(0, state, memory, "generic", 100, min_a=6)
+    assert [s[2] for s in first] == ["press"]
+    assert control_steps(0, state, memory, "generic", 131, min_a=6) == [SET6]
+
+
+# ---------- in Home Assistant ----------
+
+async def _phases(hass, clock, values, step=0.0):
+    clock.t += step
+    for n, value in enumerate(values, 1):
+        hass.states.async_set(
+            f"sensor.l{n}", str(value), {"unit_of_measurement": "A", "n": clock.t}
+        )
+    await hass.async_block_till_done()
+
+
+async def _charging(hass, amps):
+    hass.states.async_set("input_number.ev_current", str(amps), {"min": 6, "max": 16, "step": 1})
+    hass.states.async_set("input_boolean.ev_switch", "on")
+    hass.states.async_set("sensor.ev_power", str(amps * 690), {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+
+
+def _ceiling(hass, entry):
+    return hass.data[DOMAIN][entry.entry_id].ev_chargers[0].fuse_ceiling_a
+
+
+async def test_battery_that_stays_lowers_the_car(hass, clock):
+    async_mock_service(hass, "input_number", "set_value")
+    async_mock_service(hass, "input_boolean", "turn_off")
+    async_mock_service(hass, "input_boolean", "turn_on")
+    hass.states.async_set("sensor.bat_power", "7590", {"unit_of_measurement": "W"})
+    hass.states.async_set("sensor.bat_soc", "50")
+    entry = await _setup(
+        hass, fuse=20, phases=True, grid="16000",
+        devices=[_charger(), _car(), _battery(battery_self_balancing=True)],
+    )
+    await _select(hass, MODE, "control")
+    await _switch(hass, "switch.powerpilot_garage_boost")
+    await _charging(hass, 9)
+    await _phases(hass, clock, (28, 21, 21))
+    before = _ceiling(hass, entry)
+    assert before >= 9
+    await _phases(hass, clock, (28.1, 21, 21), 8)
+    assert _ceiling(hass, entry) == before
+    await _phases(hass, clock, (28, 21, 21), 3)
+    # The house and the battery take 19 A of L1: no room for the car.
+    assert _ceiling(hass, entry) == 0
+    assert hass.states.get(FUSE).attributes["battery_backed_off"] is False
+
+
+async def test_one_missing_phase_is_not_guessed(hass, clock):
+    entry = await _setup(hass, fuse=20, phases=True, grid="8000")
+    await _select(hass, MODE, "shadow")
+    await _charging(hass, 10)
+    await _phases(hass, clock, (13, 13, 13))
+    assert _ceiling(hass, entry) > 6
+    await _phases(hass, clock, ("unavailable", 13, 13), 1)
+    assert hass.states.get(FUSE).attributes["valid"] is False
+    assert _ceiling(hass, entry) == 6
+    await _phases(hass, clock, ("unavailable", 13, 13), 121)
+    assert _ceiling(hass, entry) == 0
+
+
+async def test_frozen_meter_lowers_the_car(hass, clock):
+    entry = await _setup(hass, fuse=20, phases=True, grid="8000")
+    await _select(hass, MODE, "shadow")
+    await _charging(hass, 8)
+    await _phases(hass, clock, (15, 13, 13))
+    for _ in range(5):
+        clock.t += 30
+        hass.states.async_set("sensor.ev_power", str(5520 + clock.t), {"unit_of_measurement": "W"})
+        await hass.async_block_till_done()
+    assert hass.states.get(FUSE).attributes["frozen_phases"] == [1, 2, 3]
+    assert _ceiling(hass, entry) == 6
+    await _phases(hass, clock, (14, 12, 12), 1)
+    assert hass.states.get(FUSE).attributes["frozen_phases"] == []
+
+
+async def test_attribute_phases_that_vanish(hass, clock):
+    """One sensor for three phases that loses its attributes is no
+    single-phase meter."""
+    hass.states.async_set("sensor.fuse", "13", {"L1": 13, "L2": 12, "L3": 11})
+    await _setup(hass, fuse=20, **{CONF_PHASE_CURRENTS[0]: "sensor.fuse"})
+    assert hass.states.get(FUSE).attributes["valid"] is True
+    hass.states.async_set("sensor.fuse", "13", {})
+    await hass.async_block_till_done()
+    assert hass.states.get(FUSE).attributes["valid"] is False
+
+
+@pytest.mark.parametrize("mode, fuse_mode, lowered", [
+    ("control", "adjust", True), ("shadow", "adjust", False), ("control", "display", False),
+])
+async def test_shutdown_lowers_the_car(hass, clock, mode, fuse_mode, lowered):
+    calls = async_mock_service(hass, "input_number", "set_value")
+    for service in ("turn_on", "turn_off"):
+        async_mock_service(hass, "input_boolean", service)
+    entry = await _setup(hass, fuse=25, phases=True, grid="8000", fuse_mode=fuse_mode)
+    await _select(hass, MODE, mode)
+    await _select(hass, "select.powerpilot_garage_profile", "manual")
+    await _charging(hass, 13)
+    calls.clear()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    await hub.async_shutdown_chargers()
+    assert [c.data["value"] for c in calls] == ([6] if lowered else [])
+    assert hub._history_data().get("shutdown_amps") == ({"garage": 13.0} if lowered else None)
+    if not lowered:
+        return
+    # Nothing raises it again while Home Assistant stops …
+    hass.states.async_set("input_number.ev_current", "6", {"min": 6, "max": 16, "step": 1})
+    await _phases(hass, clock, (9, 9, 9), 200)
+    assert len(calls) == 1
+    # … and after the start a charge started by hand gets its current back.
+    hub._stopping = False
+    await _phases(hass, clock, (10, 9, 9), 61)
+    await _phases(hass, clock, (9, 9, 9), 61)
+    assert calls[-1].data["value"] == 13 and hub.shutdown_amps == {}
+
+
+async def test_no_restore_for_a_car_that_left(hass, clock):
+    calls = async_mock_service(hass, "input_number", "set_value")
+    entry = await _setup(hass, fuse=25, phases=True, grid="1000")
+    hub = hass.data[DOMAIN][entry.entry_id]
+    hub.shutdown_amps["garage"] = 13.0
+    await _select(hass, MODE, "control")
+    await _phases(hass, clock, (3, 3, 3), 1)
+    assert hub.shutdown_amps == {} and calls == []

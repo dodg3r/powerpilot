@@ -11,6 +11,8 @@ What is wrong now, so it shows before it turns into odd numbers:
 - ``notify_missing``: a picked phone whose notify service is gone,
 - ``meter_stalled``: an energy meter that has not moved while the power
   says ``STALL_KWH`` went through it (``MeterWatch``),
+- ``phase_frozen``: a main fuse reading that stands still
+  (``fuse_watch.PhaseWatch``),
 - ``failing``: a part of PowerPilot that keeps failing (``problems.py``).
 
 Nothing is checked in the first ``STARTUP_GRACE_MINUTES`` after a start for
@@ -61,6 +63,7 @@ class HealthInput:
     notify_missing: list[str] = field(default_factory=list)
     stalled: list[dict] = field(default_factory=list)
     problems: list[dict] = field(default_factory=list)
+    frozen_phases: list[int] = field(default_factory=list)  # fuse_watch
 
 
 def _minutes(now: datetime, since: datetime | None) -> float:
@@ -112,6 +115,11 @@ def check(data: HealthInput) -> list[dict]:
         out.append({"code": "weather_no_forecast", "level": LEVEL_WARNING, "entity": data.weather})
     for service in data.notify_missing:
         out.append({"code": "notify_missing", "level": LEVEL_WARNING, "service": f"notify.{service}"})
+    if data.frozen_phases:
+        out.append({
+            "code": "phase_frozen", "level": LEVEL_ERROR,
+            "phases": [f"L{n}" for n in data.frozen_phases],
+        })
     for item in data.stalled:
         out.append({"code": "meter_stalled", "level": LEVEL_WARNING, **item})
     for problem in data.problems:

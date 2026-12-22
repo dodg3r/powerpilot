@@ -200,7 +200,7 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
           "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gränser vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 10 s på batteriets effektsensor. Ligger en fas ändå över säkringen efter 10 s räknas batteriets laddning inte längre tillbaka och laddarna sänks. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
           "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
           "battery_phase_power_l2": "Valfri.",
           "battery_phase_power_l3": "Valfri."
@@ -446,7 +446,7 @@
           "battery_capacity_kwh": "Användbar kapacitet. 0 = ingen plan.",
           "battery_max_charge_kw": "Den lägsta av batteriets och växelriktarens gränser vid laddning.",
           "battery_max_discharge_kw": "Den lägsta av batteriets och växelriktarens gränser vid urladdning.",
-          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 15 s på batteriets effektsensor. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
+          "battery_self_balancing": "Dess laddning från nätet räknas tillbaka innan laddarna begränsas, och en lägre ström väntar 10 s på batteriets effektsensor. Ligger en fas ändå över säkringen efter 10 s räknas batteriets laddning inte längre tillbaka och laddarna sänks. Använder batteriets effekt per fas (L1-L3 ovan, eller sensorns attribut L1, L2 och L3), annars batterieffekten delad på tre faser (bara det som kommer från nätet).",
           "battery_phase_power_l1": "Från en äldre inställning: med L1, L2 och L3 här är batterieffekten ovan totalen. Töm fältet för att använda batterieffekten ovan som L1.",
           "battery_phase_power_l2": "Valfri.",
           "battery_phase_power_l3": "Valfri."

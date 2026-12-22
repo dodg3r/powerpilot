@@ -1,6 +1,7 @@
 """Main-fuse protection math (pure Python, no Home Assistant imports).
 
-Brought over unchanged from EV Smart Charger (v2.56.0) in PowerPilot v0.16.0.
+Brought over from EV Smart Charger (v2.56.0) in PowerPilot v0.16.0; v0.113.0
+added ``lower_now`` and ``reported_at`` to the limiter (``fuse_watch``).
 
 This module answers one question: *how many amps may the EV charger draw per
 phase right now without overloading the main fuse?* It is deliberately free of
@@ -332,6 +333,11 @@ class FuseLimiter:
         self._up_min = None
 
     @property
+    def lowering(self) -> bool:
+        """A decrease waits its delay (v0.113.0)."""
+        return self._down_since is not None
+
+    @property
     def min_level(self) -> int:
         return self._levels[0]
 
@@ -349,8 +355,16 @@ class FuseLimiter:
         *,
         allow_increase: bool = True,
         current_a: float | None = None,
+        lower_now: bool = False,
+        reported_at: float | None = None,
     ) -> LimiterDecision:
-        """Return the ceiling for the charger given the latest limit."""
+        """Return the ceiling for the charger given the latest limit.
+
+        PowerPilot v0.113.0: ``lower_now`` skips the wait before a decrease
+        (the battery had its time). ``reported_at`` is when the bottleneck
+        phase was last reported: the wait goes on, at most three times as
+        long, until the phase was read again after it, so a slow meter's
+        old value does not lower the charger."""
         # ---- invalid data: fail safe -------------------------------------
         if not limit.valid:
             self._reset_increase()
@@ -384,6 +398,7 @@ class FuseLimiter:
         current = self.allowed_a
         if (
             self._decrease_delay_s
+            and not lower_now
             and current
             and target < current
             and now >= self._hold_until
@@ -391,9 +406,14 @@ class FuseLimiter:
             if self._down_since is None:
                 self._down_since = now
             waited = now - self._down_since
-            if waited < self._decrease_delay_s:
+            read_again = (
+                reported_at is None
+                or reported_at - self._down_since >= self._decrease_delay_s
+                or waited >= 3 * self._decrease_delay_s
+            )
+            if waited < self._decrease_delay_s or not read_again:
                 self._reset_increase()
-                remaining = int(self._decrease_delay_s - waited + 0.999)
+                remaining = max(1, int(self._decrease_delay_s - waited + 0.999))
                 state = self.STATE_LIMITED if current < self._max_a else self.STATE_OK
                 return LimiterDecision(
                     current,
