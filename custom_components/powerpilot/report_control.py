@@ -309,8 +309,7 @@ class ReportMixin:
             if not hours:
                 continue
             cut = eco_load_cut(
-                hours, settings.eco_during_kwh, settings.eco_rebound_kwh,
-                settings.eco_rebound_hours,
+                hours, *device.eco_effect,
             ).get(start)
             if not cut:
                 continue

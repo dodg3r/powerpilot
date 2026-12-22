@@ -1,6 +1,8 @@
 """The Settings tab of the panel."""
 from __future__ import annotations
 
+import re
+
 from pathlib import Path
 from .panel_source import between, panel_text
 
@@ -119,8 +121,29 @@ def test_live_activities_card():
     assert 'has("battery") ? ["live_battery"]' in card
     assert 'on("live_charging") ? ["live_charging_waiting"]' in card
     assert 'class="setting-desc xp"' in card
-    assert "${this._notifyCard(t)}${this._liveCard(t, devices)}" in PANEL
+    assert "${this._notifyCard(t)}${this._quietCard(t)}${this._liveCard(t, devices)}" in PANEL
     assert "...LIVE_SWITCHES.map((k) => `${LIVE_PREFIX}${k}`)" in PANEL
     assert "LIVE_SWITCHES.some((k) => entityId === `${LIVE_PREFIX}${k}`)" in PANEL
     for lang in ("Live activities on the phone", "Live-aktiviteter på telefonen"):
         assert lang in PANEL
+
+
+def test_quiet_nights_card():
+    """v0.118.0: Settings → Notifications → Quiet nights; the times and the
+    main fuse's exception only while it is on."""
+    card = between(PANEL, "  _quietCard(t) {", "  _liveCard(t, devices) {")
+    assert card.index('st.state === "on" ?') < card.index("time(QUIET_START") < card.index("QUIET_FUSE")
+    assert "[COVERS_EV, DEBUG_LOG, QUIET, QUIET_FUSE].includes(entityId)" in PANEL
+    assert "PROFILE, QUIET_START, QUIET_END];" in PANEL
+    ids = between(PANEL, "  _settingIds(hass, devices) {", "  _deviceLiveIds(d) {")
+    assert "QUIET, QUIET_FUSE, QUIET_START, QUIET_END," in ids
+    assert 'title: "Tyst på natten"' in PANEL and 'title: "Quiet nights"' in PANEL
+
+
+def test_eco_learnt_instead_of_the_numbers():
+    """v0.118.0: with learning on the numbers are left out."""
+    load = between(PANEL, "  _ecoLoadSettings(t, d) {", "  _ecoColdSettings(t, d) {")
+    assert load.index("${learn ? this._ecoLearnt(t, d) : `") < load.index('row("eco_during_kwh"')
+    assert '["switch", "eco_learn"]' in PANEL
+    for code in ("data", "control", "temperature", "power"):
+        assert len(re.findall(rf"\n        {code}: \"", between(PANEL, "ecoWaits: {", "ecoUntil"))) == 1

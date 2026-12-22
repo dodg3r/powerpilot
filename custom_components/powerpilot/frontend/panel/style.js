@@ -680,6 +680,10 @@ const STYLE = `
   .price-warn b { color: var(--evsc-fg, inherit); }
   .notice-list { display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
   /* Health card and plan against outcome (v0.92.0). */
+  .health-line { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0; padding: 10px 14px; border: 0; border-radius: 14px;
+    background: var(--evsc-glass-2, rgba(127,127,127,.08)); color: var(--evsc-fg); font: inherit; font-size: 14px; text-align: left; cursor: pointer; }
+  .health-line .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+  .health-line .health-go { margin-left: auto; color: var(--evsc-fg-low); font-size: 18px; line-height: 1; }
   .health-ok { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
   .health-list { display: flex; flex-direction: column; gap: 8px; }
   .health-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; padding: 10px 12px; border-radius: 12px; background: var(--evsc-glass-2, rgba(127,127,127,.08)); }

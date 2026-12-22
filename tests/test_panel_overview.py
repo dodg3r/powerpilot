@@ -221,7 +221,7 @@ def test_monthly_report_card_and_simple_line():
     assert 'chart.addEventListener("pointerleave"' in wire and 'ev.pointerType !== "mouse"' in wire
     assert "home: fallback" in PANEL
     assert 'title: "Monthly report"' in PANEL and 'title: "Månadsrapport"' in PANEL
-    assert '"monthly_report"]' in PANEL
+    assert '"monthly_report", "health"]' in PANEL
 
 
 def test_solar_learning_card_and_weather():
@@ -312,7 +312,7 @@ def test_no_redraw_while_a_finger_drags_a_price_chart():
     held = between(PANEL, "  _held() {", "  // The listeners of what was just drawn")
     assert "now - this._drag < DRAG_HOLD_MS" in held and "now - this._pointer < HOLD_MS" in held
     # Both the full redraw and the live patch ask the same question.
-    assert PANEL.count("if (this._held())") == 2
+    assert PANEL.count("if (this._held())") == 3
     wire = between(PANEL, "    // v0.65.3: drag a finger along the chart", "      // v0.89.0: a mouse leaving the chart")
     assert "this._drag = Date.now();" in wire and "this._drag = 0;" in wire
     # A finger lifted anywhere (or the drag cancelled) lets the page catch up.
@@ -399,3 +399,15 @@ def test_neon_dark_only_behind_the_picture():
     picture's own."""
     text = panel_text()
     assert ".neon-card .scene.iso {" in text and ".card.neon-card {" not in text
+
+
+def test_health_line_on_top_of_the_overview():
+    """v0.118.0: only while something is wrong, Advanced only; a tap opens
+    Settings → Maintenance."""
+    body = between(PANEL, "  _overviewBody(t, house, price, plan, devices) {", "  _overviewCard(")
+    assert body.index("_overviewEditor") < body.index("this._healthLine(t)") < body.index("_overviewLayout(devices)")
+    line = between(PANEL, "  _healthLine(t) {", "  _healthRow(t, f) {")
+    assert 'if (!findings.length) return "";' in line
+    assert 'this._setupGroup = "maintenance";' in line
+    assert 'lineOne: "1 sak att kolla"' in PANEL and 'line: "{n} saker att kolla"' in PANEL
+    assert PANEL.count("_healthLine(t)") == 2

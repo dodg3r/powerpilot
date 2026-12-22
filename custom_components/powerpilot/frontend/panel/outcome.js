@@ -9,7 +9,8 @@
 const Q = new URL(import.meta.url).search;
 const { DAY_REFRESH_MS } = await import(`./core.js${Q}`);
 
-// The health card is asked again every minute while Settings is open.
+// The health is asked again every minute while Settings or the Overview is
+// open.
 const HEALTH_REFRESH_MS = 60000;
 
 export class OutcomePart {
@@ -119,6 +120,34 @@ export class OutcomePart {
       </div>`;
   }
 
+  // One line on top of the Overview while something is wrong (v0.118.0),
+  // nothing at all else; a tap opens the health card.
+  _healthLine(t) {
+    this._loadHealth();
+    const findings = (this._health && this._health.findings) || [];
+    if (!findings.length) return "";
+    const h = t.health;
+    const red = findings.some((f) => f.level === "error");
+    const text = findings.length === 1 ? h.lineOne : h.line.replace("{n}", findings.length);
+    return `
+      <button class="health-line" data-health-line>
+        <span class="dot" style="background:var(--evsc-sys-${red ? "red" : "orange"})"></span>
+        <span>${text}</span><span class="health-go" aria-hidden="true">›</span>
+      </button>`;
+  }
+
+  _wireHealthLine() {
+    const line = this.shadowRoot.querySelector("[data-health-line]");
+    if (!line) return;
+    line.addEventListener("click", () => {
+      this._tab = "settings";
+      this._setupGroup = "maintenance";
+      this._remember();
+      this._key = "";
+      this._render();
+    });
+  }
+
   _healthRow(t, f) {
     const h = t.health;
     const lang = (this._hass && this._hass.language) || "en";
@@ -181,9 +210,11 @@ export class OutcomePart {
     }
     const changed = JSON.stringify(next.findings || next.error) !== JSON.stringify(known && (known.findings || known.error));
     this._health = next;
-    if (this._tab === "settings" && changed) {
+    if (["settings", "overview"].includes(this._tab) && changed) {
       this._key = "";
-      this._render();
+      // Not under a finger on a chart or an open dropdown.
+      if (this._held()) this._pending = true;
+      else this._render();
     }
   }
 }

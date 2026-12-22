@@ -11,7 +11,8 @@ const Q = new URL(import.meta.url).search;
 const {
   MODE, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES, NOTIFY_PREFIX,
   NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, HOUSE_STYLE, CEILING,
-  GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE,
+  GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, QUIET,
+  QUIET_FUSE, QUIET_START, QUIET_END,
 } = await import(`./core.js${Q}`);
 
 export class SettingsPart {
@@ -41,7 +42,7 @@ export class SettingsPart {
     const bodies = {
       // The automation on / off per device first (v0.93.0).
       general: () => `${this._autoCard(t, devices)}${this._viewCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}`,
-      notices: () => `${this._notifyCard(t)}${this._liveCard(t, devices)}`,
+      notices: () => `${this._notifyCard(t)}${this._quietCard(t)}${this._liveCard(t, devices)}`,
       maintenance: () => `${this._healthCard(t)}${this._xferCard(t)}${this._debugCard(t)}${this._wipeCard(t)}`,
       device: () => this._deviceSettingsCard(t, groups.picked),
     };
@@ -64,6 +65,34 @@ export class SettingsPart {
         ${rows ? `<p class="muted small xp">${n.note}</p>` : ""}
       </div>
       ${this._recentNoticesCard(t)}`;
+  }
+
+  // Quiet nights (v0.118.0): no sound between two times, for the
+  // notifications and the live activities; the times and the main fuse's
+  // exception only while it is on.
+  _quietCard(t) {
+    const st = this._hass.states[QUIET];
+    if (!st) return "";
+    const q = t.quiet;
+    const time = (id, name) => `
+        <div class="setting">
+          <span class="setting-name">${name}</span>
+          ${this._timeSelect(id, name)}
+        </div>`;
+    return `
+      <div class="card">
+        <h2>${q.title}</h2>
+        <div class="setting">
+          <span class="setting-name">${q.on}</span>
+          ${this._switchButton(QUIET, q.title)}
+        </div>
+        ${st.state === "on" ? `${time(QUIET_START, q.from)}${time(QUIET_END, q.until)}
+        <div class="setting">
+          <span class="setting-name">${q.fuse}<span class="setting-desc xp">${q.fuseDesc}</span></span>
+          ${this._switchButton(QUIET_FUSE, q.fuse)}
+        </div>` : ""}
+        <p class="muted small xp">${q.note}</p>
+      </div>`;
   }
 
   // Live activities on the phones' lock screens (v0.101.0): what is shown,

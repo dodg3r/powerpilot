@@ -79,7 +79,7 @@ def test_page_shows_spot_in_every_price_chart():
     assert 'const PRICE_BASIS = "select.powerpilot_price_chart_basis";' in PANEL
     assert 'const SPOT_CEILING = "number.powerpilot_price_chart_spot_ceiling";' in PANEL
     assert 'const SPOT_GREEN_LINE = "number.powerpilot_price_chart_spot_green_line";' in PANEL
-    assert "const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE];" in PANEL
+    assert "const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE, QUIET_START, QUIET_END];" in PANEL
     # The Overview's chart, the device plans, the quarters and a past day.
     assert "live.cols = this._asSpot(live.cols, price);" in PANEL
     assert "cols = this._asSpot(cols, priceState);" in PANEL

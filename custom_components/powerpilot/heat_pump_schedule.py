@@ -94,6 +94,9 @@ class ScheduleSettings:
     eco_during_kwh: float = DEFAULT_ECO_DURING_KWH
     eco_rebound_kwh: float = DEFAULT_ECO_REBOUND_KWH
     eco_rebound_hours: float = DEFAULT_ECO_REBOUND_HOURS
+    # Use what was learnt from the heat pump instead of those three
+    # (v0.118.0, ``eco_learning.py``).
+    eco_learn: bool = True
     # Fewer Eco hours when it is cold (v0.85.0, off by default): none at
     # ``eco_min_outdoor_c`` and colder (``heat_pump_eco.cold_eco_hours``).
     eco_cold_limit: bool = False
@@ -116,7 +119,7 @@ class ScheduleSettings:
         Keys: mode, schedule_mode, run_hours, price_limit, max_price,
         outdoor_limit, max_outdoor_c,
         eco_expensive, eco_max_hours, eco_during_kwh, eco_rebound_kwh,
-        eco_rebound_hours, eco_cold_limit, eco_min_outdoor_c, control_type,
+        eco_rebound_hours, eco_learn, eco_cold_limit, eco_min_outdoor_c, control_type,
         <day>_enabled, <day>_start, <day>_stop.
         """
         day, _, part = key.partition("_")
@@ -137,7 +140,7 @@ class ScheduleSettings:
             "eco_rebound_kwh", "eco_rebound_hours", "eco_min_outdoor_c",
         ):
             value = float(value)
-        elif key in ("price_limit", "outdoor_limit", "eco_expensive", "eco_cold_limit"):
+        elif key in ("price_limit", "outdoor_limit", "eco_expensive", "eco_learn", "eco_cold_limit"):
             value = bool(value)
         elif key == "control_type":
             if value not in CONTROL_TYPES:

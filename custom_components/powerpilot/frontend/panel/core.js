@@ -14,7 +14,7 @@ const HP_SETTINGS = [
   ["switch", "outdoor_limit"], ["number", "max_outdoor_temp"],
   ["switch", "eco_expensive"], ["number", "eco_max_hours"],
   ["number", "eco_during_kwh"], ["number", "eco_rebound_kwh"], ["number", "eco_rebound_hours"],
-  ["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"],
+  ["switch", "eco_learn"], ["switch", "eco_cold_limit"], ["number", "eco_min_outdoor"],
   ...DAYS.flatMap((d) => [["switch", d], ["select", `${d}_start`], ["select", `${d}_stop`]]),
 ];
 // An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
@@ -95,8 +95,13 @@ const NOTIFY_PREFIX = "switch.powerpilot_notify_";
 // Live activities on the phones' lock screens (v0.101.0).
 const LIVE_PREFIX = "switch.powerpilot_";
 const LIVE_SWITCHES = ["live_charging", "live_charging_waiting", "live_battery", "live_heat_pump_eco", "live_only_home"];
+// Quiet nights (v0.118.0): on / off, the main fuse's exception, the times.
+const QUIET = "switch.powerpilot_quiet_nights";
+const QUIET_FUSE = "switch.powerpilot_quiet_fuse_sound";
+const QUIET_START = "select.powerpilot_quiet_start";
+const QUIET_END = "select.powerpilot_quiet_end";
 const NOTICES_REFRESH_MS = 30000;
-const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload", "monthly_report"];
+const NOTIFY_EVENTS = ["charging", "target_reached", "target_risk", "plug_in", "hard_trip", "prices_missing", "battery_plan", "battery_mismatch", "battery_state", "heat_pump_eco", "heat_pump_power", "charger_no_response", "fuse_overload", "monthly_report", "health"];
 // Planner settings (PowerPilot's own number entities).
 const SETTINGS = [
   { id: "number.powerpilot_min_battery_level", key: "minLevel", digits: 0 },
@@ -145,7 +150,7 @@ const RESOLUTION = "select.powerpilot_price_resolution";
 // parts) or "spot" (the price sensor's plain spot price).
 const PRICE_BASIS = "select.powerpilot_price_chart_basis";
 // PowerPilot's own selects the page may set (besides each device's).
-const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE];
+const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE, QUIET_START, QUIET_END];
 // The price charts' ceiling (v0.88.0): every price chart is drawn from 0 to
 // this price (the price sensor's unit), so a bar's height means the same
 // every day. Only the page reads it.
@@ -372,7 +377,8 @@ export {
   HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
   TAB_KEY, GOTO_KEY, SETUP_ANCHORS, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
-  NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES, SETTINGS, IDLE_W, GRID_IDLE_W,
+  NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES,
+  QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, IDLE_W, GRID_IDLE_W,
   COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
   DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,

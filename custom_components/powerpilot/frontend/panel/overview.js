@@ -88,7 +88,8 @@ export class OverviewPart {
   // The Overview: the editor, or the user's cards in their order.
   _overviewBody(t, house, price, plan, devices) {
     if (this._ovEdit) return this._overviewEditor(t, devices);
-    return this._overviewLayout(devices).map((item) => this._overviewCard(t, item, house, price, plan, devices)).join("");
+    return this._healthLine(t)
+      + this._overviewLayout(devices).map((item) => this._overviewCard(t, item, house, price, plan, devices)).join("");
   }
 
   _overviewCard(t, item, house, price, plan, devices) {

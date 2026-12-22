@@ -48,7 +48,7 @@ const {
   CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX,
   SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, GOTO_KEY, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY,
   COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
-  LIVE_SWITCHES, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
+  LIVE_SWITCHES, QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
   RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
   SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING, MONTH, VIEW_DATA_KEY, VIEW_KEY,
   VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
@@ -181,6 +181,7 @@ class PowerPilotPanel extends HTMLElement {
       PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...LIVE_SWITCHES.map((k) => `${LIVE_PREFIX}${k}`),
+      QUIET, QUIET_FUSE, QUIET_START, QUIET_END,
       ...SETTINGS.map((x) => x.id),
       ...devices.flatMap((d) => (lists[d.type] || [])
         .filter(([dom]) => dom !== "sensor")
@@ -859,6 +860,7 @@ class PowerPilotPanel extends HTMLElement {
     });
     this._wireSetup();
     this._wireOverview(devices);
+    this._wireHealthLine();
     // The monthly report's bars (v0.89.0): tap (or hover with a mouse) a
     // day to read it; the mouse leaving the bars goes back to the last day,
     // a tapped day stays.

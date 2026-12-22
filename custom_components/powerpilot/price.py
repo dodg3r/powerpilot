@@ -236,6 +236,19 @@ def price_read_due(
     return (now - last_read).total_seconds() >= retry_seconds
 
 
+def prices_complete(prices: dict[datetime, float], now: datetime) -> bool:
+    """Whether every price that should be out by now is known (v0.118.0):
+    the hour now and, from 12:45, tomorrow. After a restart the prices are
+    read again quickly until then. ``now`` and the hours are local times."""
+    if now.replace(minute=0, second=0, microsecond=0) not in prices:
+        return False
+    tomorrow = now.date() + timedelta(days=1)
+    return (
+        any(start.date() == tomorrow for start in prices)
+        or now.hour * 60 + now.minute < TOMORROW_FROM_MINUTE
+    )
+
+
 class PriceCache:
     """Buy and sell prices worked out once per price read (v0.55.0): the
     parts and the spot prices only change on a new read (Configure reloads
@@ -279,16 +292,20 @@ def keep_known_prices(
     ``forecast``, v0.95.0) would drop today's past hours at each read:
     today's known prices before the first new one are kept with the new
     ones (that is not counted as kept).
+
+    Right after a restart the source may first answer with today only: known
+    prices for a day after its last one (tomorrow's) are kept too, until the
+    source gives that day itself (v0.118.0).
     """
     today = current_hour.date()
     if new:
-        first = min(new)
-        earlier = {
+        first, last_day = min(new), max(new).date()
+        around = {
             start: price
             for start, price in old.items()
-            if start.date() >= today and start < first
+            if start.date() >= today and (start < first or start.date() > last_day)
         }
-        return {**earlier, **new}, False
+        return {**around, **new}, False
     kept = {start: price for start, price in old.items() if start.date() >= today}
     return kept, bool(kept)
 

@@ -51,6 +51,10 @@ start.
   run hours and the on / off entity did not follow after the retries
   (``Notifier.power_failed``).
 
+- ``health`` (v0.118.0): the health card turned red (``health.HealthWatch``),
+  with what is wrong; once per fault, again only when it was gone and came
+  back (``Notifier.health``, sent by the hub).
+
 ``RecentNotices`` (v0.27.0) keeps the latest notices of the kinds that are
 on, newest first, so a missed one can be read again on the page.
 """
@@ -73,12 +77,13 @@ EVENT_HEAT_PUMP_POWER = "heat_pump_power"
 EVENT_CHARGER_NO_RESPONSE = "charger_no_response"
 EVENT_FUSE_OVERLOAD = "fuse_overload"
 EVENT_MONTHLY_REPORT = "monthly_report"
+EVENT_HEALTH = "health"
 EVENTS = (
     EVENT_CHARGING, EVENT_TARGET_REACHED, EVENT_TARGET_RISK,
     EVENT_PLUG_IN, EVENT_HARD_TRIP, EVENT_PRICES_MISSING,
     EVENT_BATTERY_PLAN, EVENT_BATTERY_MISMATCH, EVENT_BATTERY_STATE,
     EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_POWER, EVENT_CHARGER_NO_RESPONSE,
-    EVENT_FUSE_OVERLOAD, EVENT_MONTHLY_REPORT,
+    EVENT_FUSE_OVERLOAD, EVENT_MONTHLY_REPORT, EVENT_HEALTH,
 )
 # Kinds that start switched off (the battery itself flips often on its own).
 EVENTS_OFF_BY_DEFAULT = (EVENT_BATTERY_STATE,)
@@ -131,6 +136,86 @@ STATES = {
     "sv": {STATE_CHARGING: "laddar", STATE_DISCHARGING: "laddar ur", STATE_IDLE: "vilar"},
 }
 
+# The red findings of ``health.check`` in a notice; the page says more.
+HEALTH_TEXTS = {
+    "en": {
+        "entity_missing": "{name} is missing in Home Assistant.",
+        "entity_unavailable": "The price sensor {name} does not answer.",
+        "prices_missing": "There is no price for the hour now.",
+        "phase_frozen": "The main fuse's reading stands still ({phases}).",
+        "no_power_entity": "{device}: no on / off entity is picked.",
+        "no_eco_entity": "{device}: no Eco entity is picked.",
+        "failing": "{area} keeps failing.",
+    },
+    "sv": {
+        "entity_missing": "{name} saknas i Home Assistant.",
+        "entity_unavailable": "Prissensorn {name} svarar inte.",
+        "prices_missing": "Det finns inget pris för timmen nu.",
+        "phase_frozen": "Huvudsäkringens mätvärde står still ({phases}).",
+        "no_power_entity": "{device}: ingen på/av-entitet är vald.",
+        "no_eco_entity": "{device}: ingen Eco-entitet är vald.",
+        "failing": "{area} fallerar.",
+    },
+}
+# The parts of PowerPilot that can keep failing (``problems.py``), named as
+# on the page (``text.js`` health.areas).
+HEALTH_AREAS = {
+    "en": {
+        "prices": "Reading the prices",
+        "grid_meters": "Reading the grid's energy meters",
+        "energy_meters": "Reading the solar and battery meters",
+        "meter_watch": "Watching the energy meters",
+        "solar": "Solar surplus",
+        "schedule": "The schedule of {device}",
+        "cars": "Car selection",
+        "ev": "EV charging",
+        "ev_sessions": "Charging sessions",
+        "battery_plan": "The battery plan",
+        "eco": "Heat pump Eco",
+        "eco_estimate": "Eco's estimate",
+        "day_log": "The day log",
+        "notices": "Notices",
+        "solar_learning": "Solar learning",
+        "savings": "Booking the savings",
+        "month_notice": "The monthly report notice",
+        "backfill": "Correcting hours from the statistics",
+        "solar_history": "Solar learning from the history",
+        "logbook": "Writing to the logbook",
+        "notify": "Sending to {service}",
+        "live": "Live activities on {service}",
+        "live_activities": "Live activities",
+        "eco_learning": "Learning from the heat pump",
+        "health_notice": "The health notification",
+    },
+    "sv": {
+        "prices": "Prisläsningen",
+        "grid_meters": "Läsningen av nätets energimätare",
+        "energy_meters": "Läsningen av sol- och batterimätarna",
+        "meter_watch": "Bevakningen av energimätarna",
+        "solar": "Solöverskottet",
+        "schedule": "Schemat för {device}",
+        "cars": "Bilvalet",
+        "ev": "Elbilsladdningen",
+        "ev_sessions": "Laddsessionerna",
+        "battery_plan": "Batteriplanen",
+        "eco": "Värmepumpens Eco",
+        "eco_estimate": "Eco-uppskattningen",
+        "day_log": "Dagloggen",
+        "notices": "Notiserna",
+        "solar_learning": "Solinlärningen",
+        "savings": "Bokföringen av besparingar",
+        "month_notice": "Månadsrapportens notis",
+        "backfill": "Rättningen av timmar från statistiken",
+        "solar_history": "Solinlärningen från historiken",
+        "logbook": "Skrivningen till loggboken",
+        "notify": "Utskicket till {service}",
+        "live": "Live-aktiviteterna på {service}",
+        "live_activities": "Live-aktiviteterna",
+        "eco_learning": "Inlärningen från värmepumpen",
+        "health_notice": "Hälsonotisen",
+    },
+}
+
 TEXTS = {
     "en": {
         "started": ("{name}: charging started", "Charging started at {kw} kW."),
@@ -167,6 +252,7 @@ TEXTS = {
         "heat_pump_power_back": ("{name}: could not be turned on",
                                  "PowerPilot tried {tries} times to turn {entity} on again for a run hour, but it did not change. Check the heat pump."),
         EVENT_MONTHLY_REPORT: ("{month}: PowerPilot saved {total} kr", "{parts}"),
+        EVENT_HEALTH: ("Something is wrong", "{what} Read more in PowerPilot under Settings → Maintenance."),
         "month_nothing": "Nothing to count yet.",
         "month_battery": "Home battery {kr} kr",
         "month_shadow": "{name} would have saved {kr} kr (Shadow)",
@@ -214,6 +300,7 @@ TEXTS = {
         "heat_pump_power_back": ("{name}: gick inte att slå på",
                                  "PowerPilot försökte {tries} gånger slå på {entity} igen till en drifttimme, men den ändrades inte. Kontrollera värmepumpen."),
         EVENT_MONTHLY_REPORT: ("{month}: PowerPilot sparade {total} kr", "{parts}"),
+        EVENT_HEALTH: ("Något är fel", "{what} Läs mer i PowerPilot under Inställningar → Underhåll."),
         "month_nothing": "Inget att räkna än.",
         "month_battery": "Hembatteri {kr} kr",
         "month_shadow": "{name} hade sparat {kr} kr (Skugga)",
@@ -462,6 +549,22 @@ class Notifier:
         """Control could not set a heat pump to Eco (v0.37.0)."""
         return self._notice(EVENT_HEAT_PUMP_ECO, EVENT_HEAT_PUMP_ECO,
                             name=name, entity=entity, tries=tries)
+
+    def health(self, findings: list[dict], names: dict[str, str]) -> Notice:
+        """The health turned red (v0.118.0): each fault in a sentence.
+        ``names``: the devices' names by slug and the entities' by id."""
+        texts, areas = HEALTH_TEXTS[self.lang], HEALTH_AREAS[self.lang]
+        lines = []
+        for f in findings:
+            key, _, rest = str(f.get("area") or "").partition(":")
+            area = areas.get(key, key).format(device=names.get(rest, rest), service=f"notify.{rest}")
+            text = texts.get(f["code"], f["code"])
+            lines.append(text.format(
+                name=names.get(f.get("entity"), f.get("entity")),
+                device=names.get(f.get("device"), f.get("device")),
+                phases=", ".join(f.get("phases") or []), area=area,
+            ))
+        return self._notice(EVENT_HEALTH, EVENT_HEALTH, what=" ".join(lines))
 
     def monthly_report(self, report: dict) -> Notice:
         """Last month's savings (v0.85.0), ``month_report.month_summary``."""

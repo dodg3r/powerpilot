@@ -40,10 +40,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `number.powerpilot_price_chart_ceiling` / `_green_line` / `_spot_ceiling`
   / `_spot_green_line`), the mode /
   schedule / time selects (`select.py`, also
-  `select.powerpilot_inverter_profile` and the websocket
+  `select.powerpilot_inverter_profile`, `_quiet_start` / `_quiet_end` and the websocket
   `powerpilot/inverter_profiles`), the switches in `switch.py` (a heat
   pump's switches, `battery_covers_ev`, `debug_log`, `notify_<event>`,
-  `live_<case>`, `simple_view_lock`, `solar_learning`, an EV charger's `_quick_plan`, which
+  `live_<case>`, `quiet_nights`, `quiet_fuse_sound`, `simple_view_lock`, `solar_learning`, an EV charger's `_quick_plan`, which
   only sets the weekly planner's own settings) and an import of an export
   file (sets only these, a device mode at most Shadow). The panel may call
   `number.set_value` / `select.select_option` / `switch.turn_on` /
@@ -65,7 +65,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   (`_setupLink`) last), Mode first in its settings, one weekly
   planner (`_weekPlanner`). The standard Overview, top to bottom: the house (with the main fuse row
   under the picture), each EV charger's card, energy statistics, plan
-  against outcome, the price chart, the devices (`overviewDefault`); each
+  against outcome, the price chart, the devices (`overviewDefault`), with the health
+  line (`_healthLine`, Advanced only) on top while something is wrong; each
   user can build their own in the Overview's edit mode (Advanced only,
   `overview.js`). Controls are allowed there where
   the user wants them (today each charger's card with Force charging, its
@@ -76,7 +77,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   top (`_setupTabs`, the open group `_setupGroup`) and shows only the
   picked group: General (first: the automation on / off per device, view,
   house picture, price chart, battery covers EV), Notifications (phones,
-  recent notices, live activities), Maintenance (health card, debug log
+  recent notices, quiet nights, live activities), Maintenance (health card, debug log
   and, for administrators only, export / import and delete history) and
   one per device (`_deviceSettingsCard`). A new card goes in one group.
 - Simple / Advanced view per Home Assistant user (frontend user data
@@ -237,7 +238,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Ellevio's by default; `price_settings` reads the entry), levels
   (`day_level`: against the calendar day 00-24, the price sensor's `level`
   / `quarter_level`), chart snapshot, `keep_known_prices` (an empty read
-  keeps today's known prices; `dump_known_prices` / `load_known_prices` keep
+  keeps today's known prices, a read with only today keeps tomorrow's;
+  `prices_complete` ends the quick re-reads after a start; `dump_known_prices` / `load_known_prices` keep
   them over a restart in the history file, key `prices`, same sensor only),
   `PriceCache` (`buy_quarters` /
   `sell_quarters`), `quarter_series` (the price sensor's compact `quarters`
@@ -335,8 +337,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `problems.py` — pure: `ProblemLog`, a failing area logged once, then
   once per `REPEAT_SECONDS`; `active` feeds the health card.
 - `health.py` — pure: the health card's findings (`check(HealthInput)`,
-  `STARTUP_GRACE_MINUTES`) and `MeterWatch` (a meter standing still while
-  the power adds up to `STALL_KWH`).
+  `STARTUP_GRACE_MINUTES`), `MeterWatch` (a meter standing still while
+  the power adds up to `STALL_KWH`) and `HealthWatch` (which red findings the
+  phones are told of, once per fault; notice `health`, texts
+  `notices.HEALTH_TEXTS`, areas named as in `text.js`).
 - `debug_log.py` — pure debug log to `<config>/powerpilot_logs/<date>.log`
   (`move_logs` moves old files), 14 days, from a `QueueListener` thread;
   `switch.powerpilot_debug_log` turns it on (restored before the first
@@ -505,6 +509,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   off the house use in the battery plan and the hours after get
   `eco_rebound_kwh` spread over `eco_rebound_hours`
   (`hub.eco_load_cuts`, `BatteryPlanner.update(eco_cut=)`).
+- `eco_learning.py` — pure: what Eco gives, learnt from the day log
+  (`rows_from_log`, `fit`: each clock hour's own level, the outdoor
+  temperature, Eco and the hours after; `EcoLearning`, kept in the history
+  store). Used only once certain (`_certain`), through `Device.eco_effect`,
+  behind `switch.powerpilot_<slug>_eco_learn`; the hub looks once a day
+  (`HistoryMixin._update_eco_learning`). The day log keeps the hour's
+  `outdoor_c` and a device's `off` for it.
 - `heat_pump_power.py` — pure: what heat pump Control controls
   (`control_type`: `eco` default / `onoff` / `both`; with `both` no Eco in
   the hours the schedule turns it off, `off_hours`) and on / off by the
@@ -526,6 +537,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Configure → Notifications, each kind behind
   `switch.powerpilot_notify_<event>`. `RecentNotices` keeps the latest 30
   (history store); also written to the logbook.
+- `quiet.py` — pure: Quiet nights (`QuietNights.silences`, `silent_data`:
+  no sound on iPhone, a low-importance channel on Android). A live activity's
+  start can not be silenced on an iPhone: `holds_start` makes it wait.
 - `live_activity.py` — pure: live activities on the phones' lock screens
   (iPhone Live Activity / Android live update through the mobile app's
   `live_update`, a fixed `tag` per case, `clear_notification` to end).

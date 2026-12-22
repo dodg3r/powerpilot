@@ -180,12 +180,43 @@ export class HeatPumpPart {
           <span class="setting-name">${this._eco(name)}</span>
           ${this._stepper(t, this._hpId(d, "number", key), digits)}
         </div>`;
+    // v0.118.0: learnt from the heat pump's own use; the numbers only when
+    // that is off.
+    const learnId = this._hpId(d, "switch", "eco_learn");
+    const learn = (this._hass.states[learnId] || {}).state === "on";
     return `
         <h4 class="group-sub">${this._eco(t.groups.ecoPlan)}</h4>
+        ${this._hass.states[learnId] ? `
+        <div class="setting">
+          <span class="setting-name">${h.ecoLearn}</span>
+          ${this._switchButton(learnId, h.ecoLearn)}
+        </div>` : ""}
+        ${learn ? this._ecoLearnt(t, d) : `
         ${row("eco_during_kwh", h.ecoDuring, 1)}
         ${row("eco_rebound_kwh", h.ecoRebound, 1)}
-        ${row("eco_rebound_hours", h.ecoReboundHours, 0)}
+        ${row("eco_rebound_hours", h.ecoReboundHours, 0)}`}
         <p class="muted small xp">${this._eco(h.ecoLoadNote)}${control ? "" : ` ${this._eco(h.ecoLoadControlOnly)}`}</p>`;
+  }
+
+  // What was learnt of Eco (v0.118.0), or what it waits for and what
+  // counts until then.
+  _ecoLearnt(t, d) {
+    const h = t.hp;
+    const sched = this._hass.states[this._scheduleId(d)];
+    const l = sched && sched.attributes.eco_learning;
+    if (!l) return "";
+    const kwh = (v) => this._num(Number(v), 1);
+    const fill = (text) => this._eco(text
+      .replace("{during}", kwh(l.during_kwh)).replace("{rebound}", kwh(l.rebound_kwh))
+      .replace("{hours}", l.rebound_hours).replace("{days}", l.days).replace("{eco}", l.eco_hours));
+    if (l.ready) {
+      const none = Number(l.rebound_kwh) < 0.05;
+      return `<p class="small">${fill(none ? h.ecoLearntNone : h.ecoLearnt)}</p>
+        <p class="muted small xp">${this._eco(h.ecoLearnNote)}</p>`;
+    }
+    return `<p class="small">${this._eco(h.ecoLearning)} ${fill(h.ecoWaits[l.waits] || "")}</p>
+        <p class="muted small">${fill(h.ecoUntil)}</p>
+        <p class="muted small xp">${this._eco(h.ecoLearnNote)}</p>`;
   }
 
   // Fewer Eco hours when it is cold (v0.85.0): the switch and the limit.

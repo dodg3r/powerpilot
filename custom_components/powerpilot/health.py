@@ -190,6 +190,60 @@ class MeterWatch:
         ]
 
 
+# A fault must hold this long before the phones are told, and be away this
+# long before it counts as gone (v0.118.0).
+TELL_AFTER_SECONDS = 120.0
+GONE_AFTER_SECONDS = 600.0
+# After a restart a fault can take this long to show again (an entity that is
+# unknown for ``UNKNOWN_MINUTES``): until then what was told is not forgotten.
+RETURN_MINUTES = UNKNOWN_MINUTES + 5
+
+
+def finding_key(finding: dict) -> str:
+    """The same fault, also when its count or times change."""
+    parts = [finding.get(k) for k in ("code", "entity", "device", "area")]
+    return "|".join("" if p is None else str(p) for p in parts)
+
+
+class HealthWatch:
+    """Which red findings the phones should be told of (v0.118.0): each fault
+    once, again only when it was gone and came back; also over a restart."""
+
+    def __init__(self) -> None:
+        self._since: dict[str, float] = {}
+        # Told, with the time it was last seen (None: from before a restart).
+        self._told: dict[str, float | None] = {}
+
+    def step(self, findings: list[dict], mono: float, uptime_minutes: float) -> list[dict]:
+        """The findings to tell now. Call it about once a minute."""
+        if uptime_minutes < STARTUP_GRACE_MINUTES:
+            return []
+        errors = {finding_key(f): f for f in findings if f.get("level") == LEVEL_ERROR}
+        for key, seen in list(self._told.items()):
+            if key in errors:
+                self._told[key] = mono
+            elif seen is None:
+                if uptime_minutes >= RETURN_MINUTES:
+                    del self._told[key]
+            elif mono - seen >= GONE_AFTER_SECONDS:
+                del self._told[key]
+        self._since = {k: self._since.get(k, mono) for k in errors}
+        new = [
+            k for k in errors
+            if k not in self._told and mono - self._since[k] >= TELL_AFTER_SECONDS
+        ]
+        for key in new:
+            self._told[key] = mono
+        return [errors[k] for k in new]
+
+    def dump(self) -> list[str]:
+        return sorted(self._told)
+
+    def load(self, data) -> None:
+        if isinstance(data, list):
+            self._told = {k: None for k in data if isinstance(k, str)}
+
+
 def tomorrow_known(starts, now: datetime, as_local) -> bool:
     """Whether any price hour lies on tomorrow's local date."""
     tomorrow = (now + timedelta(days=1)).date()

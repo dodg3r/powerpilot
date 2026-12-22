@@ -35,6 +35,14 @@ from .const import (
 from .data_store import async_open
 from .day_history import DayLog, add_plan
 from .price import dump_known_prices, load_known_prices
+from .eco_learning import (
+    LEARN_DAYS,
+    WAIT_CONTROL,
+    WAIT_DATA,
+    WAIT_POWER,
+    WAIT_TEMPERATURE,
+    rows_from_log,
+)
 from .lts_backfill import (
     apply_lts,
     hours_to_check,
@@ -76,6 +84,8 @@ class HistoryMixin:
             running={d.slug: d.running_power for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             eco={d.slug: d.eco_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
             power={d.slug: d.power_control for d in self.devices if d.type == DEVICE_TYPE_HEAT_PUMP},
+            eco_learning={d.slug: d.eco_learning for d in self.heat_pumps},
+            health=self.health_watch,
             latches={d.slug: d.latch for d in self.ev_chargers},
             quick={d.slug: d.quick for d in self.ev_chargers},
             notices=self.recent_notices,
@@ -158,6 +168,7 @@ class HistoryMixin:
             "solar": house.solar_w if house else None,
             "house": house.house_w if house else None,
             "battery": house.battery_w if house else None,
+            "outdoor": self.outdoor_temp(),
         }
         start = self._hour_meter.start
         devices_done = self._device_hours.add(now, current_hour, self._device_readings(current_hour))
@@ -218,8 +229,59 @@ class HistoryMixin:
                     "plan_eco": bool(eco.now) if eco is not None and mode in (DEVICE_MODE_SHADOW, DEVICE_MODE_CONTROL) else None,
                     # Eco held is only known where PowerPilot sends it.
                     "eco": device.eco_actual if mode == DEVICE_MODE_CONTROL else None,
+                    # Turned off by the schedule: no hour to learn Eco from.
+                    "off": mode == DEVICE_MODE_CONTROL and device.power_control.claimed,
                 }
         return out
+
+    def _update_eco_learning(self, now: datetime) -> None:
+        """Once a day (and at start) look at each heat pump's hours for what
+        Eco gives (v0.118.0, ``eco_learning.py``), beside the event loop."""
+        today = dt_util.as_local(now).date()
+        for device in self.heat_pumps:
+            if device.eco_learning.checked == today or not self.eco_counts(device):
+                continue
+            device.eco_learning.checked = today
+            hours: dict[datetime, dict] = {}
+            for back in range(LEARN_DAYS):
+                hours.update(self.day_log.hours(today - timedelta(days=back)))
+            self.hass.async_create_task(self._async_learn_eco(device, hours, today))
+
+    async def _async_learn_eco(self, device, hours: dict[datetime, dict], today: date) -> None:
+        with self._guard("eco_learning", "Learning from the heat pump failed"):
+            learning = device.eco_learning
+            learnt = await self.hass.async_add_executor_job(
+                lambda: learning.learn(rows_from_log(hours, device.slug), today)
+            )
+            _LOGGER.debug(
+                "Eco of %s: %d days, %d Eco hours, %s: %s kWh less, %s kWh more over %s h",
+                device.slug, learning.days, learning.eco_hours,
+                "learnt" if learnt else "not certain enough",
+                learning.during, learning.rebound, learning.hours,
+            )
+            if learnt:
+                self.refresh()
+
+    def eco_learning_state(self, device) -> dict:
+        """What the page shows of it: whether it is on, the learnt values or
+        what they wait for, and the values that count now."""
+        learning = device.eco_learning
+        waits = None
+        if not learning.ready:
+            if not self.eco_counts(device):
+                waits = WAIT_CONTROL
+            elif self.outdoor_temp() is None:
+                waits = WAIT_TEMPERATURE
+            elif getattr(device.snapshot, "power_w", None) is None:
+                waits = WAIT_POWER
+            else:
+                waits = WAIT_DATA
+        during, rebound, hours = device.eco_effect
+        return {
+            "enabled": device.settings.eco_learn, "ready": learning.ready, "waits": waits,
+            "learnt": learning.learnt, "days": learning.days, "eco_hours": learning.eco_hours,
+            "during_kwh": during, "rebound_kwh": rebound, "rebound_hours": hours,
+        }
 
     def day_outcome(self, day: date) -> dict:
         """Plan against outcome for the whole house on ``day`` (v0.92.0,
@@ -466,6 +528,9 @@ class HistoryMixin:
             # progress starts over too.
             self._hourly_load = HourlyLoad()
             out["load_profile"] = 1
+            # ... and what Eco gives (v0.118.0), learnt again from the day log.
+            for device in self.heat_pumps:
+                device.eco_learning.wipe()
         if "measured" in categories:
             # The savings per device (v0.85.0) and the solar learning
             # follow the measured hours.

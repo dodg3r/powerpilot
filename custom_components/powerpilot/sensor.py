@@ -774,6 +774,8 @@ class HeatPumpScheduleSensor(DeviceEntity):
             "eco_rebound_kwh": settings.eco_rebound_kwh,
             "eco_rebound_hours": settings.eco_rebound_hours,
             "eco_in_battery_plan": bool(self.hub.eco_counts(self.device)),
+            # What was learnt instead of those (v0.118.0).
+            "eco_learning": self.hub.eco_learning_state(self.device),
             # Fewer Eco hours when it is cold (v0.85.0): the setting, the
             # limit, Eco hours per day where the cold took some, and the
             # day's mean outdoor temperature.

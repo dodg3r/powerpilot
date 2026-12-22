@@ -137,6 +137,11 @@ class HistoryParts:
     solar_learning: object | None = None
     savings: object | None = None
     sessions: dict = field(default_factory=dict)
+    # What each heat pump's Eco gives (v0.118.0): slug ->
+    # eco_learning.EcoLearning.
+    eco_learning: dict = field(default_factory=dict)
+    # The faults the phones were told of (v0.118.0): health.HealthWatch.
+    health: object | None = None
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -156,6 +161,8 @@ def dump(parts: HistoryParts) -> dict:
            if parts.solar_learning is not None else {}),
         **({"savings": parts.savings.dump()} if parts.savings is not None else {}),
         "sessions": {k: d for k, d in ((k, v.dump()) for k, v in parts.sessions.items()) if d},
+        **({"health": parts.health.dump()} if parts.health is not None else {}),
+        "eco_learning": {k: d for k, d in ((k, v.dump()) for k, v in parts.eco_learning.items()) if d},
     }
 
 
@@ -182,6 +189,10 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         control.restore((data.get("power") or {}).get(slug))
     for slug, quick in parts.quick.items():
         quick.load((data.get("quick") or {}).get(slug))
+    if parts.health is not None:
+        parts.health.load(data.get("health"))
+    for slug, learning in parts.eco_learning.items():
+        learning.load((data.get("eco_learning") or {}).get(slug))
     if parts.inverter is not None and data.get("inverter"):
         parts.inverter.load(data.get("inverter"))
     if parts.solar_learning is not None and isinstance(data.get("solar_learning"), dict):

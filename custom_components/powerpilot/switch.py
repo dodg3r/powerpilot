@@ -21,6 +21,7 @@ from .device import Device
 from .hub import PowerPilotHub
 from .notices import EVENTS as NOTIFY_EVENTS
 from .live_activity import LIVE_SETTINGS
+from .quiet import QUIET_FUSE, QUIET_NIGHTS
 
 NOTIFY_NAMES = {
     "charging": ("Phone notification: charging started / stopped", "mdi:ev-plug-type2"),
@@ -37,6 +38,7 @@ NOTIFY_NAMES = {
     "charger_no_response": ("Phone notification: charger not responding", "mdi:ev-station"),
     "fuse_overload": ("Phone notification: main fuse phase above the limit", "mdi:flash-alert"),
     "monthly_report": ("Phone notification: monthly report", "mdi:calendar-month"),
+    "health": ("Phone notification: something is wrong (health)", "mdi:heart-pulse"),
 }
 # Live activities on the lock screen (v0.101.0).
 LIVE_NAMES = {
@@ -45,6 +47,11 @@ LIVE_NAMES = {
     "live_battery": ("Live activity: battery selling or charging from the grid", "mdi:home-battery"),
     "live_heat_pump_eco": ("Live activity: heat pump Eco hours", "mdi:heat-pump"),
     "live_only_home": ("Live activity: only when the phone is home", "mdi:home-account"),
+}
+# No sound from the phones at night (v0.118.0).
+QUIET_NAMES = {
+    QUIET_NIGHTS: ("Quiet nights", "mdi:bell-sleep-outline"),
+    QUIET_FUSE: ("Quiet nights: main fuse notifications still sound", "mdi:fuse-alert"),
 }
 
 
@@ -57,6 +64,7 @@ async def async_setup_entry(
     if hub.notify_services:
         entities += [NotifySwitch(hub, entry, event) for event in NOTIFY_EVENTS]
         entities += [LiveSwitch(hub, entry, key) for key in LIVE_SETTINGS]
+        entities += [QuietSwitch(hub, entry, key) for key in QUIET_NAMES]
     if hub.planner is not None:
         entities.append(BatteryCoversEvSwitch(hub, entry))
     # Correct the solar forecast by what was learnt (v0.85.0).
@@ -76,6 +84,11 @@ async def async_setup_entry(
         entities.append(
             DeviceSwitch(hub, entry, device, "eco_expensive", "eco_expensive",
                          "Eco on expensive hours", "mdi:leaf")
+        )
+        # What Eco gives, learnt from the heat pump's own use (v0.118.0).
+        entities.append(
+            DeviceSwitch(hub, entry, device, "eco_learn", "eco_learn",
+                         "Learn from the heat pump", "mdi:school-outline")
         )
         # Fewer Eco hours when it is cold (v0.85.0, the weather forecast).
         entities.append(
@@ -441,11 +454,12 @@ class LiveSwitch(SwitchEntity, RestoreEntity):
     _attr_has_entity_name = True
     _attr_should_poll = False
     _attr_entity_category = EntityCategory.CONFIG
+    _names = LIVE_NAMES
 
     def __init__(self, hub: PowerPilotHub, entry: ConfigEntry, key: str) -> None:
         self.hub = hub
         self.key = key
-        name, icon = LIVE_NAMES.get(key, (f"Live activity: {key}", "mdi:cellphone"))
+        name, icon = self._names.get(key, (key, "mdi:cellphone"))
         self._attr_name = name
         self._attr_icon = icon
         self._attr_unique_id = f"{entry.entry_id}_{key}"
@@ -462,17 +476,34 @@ class LiveSwitch(SwitchEntity, RestoreEntity):
     def is_on(self) -> bool:
         return self.hub.live_settings.get(self.key, False)
 
+    def _set(self, on: bool) -> None:
+        self.hub.set_live(self.key, on)
+
     async def async_turn_on(self, **kwargs) -> None:
-        self.hub.set_live(self.key, True)
+        self._set(True)
         self.async_write_ha_state()
 
     async def async_turn_off(self, **kwargs) -> None:
-        self.hub.set_live(self.key, False)
+        self._set(False)
         self.async_write_ha_state()
 
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         last = await self.async_get_last_state()
         if last is not None and last.state in ("on", "off"):
-            self.hub.set_live(self.key, last.state == "on")
+            self._set(last.state == "on")
         self.async_write_ha_state()
+
+
+class QuietSwitch(LiveSwitch):
+    """Quiet nights on or off, and whether the main fuse's notices sound
+    anyway (v0.118.0, ``quiet.py``; both on by default)."""
+
+    _names = QUIET_NAMES
+
+    @property
+    def is_on(self) -> bool:
+        return bool(self.hub.quiet.get(self.key))
+
+    def _set(self, on: bool) -> None:
+        self.hub.set_quiet(self.key, on)
