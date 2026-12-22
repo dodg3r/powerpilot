@@ -92,8 +92,10 @@ export class ControlsPart {
 
   // A group of settings in one box with a small heading (v0.98.0); an
   // empty group is left out.
-  _group(title, body) {
-    return body.trim() ? `<div class="setting-group"><h3 class="group-title">${title}</h3>${body}</div>` : "";
+  // `anchor` (v0.112.0): the name a tap on the setting's value elsewhere
+  // goes to (`_gotoAttr`).
+  _group(title, body, anchor = "") {
+    return body.trim() ? `<div class="setting-group"${anchor ? ` data-anchor="${anchor}"` : ""}><h3 class="group-title">${title}</h3>${body}</div>` : "";
   }
 
   _entityName(entityId) {
@@ -168,7 +170,7 @@ export class ControlsPart {
         ${spec.rows.filter((r) => !r.toggle).map((r) => `<div class="wp-day-row"><span class="wp-kind ${r.kind}">${r.label}</span>${r.cell(day)}</div>`).join("")}
       </article>`).join("");
     return `
-      <div class="card weekly">
+      <div class="card weekly"${spec.anchor ? ` data-anchor="${spec.anchor}"` : ""}>
         <h2>${spec.title}</h2>
         <p class="wp-sub">${spec.sub}</p>
         <div class="wp-grid">

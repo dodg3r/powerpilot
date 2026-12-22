@@ -46,7 +46,7 @@ const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, HP_SETTINGS, EV_SETTINGS,
   CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX,
-  SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, EXPLAIN_KEY,
+  SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, GOTO_KEY, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY,
   COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
   LIVE_SWITCHES, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
   RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
@@ -630,6 +630,18 @@ class PowerPilotPanel extends HTMLElement {
   }
 
   _render() {
+    // v0.112.0: a card asked for a setting; the page shows it once drawn.
+    if (this._tab !== "card" && !this._goto) {
+      try {
+        const anchor = window.localStorage.getItem(GOTO_KEY);
+        if (anchor) {
+          window.localStorage.removeItem(GOTO_KEY);
+          this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS };
+        }
+      } catch (err) {
+        // No storage: nothing asked.
+      }
+    }
     const t = this._t();
     const house = this._hass.states[HOUSE];
     const price = this._hass.states[PRICE];
@@ -826,6 +838,16 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-open-device]").forEach((node) => {
       node.addEventListener("click", () => this._openDevice(node.dataset.openDevice, devices));
     });
+    // v0.112.0: a value that is a setting opens that setting's group.
+    this.shadowRoot.querySelectorAll("[data-goto]").forEach((node) => {
+      const go = (ev) => {
+        ev.stopPropagation();
+        const [slug, anchor] = node.dataset.goto.split("|");
+        this._goSetting(slug, anchor, devices);
+      };
+      node.addEventListener("click", go);
+      node.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(ev); } });
+    });
     this._wireOverview(devices);
     // The monthly report's bars (v0.89.0): tap (or hover with a mouse) a
     // day to read it; the mouse leaving the bars goes back to the last day,
@@ -932,6 +954,40 @@ class PowerPilotPanel extends HTMLElement {
       });
     }
     this._fitReadouts();
+    this._showGoto();
+  }
+
+  // v0.112.0: a tap on a value that is a setting (a heat pump's run hours,
+  // a charger's ready time, ...) goes to the group that sets it: the
+  // device's tab, scrolled to the group, which glows a moment. A card
+  // (powerpilot-cards.js) hands it to the page instead.
+  _goSetting(slug, anchor, devices) {
+    this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS };
+    const tab = devices.length > MAX_DEVICE_TABS ? "devices" : `device:${slug}`;
+    if (this._tab !== tab || (tab === "devices" && this._device !== slug)) this._openDevice(slug, devices);
+    else this._showGoto();
+  }
+
+  // The attributes of such a value; "" without a slug and in Simple, which
+  // shows no device settings.
+  _gotoAttr(slug, anchor) {
+    return slug && !this._simple() ? ` data-goto="${this._esc(`${slug}|${anchor}`)}" role="button" tabindex="0"` : "";
+  }
+
+  _showGoto() {
+    const go = this._goto;
+    if (!go) return;
+    if (Date.now() > go.until) {
+      this._goto = null;
+      return;
+    }
+    const node = this.shadowRoot.querySelector(`[data-anchor="${go.anchor}"]`);
+    if (!node) return;
+    this._goto = null;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    node.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "center" });
+    node.classList.add("goto-flash");
+    window.setTimeout(() => node.classList.remove("goto-flash"), GOTO_FLASH_MS);
   }
 
   // v0.91.1: a chart's readout keeps the height of its tallest text, so
@@ -1079,4 +1135,4 @@ if (!customElements.get(PANEL_TAG)) {
 
 // The dashboard cards (powerpilot-cards.js, v0.53.0) draw single cards with
 // the page's own methods and styles.
-export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS };
+export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS, GOTO_KEY };

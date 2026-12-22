@@ -16,7 +16,7 @@ export class EvPart {
     const e = t.ev;
     const id = (dom, key) => this._hpId(d, dom, key);
     return this._weekPlanner(t, {
-      title: e.week, sub: e.weekSub, note: e.weekNote, toggleLabel: e.carReady,
+      title: e.week, sub: e.weekSub, note: e.weekNote, toggleLabel: e.carReady, anchor: "week",
       toggle: (day) => id("switch", `${day}_ready`),
       rows: [
         { label: e.weekEv, kind: "ev", cell: (day) => this._wpNumber(id("number", `${day}_target`)) },
@@ -166,10 +166,10 @@ export class EvPart {
     const stats = [
       ...(card && a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
       ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
-        [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–"]] : []),
+        [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–", this._gotoAttr(d.slug, "week")]] : []),
       [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
       [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
-      [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–"],
+      [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–", this._gotoAttr(d.slug, "week")],
       ...(card ? [[e.charger, a.connected === false ? e.noCar
         : a.charger_state ? this._deviceStateText(t, "ev_charger", a.charger_state)
         : this._esc(a.charger_status || (e.control[a.control] || "–"))]] : []),
@@ -189,7 +189,9 @@ export class EvPart {
       stats.push([e.fuseAllows, tripped && !(Number(ceiling) > 0) ? e.trip : known ? amps(ceiling) : "–"]);
     }
     const priority = this._priorityText(t, a);
-    if (priority) stats.push([e.priority.title, priority]);
+    // v0.112.0: the priority is the car's setting, on its tab.
+    const car = a.car && this._hass.states[this._hpId({ slug: a.car }, "select", "priority")] ? a.car : "";
+    if (priority) stats.push([e.priority.title, priority, this._gotoAttr(car, "priority")]);
     const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
     if (card && charged && this._hasPrice(charged.state)) {
       stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
@@ -282,7 +284,7 @@ export class EvPart {
           <span class="setting-name">${p.label}</span>
           ${this._segmented(id, p.options)}
         </div>
-        <p class="muted small xp">${p.note}</p>`)}
+        <p class="muted small xp">${p.note}</p>`, "priority")}
       </div>`;
   }
 

@@ -90,6 +90,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   settings (schedule, run hours, price and outdoor limit) and its Eco
   settings are two groups that never mix, each shown only when the control
   type uses it.
+- A value that shows a setting goes to it (v0.112.0): `_gotoAttr(slug,
+  anchor)` on the value (stats' and tiles' third item), `data-anchor` on
+  the group (`_group(title, body, anchor)`) or card; `_goSetting` opens
+  the device's tab and `_showGoto` scrolls there and glows
+  (`goto-flash`); a card hands it to the page through `GOTO_KEY`.
+  Advanced only. A new value that is a setting gets one.
 - Text that appears or disappears must never move a chart: readouts
   reserve their tallest text's height (`_fitReadouts` in `_wire`). New
   readout-like text over a chart goes there too.

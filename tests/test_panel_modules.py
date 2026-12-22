@@ -23,7 +23,7 @@ def test_every_part_is_loaded_with_the_panels_query():
             assert "${Q}" in spec, (path.name, spec)
     # Every part's methods become the panel's own.
     assert "Object.getOwnPropertyNames(Part.prototype)" in entry
-    assert "export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS };" in entry
+    assert "export { PowerPilotPanel, STYLE, TEXT, DEVICE_SECTIONS, GOTO_KEY };" in entry
 
 
 def test_panel_hash_follows_every_part(tmp_path, monkeypatch):

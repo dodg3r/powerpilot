@@ -153,7 +153,7 @@ export class BatteryPart {
           <p class="muted small xp">${t.strategyNotes[strat.state] || t.strategyNotes.self_use}</p>
         </div>${srows}
         <p class="muted small xp">${t.strategyRead}</p>`) : ""}
-        ${this._group(g.planner, rows)}
+        ${this._group(g.planner, rows, "planner")}
         <p class="muted small xp">${t.settingsNote}</p>
       </div>`;
   }

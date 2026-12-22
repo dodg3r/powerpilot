@@ -55,7 +55,7 @@ export class HeatPumpPart {
           <span class="setting-name">${h.maxOutdoor}</span>
           ${this._stepper(t, this._hpId(d, "number", "max_outdoor_temp"), 1)}
         </div>` : ""}
-        ${this._hpPowerNote(t, d)}`) : "";
+        ${this._hpPowerNote(t, d)}`, "onoff") : "";
     return `
       <div class="card">
         <h2>${h.settingsTitle}</h2>
@@ -167,7 +167,7 @@ export class HeatPumpPart {
         <p class="muted small xp">${this._eco(h.ecoNote)}</p>
         ${this._ecoColdSettings(t, d, a)}` : ""}
         ${entityNote}
-        ${load}`);
+        ${load}`, "eco");
   }
 
   // Fewer Eco hours when it is cold (v0.85.0): the switch, the limit and
@@ -274,11 +274,11 @@ export class HeatPumpPart {
         ${chart}
         ${this._stats(a.schedule_used === false ? [
           [this._eco(h.ecoHoursToday), `${(a.eco_hours || []).length} h`],
-          [this._eco(h.ecoMax), `${this._num(Number(a.eco_max_hours) || 0, 0)} h`],
+          [this._eco(h.ecoMax), `${this._num(Number(a.eco_max_hours) || 0, 0)} h`, this._gotoAttr(d.slug, "eco")],
         ] : [
           [h.plannedUntil.replace("{until}", this._untilLabel(a.planned_until)), `${this._num(Number(a.planned_hours) || 0, 1)} h`],
-          a.schedule_mode === "auto" && [a.price_limit ? h.runHoursMax : h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`],
-          a.schedule_mode === "auto" && a.price_limit && [h.priceLimit, `${this._num(Number(a.max_price) || 0, 2)} ${this._esc(limitUnit)}`],
+          a.schedule_mode === "auto" && [a.price_limit ? h.runHoursMax : h.runHours, `${this._num(Number(a.run_hours) || 0, 0)} h`, this._gotoAttr(d.slug, "onoff")],
+          a.schedule_mode === "auto" && a.price_limit && [h.priceLimit, `${this._num(Number(a.max_price) || 0, 2)} ${this._esc(limitUnit)}`, this._gotoAttr(d.slug, "onoff")],
           Number(a.solar_hours) > 0 && [h.solarHours, `${this._num(Number(a.solar_hours), 1)} h`],
         ])}
       </div>`;

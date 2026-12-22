@@ -359,8 +359,10 @@ export class ChartPart {
   }
 
   // A row of stat tiles from [label, value] pairs; a falsy entry is left out.
+  // A row's third item (v0.112.0): `_gotoAttr` for a value that is a
+  // setting.
   _stats(rows) {
-    return `<div class="stats">${rows.filter(Boolean).map(([label, value]) => `<div><span>${label}</span><b>${value}</b></div>`).join("")}</div>`;
+    return `<div class="stats">${rows.filter(Boolean).map(([label, value, go]) => `<div${go || ""}><span>${label}</span><b>${value}</b></div>`).join("")}</div>`;
   }
 
   _priceScale(cols, scaleCols = cols) {
