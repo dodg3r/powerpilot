@@ -701,7 +701,7 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-keep-scroll]").forEach((el) => {
       scrolled[el.dataset.keepScroll] = el.scrollTop;
     });
-    this.shadowRoot.innerHTML = `
+    this._swap(`
       <style>${STYLE}</style>
       <div class="shell${this._dark() ? " dark" : ""}">
         <div class="aurora aurora-a"></div><div class="aurora aurora-b"></div><div class="grain"></div>
@@ -718,14 +718,36 @@ class PowerPilotPanel extends HTMLElement {
           </div>
         </div>
         <div class="content">${body}</div>
-      </div>`;
-    this.shadowRoot.querySelectorAll("[data-keep-scroll]").forEach((el) => {
-      const top = scrolled[el.dataset.keepScroll];
-      if (top) el.scrollTop = top;
+      </div>`, () => {
+      this.shadowRoot.querySelectorAll("[data-keep-scroll]").forEach((el) => {
+        const top = scrolled[el.dataset.keepScroll];
+        if (top) el.scrollTop = top;
+      });
+      this._mountMenu();
+      this._mountExplain(t);
+      this._wire(devices);
     });
-    this._mountMenu();
-    this._mountExplain(t);
-    this._wire(devices);
+  }
+
+  // Put new content in place and wire it, without moving the page
+  // (v0.119.0). WebKit (the companion app on an iPad or iPhone) first lays
+  // out a size container (the device card) without its content; the page is
+  // then a moment too short and the browser scrolls it up. The element
+  // keeps its height until the new content is laid out.
+  _swap(html, wire) {
+    const height = this.isConnected ? Math.ceil(this.getBoundingClientRect().height) : 0;
+    if (height) this.style.minHeight = `${height}px`;
+    try {
+      this.shadowRoot.innerHTML = html;
+      wire();
+    } finally {
+      if (height) {
+        // Reading a height lays the new content out before the hold ends.
+        const shell = this.shadowRoot.querySelector(".shell");
+        if (shell) shell.getBoundingClientRect();
+        this.style.minHeight = "";
+      }
+    }
   }
 
   // Whether a redraw waits: a pressed pointer (HOLD_MS), a finger dragging

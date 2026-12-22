@@ -366,12 +366,13 @@ class PowerPilotCardBase extends PowerPilotPanel {
       }
     }
     this._drawnAt = Date.now();
-    this.shadowRoot.innerHTML = `
+    this._swap(`
       <style>${STYLE}${CARD_STYLE}</style>
-      <div class="shell embed${this._shellClass()}${this._dark() ? " dark" : ""}${this._config.appearance === "powerpilot" ? "" : " ha"}">${body}</div>`;
-    this._title(device);
-    this._mountExplain(t);
-    this._wire(devices);
+      <div class="shell embed${this._shellClass()}${this._dark() ? " dark" : ""}${this._config.appearance === "powerpilot" ? "" : " ha"}">${body}</div>`, () => {
+      this._title(device);
+      this._mountExplain(t);
+      this._wire(devices);
+    });
   }
 
   // A device on a card (the house card's picture, the device card's

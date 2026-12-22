@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.119.0
+- **The price now on the plan charts**: large at the top right of the EV
+  charger's charge plan, the heat pump's schedule and the battery's plan,
+  as on the price chart, on the device tabs and the dashboard cards (also
+  the charge plan card's "Chart only"). Buy or spot as the chart shows,
+  green or red by its level. These charts are per hour, so it is the
+  hour's price.
+- **A dashboard no longer jumps up in the companion app** on an iPad or
+  iPhone. The device cards and the load balancing card were for a moment
+  without height when they were drawn again (WebKit lays out a size
+  container before its content), so the page became too short and was
+  scrolled up. A card, and the PowerPilot page, now keeps its height until
+  the new content is laid out (`_swap`).
+
 ## v0.118.0
 - **Tomorrow's prices survive a restart.** When the price sensor first
   answers with today only, tomorrow's saved prices are kept until it has

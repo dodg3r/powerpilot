@@ -218,3 +218,24 @@ def test_solar_value_prices_as_tiles():
     assert "priceNow" not in panel
     for text in ('useNow: "Use now"', 'sellNow: "Sell now"', 'useNow: "Använda nu"', 'sellNow: "Sälja nu"'):
         assert text in panel
+
+
+def test_a_redraw_keeps_the_cards_height():
+    """v0.119.0: WebKit lays out the device card (a size container) without
+    its content first; without the held height the dashboard jumps up."""
+    entry = (ROOT / "frontend" / "powerpilot-panel.js").read_text(encoding="utf-8")
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    swap = entry.split("  _swap(html, wire) {")[1].split("\n  }\n")[0]
+    hold = swap.index("this.style.minHeight = `${height}px`")
+    put = swap.index("this.shadowRoot.innerHTML = html")
+    laid_out = swap.index("shell.getBoundingClientRect()")
+    assert hold < put < swap.index("wire();") < laid_out < swap.index('this.style.minHeight = ""')
+    assert entry.count("this.shadowRoot.innerHTML =") == 1
+    assert "this._swap(`" in entry and "this._swap(`" in cards
+
+
+def test_plan_cards_show_the_price_now():
+    """v0.119.0: the price now at the top right of every plan chart."""
+    panel = panel_text()
+    for title in ("e", "h", "b"):
+        assert f"${{this._planHead({title}.title)}}" in panel
