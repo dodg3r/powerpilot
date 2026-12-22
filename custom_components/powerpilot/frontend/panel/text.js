@@ -712,7 +712,7 @@ const TEXT = {
       solarToday: "{kwh} kWh forecast today",
     },
     groups: {
-      modeControl: "Mode and control", schedule: "Schedule", outdoor: "Outdoor temperature", eco: "Eco",
+      modeControl: "Mode and control", onoff: "On / off settings", eco: "Eco settings",
       ecoPlan: "Eco in the battery plan", current: "Current", target: "Target",
       chargePlan: "Charge plan", solar: "Solar charging", mode: "Mode", strategy: "Strategy", planner: "Planner",
     },
@@ -1587,7 +1587,7 @@ const TEXT = {
       solarToday: "Prognos i dag {kwh} kWh",
     },
     groups: {
-      modeControl: "Läge och styrning", schedule: "Schema", outdoor: "Utetemperatur", eco: "Eco",
+      modeControl: "Läge och styrning", onoff: "På/Av-inställningar", eco: "Eco-inställningar",
       ecoPlan: "Eco i batteriplanen", current: "Ström", target: "Mål",
       chargePlan: "Laddplan", solar: "Solladdning", mode: "Läge", strategy: "Strategi", planner: "Planeraren",
     },

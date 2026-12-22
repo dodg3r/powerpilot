@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.106.0
+The heat pump's on / off and Eco settings are kept apart.
+- The heat pump's Settings card has one group **On / off settings**
+  (schedule, run hours, price limit, outdoor limit, the on / off entity)
+  and one **Eco settings** (Eco hours, fewer when cold, the Eco entity, Eco
+  in the battery plan). The control type picks what shows: Eco only = the
+  Eco group, On / off only = the on / off group, Both = both. Only the page
+  changes; every setting works as before and keeps its value while hidden.
+
 ## v0.105.0
 Price limit for the heat pump, and the price chart goes back to now.
 - **Only when price is below** (heat pump, Auto schedule, under Run hours

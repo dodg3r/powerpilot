@@ -79,10 +79,16 @@ def test_device_settings_in_groups():
     """v0.98.0: a device's settings in groups; what does nothing now is left
     out."""
     hp = between(PANEL, "  _hpSettingsCard(t, d) {", "  _hpControlType(t, d) {")
-    assert "this._group(g.modeControl" in hp and "this._group(g.outdoor" in hp
+    assert "this._group(g.modeControl" in hp
+    # v0.106.0: on / off and Eco apart, each only when the control type uses it.
+    assert "const onoffGroup = usesSchedule ? this._group(g.onoff" in hp
+    assert "this._hpPriceLimit(t, d)" in hp and '"outdoor_limit"' in hp and "this._hpPowerNote(t, d)" in hp
+    assert '${onoffOnly ? "" : this._hpEcoSettings(t, d)}' in hp
+    assert 'onoff: "På/Av-inställningar", eco: "Eco-inställningar"' in PANEL
+    assert 'onoff: "On / off settings", eco: "Eco settings"' in PANEL
     assert "${limitOn ? `<div class=\"setting\">" in hp
     eco = between(PANEL, "  _hpEcoSettings(t, d) {", "  _ecoColdSettings(t, d, a) {")
-    assert "this._group(this._eco(g.ecoPlan)" in eco and "ecoOn && hasBattery" in eco
+    assert eco.count("this._group(") == 1 and "g.ecoPlan" in eco and "ecoOn && hasBattery" in eco
     ev = between(PANEL, "  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
     assert "this._group(e.boost" in ev and "this._group(g.mode" in ev and "this._group(g.chargePlan" in ev
     assert "${solar ? this._group(g.solar" in ev
