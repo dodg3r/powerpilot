@@ -3,6 +3,28 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.114.0
+- **Settings → Devices: what is set once has moved there.** A device's tab
+  is now for reading and daily use; its one-time settings sit in a new
+  Devices card on the Settings tab, one button per device
+  (`frontend/panel/device-settings.js`):
+  - heat pump: mode, control type, fewer Eco hours in the cold, Eco's
+    numbers in the battery plan;
+  - EV charger: mode, the charge plan's sun and battery limits, Solar
+    charging's fine-tuning;
+  - home battery: mode, strategy, the planner's numbers, and the card
+    "Learnt from the inverter's AI";
+  - solar: Correct the solar forecast; car: priority.
+- The device's tab keeps the rest under "Everyday settings" (was
+  Settings): a heat pump's schedule, limits, Eco on / off and hours; a
+  charger's car, profile, current and Keep weekly charging. The inverter
+  profile stays on the battery's tab.
+- A link last on each tab opens the device's settings, and a tap on a value
+  whose setting moved (usable energy, priority) goes there, also from a
+  dashboard card. No entity has changed.
+- The reserve for own use sits with the strategy also under the inverter's
+  own AI.
+
 ## v0.113.1
 - **Fix: the main fuse's values vanished in a calm house.** v0.113.0 took
   a meter that reported nothing for 2 min as frozen, also without a car

@@ -63,35 +63,18 @@ export class EvPart {
       </div>`;
   }
 
-  // v0.98.0: Force charging with its current and target in one group; the
-  // settings in Basics, Charge plan and Solar charging (only with the Solar
-  // surplus profile, the only one that uses them).
+  // v0.98.0: Force charging with its current and target in one group, then
+  // the weekly planner. v0.114.0: the card below holds what is changed in
+  // daily use; the rest is in `_evSetup`.
   _evSettingsCard(t, d) {
     const e = t.ev;
-    const g = t.groups;
     const id = (dom, key) => this._hpId(d, dom, key);
-    const mode = this._hass.states[id("select", "mode")];
-    const m = mode ? mode.state : "read";
-    const prof = this._hass.states[id("select", "profile")];
-    const solar = prof && prof.state === "solar_surplus";
-    const step = (key, name, note, digits = 0) => (this._hass.states[id("number", key)] ? `
-        <div class="setting">
-          <span class="setting-name">${name}</span>
-          ${this._stepper(t, id("number", key), digits)}
-        </div>
-        ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "");
     return `
       ${this._evControlsCard(t, d)}
       ${this._weeklyPlanner(t, d)}
       <div class="card">
-        <h2>${t.hp.settingsTitle}</h2>
-        ${this._group(g.mode, `
-        <div class="setting-block">
-          <span class="setting-name">${t.hp.mode}</span>
-          ${this._segmented(id("select", "mode"), t.modes)}
-          <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
-        </div>`)}
-        ${this._group(g.chargePlan, `
+        <h2>${t.dailyTitle}</h2>
+        ${this._group(t.groups.chargePlan, `
         ${this._hass.states[id("select", "car")] ? `
         <div class="setting">
           <span class="setting-name">${e.car}</span>
@@ -102,12 +85,46 @@ export class EvPart {
           <span class="setting-name">${e.profile}</span>
           ${this._segmented(id("select", "profile"), e.profiles)}
         </div>
-        ${step("night_amps", e.nightAmps)}
+        ${this._evStep(t, d, "night_amps", e.nightAmps)}
         <div class="setting">
           <span class="setting-name">${e.keepWeekly}</span>
           ${this._switchButton(id("switch", "keep_weekly"), e.keepWeekly)}
         </div>
-        <p class="muted small xp">${e.keepWeeklyNote}</p>
+        <p class="muted small xp">${e.keepWeeklyNote}</p>`)}
+        <p class="muted small xp">${e.settingsNote}</p>
+      </div>`;
+  }
+
+  // One number of a charger with its note; "" when it does not exist.
+  _evStep(t, d, key, name, note, digits = 0) {
+    const id = this._hpId(d, "number", key);
+    return this._hass.states[id] ? `
+        <div class="setting">
+          <span class="setting-name">${name}</span>
+          ${this._stepper(t, id, digits)}
+        </div>
+        ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "";
+  }
+
+  // Set once (v0.114.0, Settings → Devices): the mode, the charge plan's
+  // sun and battery limits, and Solar charging (only with the Solar surplus
+  // profile, the only one that uses it).
+  _evSetup(t, d) {
+    const e = t.ev;
+    const g = t.groups;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    const mode = this._hass.states[id("select", "mode")];
+    const m = mode ? mode.state : "read";
+    const prof = this._hass.states[id("select", "profile")];
+    const solar = prof && prof.state === "solar_surplus";
+    const step = (...args) => this._evStep(t, d, ...args);
+    return `${this._group(g.mode, `
+        <div class="setting-block">
+          <span class="setting-name">${t.hp.mode}</span>
+          ${this._segmented(id("select", "mode"), t.modes)}
+          <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
+        </div>`)}
+        ${this._group(g.planLimits, `
         ${step("solar_skip_kwh", e.solarSkip, e.solarSkipNote)}
         ${step("battery_first", e.batteryFirst, e.batteryFirstNote)}`)}
         ${solar ? this._group(g.solar, `
@@ -115,9 +132,7 @@ export class EvPart {
         ${step("solar_max_amps", e.solarMax, e.solarMaxNote)}
         ${step("solar_drop_delay", e.solarDrop, e.solarDropNote)}
         ${step("spike_delay", e.spikeDelay, e.spikeDelayNote)}
-        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}`) : ""}
-        <p class="muted small xp">${e.settingsNote}</p>
-      </div>`;
+        ${step("import_threshold", e.importThreshold, e.importThresholdNote)}`) : ""}`;
   }
 
   // The car on a charger (v0.17.0): the guest shown in the page's language.
@@ -190,7 +205,7 @@ export class EvPart {
     }
     // v0.112.1: with one charger there is nothing to rank.
     const priority = this._manyChargers() ? this._priorityText(t, a) : "";
-    // v0.112.0: the priority is the car's setting, on its tab.
+    // v0.112.0: the priority is the car's setting (Settings → Devices).
     const car = a.car && this._hass.states[this._hpId({ slug: a.car }, "select", "priority")] ? a.car : "";
     if (priority) stats.push([e.priority.title, priority, this._gotoAttr(car, "priority")]);
     const charged = this._hass.states[this._hpId(d, "sensor", "charged_today")];
@@ -278,21 +293,18 @@ export class EvPart {
     return this._devices().filter((d) => d.type === "ev_charger").length > 1;
   }
 
-  // A car's priority at the main fuse (v0.28.0), on the car's tab.
-  _carSettingsCard(t, d) {
+  // A car's priority at the main fuse (v0.28.0; since v0.114.0 under
+  // Settings → Devices).
+  _carSetup(t, d) {
     const p = t.ev.priority;
     const id = this._hpId(d, "select", "priority");
     if (!this._hass.states[id] || !this._manyChargers()) return "";
-    return `
-      <div class="card">
-        <h2>${t.hp.settingsTitle}</h2>
-        ${this._group(p.title, `
+    return this._group(p.title, `
         <div class="setting">
           <span class="setting-name">${p.label}</span>
           ${this._segmented(id, p.options)}
         </div>
-        <p class="muted small xp">${p.note}</p>`, "priority")}
-      </div>`;
+        <p class="muted small xp">${p.note}</p>`, "priority");
   }
 
   // Solar surplus (v0.18.0, like EV Smart Charger): what there is, what a

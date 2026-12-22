@@ -175,7 +175,7 @@
       },
       "device_battery": {
         "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → Devices.",
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",
@@ -421,7 +421,7 @@
       },
       "device_battery": {
         "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the battery's tab.",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → Devices.",
         "data": {
           "battery_power": "Battery power (total, or L1) *",
           "battery_soc": "Battery level *",

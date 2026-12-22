@@ -48,25 +48,20 @@ export class SolarPart {
       </div>`;
   }
 
-  // Solar tab (v0.99.0): the solar panels' settings in their own card,
-  // last as on every device tab (the forecast correction was in the card
-  // above).
-  _solarSettingsCard(t) {
+  // The solar panels' setting (since v0.114.0 under Settings → Devices):
+  // the forecast correction.
+  _solarSetup(t) {
     if (!this._hass.states[SOLAR_LEARNING]) return "";
     const s = t.solarLearn;
-    return `
-      <div class="card">
-        <h2>${t.hp.settingsTitle}</h2>
-        ${this._group(s.group, `
+    return this._group(s.group, `
         <div class="setting">
           <span class="setting-name">${s.switch}</span>
           ${this._switchButton(SOLAR_LEARNING, s.switch)}
-        </div>`)}
-      </div>`;
+        </div>`);
   }
 
   // Solar tab (v0.85.0): the forecast against what the panels produced,
-  // the last 14 days, what was learnt and the switch for the correction.
+  // the last 14 days and what was learnt.
   _solarLearnCard(t) {
     const house = this._hass.states[HOUSE];
     const L = house && house.attributes.solar_learning;

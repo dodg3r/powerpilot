@@ -79,21 +79,23 @@ def test_device_settings_in_groups():
     """v0.98.0: a device's settings in groups; what does nothing now is left
     out."""
     hp = between(PANEL, "  _hpSettingsCard(t, d) {", "  _hpControlType(t, d) {")
-    assert "this._group(g.modeControl" in hp
+    assert "this._group(g.modeControl" in between(PANEL, "  _hpSetup(t, d) {", "  _hpPriceLimit(t, d) {")
     # v0.106.0: on / off and Eco apart, each only when the control type uses it.
     assert "const onoffGroup = usesSchedule ? this._group(g.onoff" in hp
     assert "this._hpPriceLimit(t, d)" in hp and '"outdoor_limit"' in hp and "this._hpPowerNote(t, d)" in hp
-    assert '${onoffOnly ? "" : this._hpEcoSettings(t, d)}' in hp
+    assert '${this._hpUsesEco(d) ? this._hpEcoSettings(t, d) : ""}' in hp
     assert 'onoff: "På/Av-inställningar", eco: "Eco-inställningar"' in PANEL
     assert 'onoff: "On / off settings", eco: "Eco settings"' in PANEL
     assert "${limitOn ? `<div class=\"setting\">" in hp
-    eco = between(PANEL, "  _hpEcoSettings(t, d) {", "  _ecoColdSettings(t, d, a) {")
-    assert eco.count("this._group(") == 1 and "g.ecoPlan" in eco and "ecoOn && hasBattery" in eco
+    eco = between(PANEL, "  _hpEcoSettings(t, d) {", "  _ecoLoadSettings(t, d) {")
+    assert eco.count("this._group(") == 1
+    load = between(PANEL, "  _ecoLoadSettings(t, d) {", "  _ecoColdSettings(t, d) {")
+    assert "t.groups.ecoPlan" in load and 'x.type === "battery"' in load
     ev = between(PANEL, "  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
     # v0.109.0: Force charging sits in the Controls card (_evControlsCard).
-    assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._group(g.chargePlan" in ev
+    assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._group(t.groups.chargePlan" in ev
     assert "${solar ? this._group(g.solar" in ev
-    bat = between(PANEL, "  _settingsCard(t) {", "  _settingRow(t, def) {")
+    bat = between(PANEL, "  _batterySetup(t) {", "  _settingRow(t, def) {")
     assert "this._group(g.mode" in bat and "this._group(g.strategy" in bat and "this._group(g.planner" in bat
     assert "_strategyLine" not in PANEL
     assert 'planner: "Planeraren"' in PANEL and 'planner: "Planner"' in PANEL

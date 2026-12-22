@@ -176,7 +176,7 @@ def test_device_card_force_charging():
     controls = between(panel, "  _evControlsCard(t, d, withStop = true) {", "  _evSettingsCard(t, d) {")
     assert 'withStop ? `' in controls and 'id("switch", "stop")' in controls
     assert 'id("switch", "boost")' in controls and 'step("boost_amps", c.currentCap, t.groups.current)' in controls
-    settings = between(panel, "  _evSettingsCard(t, d) {", "  _carSettingsCard(")
+    settings = between(panel, "  _evSettingsCard(t, d) {", "  _carSetup(")
     assert "${this._evControlsCard(t, d)}" in settings
     # The Overview's charger card keeps its own coloured box.
     card = between(panel, "  _chargerCard(t, d) {", "  _chargeBadge(t, d, info, color) {")
@@ -212,7 +212,7 @@ def test_fuse_card():
 def test_solar_value_prices_as_tiles():
     """v0.111.0: the buy and sell price now are tiles, not a "Now:" line."""
     panel = panel_text()
-    card = between(panel, "  _solarValueCard(t) {", "  _solarSettingsCard(t) {")
+    card = between(panel, "  _solarValueCard(t) {", "  _solarSetup(t) {")
     assert "tiles.push([s.useNow, this._priceText(buy, unit)], [s.sellNow, this._priceText(h.export_price, unit)])" in card
     assert card.index("s.useNow") < card.index("s.usedToday")
     assert "priceNow" not in panel

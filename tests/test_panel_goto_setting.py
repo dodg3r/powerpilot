@@ -13,9 +13,9 @@ def test_groups_carry_anchors():
     assert '_group(title, body, anchor = "")' in PANEL
     assert 'data-anchor="${anchor}"' in PANEL
     assert '`, "onoff") : "";' in PANEL
-    assert '${load}`, "eco");' in PANEL
+    assert '${entityNote}`, "eco");' in PANEL
     assert 'this._group(g.planner, rows, "planner")' in PANEL
-    assert '<p class="muted small xp">${p.note}</p>`, "priority")}' in PANEL
+    assert '<p class="muted small xp">${p.note}</p>`, "priority");' in PANEL
     assert 'anchor: "week",' in PANEL
     assert 'data-anchor="${spec.anchor}"' in PANEL
 
@@ -52,6 +52,8 @@ def test_the_page_scrolls_and_glows():
 def test_cards_hand_it_to_the_page():
     go = between(CARDS, "  _goSetting(slug, anchor, devices) {", "  // The card's title")
     assert "window.localStorage.setItem(GOTO_KEY, anchor)" in go and "this._openDevice(slug, devices)" in go
+    # v0.114.0: what is set once is on the Settings tab.
+    assert 'if (this._isSetupAnchor(anchor)) this._openPage(slug, "settings");' in go
     assert "GOTO_KEY } = await import(PANEL_URL)" in CARDS
     render = between(PANEL, "  _render() {", "    const t = this._t();")
     assert 'this._tab !== "card"' in render and "window.localStorage.removeItem(GOTO_KEY)" in render
