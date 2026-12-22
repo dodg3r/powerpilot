@@ -679,7 +679,7 @@ const TEXT = {
       up: "Move up",
       down: "Move down",
       remove: "Remove",
-      sections: { plan: "Plan", week: "Weekly planner", value: "What it gave" },
+      sections: { schedule: "Auto / Manual", plan: "Plan", week: "Weekly planner", value: "What it gave" },
       charger: "Charger card · Force charging, current and target",
       device: "The device's picture",
       cards: {
@@ -1554,7 +1554,7 @@ const TEXT = {
       up: "Flytta upp",
       down: "Flytta ner",
       remove: "Ta bort",
-      sections: { plan: "Plan", week: "Veckoplan", value: "Vad den gav" },
+      sections: { schedule: "Auto / Manuellt", plan: "Plan", week: "Veckoplan", value: "Vad den gav" },
       charger: "Laddkort · Tvinga laddning, ström och mål",
       device: "Enhetens bild",
       cards: {

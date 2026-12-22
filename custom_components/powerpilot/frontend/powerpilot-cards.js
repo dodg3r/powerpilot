@@ -73,7 +73,7 @@ const CARD_TEXT = {
     device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it." },
     below: "Show under the picture",
     belowNone: "This device has nothing more to show here.",
-    sections: { plan: "Its plan with the price chart", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
+    sections: { schedule: "Schedule Auto / Manual (can be changed here, Advanced view)", plan: "Its plan with the price chart", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
     houseStyle: "House picture",
     houseStylePage: "As on the PowerPilot page",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
@@ -118,7 +118,7 @@ const CARD_TEXT = {
     device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under." },
     below: "Visa under bilden",
     belowNone: "Den här enheten har inget mer att visa här.",
-    sections: { plan: "Planen med prisgrafen", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
+    sections: { schedule: "Schema Auto / Manuellt (kan ändras här, Avancerad visning)", plan: "Planen med prisgrafen", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
     houseStyle: "Husbild",
     houseStylePage: "Som på PowerPilot-sidan",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
@@ -229,6 +229,16 @@ const CARD_STYLE = `
     .device-card .hero-main .tiles .tile { padding: 10px 6px; min-width: 0; }
     .device-card .hero-main .tiles .tile span { font-size: 9px; letter-spacing: 0.06em; }
     .device-card .hero-main .tiles .tile b { font-size: 15px; }
+  }
+  /* v0.107.0: the weekly planner as one card per day, as on a phone, while
+     the card is too narrow for seven columns (a section of a dashboard). */
+  @container (max-width: 768px) {
+    .device-card .wp-grid { display: none; }
+    .device-card .wp-mobile { display: flex; flex-direction: column; gap: 10px; }
+    .device-card .wp-day-card .wp-soc-row { justify-content: flex-end; gap: 6px; }
+    .device-card .card .wp-day-card .wp-mini { width: 30px; height: 30px; font-size: 17px; border-radius: 9px; font-weight: 500;
+      background: color-mix(in srgb, var(--evsc-fg) 6%, transparent); }
+    .device-card .wp-day-card .wp-soc { font-size: 16px; min-width: 42px; text-align: center; }
   }
 `;
 

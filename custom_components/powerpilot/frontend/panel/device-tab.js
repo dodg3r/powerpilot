@@ -227,9 +227,23 @@ export class DeviceTabPart {
   // device card, v0.104.0 also the Overview's device card), by
   // DEVICE_SECTIONS: its plan, its weekly planner (a heat pump's only with
   // a manual schedule; Advanced only: it sets PowerPilot's own settings)
-  // or what it gave. Empty where the device has nothing to show.
+  // or what it gave; v0.107.0: a heat pump's Auto / Manual schedule choice
+  // (Advanced only, as on its tab, where the schedule is used). Empty where
+  // the device has nothing to show.
   _deviceSection(t, device, key) {
     const type = device.type;
+    if (key === "schedule") {
+      if (this._simple() || type !== "heat_pump" || !this._hpUsesSchedule(device)) return "";
+      const h = t.hp;
+      if (!this._hass.states[this._hpId(device, "select", "schedule_mode")]) return "";
+      return `
+      <div class="card section-schedule">
+        <div class="setting">
+          <span class="setting-name">${h.schedule}</span>
+          ${this._segmented(this._hpId(device, "select", "schedule_mode"), h.schedules)}
+        </div>
+      </div>`;
+    }
     if (key === "plan") {
       if (type === "heat_pump") return this._scheduleCard(t, device);
       if (type === "ev_charger") return this._evPlanCard(t, device);
