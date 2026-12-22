@@ -47,7 +47,11 @@ def test_charger_card_on_the_overview():
     assert 'if (kind === "charger") return this._chargerCard(t, device);' in PANEL
     # Force charging is the charger's own boost switch and numbers.
     card = between(PANEL, "  _chargerCard(t, d) {", "  _chargerCards(t, devices) {")
-    assert 'data-toggle="${id("switch", "boost")}"' in card
+    force = between(PANEL, "  _forceBox(t, d) {", "  _chargeBadge(t, d, info, color) {")
+    # v0.109.0: a toggle, no Start / Stop button.
+    assert 'this._switchButton(id("switch", "boost"), e.boost, "amber")' in force
+    assert "cc-go" not in PANEL
+    assert "${this._forceBox(t, d)}" in card
     assert 'id("number", "boost_amps")' in card and 'id("number", "boost_target")' in card
     assert "callService" not in card
 

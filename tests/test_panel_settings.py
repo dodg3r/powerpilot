@@ -90,7 +90,8 @@ def test_device_settings_in_groups():
     eco = between(PANEL, "  _hpEcoSettings(t, d) {", "  _ecoColdSettings(t, d, a) {")
     assert eco.count("this._group(") == 1 and "g.ecoPlan" in eco and "ecoOn && hasBattery" in eco
     ev = between(PANEL, "  _evSettingsCard(t, d) {", "  _carSelect(t, entityId) {")
-    assert "this._group(e.boost" in ev and "this._group(g.mode" in ev and "this._group(g.chargePlan" in ev
+    # v0.109.0: Force charging sits in the Controls card (_evControlsCard).
+    assert "${this._evControlsCard(t, d)}" in ev and "this._group(g.mode" in ev and "this._group(g.chargePlan" in ev
     assert "${solar ? this._group(g.solar" in ev
     bat = between(PANEL, "  _settingsCard(t) {", "  _settingRow(t, def) {")
     assert "this._group(g.mode" in bat and "this._group(g.strategy" in bat and "this._group(g.planner" in bat

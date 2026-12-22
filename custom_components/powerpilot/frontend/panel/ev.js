@@ -26,6 +26,43 @@ export class EvPart {
     });
   }
 
+  // The charger's Controls card (its tab; v0.109.0 also the section
+  // `force` under its device card): Stop charging, then Force charging
+  // with its current and target in one group. ``withStop`` false (the
+  // device card in Simple view) leaves Stop charging out, as the charger's
+  // card on the Overview does.
+  _evControlsCard(t, d, withStop = true) {
+    const e = t.ev;
+    const c = e.ctl;
+    const id = (dom, key) => this._hpId(d, dom, key);
+    // v0.109.0: a small caption over each name; Stop charging its own box;
+    // Force charging's current and target side by side with wide steppers
+    // (stacked when narrow).
+    const row = (cap, name, entity, tone) => `
+        <div class="ctl-row">
+          <div class="ctl-name"><span class="ctl-cap">${cap}</span><b>${name}</b></div>
+          ${this._switchButton(entity, name, tone)}
+        </div>`;
+    const step = (key, cap, name) => (this._hass.states[id("number", key)] ? `
+          <div class="ctl-step">
+            <span class="ctl-cap">${cap}</span><b>${name}</b>
+            ${this._stepper(t, id("number", key), 0)}
+          </div>` : "");
+    return `
+      <div class="card ctl-card">
+        <h2>${e.controls}<span class="ctl-hint">${c.hint}</span></h2>
+        ${withStop ? `<div class="ctl-box">${row(c.stopCap, e.stop, id("switch", "stop"), "red")}</div>` : ""}
+        <div class="ctl-box">
+          ${row(c.boostCap, e.boost, id("switch", "boost"), "amber")}
+          <div class="ctl-steps">
+            ${step("boost_amps", c.currentCap, t.groups.current)}
+            ${step("boost_target", c.targetCap, t.groups.target)}
+          </div>
+        </div>
+        <p class="muted small xp">${e.controlsNote}</p>
+      </div>`;
+  }
+
   // v0.98.0: Force charging with its current and target in one group; the
   // settings in Basics, Charge plan and Solar charging (only with the Solar
   // surplus profile, the only one that uses them).
@@ -44,21 +81,7 @@ export class EvPart {
         </div>
         ${note ? `<p class="muted small xp">${note}</p>` : ""}` : "");
     return `
-      <div class="card">
-        <h2>${e.controls}</h2>
-        <div class="setting">
-          <span class="setting-name">${e.stop}</span>
-          ${this._switchButton(id("switch", "stop"), e.stop, "red")}
-        </div>
-        ${this._group(e.boost, `
-        <div class="setting">
-          <span class="setting-name">${e.boost}</span>
-          ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
-        </div>
-        ${step("boost_amps", g.current)}
-        ${step("boost_target", g.target)}`)}
-        <p class="muted small xp">${e.controlsNote}</p>
-      </div>
+      ${this._evControlsCard(t, d)}
       ${this._weeklyPlanner(t, d)}
       <div class="card">
         <h2>${t.hp.settingsTitle}</h2>

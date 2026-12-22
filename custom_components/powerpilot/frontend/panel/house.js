@@ -758,9 +758,9 @@ export class HousePart {
   }
 
   // Force charging with its current and target (the charger's own switch
-  // and numbers, PowerPilot's settings): on the charger's card and, as the
-  // section `force` (v0.108.0), under a charger's device card. Shown in
-  // Simple too, like the charger's card. Empty without the switch.
+  // and numbers, PowerPilot's settings) on the charger's card; v0.109.0: a
+  // toggle like the charger's Controls, no Start / Stop button. Empty
+  // without the switch.
   _forceBox(t, d) {
     const e = t.ev;
     const color = this._deviceColor(d) || DEVICE_COLORS.ev_charger;
@@ -774,7 +774,7 @@ export class HousePart {
             <div class="cc-force-head">
               <ha-icon icon="mdi:flash"></ha-icon>
               <div><b>${e.boost}</b><small>${t.iso.forceSub}</small></div>
-              <button class="cc-go" data-toggle="${id("switch", "boost")}" role="switch" aria-checked="${on}">${on ? t.iso.stop : t.iso.start}</button>
+              ${this._switchButton(id("switch", "boost"), e.boost, "amber")}
             </div>
             <div class="cc-steps">
               <div><span>${t.iso.current}</span>${this._stepper(t, id("number", "boost_amps"), 0)}</div>

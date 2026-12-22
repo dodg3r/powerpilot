@@ -610,8 +610,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `powerpilot-device-card` (any device's `_deviceCard` header, a tap opens
   its tab; `below` adds the tab's own cards per `DEVICE_SECTIONS`: `schedule`
   (a heat pump's Auto / Manual, Advanced only), `plan`, `force` (a
-  charger's Force charging box `_forceBox`, shared with `_chargerCard`,
-  also in Simple),
+  charger's Controls box `_evControlsCard`, shared with its tab: Stop
+  charging, Force charging with current and target; in Simple without
+  Stop charging),
   `week` (with `schedule` and `force` the card parts that change settings:
   PowerPilot's own, as on the tab; `week` Advanced only), `value`; a narrow card stacks by a container
   query, its weekly planner one card per day under 768 px; `_withHero` keeps the charge plan's stats as on the tab).

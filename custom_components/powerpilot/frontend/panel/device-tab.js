@@ -250,8 +250,11 @@ export class DeviceTabPart {
       if (type === "battery") return this._hass.states[PLAN] ? this._batteryPlanCard(t) : "";
     }
     if (key === "force") {
-      const box = type === "ev_charger" ? this._forceBox(t, device) : "";
-      return box ? `<div class="card section-force">${box}</div>` : "";
+      // v0.109.0: the charger tab's grey Controls card (Stop charging and
+      // Force charging), not the Overview card's coloured box; in Simple
+      // without Stop charging.
+      if (type !== "ev_charger" || !this._hass.states[this._hpId(device, "switch", "boost")]) return "";
+      return this._evControlsCard(t, device, !this._simple());
     }
     if (key === "week") {
       if (this._simple()) return "";
