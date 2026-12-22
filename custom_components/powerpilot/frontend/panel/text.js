@@ -101,12 +101,12 @@ const TEXT = {
       control: "Auto (control)",
       shadow: "Auto (shadow)",
       learns: "Shadow (learns from the AI)",
-      learnsNote: "The inverter's own AI runs the battery; PowerPilot learns from it. Change the strategy under PowerPilot AI to turn this off.",
+      learnsNote: "The inverter's own AI runs the battery; PowerPilot learns from it. Change the strategy under Settings → the battery to turn this off.",
       readOnly: "Read only",
       onSolar: "{h} h on solar",
       allOff: "Nothing is on automation now. Turn a device on with its switch.",
       toggle: "Automation for {name}",
-      toggleNote: "The switch turns a device's automation on (Shadow, or Control for a device that had it) or off (Read). What you change in daily use is on the device's tab, the rest under Devices below.",
+      toggleNote: "The switch turns a device's automation on (Shadow, or Control for a device that had it) or off (Read). What you change in daily use is on the device's tab, the rest under the device's button above.",
     },
     solarValue: {
       title: "What the solar is worth",
@@ -135,7 +135,7 @@ const TEXT = {
       noSize: "Set the battery size under Configure → Devices to count cycles.",
       legend: "Cycles per day",
       legendLimit: "The plan's limit",
-      note: "One cycle is one battery size of energy taken out of the battery: a 10 kWh battery that delivers 5 kWh in a day has done 0.5 cycles. Counted from the battery's power every 5 minutes, so charging and discharging in the same hour both count. The battery plan's own limit is \"Max cycles per day\" under Settings → Devices.",
+      note: "One cycle is one battery size of energy taken out of the battery: a 10 kWh battery that delivers 5 kWh in a day has done 0.5 cycles. Counted from the battery's power every 5 minutes, so charging and discharging in the same hour both count. The battery plan's own limit is \"Max cycles per day\" under Settings → the battery.",
     },
     flow: {
       title: "Energy statistics",
@@ -195,6 +195,8 @@ const TEXT = {
       weather_no_forecast: ["No weather forecast from {name}", "The plans use the outdoor temperature now instead of the forecast."],
       notify_missing: ["{service} is missing", "Notices cannot reach this phone. Pick the phones again under Configure → Notifications."],
       meter_stalled: ["The {part} meter stands still", "{entities} has not moved since {since}, while the power says {kwh} kWh went through. Until it moves, that energy counts as zero."],
+      no_power_entity: ["No on / off entity picked{device}", "Control cannot turn the heat pump on and off. Pick the entity under Configure → Devices → the heat pump → On / off control."],
+      no_eco_entity: ["No Eco entity picked{device}", "Control cannot switch Eco. Pick the entity under Configure → Devices → the heat pump → Eco control."],
       phase_frozen: ["The main fuse's reading stands still ({phases})", "The current has not changed for minutes, so it is not trusted: EV chargers in Control go to their lowest current and then stop until the reading moves."],
       failing: ["{area} keeps failing", "{count} times since {since}: {error}. Home Assistant's log has the details; the debug log below has more."],
       onDevice: " · {device}",
@@ -344,7 +346,7 @@ const TEXT = {
       plannedUntil: "Planned until {until}",
       next: "next {time}",
       notPlanned: "not planned",
-      readNote: "Read mode: no schedule. Pick Shadow under Settings → Devices to see one.",
+      readNote: "Read mode: no schedule. Pick Shadow under Settings → the heat pump to see one.",
       reasons: { auto: "cheapest hours", manual: "manual schedule", outdoor_limit: "too warm outside", no_prices: "no prices yet", price_limit: "price above your limit" },
       legendRun: "Would run",
       legendWillRun: "Will run",
@@ -581,7 +583,7 @@ const TEXT = {
         measured: "Past days are shown again from Home Assistant's statistics, without a plan.",
         battery_cost: "Starts again with the next charge. Not by date.",
         load_profile: "Learnt again from now on. Not by date.",
-        notices: "The list on this tab. Nothing is sent.",
+        notices: "The list under Notifications. Nothing is sent.",
       },
       before: "Only before",
       beforeNote: "Empty deletes everything. With a date, that day and later are kept.",
@@ -663,9 +665,11 @@ const TEXT = {
       read_mode: "read mode, no plan",
     },
     // A device's tab (v0.114.0): what is changed in daily use, and the link to
-    // the rest under Settings → Devices.
+    // the rest on the Settings tab.
     dailyTitle: "Everyday settings",
     setupLink: "More settings for {name}",
+    // The Settings tab's groups (v0.115.0); then one per device.
+    setupGroups: { general: "General", notices: "Notifications", maintenance: "Maintenance" },
     tabs: { overview: "Overview", reports: "Reports", settings: "Settings", devices: "Devices" },
     // Simple / Advanced view (v0.66.0).
     overview: {
@@ -993,12 +997,12 @@ const TEXT = {
       control: "Auto (styr)",
       shadow: "Auto (skugga)",
       learns: "Skugga (lär sig av AI:n)",
-      learnsNote: "Växelriktarens AI styr batteriet; PowerPilot lär sig av den. Byt strategi under PowerPilot AI för att stänga av det.",
+      learnsNote: "Växelriktarens AI styr batteriet; PowerPilot lär sig av den. Byt strategi under Inställningar → batteriet för att stänga av det.",
       readOnly: "Läser bara",
       onSolar: "{h} h på sol",
       allOff: "Inget går på automatik nu. Slå på en enhet med dess reglage.",
       toggle: "Automatik för {name}",
-      toggleNote: "Reglaget slår på en enhets automatik (Skugga, eller Styra för en enhet som hade det) eller av (Läsa). Det du ändrar i vardagen finns på enhetens flik, resten under Enheter nedan.",
+      toggleNote: "Reglaget slår på en enhets automatik (Skugga, eller Styra för en enhet som hade det) eller av (Läsa). Det du ändrar i vardagen finns på enhetens flik, resten under enhetens knapp här ovanför.",
     },
     solarValue: {
       title: "Vad solen är värd",
@@ -1027,7 +1031,7 @@ const TEXT = {
       noSize: "Ställ in batteriets storlek under Konfigurera → Enheter för att räkna cykler.",
       legend: "Cykler per dag",
       legendLimit: "Planens gräns",
-      note: "En cykel är en batteristorlek energi som tagits ur batteriet: ett batteri på 10 kWh som levererar 5 kWh under en dag har gjort 0,5 cykler. Räknas från batteriets effekt var 5:e minut, så laddning och urladdning inom samma timme räknas båda. Batteriplanens egen gräns är \"Max cykler per dygn\" under Inställningar → Enheter.",
+      note: "En cykel är en batteristorlek energi som tagits ur batteriet: ett batteri på 10 kWh som levererar 5 kWh under en dag har gjort 0,5 cykler. Räknas från batteriets effekt var 5:e minut, så laddning och urladdning inom samma timme räknas båda. Batteriplanens egen gräns är \"Max cykler per dygn\" under Inställningar → batteriet.",
     },
     flow: {
       title: "Energistatistik",
@@ -1087,6 +1091,8 @@ const TEXT = {
       weather_no_forecast: ["Ingen väderprognos från {name}", "Planerna använder utetemperaturen nu i stället för prognosen."],
       notify_missing: ["{service} saknas", "Notiser når inte den här telefonen. Välj telefonerna igen under Konfigurera → Notiser."],
       meter_stalled: ["Mätaren för {part} står still", "{entities} har inte rört sig sedan {since}, medan effekten säger att {kwh} kWh har gått igenom. Tills den rör sig räknas den energin som noll."],
+      no_power_entity: ["Ingen på/av-entitet vald{device}", "Styra kan inte slå av och på värmepumpen. Välj entiteten under Konfigurera → Enheter → värmepumpen → På/av-styrning."],
+      no_eco_entity: ["Ingen Eco-entitet vald{device}", "Styra kan inte växla Eco. Välj entiteten under Konfigurera → Enheter → värmepumpen → Eco-styrning."],
       phase_frozen: ["Huvudsäkringens mätvärde står still ({phases})", "Strömmen har inte ändrats på flera minuter och räknas därför som fel: elbilsladdare i läget Styra går ner till sin lägsta ström och stoppas sedan tills värdet rör sig."],
       failing: ["{area} fallerar", "{count} gånger sedan {since}: {error}. Home Assistants logg har detaljerna; felsökningsloggen nedan har mer."],
       onDevice: " · {device}",
@@ -1236,7 +1242,7 @@ const TEXT = {
       plannedUntil: "Planerat till {until}",
       next: "nästa {time}",
       notPlanned: "inget planerat",
-      readNote: "Läsläge: inget schema. Välj Skugga under Inställningar → Enheter för att se ett.",
+      readNote: "Läsläge: inget schema. Välj Skugga under Inställningar → värmepumpen för att se ett.",
       reasons: { auto: "billigaste timmarna", manual: "manuellt schema", outdoor_limit: "för varmt ute", no_prices: "inga priser än", price_limit: "priset är över din gräns" },
       legendRun: "Skulle gå",
       legendWillRun: "Ska gå",
@@ -1465,7 +1471,7 @@ const TEXT = {
         measured: "Tidigare dagar visas igen från Home Assistants statistik, utan plan.",
         battery_cost: "Börjar om vid nästa laddning. Inte per datum.",
         load_profile: "Lärs in igen från och med nu. Inte per datum.",
-        notices: "Listan på den här fliken. Inget skickas.",
+        notices: "Listan under Notiser. Inget skickas.",
       },
       before: "Bara före",
       beforeNote: "Tomt raderar allt. Med ett datum behålls den dagen och senare.",
@@ -1548,6 +1554,7 @@ const TEXT = {
     // En enhets flik (v0.114.0).
     dailyTitle: "Dagliga inställningar",
     setupLink: "Fler inställningar för {name}",
+    setupGroups: { general: "Allmänt", notices: "Notiser", maintenance: "Underhåll" },
     tabs: { overview: "Översikt", reports: "Rapporter", settings: "Inställningar", devices: "Enheter" },
     // Enkelt / Avancerat läge (v0.66.0).
     overview: {

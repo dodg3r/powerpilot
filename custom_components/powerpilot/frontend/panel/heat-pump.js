@@ -61,7 +61,7 @@ export class HeatPumpPart {
     return !ctype || ctype.state !== "onoff";
   }
 
-  // Set once (v0.114.0, Settings → Devices): the mode and what Control
+  // Set once (v0.114.0, the Settings tab): the mode and what Control
   // controls, and, while Eco is used, fewer Eco hours in the cold and Eco's
   // numbers in the battery plan.
   _hpSetup(t, d) {
@@ -111,7 +111,8 @@ export class HeatPumpPart {
         </div>`;
   }
 
-  // The entity on / off switches, or that none is picked.
+  // The entity on / off switches, or that none is picked: behind the "i"
+  // (v0.115.0); a missing one also shows in the health card.
   _hpPowerNote(t, d) {
     const h = t.hp;
     const sel = this._hass.states[this._hpId(d, "select", "control_type")];
@@ -119,8 +120,8 @@ export class HeatPumpPart {
     const sched = this._hass.states[this._scheduleId(d)];
     const entity = sched && sched.attributes.power_entity;
     const mode = this._hass.states[this._hpId(d, "select", "mode")];
-    if (entity) return `<p class="muted small">${h.powerEntity.replace("{entity}", this._esc(this._entityName(entity)))}</p>`;
-    return mode && mode.state === "control" ? `<p class="small warn-text">${h.powerEntityMissing}</p>` : "";
+    if (entity) return `<p class="muted small xp">${h.powerEntity.replace("{entity}", this._esc(this._entityName(entity)))}</p>`;
+    return mode && mode.state === "control" ? `<p class="small warn-text xp">${h.powerEntityMissing}</p>` : "";
   }
 
   // On / off by the schedule now (v0.39.0).
@@ -147,9 +148,9 @@ export class HeatPumpPart {
     const ecoOn = (this._hass.states[ecoSw] || {}).state === "on";
     let entityNote = "";
     if (a.eco_entity) {
-      entityNote = `<p class="muted small">${this._eco(h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity))))}</p>`;
+      entityNote = `<p class="muted small xp">${this._eco(h.ecoEntity.replace("{entity}", this._esc(this._entityName(a.eco_entity))))}</p>`;
     } else if (control) {
-      entityNote = `<p class="small warn-text">${this._eco(h.ecoEntityMissing)}</p>`;
+      entityNote = `<p class="small warn-text xp">${this._eco(h.ecoEntityMissing)}</p>`;
     }
     return this._group(this._eco(g.eco), `
         <div class="setting">

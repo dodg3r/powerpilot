@@ -15,9 +15,9 @@ const {
 } = await import(`./core.js${Q}`);
 
 export class SettingsPart {
-  // What spans devices (v0.13.0) and, since v0.114.0, each device's
-  // one-time settings (device-settings.js); what is changed in daily use
-  // is on the device's tab.
+  // What spans devices (v0.13.0) and each device's one-time settings
+  // (v0.114.0); what is changed in daily use is on the device's tab.
+  // v0.115.0: a row of buttons on top, only the picked group is shown.
   _settingsTab(t, devices = this._devices()) {
     // Battery covers EV only where it means something (v0.74.0): a home
     // battery that PowerPilot plans (not Read, not the inverter's own AI)
@@ -37,9 +37,15 @@ export class SettingsPart {
       </div>` : "";
     // Simple (v0.66.0): only the view.
     if (this._simple()) return this._viewCard(t);
-    // The automation on / off per device first (v0.93.0, was on the
-    // Overview).
-    return `${this._autoCard(t, devices)}${this._deviceSettingsCard(t, devices)}${this._viewCard(t)}${this._healthCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}${this._notifyCard(t)}${this._liveCard(t, devices)}${this._debugCard(t)}${this._xferCard(t)}${this._wipeCard(t)}`;
+    const groups = this._setupGroups(t, devices);
+    const bodies = {
+      // The automation on / off per device first (v0.93.0).
+      general: () => `${this._autoCard(t, devices)}${this._viewCard(t)}${this._houseStyleCard(t)}${this._ceilingCard(t)}${covers}`,
+      notices: () => `${this._notifyCard(t)}${this._liveCard(t, devices)}`,
+      maintenance: () => `${this._healthCard(t)}${this._xferCard(t)}${this._debugCard(t)}${this._wipeCard(t)}`,
+      device: () => this._deviceSettingsCard(t, groups.picked),
+    };
+    return `${this._setupTabs(t, groups)}${bodies[groups.group]()}`;
   }
 
   // Notifications to the mobile app (v0.22.0): one switch per kind; the

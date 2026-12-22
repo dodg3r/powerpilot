@@ -3,6 +3,21 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.115.0
+- **The Settings tab in groups.** A row of buttons on top picks what is
+  shown, so the common cards are no longer under every device: **General**
+  (automation, view, house picture, price chart, battery covers EV; opens
+  first), **Notifications** (phone notifications, recent notices, live
+  activities), **Maintenance** (health, export / import, debug log, delete
+  history) and one per device with its one-time settings. A device's "More
+  settings" link and a tap on a value open its button.
+- The inverter profiles moved from the battery's tab to the battery's
+  settings, under the strategy.
+- A heat pump's "Everyday settings" show which entity Control switches, or
+  that none is picked, only behind the "i". The health card now reports a
+  heat pump in Control without its on / off or Eco entity
+  (`no_power_entity`, `no_eco_entity`).
+
 ## v0.114.0
 - **Settings → Devices: what is set once has moved there.** A device's tab
   is now for reading and daily use; its one-time settings sit in a new

@@ -937,7 +937,7 @@ const STYLE = `
   /* Settings in groups (v0.98.0): one box with a small heading, the rows
      inside without their own boxes. */
   /* v0.112.0: a value that is a setting goes to it; the group glows. */
-  .setup-devices { margin-bottom: 14px; }
+  .setup-tabs { justify-content: center; }
   .setup-link { text-align: center; padding: 4px 0 8px; }
   .setup-link .link-btn { font-size: 14px; padding: 8px 12px; }
   [data-goto] { cursor: pointer; }

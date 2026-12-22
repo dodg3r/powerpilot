@@ -89,6 +89,8 @@ class PowerPilotPanel extends HTMLElement {
       // No storage (private window): start on the overview.
     }
     this._device = this._device || "";
+    // The Settings tab's open group (v0.115.0, device-settings.js).
+    this._setupGroup = "general";
     // Explanations sit behind an (i) per card (v0.45.0); the open ones are
     // remembered per browser.
     this._explain = new Set();
@@ -339,18 +341,20 @@ class PowerPilotPanel extends HTMLElement {
     const live = this._stateKey(hass, this._liveIds(hass, devices));
     if (key === this._key && live === this._liveKey) return;
     // The delete history form keeps what was typed (v0.68.0).
-    if (this._wipe && this._wipe.open && this._tab === "settings") {
+    const maintenance = this._tab === "settings" && this._setupGroup === "maintenance";
+    if (this._wipe && this._wipe.open && maintenance) {
       this._pending = true;
       return;
     }
     // ... and so do an import in progress and the report form (v0.87.0).
-    if ((this._xfer && (this._xfer.busy || this._xfer.reading) && this._tab === "settings")
+    if ((this._xfer && (this._xfer.busy || this._xfer.reading) && maintenance)
       || (this._report && this._report.open && this._tab === "reports")) {
       this._pending = true;
       return;
     }
     // ... and so does the inverter profile form (v0.69.0).
-    if (this._profileEdit && !["overview", "reports", "settings"].includes(this._tab)) {
+    if (this._profileEdit && this._tab === "settings" && this._setupGroup === "device"
+      && devices.some((d) => d.slug === this._device && d.type === "battery")) {
       this._pending = true;
       return;
     }
@@ -640,6 +644,7 @@ class PowerPilotPanel extends HTMLElement {
         if (anchor) {
           window.localStorage.removeItem(GOTO_KEY);
           this._goto = { anchor, until: Date.now() + GOTO_WAIT_MS, waited: true };
+          if (this._isSetupAnchor(anchor)) this._setupGroup = "device";
         }
       } catch (err) {
         // No storage: nothing asked.

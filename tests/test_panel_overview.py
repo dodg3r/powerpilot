@@ -373,7 +373,7 @@ def test_overview_reports_and_settings_layout():
     assert 'this._tab === "reports" && !this._simple()' in PANEL
     assert 'reports: "Reports"' in PANEL and 'reports: "Rapporter"' in PANEL
     settings = between(PANEL, "  _settingsTab(t, devices = this._devices()) {", "  _notifyCard(t) {")
-    assert "return `${this._autoCard(t, devices)}${this._deviceSettingsCard(t, devices)}${this._viewCard(t)}" in settings
+    assert "general: () => `${this._autoCard(t, devices)}${this._viewCard(t)}" in settings
     # The report form holds redraws on its own tab.
     assert 'this._report.open && this._tab === "reports"' in PANEL
 

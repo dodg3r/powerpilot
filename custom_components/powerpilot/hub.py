@@ -639,6 +639,7 @@ class PowerPilotHub(
                 s for s in self.notify_services if not self.hass.services.has_service("notify", s)
             ],
             frozen_phases=list(self.phase_watch.silent),
+            unpicked=self._heat_pumps_without_entity(),
             stalled=self.meter_watch.stalled(self._watched_meters()),
             problems=self.problems.active(),
         ))

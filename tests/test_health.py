@@ -142,3 +142,34 @@ async def test_health_over_the_websocket(hass, hass_ws_client):
     assert ("prices_missing", None) in found
     assert ("notify_missing", "notify.mobile_app_gone") in found
     assert ("entity_missing", "sensor.grid") not in found
+
+
+async def test_heat_pump_in_control_without_its_entity(hass):
+    """v0.115.0: told in the health card, per what Control should switch."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot",
+        "devices": [{"type": "heat_pump", "name": "Pump", "slug": "pump"}],
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    device = hub.heat_pumps[0]
+
+    def codes():
+        return {f["code"] for f in hub.health() if f.get("device") == device.slug}
+
+    device.settings.eco_expensive = True
+    device.settings.mode = "shadow"
+    device.settings.control_type = "both"
+    assert codes() == set()
+    device.settings.mode = "control"
+    assert codes() == {"no_power_entity", "no_eco_entity"}
+    device.settings.control_type = "eco"
+    assert codes() == {"no_eco_entity"}
+    device.settings.eco_expensive = False
+    assert codes() == set()
+    device.settings.control_type = "onoff"
+    assert codes() == {"no_power_entity"}
+    device.config["heat_pump_power_control"] = "switch.pump"
+    assert "no_power_entity" not in codes()

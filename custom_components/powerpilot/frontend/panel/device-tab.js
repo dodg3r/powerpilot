@@ -203,7 +203,7 @@ export class DeviceTabPart {
     // v0.99.0: every device tab in the same order: the device, its plan,
     // what controls it now (an EV charger's Force charging), its weekly
     // planner, what it gave and what is changed in daily use. v0.114.0:
-    // what is set once is under Settings → Devices, linked last.
+    // what is set once is on the Settings tab, linked last.
     let extra = "";
     if (device.type === "solar") extra = this._solarValueCard(t) + this._solarLearnCard(t);
     if (device.type === "ev_charger" && this._hass.states[this._chargePlanId(device)]) {
@@ -214,11 +214,10 @@ export class DeviceTabPart {
       const week = sched && sched.state === "manual" && this._hpUsesSchedule(device) ? this._hpWeekCard(t, device) : "";
       extra = this._scheduleCard(t, device) + week + this._hpSettingsCard(t, device);
     } else if (device.type === "battery") {
-      // The battery's plan, what it gave and, under the inverter's own AI,
-      // its profile.
+      // The battery's plan and what it gave.
       const plan = this._hass.states[PLAN];
       extra = plan
-        ? `${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}${this._cyclesCard(t, device)}${this._inverter() ? this._inverterCard(t) : ""}`
+        ? `${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}${this._cyclesCard(t, device)}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
     return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);

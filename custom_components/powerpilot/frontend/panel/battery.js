@@ -120,11 +120,11 @@ export class BatteryPart {
 
   /* ---------- planner settings ---------- */
 
-  // The battery's settings (v0.98.0; since v0.114.0 under Settings →
-  // Devices): its mode, the strategy and its own numbers, and the
+  // The battery's settings (v0.98.0; since v0.114.0 on the
+  // Settings tab): its mode, the strategy and its own numbers, and the
   // planner's. The wear cost sits with the planner. Both follow the
   // strategy in use (under the inverter's own AI: the profile's compared
-  // strategy). The inverter's profile is picked on the battery's tab.
+  // strategy). The inverter's profiles follow the strategy (v0.115.0).
   _batterySetup(t) {
     const g = t.groups;
     const st = this._hass.states[MODE];
@@ -149,6 +149,7 @@ export class BatteryPart {
           <p class="muted small xp">${t.strategyNotes[strat.state] || t.strategyNotes.self_use}</p>
         </div>${srows}
         <p class="muted small xp">${t.strategyRead}</p>`) : ""}
+        ${this._inverter() ? this._inverterProfiles(t) : ""}
         ${this._group(g.planner, rows, "planner")}
         <p class="muted small xp">${t.settingsNote}</p>`;
   }
@@ -191,7 +192,7 @@ export class BatteryPart {
   // profile in use is a select entity, the rest goes over the websocket
   // (PowerPilot's own settings). The form's state lives in
   // this._profileEdit, and while it is open nothing redraws the page.
-  _inverterCard(t) {
+  _inverterProfiles(t) {
     const v = t.inv;
     const l = this._learning();
     const profiles = l && Array.isArray(l.profiles) ? l.profiles : [];
@@ -226,9 +227,7 @@ export class BatteryPart {
           ${ed.id && profiles.length > 1 ? `<p class="muted small">${v.removeNote}</p>` : ""}
         </div>`;
     }
-    return `
-      <div class="card">
-        <h2>${v.title}</h2>
+    return this._group(v.title, `
         <p class="muted small">${v.intro}</p>
         <span class="setting-name block">${v.profile}</span>
         <div class="segmented">
@@ -237,8 +236,7 @@ export class BatteryPart {
         </div>
         ${current ? `<p class="muted small">${v.comparedWith.replace("{strategy}", `<b>${t.strategies[current.strategy] || current.strategy}</b>`)}</p>` : ""}
         ${tools}
-        <p class="muted small">${v.note}</p>
-      </div>`;
+        <p class="muted small">${v.note}</p>`, "profile");
   }
 
   _wireProfiles() {
