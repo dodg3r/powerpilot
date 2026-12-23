@@ -54,6 +54,24 @@ const TAP_MOVE_PX = 10;
 const BOTH_MIN_KWH = 0.1;
 // Longest a render is held while a dropdown (select) is open (ms, v0.19.1).
 const SELECT_HOLD_MS = 30000;
+// The − / + by a time (v0.120.0): held this long (ms) it steps an hour at a
+// time, one step every TIME_REPEAT_MS until released. A time just set is
+// shown this long while Home Assistant has not answered.
+const TIME_HOLD_MS = 500;
+const TIME_REPEAT_MS = 350;
+const TIME_SET_MS = 3000;
+// What was typed or picked as one of the 15-minute options ("14", "930",
+// "14.05"), the nearest one of that day; "" when it is no time.
+const quarterTime = (text) => {
+  const m = /^(\d{1,2})(?:[:.\s]?(\d{2}))?(?::\d{2}.*)?$/.exec(String(text).trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2] || 0) > 59) return "";
+  const q = Math.min(95, Math.round((Number(m[1]) * 60 + Number(m[2] || 0)) / 15));
+  return `${String(Math.floor(q / 4)).padStart(2, "0")}:${String((q % 4) * 15).padStart(2, "0")}`;
+};
+// Where a run from `start` ends when it passes midnight: "midnight" or
+// "next" (the next day), else "". A stop at or before the start is the next
+// day's, as in heat_pump_schedule.manual_fraction.
+const passesMidnight = (start, stop) => (stop > start ? "" : stop === "00:00" ? "midnight" : "next");
 // History per day (v0.24.0): how far back the arrows go (the day log keeps
 // 365 days) and when a fetched day is asked for again.
 const DAYS_BACK = 364;
@@ -374,7 +392,8 @@ const CHARGER_TONES = { charging: "#00d35a", waiting: "#ffb547", complete: "#58a
 export {
   HOUSE, PRICE, DEVICE_KEY, MAX_DEVICE_TABS, DAYS, HP_SETTINGS,
   EV_SETTINGS, CAR_SETTINGS, GUEST_CAR, FUSE, LIVE_MS, LIVE_STALE_MS,
-  HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX, BOTH_MIN_KWH, SELECT_HOLD_MS, DAYS_BACK, DAY_REFRESH_MS,
+  HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX, BOTH_MIN_KWH, SELECT_HOLD_MS,
+  TIME_HOLD_MS, TIME_REPEAT_MS, TIME_SET_MS, quarterTime, passesMidnight, DAYS_BACK, DAY_REFRESH_MS,
   PLAN, MODE, STRATEGY, PROFILE, PROFILE_STRATEGIES, LEARN_SETTINGS,
   TAB_KEY, GOTO_KEY, SETUP_ANCHORS, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY, AUTO_MODE_KEY, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES,
   NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES,

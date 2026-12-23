@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.120.0
+- **Quicker to set times in the weekly planners** (a heat pump's From / Till,
+  a charger's Ready by). Tap the time to pick it: the phone's own time wheel,
+  or type it on a computer ("14:00", "1430", "14"), rounded to the nearest
+  quarter. Hold − or + to go an hour at a time; a tap is still 15 min.
+- **A heat pump's run that passes midnight says so**: the next day's name, or
+  "midnight" at 00:00, under Till. The schedule itself is unchanged.
+- **Every device has a colour dot** in the device lists: the battery, solar
+  and others use their type's usual colour, where the place was empty.
+- **Solar's daily energy sensor may start over late.** One that keeps
+  yesterday's value until the inverter wakes showed yesterday's production
+  as today's. With a lifetime total set too, today now comes from the total
+  until the daily sensor has started over (`solar_meters.py`).
+
 ## v0.119.0
 - **The price now on the plan charts**: large at the top right of the EV
   charger's charge plan, the heat pump's schedule and the battery's plan,

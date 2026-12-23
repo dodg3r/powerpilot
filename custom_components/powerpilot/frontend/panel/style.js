@@ -475,7 +475,6 @@ const STYLE = `
   .dev-mark.off i { background: var(--evsc-fg-low); opacity: 0.5; }
   .cdot { display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%;
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--card-background-color, #000) 60%, transparent); }
-  .cdot.none { background: none; box-shadow: none; }
   .np-outcome.a-charge { background: var(--pp-purple); }
   .np-outcome.a-solar { background: var(--pp-solar); }
   .np-outcome.a-discharge { background: var(--pp-green); }
@@ -764,8 +763,21 @@ const STYLE = `
   .wp-soc { min-width: 28px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
   .wp-soc.ev { color: var(--evsc-sys-blue); }
   .wp-soc.time { color: var(--evsc-sys-purple); min-width: 38px; }
+  /* v0.120.0: a time is tapped (the phone's wheel, an invisible input over
+     the text; 16px or iOS zooms in) or typed. */
+  .wp-time { display: grid; justify-items: center; }
+  .wp-pick { position: relative; text-align: center; border-radius: 6px; }
+  .wp-pick input { position: absolute; inset: -6px 0; width: 100%; height: calc(100% + 12px); min-width: 0; margin: 0; padding: 0;
+    border: 0; opacity: 0; font-size: 16px; cursor: pointer; appearance: none; -webkit-appearance: none; }
+  .card input.wp-type { box-sizing: border-box; width: 38px; min-width: 0; margin: 0; padding: 1px 0; border: 0; border-radius: 6px;
+    background: transparent; font-family: inherit; text-align: center; cursor: pointer; outline: none; }
+  .card input.wp-type:hover { background: color-mix(in srgb, var(--evsc-fg) 8%, transparent); }
+  .wp-pick:focus-within, .card input.wp-type:focus { box-shadow: 0 0 0 1.5px var(--evsc-sys-purple); }
+  .card input.wp-type:focus { cursor: text; }
+  .wp-mini[data-time-step] { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .wp-next { min-height: 12px; font-size: 10px; line-height: 12px; font-weight: 600; color: var(--evsc-fg-mid); white-space: nowrap; }
   /* v0.99.0: a heat pump day that is off. */
-  .wp-cell.off .wp-soc, .wp-day-card.off .wp-soc, .wp-day-card.off .wp-kind { opacity: 0.4; }
+  .wp-cell.off .wp-next, .wp-day-card.off .wp-next, .wp-cell.off .wp-soc, .wp-day-card.off .wp-soc, .wp-day-card.off .wp-kind { opacity: 0.4; }
   .wp-soc small { font-size: 9px; color: var(--evsc-fg-low); font-weight: 600; margin-left: 1px; }
   .card .wp-mini { appearance: none; border: none; background: transparent; width: 18px; height: 18px; min-width: 0;
     min-height: 0; padding: 0; border-radius: 5px; font-size: 13px; font-weight: 600; color: var(--evsc-fg-mid);
@@ -800,7 +812,7 @@ const STYLE = `
   .wp-day-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
   .wp-kind { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
   .wp-kind.ev { color: var(--evsc-sys-blue); }
-  .wp-kind.time { color: var(--evsc-sys-purple); }
+  .wp-kind.time { color: var(--evsc-sys-purple); align-self: start; line-height: 30px; }
   @media (max-width: 768px) {
     .wp-grid { display: none; }
     .wp-mobile { display: flex; flex-direction: column; gap: 10px; }
@@ -808,6 +820,7 @@ const STYLE = `
     .card .wp-day-card .wp-mini { width: 30px; height: 30px; font-size: 17px; border-radius: 9px; font-weight: 500;
       background: color-mix(in srgb, var(--evsc-fg) 6%, transparent); }
     .wp-day-card .wp-soc { font-size: 16px; min-width: 42px; text-align: center; }
+    .card .wp-day-card input.wp-type { width: 52px; }
   }
 
   /* House view and prices. */

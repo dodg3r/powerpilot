@@ -48,7 +48,7 @@ const {
   CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX,
   SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, GOTO_KEY, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY,
   COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
-  LIVE_SWITCHES, QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
+  LIVE_SWITCHES, QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
   RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
   SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING, MONTH, VIEW_DATA_KEY, VIEW_KEY,
   VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
@@ -139,12 +139,18 @@ class PowerPilotPanel extends HTMLElement {
     // Renders now also wait while a select has focus (at most 30 s) and
     // catch up once a choice is made or the select loses focus.
     this._select = 0;
-    const isSelect = (ev) => ev.target && ev.target.tagName === "SELECT";
+    // v0.120.0: the same while a time in a weekly planner is picked. Its
+    // `change` comes for every turn of the wheel, so only leaving it counts.
+    const isTime = (ev) => !!ev.target && ev.target.dataset !== undefined && ev.target.dataset.timePick !== undefined;
+    const isSelect = (ev) => !!ev.target && (ev.target.tagName === "SELECT" || isTime(ev));
     this.shadowRoot.addEventListener("focusin", (ev) => {
       if (isSelect(ev)) this._select = Date.now();
     }, true);
+    this.shadowRoot.addEventListener("input", (ev) => {
+      if (isTime(ev)) this._select = Date.now();
+    }, true);
     const leave = (ev) => {
-      if (!isSelect(ev) || !this._select) return;
+      if (!isSelect(ev) || !this._select || (ev.type === "change" && isTime(ev))) return;
       this._select = 0;
       this._catchUp();
     };
@@ -407,11 +413,14 @@ class PowerPilotPanel extends HTMLElement {
     return DEVICE_PALETTE[names[Math.max(0, idx) % names.length]];
   }
 
+  // A device's dot: its own colour, else its type's (v0.120.0).
+  _dotColor(d) {
+    return this._deviceColor(d) || DEVICE_COLORS[d.type] || DEVICE_COLORS.other;
+  }
+
   // The coloured dot by a device's name (v0.50.0).
   _colorDot(d) {
-    const color = this._deviceColor(d);
-    return color ? `<i class="cdot" style="background:${color}" aria-hidden="true"></i>`
-      : `<i class="cdot none" aria-hidden="true"></i>`;
+    return `<i class="cdot" style="background:${this._dotColor(d)}" aria-hidden="true"></i>`;
   }
 
   _statusId(d) {
@@ -945,9 +954,7 @@ class PowerPilotPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll("[data-time-entity]").forEach((node) => {
       node.addEventListener("change", () => this._selectOption(node.dataset.timeEntity, node.value));
     });
-    this.shadowRoot.querySelectorAll("[data-time-step]").forEach((node) => {
-      node.addEventListener("click", () => this._stepTime(node.dataset.timeStep, Number(node.dataset.dir)));
-    });
+    this._wireTimes();
     this.shadowRoot.querySelectorAll("[data-all-ready]").forEach((node) => {
       node.addEventListener("click", () => this._toggleAll(node.dataset.allReady.split(",")));
     });

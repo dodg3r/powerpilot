@@ -622,7 +622,8 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         meter = snap.energy_kwh if snap else None
         now = dt_util.now()
         value = self._day.step(meter, now.date(), self._meter_entity())
-        # Solar with a daily energy sensor (v0.86.0): its value as it is.
+        # Solar with a daily energy sensor (v0.86.0): produced today as
+        # ``SolarMeter`` tells it.
         daily = (
             self.device.produced_today_kwh
             if self.device.config.get(CONF_SOLAR_ENERGY_TODAY) else None

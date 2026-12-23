@@ -11,6 +11,7 @@ const {
   DAYS, COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
   LIVE_SWITCHES, SETTINGS, SELECTS_OWN, CEILING, GREEN_LINE, SPOT_CEILING,
   SPOT_GREEN_LINE, VIEW_LOCK, QUIET, QUIET_FUSE,
+  TIME_HOLD_MS, TIME_REPEAT_MS, TIME_SET_MS, quarterTime,
 } = await import(`./core.js${Q}`);
 
 export class ControlsPart {
@@ -139,15 +140,135 @@ export class ControlsPart {
         </div>`;
   }
 
-  // A time one option (15 min) earlier or later.
-  _wpTime(ent) {
-    const st = this._hass.states[ent];
-    const v = st ? String(st.state).slice(0, 5) : "--:--";
-    return `<div class="wp-soc-row">
-          <button class="wp-mini" data-time-step="${ent}" data-dir="-1" aria-label="−">−</button>
-          <span class="wp-soc time">${v}</span>
-          <button class="wp-mini" data-time-step="${ent}" data-dir="1" aria-label="+">+</button>
-        </div>`;
+  // A time (v0.120.0): − / + step 15 min, held an hour at a time; a tap on
+  // the time itself picks it: the phone's own time wheel (an invisible time
+  // input over the text), a field to type in with a mouse. ``next``: a line
+  // under it, always there so nothing moves ("" = empty).
+  _wpTime(ent, label, next) {
+    const v = this._timeOf(ent);
+    const touch = window.matchMedia && window.matchMedia("(pointer: coarse)").matches;
+    const attrs = `data-time-pick="${ent}" aria-label="${this._esc(label)}" ${v ? "" : "disabled"}`;
+    const time = touch
+      ? `<span class="wp-soc time wp-pick"><span data-time-text>${v || "--:--"}</span><input type="time" step="900" value="${v}" ${attrs}></span>`
+      : `<input class="wp-soc time wp-type" type="text" inputmode="numeric" maxlength="5" autocomplete="off" value="${v || "--:--"}" ${attrs}>`;
+    return `<div class="wp-time">
+        <div class="wp-soc-row" data-time-row>
+          <button class="wp-mini" data-time-step="${ent}" data-dir="-1" aria-label="${this._esc(label)} −">−</button>
+          ${time}
+          <button class="wp-mini" data-time-step="${ent}" data-dir="1" aria-label="${this._esc(label)} +">+</button>
+        </div>${next === undefined ? "" : `
+        <span class="wp-next">${next}</span>`}
+      </div>`;
+  }
+
+  // The time a select holds: the one just set until Home Assistant has it.
+  _timeOf(ent) {
+    const st = this._hass && this._hass.states[ent];
+    if (!st) return "";
+    const set = this._timeSet && this._timeSet[ent];
+    if (set && set.value !== st.state && Date.now() - set.at < TIME_SET_MS) return set.value;
+    return quarterTime(st.state);
+  }
+
+  // The time shown in a row, without a redraw.
+  _showTime(row, value) {
+    const input = row.querySelector("[data-time-pick]");
+    const text = row.querySelector("[data-time-text]");
+    if (input) input.value = value;
+    if (text) text.textContent = value;
+  }
+
+  async _setTime(ent, value) {
+    if (!value || value === this._timeOf(ent)) return;
+    this._timeSet = { ...(this._timeSet || {}), [ent]: { value, at: Date.now() } };
+    try {
+      await this._selectOption(ent, value);
+    } catch (err) {
+      delete this._timeSet[ent];
+      this._key = "";
+      this.hass = this._hass;
+      throw err;
+    }
+  }
+
+  _wireTimes() {
+    const moved = (value, minutes) => {
+      const [h, m] = value.split(":").map(Number);
+      const to = (h * 60 + m + minutes + 1440) % 1440;
+      return quarterTime(`${Math.floor(to / 60)}:${String(to % 60).padStart(2, "0")}`);
+    };
+    this.shadowRoot.querySelectorAll("[data-time-step]").forEach((node) => {
+      const ent = node.dataset.timeStep;
+      const dir = Number(node.dataset.dir);
+      const row = node.closest("[data-time-row]");
+      let timer = null;
+      let value = "";     // what a held button has reached
+      let held = false;   // the click after a hold is no tap
+      const tick = () => {
+        if (!node.isConnected) { timer = null; return; }
+        held = true;
+        // No redraw while it is held (a drag holds them too).
+        this._drag = Date.now();
+        value = moved(value, dir * 60);
+        this._showTime(row, value);
+        timer = window.setTimeout(tick, TIME_REPEAT_MS);
+      };
+      const stop = () => {
+        if (timer === null) return;
+        window.clearTimeout(timer);
+        timer = null;
+        if (held) this._setTime(ent, value);
+      };
+      node.addEventListener("pointerdown", (ev) => {
+        if (ev.button || timer !== null) return;
+        held = false;
+        value = this._timeOf(ent);
+        if (!value) return;
+        // The release is heard even when the pointer has slid off.
+        try { node.setPointerCapture(ev.pointerId); } catch (err) { /* already gone */ }
+        timer = window.setTimeout(tick, TIME_HOLD_MS);
+      });
+      ["pointerup", "pointercancel", "lostpointercapture"].forEach((type) => node.addEventListener(type, stop));
+      // A finger that moves a little while holding must not start a scroll.
+      node.addEventListener("touchmove", (ev) => { if (held && timer !== null) ev.preventDefault(); }, { passive: false });
+      node.addEventListener("contextmenu", (ev) => { if (timer !== null || held) ev.preventDefault(); });
+      node.addEventListener("click", (ev) => {
+        if (held && ev.detail) { held = false; return; }
+        const now = this._timeOf(ent);
+        if (!now) return;
+        const to = moved(now, dir * 15);
+        this._setTime(ent, to);
+        this._showTime(row, to);
+      });
+    });
+    this.shadowRoot.querySelectorAll("[data-time-pick]").forEach((node) => {
+      const ent = node.dataset.timePick;
+      const row = node.closest("[data-time-row]");
+      const typed = node.type === "text";
+      // Set when the field is left: a phone's wheel tells of every turn.
+      node.addEventListener("blur", () => {
+        const to = quarterTime(node.value) || this._timeOf(ent);
+        this._setTime(ent, to);
+        this._showTime(row, to);
+      });
+      if (typed) {
+        node.addEventListener("focus", () => node.select());
+        node.addEventListener("keydown", (ev) => {
+          // Home Assistant's own keyboard shortcuts are not for this field.
+          ev.stopPropagation();
+          if (ev.key === "Escape") node.value = this._timeOf(ent);
+          if (ev.key === "Escape" || ev.key === "Enter") node.blur();
+        });
+        return;
+      }
+      node.addEventListener("input", () => {
+        const to = quarterTime(node.value);
+        const text = row.querySelector("[data-time-text]");
+        if (to && text) text.textContent = to;
+      });
+      // Android's clock closes on its answer but the field keeps the focus.
+      if (/Android/i.test(navigator.userAgent)) node.addEventListener("change", () => node.blur());
+    });
   }
 
   // ``spec``: title, sub, note, toggle(day) → the day's switch, toggleLabel,
@@ -211,16 +332,6 @@ export class ControlsPart {
     const st = this._hass.states[entityId];
     if (!st || st.state === option || !(st.attributes.options || []).includes(option)) return;
     await this._hass.callService("select", "select_option", { entity_id: entityId, option });
-  }
-
-  // A ready time one option (15 min) earlier or later (v0.29.0).
-  async _stepTime(entityId, dir) {
-    const st = this._hass && this._hass.states[entityId];
-    if (!st) return;
-    const options = st.attributes.options || [];
-    const i = options.indexOf(st.state);
-    if (i < 0 || !options.length) return;
-    await this._selectOption(entityId, options[(i + dir + options.length) % options.length]);
   }
 
   // "All days": every car-ready switch on, or off when all are on (v0.29.0).
