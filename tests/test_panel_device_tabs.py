@@ -32,7 +32,8 @@ def test_device_tabs_share_one_order():
     assert ("${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}"
             "${this._cyclesCard(t, device)}`") in tab
     assert "this._solarLearnCard(t);" in tab
-    assert "return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);" in tab
+    assert "return picker + this._deviceWhole(t, device);" in tab
+    assert "return this._deviceCard(t, device) + extra + this._setupLink(t, device);" in tab
     # The learning card is under Settings only.
     assert "_learningCard" not in tab
 

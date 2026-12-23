@@ -205,6 +205,12 @@ class PowerPilotPanel extends HTMLElement {
     ];
   }
 
+  // What a device's whole tab shows (v0.121.0, shared with the device card).
+  _deviceTabIds(device, devices) {
+    const cars = device.type === "ev_charger" ? devices.filter((d) => d.type === "car") : [];
+    return [HOUSE, PRICE, PLAN, FUSE, MONTH, ...this._deviceLiveIds(device), ...cars.map((c) => this._statusId(c))];
+  }
+
   // The live values the open tab shows (v0.56.0): a device's tab follows
   // only its own sensors (and the cars, for a charger), Settings only the
   // house and the plan.
@@ -213,12 +219,8 @@ class PowerPilotPanel extends HTMLElement {
     if (this._tab === "settings") return [HOUSE, PLAN, ...devices.flatMap((d) => this._deviceLiveIds(d))];
     if (this._tab === "reports") return [HOUSE, MONTH];
     const device = this._tabDevice(devices);
-    const base = [HOUSE, PRICE, PLAN, FUSE, MONTH];
-    if (device) {
-      const cars = device.type === "ev_charger" ? devices.filter((d) => d.type === "car") : [];
-      return [...base, ...this._deviceLiveIds(device), ...cars.map((c) => this._statusId(c))];
-    }
-    return [...base, ...devices.flatMap((d) => this._deviceLiveIds(d))];
+    if (device) return this._deviceTabIds(device, devices);
+    return [HOUSE, PRICE, PLAN, FUSE, MONTH, ...devices.flatMap((d) => this._deviceLiveIds(d))];
   }
 
   _stateKey(hass, ids) {

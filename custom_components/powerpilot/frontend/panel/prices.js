@@ -9,7 +9,7 @@
  */
 const Q = new URL(import.meta.url).search;
 const {
-  PRICE, RESOLUTION, PRICE_BASIS,
+  PRICE, RESOLUTION, PRICE_BASIS, buyPriceAt,
 } = await import(`./core.js${Q}`);
 
 export class PricesPart {
@@ -185,7 +185,12 @@ export class PricesPart {
     if (!price) return null;
     const q = price.attributes.quarter_price;
     if (quarter && this._hasPrice(q)) return Number(q);
-    return ["unknown", "unavailable"].includes(price.state) ? null : Number(price.state);
+    return this._buyNow(price);
+  }
+
+  // The hour's buy price now, the same figure as in the charts (v0.121.0).
+  _buyNow(price) {
+    return buyPriceAt(price, this._hourStart());
   }
 
   // The price now, large at a chart card's top right.

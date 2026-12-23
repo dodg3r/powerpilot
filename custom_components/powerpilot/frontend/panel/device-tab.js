@@ -8,7 +8,7 @@
 const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, PLAN, COVERS_EV, IDLE_W, DEVICE_COLORS,
-  DEVICE_ICONS,
+  DEVICE_ICONS, DEVICE_SECTIONS,
 } = await import(`./core.js${Q}`);
 
 export class DeviceTabPart {
@@ -200,6 +200,17 @@ export class DeviceTabPart {
             ${this._esc(d.name)}</option>`).join("")}
         </select>
       </div>` : "";
+    return picker + this._deviceWhole(t, device);
+  }
+
+  // Everything on a device's tab (v0.121.0: also the dashboard device card
+  // with `whole`, so the two never differ). In Simple, which has no device
+  // tabs, the parts that are plain enough for it (`_deviceSection`).
+  _deviceWhole(t, device) {
+    if (this._simple()) {
+      return this._deviceCard(t, device)
+        + (DEVICE_SECTIONS[device.type] || []).map((key) => this._deviceSection(t, device, key)).join("");
+    }
     // v0.99.0: every device tab in the same order: the device, its plan,
     // what controls it now (an EV charger's Force charging), its weekly
     // planner, what it gave and the settings changed in daily use, each
@@ -221,7 +232,7 @@ export class DeviceTabPart {
         ? `${this._batteryPlanCard(t)}${this._batteryValueCard(t)}${this._historyCard(t, plan, this._inverter())}${this._cyclesCard(t, device)}`
         : `${this._batteryValueCard(t)}${this._cyclesCard(t, device)}<div class="card"><p class="muted">${t.planHint}</p></div>`;
     }
-    return picker + this._deviceCard(t, device) + extra + this._setupLink(t, device);
+    return this._deviceCard(t, device) + extra + this._setupLink(t, device);
   }
 
   // One of a device's own cards under its header (v0.103.0 the dashboard

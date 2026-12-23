@@ -239,3 +239,24 @@ def test_plan_cards_show_the_price_now():
     panel = panel_text()
     for title in ("e", "h", "b"):
         assert f"${{this._planHead({title}.title)}}" in panel
+
+
+def test_device_card_shows_the_whole_device():
+    """v0.121.0: `whole` draws the device's tab with the tab's own method,
+    so the card follows the tab; Simple leaves the settings out."""
+    cards = (ROOT / "frontend" / "powerpilot-cards.js").read_text(encoding="utf-8")
+    panel = panel_text()
+    device = between(cards, "class PowerPilotDeviceCard", "class PowerPilotFuseCard")
+    assert "_whole() { return this._config.whole === true; }" in device
+    assert "this._whole() ? this._deviceWhole(t, device)" in device
+    # It follows what the tab follows.
+    assert "this._whole() ? this._deviceTabIds(d, this._devices())" in device
+    assert "if (device) return this._deviceTabIds(device, devices);" in panel
+    # A value goes to its setting in the card; what is set once to the page.
+    assert "this._whole() && !this._isSetupAnchor(anchor)" in device
+    assert "super._goSetting(slug, anchor, devices);" in device
+    simple = between(panel, "  _deviceWhole(t, device) {", "    // v0.99.0: every device tab in the same order")
+    assert "if (this._simple()) {" in simple and "this._deviceSection(t, device, key)" in simple
+    # The editor: the parts under the picture are picked only without it.
+    assert 'data-key="whole"' in cards and "this.card.anyDevice && cfg.whole !== true" in cards
+    assert 'whole: "Show the whole device"' in cards and 'whole: "Visa hela enheten"' in cards
