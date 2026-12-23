@@ -583,7 +583,9 @@ Status: `producing` (above 30 W), `idle` or `unknown`, with
 Energy dashboard's statistics only moves once an hour). With only one of
 the two the other is worked out: only the total, today is its increase
 since midnight; only the daily sensor, PowerPilot counts the total itself,
-started from the sensor's statistics sum where Home Assistant has one. For
+started from the sensor's statistics sum where Home Assistant has one. With
+both, a daily sensor that still shows yesterday after midnight gives way to
+the total until it starts over. For
 the energy counting the total wins, else the daily sensor. The solar tab shows the
 forecast and the solar used at home now (what is sold is on the Overview).
 
@@ -663,7 +665,9 @@ entities, kept over restarts):
 Manual is set in a weekly planner like the EV charger's: a column per
 weekday with on / off and the start and stop times in 15-minute steps
 (All days sets every day at once; on a phone, one card per day). A stop
-before the start runs past midnight. The outdoor limit uses the
+before the start runs past midnight; the next day then shows under Till.
+Tap a time to pick it, or hold − / + for an hour at a time.
+The outdoor limit uses the
 heat pump's outdoor temperature now for every hour ahead.
 
 **Price limit**: with "Only when price is below" on, Auto picks its run

@@ -1036,6 +1036,8 @@ async def test_live_activity_for_the_battery_selling(hass):
     assert hass.states.get("switch.powerpilot_live_heat_pump_eco").state == "off"
     hub = hass.data[DOMAIN][entry.entry_id]
     hub.notifier.check = lambda view: []
+    # The cards' content, whatever time the test runs.
+    hub.quiet.enabled = False
     hass.states.async_set("sensor.grid", "-4800", {"unit_of_measurement": "W"})
     await hass.async_block_till_done()
     hub.refresh()

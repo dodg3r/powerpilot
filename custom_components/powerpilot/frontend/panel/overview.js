@@ -12,7 +12,7 @@
  */
 const Q = new URL(import.meta.url).search;
 const {
-  HOUSE, DEVICE_COLORS, OVERVIEW_DATA_KEY, OVERVIEW_KEY, OVERVIEW_STATE, VIEW_EVENT,
+  HOUSE, OVERVIEW_DATA_KEY, OVERVIEW_KEY, OVERVIEW_STATE, VIEW_EVENT,
   overviewCatalog, overviewLayout, overviewMove,
 } = await import(`./core.js${Q}`);
 
@@ -122,7 +122,7 @@ export class OverviewPart {
 
   _overviewDot(card) {
     const d = card.device;
-    const color = d ? this._deviceColor(d) || DEVICE_COLORS[d.type] || DEVICE_COLORS.other : "var(--evsc-fg-low)";
+    const color = d ? this._dotColor(d) : "var(--evsc-fg-low)";
     return `<i class="ov-dot" style="background:${color}"></i>`;
   }
 

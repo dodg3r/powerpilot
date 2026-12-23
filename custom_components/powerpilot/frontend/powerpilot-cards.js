@@ -248,6 +248,7 @@ const CARD_STYLE = `
     .device-card .card .wp-day-card .wp-mini { width: 30px; height: 30px; font-size: 17px; border-radius: 9px; font-weight: 500;
       background: color-mix(in srgb, var(--evsc-fg) 6%, transparent); }
     .device-card .wp-day-card .wp-soc { font-size: 16px; min-width: 42px; text-align: center; }
+    .device-card .card .wp-day-card input.wp-type { width: 52px; }
   }
 `;
 

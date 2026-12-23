@@ -21,7 +21,7 @@ export class EvPart {
       rows: [
         { label: e.weekEv, kind: "ev", cell: (day) => this._wpNumber(id("number", `${day}_target`)) },
         { toggle: true, label: e.carReady },
-        { label: e.readyBy, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_ready_time`)) },
+        { label: e.readyBy, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_ready_time`), `${t.hp.days[day]} ${e.readyBy}`) },
       ],
     });
   }

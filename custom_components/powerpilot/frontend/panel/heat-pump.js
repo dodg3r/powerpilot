@@ -6,6 +6,8 @@
  * Methods of PowerPilotPanel, mixed into it by powerpilot-panel.js. Loaded
  * with the panel's own ?v=&h= query, so a new version is always loaded.
  */
+const Q = new URL(import.meta.url).search;
+const { DAYS, passesMidnight } = await import(`./core.js${Q}`);
 
 export class HeatPumpPart {
   // Run hours are used only when Control turns the heat pump on / off
@@ -260,13 +262,20 @@ export class HeatPumpPart {
   _hpWeekCard(t, d) {
     const h = t.hp;
     const id = (dom, key) => this._hpId(d, dom, key);
+    // v0.120.0: a run that passes midnight says so under its stop time.
+    const next = (day) => {
+      const from = this._timeOf(id("select", `${day}_start`));
+      const till = this._timeOf(id("select", `${day}_stop`));
+      const to = from && till ? passesMidnight(from, till) : "";
+      return to === "midnight" ? h.midnight : to ? h.nextDays[DAYS[(DAYS.indexOf(day) + 1) % 7]] : "";
+    };
     return this._weekPlanner(t, {
       title: h.week, note: h.manualNote, toggleLabel: h.dayOn, dims: true,
       toggle: (day) => id("switch", day),
       rows: [
         { toggle: true, label: h.dayOn },
-        { label: h.from, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_start`)) },
-        { label: h.till, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_stop`)) },
+        { label: h.from, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_start`), `${h.days[day]} ${h.from}`) },
+        { label: h.till, kind: "time", cell: (day) => this._wpTime(id("select", `${day}_stop`), `${h.days[day]} ${h.till}`, next(day)) },
       ],
     });
   }

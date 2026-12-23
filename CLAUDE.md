@@ -272,7 +272,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `solar_meters.py` — pure: `SolarMeter`, a solar device's produced today /
   in all from the daily sensor and / or the lifetime total, the missing one
   worked out (seeded once from statistics,
-  `hub._async_seed_solar_totals`). Status attributes
+  `hub._async_seed_solar_totals`); a daily sensor still on yesterday's value
+  gives way to the total until it starts over (`_shows_yesterday`). Status attributes
   `produced_today_kwh` / `produced_total_kwh`.
 - `solar_surplus.py` — pure: surplus per hour (solar forecast minus house
   use), effective price for a load, `SolarDay` / `BatteryDay` (used at home
@@ -565,7 +566,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   its device rows, `_planChart`), `prices.js` (the Overview's price card,
   15 min, two days), `day.js` (picking a day, a past day), `energy.js`
   (cost tiles, Sankey), `controls.js` (setting rows, steppers, toggles,
-  groups, `_weekPlanner`), `devices.js` (the device list, the automation
+  groups, `_weekPlanner` and its times: `_wpTime`, `_wireTimes`, tap to
+  pick, hold for an hour at a time, set through `_setTime`; pure
+  `quarterTime` / `passesMidnight` in `core.js`), `devices.js` (the device list, the automation
   card), `heat-pump.js`, `ev.js` (charger, car, fuse row), `battery.js`
   (battery settings, the inverter's AI, learning), `solar.js`,
   `simple.js` (the view, plain lines), `settings.js` (the Settings tab),

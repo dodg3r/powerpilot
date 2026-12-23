@@ -13,6 +13,10 @@ worked out:
   increases (a drop to near zero is its new start), seeded once from the
   sensor's long-term statistics sum where Home Assistant has one.
 
+With both, a daily sensor that has not started over since midnight (one
+that keeps yesterday's value until the inverter wakes) is not believed:
+today is then the total's increases until the daily one starts over.
+
 Pure: only the standard library, so it is tested without Home Assistant.
 """
 from __future__ import annotations
@@ -28,7 +32,8 @@ from .values import number as _number
 class SolarMeter:
     """One solar device's day and lifetime production."""
 
-    # Today from the lifetime total (only the total set).
+    # Today from the lifetime total (only the total set, or the daily
+    # sensor still shows yesterday).
     day_energy: DayEnergy = field(default_factory=DayEnergy)
     # The lifetime count from the daily sensor (only the daily set).
     total_kwh: float | None = None
@@ -36,6 +41,12 @@ class SolarMeter:
     day: date | None = None
     entity: str | None = None
     seeded: bool = False
+    # The lifetime total when the daily sensor was last read, and both
+    # readings as an earlier day left them (None: the daily sensor is
+    # today's).
+    last_total: float | None = None
+    left_daily: float | None = None
+    left_total: float | None = None
 
     def read(
         self,
@@ -50,9 +61,13 @@ class SolarMeter:
         from_total = (
             self.day_energy.step(total, today, total_entity) if total_entity else None
         )
+        stale = False
         if daily_entity:
+            stale = self._shows_yesterday(daily, total, today, daily_entity)
             self._count(daily, today, daily_entity)
-        if daily_entity and daily is not None and daily >= 0:
+        if daily_entity and daily is not None and daily >= 0 and not (
+            stale and from_total is not None
+        ):
             made_today = round(daily, 3)
         else:
             made_today = from_total
@@ -63,6 +78,33 @@ class SolarMeter:
         else:
             made_total = None
         return made_today, made_total
+
+    def _shows_yesterday(
+        self, daily: float | None, total: float | None, today: date, entity: str
+    ) -> bool:
+        """Whether the daily sensor has not started over since an earlier
+        day. Told from how much the total has grown since that day's last
+        reading: a sensor that started over shows at most that, one that did
+        not shows it on top of what it showed then. Called before
+        ``_count``, which moves the last reading on."""
+        if entity != self.entity:
+            self.last_total = self.left_daily = self.left_total = None
+        elif daily is not None and self.day is not None and self.day != today:
+            self.left_daily, self.left_total = self.last_daily, self.last_total
+        if daily is None or daily < 0:
+            return False
+        if total is not None:
+            self.last_total = total
+        if self.left_daily is None:
+            return False
+        grown = 0.0
+        if total is not None and self.left_total is not None:
+            grown = max(0.0, total - self.left_total)
+        # Halfway between the two, so a total that lags does not matter.
+        if self.left_daily <= 0 or daily - grown < self.left_daily / 2:
+            self.left_daily = self.left_total = None
+            return False
+        return True
 
     def _count(self, value: float | None, today: date, entity: str) -> None:
         if entity != self.entity:
@@ -108,6 +150,9 @@ class SolarMeter:
             "day": self.day.isoformat() if self.day else None,
             "entity": self.entity,
             "seeded": self.seeded,
+            "last_total": self.last_total,
+            "left_daily": self.left_daily,
+            "left_total": self.left_total,
         }
 
     def load(self, data, today: date) -> None:
@@ -129,3 +174,7 @@ class SolarMeter:
         entity = data.get("entity")
         self.entity = entity if isinstance(entity, str) and entity else None
         self.seeded = data.get("seeded") is True
+        if self.last_daily is not None:
+            self.last_total = _number(data.get("last_total"))
+            self.left_daily = _number(data.get("left_daily"))
+            self.left_total = _number(data.get("left_total"))
