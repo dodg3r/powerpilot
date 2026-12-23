@@ -192,7 +192,7 @@ and search for **PowerPilot**:
 | PowerPilot energy statistics | `custom:powerpilot-energy-card` | Where the day's energy came from and went (Sankey), with day arrows |
 | PowerPilot price chart | `custom:powerpilot-price-card` | The price chart only: today and tomorrow, 60 / 15 min, with or without the battery plan |
 | PowerPilot house | `custom:powerpilot-house-card` | The Overview's house picture with its energy flows, live |
-| PowerPilot device | `custom:powerpilot-device-card` | Any device's picture from its tab (level or power, status, figures), optionally with its plan, weekly planner or what it gave under it |
+| PowerPilot device | `custom:powerpilot-device-card` | Any device's picture from its tab (level or power, status, figures), optionally with its plan, weekly planner or what it gave under it, or the whole device as on its tab |
 | PowerPilot load balancing | `custom:powerpilot-fuse-card` | The main fuse like a device's picture: the most loaded phase against the fuse, each phase's current and the load per phase (house and EV chargers) |
 
 The cards are the PowerPilot page's own cards. They follow
@@ -254,6 +254,17 @@ below:                 # optional: the device's own cards under the picture
 The device card shows the header of the device's tab for every type (home
 battery, EV charger, heat pump, solar, car, other). A narrow card puts the
 circle above the figures. A tap on the picture opens the device's tab.
+
+```yaml
+type: custom:powerpilot-device-card
+device: heat_pump
+whole: true            # everything on the device's tab, in the same order; `below` is then not used
+```
+
+With **Show the whole device** (`whole: true`) the card is the device's whole
+tab, controls included, and follows it in later versions. It is tall: give it
+a column or a view of its own. Simple view shows no settings.
+
 ```yaml
 type: custom:powerpilot-fuse-card   # no options besides title, view and appearance
 ```
@@ -266,8 +277,8 @@ set in PowerPilot; without phase current sensors the phases come from the
 grid power split evenly. It shows in Simple view too.
 
 The cards only show: settings and controls stay on the PowerPilot page,
-except the device card's weekly planner, which changes PowerPilot's own
-weekly settings as on the device's tab (Advanced view only).
+except on the device card, whose controls change PowerPilot's own settings as
+on the device's tab.
 After an update, reload the browser page once to get the new cards.
 
 ### One-tap charge plan for tomorrow

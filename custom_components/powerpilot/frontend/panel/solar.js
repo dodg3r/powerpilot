@@ -25,8 +25,8 @@ export class SolarPart {
     const today = h.solar_today || {};
     const tiles = [];
     // v0.111.0: the prices now as two tiles (were a cramped "Now:" line).
-    const buy = price ? Number(price.state) : NaN;
-    if (this._hasPrice(h.export_price) && Number.isFinite(buy)) {
+    const buy = this._buyNow(price);
+    if (this._hasPrice(h.export_price) && buy !== null) {
       tiles.push([s.useNow, this._priceText(buy, unit)], [s.sellNow, this._priceText(h.export_price, unit)]);
     }
     if (h.has_grid) {

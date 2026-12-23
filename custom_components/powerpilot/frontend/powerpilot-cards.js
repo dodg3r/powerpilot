@@ -23,7 +23,8 @@
  *   (the circle, name, status line and tiles); a tap opens the device's
  *   tab. `below` adds the device's own cards under it: its plan, its
  *   weekly planner, what it gave (`DEVICE_SECTIONS`, the panel's
- *   `_deviceSection`).
+ *   `_deviceSection`). `whole` (v0.121.0) shows the device's whole tab
+ *   instead, drawn by the page's own `_deviceWhole`.
  *
  * v0.66.0: each card follows the user's Simple / Advanced view (the page's
  * Settings), or is set to one in its editor (view: simple / advanced).
@@ -31,7 +32,8 @@
  *
  * Display only: the cards never call a service themselves. Settings and
  * controls stay on the PowerPilot page (the page's layout rule); the one
- * exception is the device card's weekly planner (v0.103.0), which sets only
+ * exception is the device card, whose controls (its schedule, Force
+ * charging, weekly planner or, with `whole`, all of the tab's) set only
  * PowerPilot's own settings through the page's own controls, as on the
  * device's tab. Each card has a visual editor (which device, today or
  * today and tomorrow, title).
@@ -70,9 +72,11 @@ const CARD_TEXT = {
     energy: { name: "PowerPilot energy statistics", description: "Where the day's energy came from and went (solar, battery, grid), as on the PowerPilot page." },
     price: { name: "PowerPilot price chart", description: "The electricity price per hour or quarter hour, today and tomorrow, as on the PowerPilot page." },
     house: { name: "PowerPilot house", description: "The house with its energy flows live (solar, battery, grid, heat pump, EV charger), as on the PowerPilot page's Overview." },
-    device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it." },
+    device: { name: "PowerPilot device", description: "A device's picture from its tab on the PowerPilot page (level or power, status and figures), optionally with its plan or weekly planner under it, or the whole device as on its tab." },
     fuse: { name: "PowerPilot load balancing", description: "The main fuse like a device's picture: the most loaded phase against the fuse, each phase's current and the load per phase (house and EV chargers)." },
     noFuse: "No main fuse set in PowerPilot (Configure → All settings).",
+    whole: "Show the whole device",
+    wholeHelp: "Everything on the device's tab, in the same order and with the same controls (Advanced view; Simple shows no settings).",
     below: "Show under the picture",
     belowNone: "This device has nothing more to show here.",
     sections: { schedule: "Schedule Auto / Manual (can be changed here, Advanced view)", plan: "Its plan with the price chart", force: "Controls (Stop charging, Force charging with current and target)", week: "Weekly planner (can be changed here, Advanced view)", value: "What it gave" },
@@ -117,9 +121,11 @@ const CARD_TEXT = {
     energy: { name: "PowerPilot energistatistik", description: "Var dagens energi kom ifrån och tog vägen (sol, batteri, nät), som på PowerPilot-sidan." },
     price: { name: "PowerPilot prisgraf", description: "Elpriset per timme eller kvart, i dag och i morgon, som på PowerPilot-sidan." },
     house: { name: "PowerPilot huset", description: "Huset med energiflödena live (sol, batteri, nät, värmepump, elbilsladdare), som på PowerPilot-sidans Översikt." },
-    device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under." },
+    device: { name: "PowerPilot enhet", description: "En enhets bild från dess flik på PowerPilot-sidan (nivå eller effekt, status och siffror), om du vill med dess plan eller veckoplan under, eller hela enheten som på fliken." },
     fuse: { name: "PowerPilot lastbalansering", description: "Huvudsäkringen som en enhets bild: den mest belastade fasen mot säkringen, varje fas ström och belastningen per fas (hus och elbilsladdare)." },
     noFuse: "Ingen huvudsäkring inställd i PowerPilot (Konfigurera → Alla inställningar).",
+    whole: "Visa hela enheten",
+    wholeHelp: "Allt på enhetens flik, i samma ordning och med samma reglage (Avancerad visning; Enkel visar inga inställningar).",
     below: "Visa under bilden",
     belowNone: "Den här enheten har inget mer att visa här.",
     sections: { schedule: "Schema Auto / Manuellt (kan ändras här, Avancerad visning)", plan: "Planen med prisgrafen", force: "Styrning (Stoppa laddning, Tvinga laddning med ström och mål)", week: "Veckoplanen (kan ändras här, Avancerad visning)", value: "Vad den gav" },
@@ -224,6 +230,14 @@ const CARD_STYLE = `
   .fuse-card .fuse-row { margin: 0; padding: 0; border: none; }
   .shell.embed.device-card > .card { margin: 0; border: none; border-top: 1px solid var(--evsc-stroke);
     border-radius: 0; box-shadow: none; }
+  /* The whole device (v0.121.0): the link to its settings last, and a
+     group that glows inside the card, which cuts what is outside it. */
+  .shell.embed.device-card > .setup-link { padding: 12px 16px; border-top: 1px solid var(--evsc-stroke); }
+  .shell.embed.device-card .goto-flash { animation-name: goto-flash-in; }
+  @keyframes goto-flash-in {
+    0%, 50% { box-shadow: inset 0 0 0 3px var(--evsc-sys-blue); }
+    100% { box-shadow: inset 0 0 0 3px transparent; }
+  }
   @container (max-width: 560px) {
     .device-card .hero-body { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center;
       gap: 14px; padding: 20px; }
@@ -240,6 +254,10 @@ const CARD_STYLE = `
      the card is too narrow for seven columns (a section of a dashboard). */
   @container (max-width: 520px) {
     .device-card .ctl-steps { grid-template-columns: 1fr; }
+    .device-card .card .stats.hstats { gap: 6px; }
+    .device-card .card .stats.hstats > div { padding-left: 6px; padding-right: 6px; }
+    .device-card .card .stats.hstats span { letter-spacing: 0.04em; font-size: 0.6rem; }
+    .device-card .card .stats.hstats b { font-size: 0.95rem; white-space: nowrap; }
   }
   @container (max-width: 768px) {
     .device-card .wp-grid { display: none; }
@@ -562,11 +580,14 @@ class PowerPilotHouseCard extends PowerPilotCardBase {
 // device tabs share one header by rule). `below` adds the device's own
 // cards under it in the tab's order: its plan, its weekly planner (a heat
 // pump's only with a manual schedule; Advanced only: it sets PowerPilot's
-// own settings) and what it gave. A tap on the header opens the tab.
+// own settings) and what it gave. `whole` (v0.121.0) shows everything on the
+// device's tab instead. A tap on the header opens the tab.
 class PowerPilotDeviceCard extends PowerPilotCardBase {
   static get cardType() { return "powerpilot-device-card"; }
   static get anyDevice() { return true; }
-  getCardSize() { return 4; }
+  getCardSize() { return this._whole() ? 20 : 4; }
+
+  _whole() { return this._config.whole === true; }
 
   // The charge plan card keeps the car, level and target only without a
   // header (ev.js).
@@ -574,7 +595,21 @@ class PowerPilotDeviceCard extends PowerPilotCardBase {
 
   _shellClass() { return " device-card"; }
 
-  _cardLiveIds(d) { return [HOUSE, PRICE, PLAN, ...this._deviceLiveIds(d), ...CHART_IDS]; }
+  _cardLiveIds(d) {
+    const ids = this._whole() ? this._deviceTabIds(d, this._devices()) : [HOUSE, PRICE, PLAN, ...this._deviceLiveIds(d)];
+    return [...ids, ...CHART_IDS];
+  }
+
+  // With the whole device a value goes to its setting in the card itself,
+  // as on the tab; what is set once is on the PowerPilot page.
+  _goSetting(slug, anchor, devices) {
+    if (this._whole() && !this._isSetupAnchor(anchor) && this.shadowRoot.querySelector(`[data-anchor="${anchor}"]`)) {
+      this._goto = { anchor, until: Date.now() + 1000 };
+      this._showGoto();
+      return;
+    }
+    super._goSetting(slug, anchor, devices);
+  }
 
   _sections(device) {
     const asked = Array.isArray(this._config.below) ? this._config.below : [];
@@ -582,9 +617,9 @@ class PowerPilotDeviceCard extends PowerPilotCardBase {
   }
 
   _cardBody(t, device) {
-    const hero = this._deviceCard(t, device)
-      .replace('<div class="hero', `<div data-open-device="${this._esc(device.slug)}" class="hero`);
-    return hero + this._sections(device).map((key) => this._deviceSection(t, device, key)).join("");
+    const body = this._whole() ? this._deviceWhole(t, device)
+      : this._deviceCard(t, device) + this._sections(device).map((key) => this._deviceSection(t, device, key)).join("");
+    return body.replace('<div class="hero', `<div data-open-device="${this._esc(device.slug)}" class="hero`);
   }
 
   _title() { this._heroTitle(); }
@@ -676,7 +711,11 @@ class PowerPilotCardEditor extends HTMLElement {
         fields.push(`<label class="check"><input type="checkbox" data-key="chart_only"${cfg.chart_only === true ? " checked" : ""}>${c.chartOnly}</label>`);
       }
       if (this.card.anyDevice) {
-        // v0.103.0: what the chosen device can show under its header.
+        // v0.121.0: the device's whole tab; else what it can show under
+        // its header (v0.103.0).
+        fields.push(`<label class="check"><input type="checkbox" data-key="whole"${cfg.whole === true ? " checked" : ""}>${c.whole}</label><small>${c.wholeHelp}</small>`);
+      }
+      if (this.card.anyDevice && cfg.whole !== true) {
         const chosen = devices.find((d) => d.slug === current);
         const keys = chosen ? DEVICE_SECTIONS[chosen.type] || [] : [];
         const below = Array.isArray(cfg.below) ? cfg.below : [];

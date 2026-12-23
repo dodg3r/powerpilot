@@ -223,6 +223,17 @@ const VIEW_EVENT = "powerpilot-view";
 const VIEWS = ["simple", "advanced"];
 // Shared by the page and the dashboard cards in one browser window.
 const VIEW_STATE = { user: undefined, value: null, loading: null };
+// The hour's buy price as the charts have it (v0.121.0): the hour's own row
+// (four decimals). The price sensor's state is rounded to three, and
+// rounded once more to two it could be one öre off the chart. The state
+// where the sensor has no row for the hour; null without a price.
+function buyPriceAt(price, hourMs) {
+  if (!price) return null;
+  const rows = price.attributes && Array.isArray(price.attributes.hours) ? price.attributes.hours : [];
+  const row = rows.find((h) => new Date(h.start).getTime() === hourMs);
+  const v = row && row.price !== null && row.price !== undefined ? row.price : price.state;
+  return v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v);
+}
 // What a device's card can show under its header, per device type and in
 // the order of the device's tab (v0.103.0: the dashboard device card;
 // v0.104.0: also a device card on the user's own Overview; v0.107.0: a
@@ -402,7 +413,7 @@ export {
   DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
   DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,
   SPOT_GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
-  VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
+  VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS, buyPriceAt,
   OVERVIEW_DATA_KEY, OVERVIEW_KEY, OVERVIEW_STATE, OVERVIEW_CARDS, overviewDefault,
   overviewCatalog, overviewLayout, overviewMove, HOUSE_LAYOUTS,
   HOUSE_STYLE_KEYS, ISO, isoPt, isoPath, LEVEL_LOW, levelColor,

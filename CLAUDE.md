@@ -638,7 +638,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   split strip and "Also charged" (`_alsoText`) in the 60 min view;
   "Covers the house + sells" (`_coversAndSells`, `_bothBar`).
 - The price now sits large at the top right of the price card
-  (`_nowPriceTag`) and of each device's plan card (`_planHead`; per hour,
+  (`_nowPriceTag`; the hour's own row, `_buyNow`, never the price sensor's
+  rounded state) and of each device's plan card (`_planHead`; per hour,
   as those charts are).
 - Redraws: a page or card puts its content in place through `_swap` only,
   which holds the element's height until the new content is laid out
@@ -668,7 +669,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Stop charging),
   `week` (with `schedule` and `force` the card parts that change settings:
   PowerPilot's own, as on the tab; `week` Advanced only), `value`; a narrow card stacks by a container
-  query, its weekly planner one card per day under 768 px; `_withHero` keeps the charge plan's stats as on the tab).
+  query, its weekly planner one card per day under 768 px; `_withHero` keeps the charge plan's stats as on the tab;
+  `whole` shows the whole tab instead, drawn by `_deviceWhole`, which `_deviceTab` uses too: a new part of a tab
+  goes there and the card follows).
   `powerpilot-fuse-card` (load balancing: `_loadBalanceCard`, the main fuse as a
   device header via the shared `_hero`, the most loaded phase in the
   circle, L1-L3 tiles, `_fuseRow(t, true, false)` under it; also in
@@ -677,7 +680,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `appearance: powerpilot`; option `view` (simple / advanced / follow the
   user). Visual editors (`…-card-editor`), `window.customCards`. Display
   only, except the device card's schedule, Force charging and weekly
-  planner.
+  planner, and with `whole` all of its tab's controls.
 - `brand/` — the integration's icon (`icon.png` 256 px, `icon@2x.png`
   512 px, `icon.svg` source).
 

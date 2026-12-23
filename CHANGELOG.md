@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.121.0
+- **A whole device in one dashboard card.** The PowerPilot device card has a
+  new option, "Show the whole device" (`whole: true`): everything on the
+  device's tab, in the same order and with the same controls. It is drawn by
+  the tab's own method (`_deviceWhole`), so it follows the tab in later
+  versions. A tap on a value goes to its setting in the card; "More settings"
+  opens the PowerPilot page. In Simple view it shows no settings. Cards
+  without the option are unchanged.
+- **The large price now matches the chart.** It could be 0.01 off (2.14
+  against 2.13), since it was rounded twice. The house picture's price and
+  solar's "Use now" are corrected the same way. Plans were never affected.
+
 ## v0.120.0
 - **Quicker to set times in the weekly planners** (a heat pump's From / Till,
   a charger's Ready by). Tap the time to pick it: the phone's own time wheel,

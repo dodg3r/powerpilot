@@ -193,7 +193,8 @@ export class HousePart {
   // price under it; no cheap / expensive word (it is relative to the day).
   _isoPrice(t) {
     const price = this._hass.states[PRICE];
-    if (!price || !this._hasPrice(price.state)) return "";
+    const buy = this._buyNow(price);
+    if (buy === null) return "";
     const unit = this._esc(price.attributes.unit_of_measurement || "");
     const house = this._hass.states[HOUSE];
     const sell = house && house.attributes.export_price;
@@ -201,7 +202,7 @@ export class HousePart {
     const tone = this._priceTone(price);
     // The outdoor temperature now (v0.85.0), where there is one.
     const out = house && house.attributes.outdoor_now;
-    return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(Number(price.state), 2)}</b> ${unit}</span>${
+    return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(buy, 2)}</b> ${unit}</span>${
       this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}${
       this._hasPrice(out) ? `<span>${t.iso.outdoor} <b>${this._num(Number(out), 0)}</b> °C</span>` : ""}`;
   }
