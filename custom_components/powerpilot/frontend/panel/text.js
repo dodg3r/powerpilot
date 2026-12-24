@@ -420,6 +420,7 @@ const TEXT = {
         off: "off",
       },
     },
+    levelState: { connected: "Connected", full: "Fully charged", target: "Target reached ({target} %)" },
     deviceState: {
       heat_pump: { off: "Pump stopped", on: "Pump running", eco: "Pump running · Eco on", eco_off: "Pump stopped · Eco on", unknown: "Unknown" },
       ev_charger: { charging: "Charging", connected: "Car connected", no_car: "No car", complete: "Fully charged", offline: "No contact", idle: "Not charging", unknown: "Unknown" },
@@ -1347,6 +1348,7 @@ const TEXT = {
         off: "av",
       },
     },
+    levelState: { connected: "Ansluten", full: "Fulladdad", target: "Målet nått ({target} %)" },
     deviceState: {
       heat_pump: { off: "Pump står still", on: "Pump går", eco: "Pump går · Eco på", eco_off: "Pump står still · Eco på", unknown: "Okänt" },
       ev_charger: { charging: "Laddar", connected: "Bil ansluten", no_car: "Ingen bil", complete: "Fulladdad", offline: "Ingen kontakt", idle: "Laddar inte", unknown: "Okänt" },

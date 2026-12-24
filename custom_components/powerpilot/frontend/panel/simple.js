@@ -51,7 +51,7 @@ export class SimplePart {
   // when, in everyday words.
   _plainLine(t, d) {
     const p = t.plain;
-    const state = this._deviceStateText(t, d.type, d.status, this._ecoShown(d));
+    const state = this._stateText(t, d);
     const time = (ms) => this._clock(new Date(ms));
     if (d.type === "heat_pump") {
       const st = this._hass.states[this._scheduleId(d)];
@@ -83,7 +83,8 @@ export class SimplePart {
     }
     if (d.type === "car") {
       const run = this._plannedRun(t, d);
-      return run ? run.text : state;
+      const level = this._levelText(t, d, true);
+      return run ? [run.text, level].filter(Boolean).join(" · ") : state;
     }
     return state;
   }
@@ -91,8 +92,8 @@ export class SimplePart {
   // An EV charger's line in the automation and device cards (v0.74.0):
   // what happens, nothing more. "EX90 · not connected", "EX90 · waiting",
   // "Charging 01–04", "Charging now · 7.2 kW · 3.1 kWh". Plain text (the
-  // caller escapes it).
-  _chargerLine(t, d) {
+  // caller escapes it). ``inList``: the row has the state beside it.
+  _chargerLine(t, d, inList = false) {
     const p = t.plain;
     const own = this._hass.states[this._chargePlanId(d)];
     const pa = own ? own.attributes : {};
@@ -106,7 +107,8 @@ export class SimplePart {
     }
     const next = plans ? this._nextCharge(t, pa.planned_hours) : null;
     if (next && !["no_car", "complete", "offline"].includes(status)) return p.evAt.replace("{when}", next.when);
-    const word = status === "no_car" ? p.evNoCar
+    const level = this._levelText(t, d);
+    const word = level ? (inList ? t.levelState.connected : level).toLowerCase() : status === "no_car" ? p.evNoCar
       : status === "connected" && plans ? p.evWaiting
         : this._deviceStateText(t, d.type, status).replace(/^./, (c) => c.toLowerCase());
     const car = pa.car ? this._carName(t, pa.car) : "";

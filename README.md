@@ -830,6 +830,12 @@ take power again, e.g. for heating; after 10 minutes of that it no longer counts
 as full. No start is sent to a full or pausing car, within 30 seconds of
 `available`, or while a charger with buttons says `finishing`.
 
+A plugged-in car that does not charge says so in words: "Connected · Fully
+charged" (100 %, its own charge limit, or full as above) or "Connected · Target
+reached (80 %)" (Force charging's target, the charge plan's, else the weekly
+planner's for today). The house sensor's `devices` hold it as `level_state`
+(`full` / `target`) and `level_target`.
+
 **PowerPilot's own charging** (from EV Smart Charger):
 
 - `select.powerpilot_<slug>_mode`: Read (default), Shadow or **Control**.

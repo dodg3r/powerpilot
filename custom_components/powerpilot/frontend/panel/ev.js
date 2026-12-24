@@ -208,7 +208,7 @@ export class EvPart {
       [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
       [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–", this._gotoAttr(d.slug, "week")],
       ...(card ? [[e.charger, a.connected === false ? e.noCar
-        : a.charger_state ? this._deviceStateText(t, "ev_charger", a.charger_state)
+        : a.charger_state ? this._levelText(t, d) || this._deviceStateText(t, "ev_charger", a.charger_state)
         : this._esc(a.charger_status || (e.control[a.control] || "–"))]] : []),
       [e.wants, amps(a.want_a)],
     ];

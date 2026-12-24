@@ -150,6 +150,32 @@ class CarAutoSelect:
             self.matched = {str(k): v is True for k, v in data.items()}
 
 
+LEVEL_FULL = "full"
+LEVEL_TARGET = "target"
+
+
+def level_state(
+    level: float | None, limit: float | None, target: float | None, *,
+    remembered: bool = False, full: bool = False, reached: bool = False,
+) -> tuple[str, float | None] | None:
+    """What a plugged-in car that does not charge says of its level
+    (v0.124.0): ``full`` (it takes no more, or its level is at its own limit
+    or 100 %), ``target`` with the target it has reached, else None.
+
+    ``full``: the charger's word for it (``car_full``). ``reached``: the
+    target was reached and holds although the level fell a little. A
+    ``remembered`` level is an estimate: it says target, never full."""
+    cap = limit if limit else 100.0
+    if full or (level is not None and not remembered and level >= cap):
+        return LEVEL_FULL, None
+    if target is None:
+        return None
+    target = min(target, cap)
+    if reached or (level is not None and level >= target):
+        return LEVEL_TARGET, target
+    return None
+
+
 GUEST_WAIT_S = 300.0     # an own car's sensors may be late after the plug
 
 

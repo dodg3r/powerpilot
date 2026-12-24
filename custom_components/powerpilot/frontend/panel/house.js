@@ -329,9 +329,10 @@ export class HousePart {
     const today = this._hass.states[this._hpId(d, "sensor", "charged_today")];
     const status = d.status;
     const next = this._nextCharge(t, pa.planned_hours);
-    const tone = status === "charging" ? "charging" : status === "complete" ? "complete"
+    const tone = status === "charging" ? "charging" : status === "complete" || this._levelText(t, d) ? "complete"
       : status === "connected" && next ? "waiting" : "";
-    const word = tone === "waiting" ? t.iso.waiting : this._deviceStateText(t, "ev_charger", status);
+    const word = tone === "waiting" ? t.iso.waiting
+      : this._levelText(t, d, true) || this._deviceStateText(t, "ev_charger", status);
     const num = (v) => (this._hasPrice(v) ? Number(v) : null);
     const raw = ((today && today.attributes.unit) || "").split("/")[0];
     return {

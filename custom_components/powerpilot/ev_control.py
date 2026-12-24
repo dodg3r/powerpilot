@@ -47,7 +47,14 @@ from .ev_charge import (
     STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
     SunInfo,
 )
-from .cars import pick_charger, resolve_active, surely_away
+from .cars import (
+    CAR_STATUS_AWAY,
+    CAR_STATUS_CONNECTED,
+    level_state,
+    pick_charger,
+    resolve_active,
+    surely_away,
+)
 from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit
 from .charger_priority import (
     DEFAULT_PRIORITY,
@@ -350,6 +357,46 @@ class EvControlMixin:
                 level_read_at=getattr(snap, "level_read_at", None),
                 charged_since_kwh=getattr(snap, "charged_since_kwh", None),
             )
+
+    def level_state(self, device: Device) -> dict:
+        """What the page says of a plugged-in car's level (v0.124.0,
+        ``cars.level_state``), for a charger or a car: ``level_state``
+        (full / target / None) and ``level_target`` (%). Shown only."""
+        nothing = {"level_state": None, "level_target": None}
+        if device.type == DEVICE_TYPE_CAR:
+            car = device
+            charger = next(
+                (c for c in self.ev_chargers if self.active_car_name(c) == car.name), None
+            )
+        else:
+            charger = device
+            name = self.active_car_name(charger)
+            car = next((c for c in self.cars if c.name == name), None)
+        snap = car.snapshot if car is not None else None
+        where = getattr(snap, "status", None)
+        # Without a status sensor a charger can not tell that a car is there.
+        there = (
+            charger is not None and bool(charger.config.get(CONF_CHARGER_STATUS))
+            and charger.connected
+        )
+        if charger is not None and charger.charging and (there or where == CAR_STATUS_CONNECTED):
+            return nothing
+        if where == CAR_STATUS_AWAY:
+            if device is car:
+                return nothing
+            snap = None         # another car is on the charger
+        elif not there and where != CAR_STATUS_CONNECTED:
+            return nothing
+        target, reached = (
+            charger.shown_target(dt_util.now().weekday()) if charger is not None else (None, False)
+        )
+        state = level_state(
+            getattr(snap, "level", None), getattr(snap, "limit", None),
+            target, remembered=bool(getattr(snap, "remembered", False)),
+            full=there and charger.full_watch.full,
+            reached=reached and getattr(snap, "level", None) is not None,
+        )
+        return nothing if state is None else {"level_state": state[0], "level_target": state[1]}
 
     def _pick_guest(self, chargers: list[Device], cars: list[Device]) -> None:
         """The guest on a charger while all own cars are away (v0.123.0)."""

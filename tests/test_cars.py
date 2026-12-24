@@ -8,6 +8,7 @@ from custom_components.powerpilot.cars import (
     car_matches,
     car_options,
     car_status,
+    level_state,
     match_known,
     pick_charger,
     resolve_active,
@@ -71,6 +72,21 @@ def test_silent_sensors_read_unknown_not_away():
     assert not surely_away("home", True)
     assert not surely_away("unavailable", True) and not surely_away(None, True)
     assert not surely_away("not_home", False)
+
+
+def test_level_state():
+    """v0.124.0"""
+    assert level_state(100, None, 80) == ("full", None)
+    assert level_state(90, 90, 80) == ("full", None)            # its own limit
+    assert level_state(80, None, 80) == ("target", 80)
+    assert level_state(85, 90, 100) is None
+    assert level_state(79, None, 80) is None
+    assert level_state(79, None, 80, reached=True) == ("target", 80)
+    assert level_state(None, None, 80) is None and level_state(50, None, None) is None
+    assert level_state(None, None, None, full=True) == ("full", None)
+    # An estimate promises no full car.
+    assert level_state(100, 90, 80, remembered=True) == ("target", 80)
+    assert level_state(95, 90, 100, remembered=True) == ("target", 90)
 
 
 def test_guest_picked_by_itself():

@@ -595,6 +595,22 @@ class PowerPilotPanel extends HTMLElement {
       .replace(/\bEco\b/g, '<span class="eco-text">Eco</span>');
   }
 
+  // A plugged-in car that is full or has reached its target says so
+  // (v0.124.0), also without a car-ready day or Force charging; "" else.
+  // ``d``: a charger or a car of the device list. ``short``: the last part only.
+  _levelText(t, d, short = false) {
+    const l = t.levelState;
+    if (!d || !l[d.level_state] || d.status === "charging") return "";
+    const text = l[d.level_state].replace("{target}", this._num(Number(d.level_target), 0));
+    return short ? text : `${l.connected} · ${text}`;
+  }
+
+  // A device's state in words, as the device list has it: narrow, and the
+  // row's own line says that the car is connected.
+  _stateText(t, d) {
+    return this._levelText(t, d, true) || this._deviceStateText(t, d.type, d.status, this._ecoShown(d));
+  }
+
   _deviceStateText(t, type, state, eco) {
     if (type === "heat_pump") return this._hpLine(t, state, eco);
     const states = t.deviceState[type] || t.deviceState.other;
