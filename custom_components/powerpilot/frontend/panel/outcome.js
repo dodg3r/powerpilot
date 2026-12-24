@@ -42,7 +42,7 @@ export class OutcomePart {
     if (data.house) rows.push([o.house, kwh(data.house.planned), kwh(data.house.actual), null]);
     (data.devices || []).forEach((d) => {
       if (d.kind === "ev_charger") {
-        const planned = d.planned_kwh === null || d.planned_kwh === undefined
+        const planned = d.plan_unknown ? this._esc(o.needUnknown) : d.planned_kwh === null || d.planned_kwh === undefined
           ? this._esc(o.noPlan) : both(d.planned_kwh, d.planned_cost);
         rows.push([d.name, planned, both(d.kwh, d.cost), null, true]);
       } else if (d.kind === "heat_pump" && (d.eco_planned || d.eco_held)) {

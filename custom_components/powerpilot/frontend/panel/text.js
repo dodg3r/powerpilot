@@ -225,6 +225,7 @@ const TEXT = {
       ecoHeld: "held {n} h",
       ecoUnknown: "—",
       noPlan: "no plan",
+      needUnknown: "need unknown",
       why: "Why it differed",
       followed: "The day followed the plan.",
       none: "No finished hours logged for this day yet.",
@@ -243,7 +244,7 @@ const TEXT = {
         eco_missed_one: "{name}: 1 planned Eco hour was not held",
         eco_extra_one: "{name}: Eco in 1 hour outside the plan",
       },
-      note: "Planned is what PowerPilot counted on when each hour began: the battery plan's solar forecast and house use (without the chargers), each EV charger's charge plan and each heat pump's Eco hours. Eco held is known only for a heat pump in Control. An amount is the effect on the day's result at each hour's price: + better than the plan, − worse. Today counts the finished hours so far. Follows the day picked in Energy statistics.",
+      note: "Planned is what PowerPilot counted on when each hour began: the battery plan's solar forecast and house use (without the chargers) and each heat pump's Eco hours. For an EV charger it is the charge plan from when the car was plugged in; without the car's level the need is unknown. Eco held is known only for a heat pump in Control. An amount is the effect on the day's result at each hour's price: + better than the plan, − worse. For a charger it is only the price difference on what was charged. Today counts the finished hours so far. Follows the day picked in Energy statistics.",
     },
     notify: {
       title: "Phone notifications",
@@ -1153,6 +1154,7 @@ const TEXT = {
       ecoHeld: "hölls {n} h",
       ecoUnknown: "–",
       noPlan: "ingen plan",
+      needUnknown: "okänt behov",
       why: "Varför det skilde",
       followed: "Dagen följde planen.",
       none: "Inga färdiga timmar loggade för den här dagen än.",
@@ -1171,7 +1173,7 @@ const TEXT = {
         eco_missed_one: "{name}: 1 planerad Eco-timme hölls inte",
         eco_extra_one: "{name}: Eco 1 timme utanför planen",
       },
-      note: "Planerat är det PowerPilot räknade med när varje timme började: batteriplanens solprognos och husets förbrukning (utan laddarna), varje laddares laddplan och varje värmepumps Eco-timmar. Om Eco hölls vet vi bara för en värmepump i Styr. Ett belopp är effekten på dagens resultat till varje timmes pris: + bättre än planen, − sämre. I dag räknas de färdiga timmarna hittills. Följer dagen som är vald i Energistatistik.",
+      note: "Planerat är det PowerPilot räknade med när varje timme började: batteriplanens solprognos och husets förbrukning (utan laddarna) och varje värmepumps Eco-timmar. För en laddare är det laddplanen från när bilen kopplades in; utan bilens batterinivå är behovet okänt. Om Eco hölls vet vi bara för en värmepump i Styr. Ett belopp är effekten på dagens resultat till varje timmes pris: + bättre än planen, − sämre. För en laddare är det bara prisskillnaden på det som laddades. I dag räknas de färdiga timmarna hittills. Följer dagen som är vald i Energistatistik.",
     },
     notify: {
       title: "Mobilnotiser",

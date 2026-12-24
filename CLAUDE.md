@@ -333,6 +333,12 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   in the day log under `devices`; `summarize` (battery saving, solar /
   house against the hour-start basis, devices, `reasons` by money).
   `hub.day_outcome`, the Overview's `_outcomeCard`.
+- `ev_basis.py` — pure: `PlanBasis` per charger, the charge plan from the
+  plug-in that `day_outcome` compares with, so a need counts once per ready
+  time however often the live plan moves it (taken again for a new ready
+  time, target or car, or when an unknown level is read; `plan_unknown`
+  without a level; history store `basis`). Energy not charged is no money:
+  a charger's amount is `ev_moved` only.
 - `history_wipe.py` — pure: delete PowerPilot's own history, all or before
   a day, by category (`plan`, `measured`, `battery_cost`, `load_profile`,
   `notices`); never settings, devices or Home Assistant's statistics.

@@ -101,8 +101,8 @@ PowerPilot adds its own page to the sidebar:
 - **Plan against outcome**: under Energy statistics, for the same
   day: what PowerPilot planned against what happened for the whole house
   (the home battery's saving, the solar and house use the battery plan
-  counted on, each EV charger's planned charging and cost, each heat pump's
-  Eco hours) and why the day differed, the largest effect in money first
+  counted on, each EV charger's planned charging and cost from the plan made
+  when the car was plugged in, each heat pump's Eco hours) and why the day differed, the largest effect in money first
   ("Solar gave 3.8 kWh less than the forecast −4.07 kr"). Today counts the
   finished hours so far.
 - **Monthly report**: what PowerPilot saved per month and device,
