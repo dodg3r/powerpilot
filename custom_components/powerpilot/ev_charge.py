@@ -57,7 +57,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 import math
 
-from .charge_planner import build_plan, energy_needed_kwh, window_hours
+from .car_full import ForceTarget
+from .charge_planner import build_plan, energy_needed_kwh, pick_cheapest, window_hours
 from .charger import amp_levels, level_at_or_below
 from .const import CHARGER_MODEL_GENERIC, GUEST_HOURS
 from .solar_charge import IMPORT_THRESHOLD_W as DEFAULT_IMPORT_THRESHOLD_W
@@ -109,7 +110,8 @@ REASON_NO_READY_DAY = "no_ready_day"
 REASON_NO_CAR = "no_car"          # nothing plugged in (charger status)
 REASON_STOPPED = "stopped"        # Stop charging is on
 REASON_BOOST = "boost"
-REASON_BOOST_DONE = "boost_done"  # Boost reached its target (the hub turns it off)
+REASON_BOOST_DONE = "boost_done"  # Force charging reached its target
+REASON_FULL = "full"              # the car takes no more (v0.123.0, ``car_full``)
 
 
 
@@ -446,19 +448,12 @@ class TargetLatch:
 
     deadline: datetime | None = None
     target: float | None = None
-    # Latched without a reading of the car (v0.122.0): on its last known
-    # level, or because the charger said the charging is complete.
+    # Latched on the car's last known level, not a reading (v0.122.0).
     estimated: bool = False
-    finished: bool = False
 
     def clear(self) -> None:
         self.deadline, self.target = None, None
-        self.estimated = self.finished = False
-
-    def finish(self, deadline: datetime, target: float) -> None:
-        """The charger says the charging is complete (v0.122.0)."""
-        self.deadline, self.target = deadline, target
-        self.estimated = self.finished = True
+        self.estimated = False
 
     def update(
         self, deadline: datetime | None, target: float, soc: float | None,
@@ -470,7 +465,7 @@ class TargetLatch:
             self.clear()    # the car answers again and misses energy
         if deadline is not None and soc is not None and soc >= target:
             if self.deadline is None or not estimated:
-                self.estimated, self.finished = estimated, False
+                self.estimated = estimated
             self.deadline, self.target = deadline, target
         return deadline is not None and self.deadline == deadline
 
@@ -550,6 +545,19 @@ def shown_hours(
     return window_hours(current_hour, end)
 
 
+def _hours_without_level(
+    hours: list[datetime], known: dict[datetime, float], kept: list[datetime], count: int
+) -> list[datetime]:
+    """The hours for a car whose need is not known: the ``count`` cheapest
+    left (a started one among them), every hour left when none is."""
+    if count <= 0:
+        return hours
+    prices = {h: known[h] for h in hours if h in known}
+    return pick_cheapest(
+        [h for h in hours if h in known or h in kept], prices, count, required=kept
+    )
+
+
 def plan_ev(
     settings: EvSettings,
     charger: EvCharger,
@@ -570,13 +578,18 @@ def plan_ev(
     committed: set[datetime] | None = None,
     startup_grace: bool = False,
     remembered: bool = False,
+    full: bool = False,
+    hours_used: int = 0,
+    force: ForceTarget | None = None,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
     ``spare_w``: solar the car could take right now (what is sold plus what
     the car already takes). ``limit``: the car's own charge limit (%), which
     caps every target and counts as full. ``guest``: a car without a level
-    gets the ``GUEST_HOURS`` cheapest hours. ``connected``: a car is plugged
+    gets the ``GUEST_HOURS`` cheapest hours, less the ``hours_used`` it has
+    already charged for this ready time, and when they are used up every hour
+    left until it is full (v0.123.0). ``connected``: a car is plugged
     in (charger status); without it the plan is still made, but nothing
     charges. ``solar_a``: the current solar charging wants now
     (``solar_charge.SolarCharge``, v0.18.0); without it the spare power is
@@ -584,6 +597,11 @@ def plan_ev(
     charging started (kept planned, v0.47.0). ``startup_grace``: Home
     Assistant started a moment ago (a plan without any price waits).
     ``remembered``: ``soc`` is the car's last known level (v0.122.0).
+    ``full``: the car takes no more (``car_full.FullWatch``, v0.123.0). It
+    ends the charge plan and solar charging, so the charger is turned off;
+    with Force charging on the charger stays available (``want_a``) and the
+    car may take power again. ``force``: Force charging's reached target; the
+    charger then does what it would without Force charging.
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -620,7 +638,7 @@ def plan_ev(
         result.target_soc = target
         completed = (latch or TargetLatch()).update(
             deadline, target, soc, estimated=remembered
-        )
+        ) or full
         hours = window_hours(current_hour, deadline)
         skip = solar_skip_hours(
             hours, deadline, sun.sunrise, sun.sunset_eve, sun.forecast_kwh,
@@ -657,8 +675,10 @@ def plan_ev(
         if not wants:
             planned = []
         elif needed is None:
-            # No level (or no battery size): the cheapest hours left.
-            planned = [h for h in plan.cheapest if h + timedelta(hours=1) > now]
+            planned = _hours_without_level(
+                [h for h in hours if (h not in skip or h in kept) and h + timedelta(hours=1) > now],
+                known=effective, kept=kept, count=GUEST_HOURS - hours_used,
+            )
         elif needed <= 0:
             planned = []
         elif covered:
@@ -691,7 +711,7 @@ def plan_ev(
         }
         for s in shown_hours(plan.hours, current_hour, known)
     ]
-    full = (soc is not None and soc >= cap) or bool(latch is not None and latch.finished)
+    at_limit = full or (soc is not None and soc >= cap)
 
     def charge(reason: str, amps: int, state: str = EV_STATE_CHARGE) -> EvPlan:
         result.state, result.reason, result.want_a = state, reason, amps
@@ -704,19 +724,29 @@ def plan_ev(
         result.reason = REASON_NO_CAR
         return result
     if settings.boost:
-        boost_target = min(settings.boost_target, cap)
-        if soc is not None and soc >= boost_target:
-            result.reason = REASON_BOOST_DONE
-            return result
-        return charge(REASON_BOOST, charger.level(settings.boost_amps) or charger.min_a)
+        boost_a = charger.level(settings.boost_amps) or charger.min_a
+        to_limit = settings.boost_target >= cap     # the car itself stops there
+        if full or (at_limit and to_limit and not remembered):
+            # It may take power again, e.g. for heating.
+            return charge(REASON_FULL, boost_a, EV_STATE_IDLE)
+        if to_limit or not (force or ForceTarget()).update(True, settings.boost_target, soc):
+            return charge(REASON_BOOST, boost_a)
+    elif force is not None:
+        force.update(False, settings.boost_target, soc)
     if current_hour in planned and deadline is not None and now < deadline:
         return charge(REASON_PLANNED, night_a)
-    if settings.profile != PROFILE_SOLAR or full:
+    if settings.profile != PROFILE_SOLAR or at_limit:
         solar_a = 0
     elif solar_a is None:
         solar_a = charger.amps_for(spare_w)
     if solar_a:
         return charge(REASON_SOLAR, solar_a, EV_STATE_SOLAR)
+    if full:
+        result.reason = REASON_FULL
+        return result
+    if settings.boost:
+        result.reason = REASON_BOOST_DONE
+        return result
     if deadline is None:
         return result
     if needed == 0:

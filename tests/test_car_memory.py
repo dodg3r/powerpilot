@@ -71,3 +71,21 @@ def test_round_trip():
         fresh = CarMemory()
         fresh.load(broken)
         assert fresh.level is None
+
+
+def test_last_number_and_charged_since():
+    """v0.123.0: the last level and what was charged since, from history."""
+    from custom_components.powerpilot.car_memory import charged_since, last_number
+
+    def at(n):
+        return datetime(2026, 11, 28, n, 0)
+
+    level = [(at(1), "66"), (at(2), "67"), (at(3), "unavailable"), (at(4), "unknown")]
+    assert last_number(level) == (at(2), 67.0)
+    assert last_number([(at(1), "unavailable")]) is None and last_number([]) is None
+    meter = [(at(1), "10"), (at(3), "12"), (at(4), "unavailable"), (at(5), "13.5")]
+    assert charged_since(meter, at(2)) == 3.5
+    # A session meter that starts over, and one with no reading before.
+    assert charged_since([(at(1), "20"), (at(3), "0"), (at(4), "5")], at(2)) == 5
+    assert charged_since([(at(3), "100"), (at(4), "104")], at(2)) == 4
+    assert charged_since([], at(2)) == 0

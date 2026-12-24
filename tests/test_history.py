@@ -93,12 +93,15 @@ def test_notices_round_trip():
 def test_cars_last_level_is_kept_over_a_new_day():
     """v0.122.0."""
     from custom_components.powerpilot.car_memory import CarMemory, ChargeCounter
-    from custom_components.powerpilot.cars import CarAutoSelect
+    from custom_components.powerpilot.car_full import ForceTarget, FullWatch
+    from custom_components.powerpilot.cars import CarAutoSelect, GuestPick
 
     def parts():
         out = _parts()
         out.cars, out.chargers = {"volvo": CarMemory()}, {"garage": ChargeCounter()}
         out.car_select = CarAutoSelect()
+        out.full, out.force = {"garage": FullWatch()}, {"garage": ForceTarget()}
+        out.guests = {"garage": GuestPick()}
         return out
 
     old = parts()
@@ -106,12 +109,18 @@ def test_cars_last_level_is_kept_over_a_new_day():
     old.cars["volvo"].charge(3)
     old.chargers["garage"].step(T0, "volvo", None, "sensor.ev_energy", 100.0)
     old.car_select.arrivals({"Volvo": True})
-    old.latches["garage"].finish(datetime(2026, 11, 28, 7, 0), 80.0)
+    old.latches["garage"].update(datetime(2026, 11, 28, 7, 0), 80.0, 81, estimated=True)
+    old.full["garage"].update(0, "charging", 7000.0)
+    old.full["garage"].full = True
+    old.force["garage"].update(True, 80.0, 81.0)
+    old.guests["garage"].before, old.guests["garage"].plugged = "Volvo", True
     fresh = parts()
     load(fresh, json.loads(json.dumps(dump(old))), date(2026, 11, 28))
     assert fresh.cars == old.cars
     assert fresh.chargers["garage"].car == "volvo" and fresh.chargers["garage"].meter_kwh == 100
     assert fresh.car_select.matched == {"Volvo": True}
-    assert fresh.latches["garage"].finished and fresh.latches["garage"].estimated
+    assert fresh.latches["garage"].estimated
+    assert fresh.full["garage"].full and fresh.full["garage"].charged
+    assert fresh.force["garage"].target == 80 and fresh.guests["garage"].before == "Volvo"
     # A file from before has none of it.
     load(parts(), {}, date(2026, 11, 28))

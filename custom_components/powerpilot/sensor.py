@@ -872,6 +872,9 @@ class ChargePlanSensor(DeviceEntity):
             "committed": sorted(h.isoformat() for h in self.device.committed) if plan else [],
             "connected": self.device.connected,
             "charger_status": self.device.status_text,
+            "charger_status_entity": self.device.config.get("charger_status"),
+            # v0.123.0: the car takes no more (``car_full``).
+            "car_full": self.device.full_watch.full,
             # The charger's state in PowerPilot's words (v0.62.1).
             "charger_state": self.device.snapshot.status if self.device.snapshot else None,
             "charger_power_w": self.device.charger_power_w,

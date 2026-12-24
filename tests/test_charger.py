@@ -9,7 +9,9 @@ from custom_components.powerpilot.charger import (
     control_steps,
     is_complete,
     is_disconnected,
+    is_ev_paused,
     is_on,
+    is_passing,
     is_session_closed,
     is_session_open,
     level_at_or_below,
@@ -215,3 +217,29 @@ def test_switch_charger_unchanged_by_button_rules():
     assert control_steps(10, state, memory, "generic", 30.0) == []
     assert _calls(control_steps(10, state, memory, "generic", 61.0)) == [("switch", "turn_on", None)]
     assert memory.presses == 0
+
+
+def _buttons(status, power=0.0) -> ChargerState:
+    return ChargerState(
+        status=status, power_w=power, start_button="button.start", stop_button="button.stop",
+        current="number.current", current_a=16,
+    )
+
+
+def test_no_start_while_finishing_or_held():
+    """v0.123.0: a charger that ends a session starts from "preparing"; a
+    full or pausing car gets no start, but its current is still set."""
+    def presses(status, **kw):
+        steps = control_steps(16, _buttons(status), ChargerMemory(), "generic", 1000.0, **kw)
+        return [s for s in steps if s[0] == "call" and s[2] == "press"]
+
+    assert presses("preparing") and not presses("finishing")
+    assert not presses("preparing", no_start=True)
+    steps = control_steps(10, _buttons("preparing"), ChargerMemory(), "generic", 1000.0, no_start=True)
+    assert steps and all(s[2] != "press" for s in steps if s[0] == "call")
+
+
+def test_passing_and_pausing_words():
+    assert is_ev_paused("SuspendedEV") and is_ev_paused("suspended_ev")
+    assert not is_ev_paused("SuspendedEVSE")
+    assert is_passing("Idle") and not is_passing("Preparing")

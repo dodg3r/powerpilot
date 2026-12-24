@@ -95,9 +95,8 @@ def dump_latch(latch: TargetLatch) -> dict | None:
     if latch.deadline is None:
         return None
     out = {"deadline": latch.deadline.isoformat(), "target": latch.target}
-    for key in ("estimated", "finished"):
-        if getattr(latch, key):
-            out[key] = True
+    if latch.estimated:
+        out["estimated"] = True
     return out
 
 
@@ -109,7 +108,6 @@ def load_latch(latch: TargetLatch, data) -> None:
     if deadline is not None and target is not None:
         latch.deadline, latch.target = deadline, target
         latch.estimated = data.get("estimated") is True
-        latch.finished = data.get("finished") is True
 
 
 @dataclass
@@ -154,6 +152,12 @@ class HistoryParts:
     cars: dict = field(default_factory=dict)
     chargers: dict = field(default_factory=dict)
     car_select: object | None = None
+    # v0.123.0, per charger slug: the car on it (car_full.FullWatch), Force
+    # charging's reached target (car_full.ForceTarget) and the guest picked
+    # by itself (cars.GuestPick).
+    full: dict = field(default_factory=dict)
+    force: dict = field(default_factory=dict)
+    guests: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -177,6 +181,10 @@ def dump(parts: HistoryParts) -> dict:
         "eco_learning": {k: d for k, d in ((k, v.dump()) for k, v in parts.eco_learning.items()) if d},
         "cars": {k: d for k, d in ((k, v.dump()) for k, v in parts.cars.items()) if d},
         "chargers": {k: d for k, d in ((k, v.dump()) for k, v in parts.chargers.items()) if d},
+        **{
+            name: {k: d for k, d in ((k, v.dump()) for k, v in kept.items()) if d}
+            for name, kept in (("full", parts.full), ("force", parts.force), ("guests", parts.guests))
+        },
         **({"cars_matched": parts.car_select.dump()} if parts.car_select is not None else {}),
     }
 
@@ -208,7 +216,10 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         parts.health.load(data.get("health"))
     for slug, learning in parts.eco_learning.items():
         learning.load((data.get("eco_learning") or {}).get(slug))
-    for key, kept in (("cars", parts.cars), ("chargers", parts.chargers)):
+    for key, kept in (
+        ("cars", parts.cars), ("chargers", parts.chargers),
+        ("full", parts.full), ("force", parts.force), ("guests", parts.guests),
+    ):
         for slug, item in kept.items():
             item.load((data.get(key) or {}).get(slug))
     if parts.car_select is not None:

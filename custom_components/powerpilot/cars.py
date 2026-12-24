@@ -12,6 +12,8 @@ Brought in from EV Smart Charger's car profiles (v2.31.0-v2.37.0):
   the edge not matching -> matching acts, only when exactly one car
   arrives at once, and the first reading after a start is only recorded,
   so a manual choice is not undone. Nothing changes when no car matches.
+- The guest is picked by itself too (``GuestPick``, v0.123.0): a car is
+  plugged in while every own car's location says it is somewhere else.
 - With one charger the arriving car always becomes its car (as in EV
   Smart Charger). With several, it goes to the first charger whose active
   car is not itself home and plugged in.
@@ -42,11 +44,24 @@ def is_reserved(name: str) -> bool:
     return norm(name) in {norm(n) for n in RESERVED_CAR_NAMES}
 
 
+def _says(value: str | None, mapped: bool, good) -> bool | None:
+    """What a sensor says; None when it is not mapped or silent."""
+    if not mapped or norm(value) in NO_READING:
+        return None
+    return norm(value) in good
+
+
+def surely_away(location: str | None, has_location: bool) -> bool:
+    """The car's own location says it is somewhere else (v0.123.0). A silent
+    sensor says nothing."""
+    return _says(location, has_location, CAR_LOCATION_HOME_STATES) is False
+
+
 def car_status(location: str | None, connection: str | None,
                has_location: bool, has_connection: bool) -> str:
     """Where the car is, from its location and connection states."""
-    home = norm(location) in CAR_LOCATION_HOME_STATES if has_location else None
-    plugged = norm(connection) in CAR_CONNECTED_STATES if has_connection else None
+    home = _says(location, has_location, CAR_LOCATION_HOME_STATES)
+    plugged = _says(connection, has_connection, CAR_CONNECTED_STATES)
     if home is None and plugged is None:
         return CAR_STATUS_UNKNOWN
     if home is False:
@@ -133,6 +148,57 @@ class CarAutoSelect:
     def load(self, data) -> None:
         if isinstance(data, dict):
             self.matched = {str(k): v is True for k, v in data.items()}
+
+
+GUEST_WAIT_S = 300.0     # an own car's sensors may be late after the plug
+
+
+@dataclass
+class GuestPick:
+    """The guest picked by itself on one charger (v0.123.0).
+
+    A car is plugged in while every own car surely is somewhere else: after
+    ``GUEST_WAIT_S`` it is taken for a guest. A choice made after the plug-in
+    is left alone. When the guest leaves, the earlier car comes back."""
+
+    plugged: bool | None = None
+    since: float | None = None          # the plug-in (monotonic, not kept)
+    chosen: str | None = None           # the car chosen when it was plugged in
+    before: str | None = None           # the car the guest took the place of
+
+    def update(self, now: float, plugged: bool | None, car: str | None, all_away: bool) -> str | None:
+        """``plugged`` None: not known now. Returns the car to choose."""
+        if plugged is None:
+            return None
+        was, self.plugged = self.plugged, plugged
+        if not plugged:
+            self.since = None
+            before, self.before = self.before, None
+            return before if before is not None and car == GUEST_CAR else None
+        if was is False:
+            self.since, self.chosen = now, car
+        if self.before is not None and car != GUEST_CAR:
+            self.before = None          # changed since: not PowerPilot's any more
+        if self.since is None:
+            return None
+        if car != self.chosen or car == GUEST_CAR or not all_away:
+            self.since = None
+            return None
+        if now - self.since < GUEST_WAIT_S:
+            return None
+        self.since, self.before = None, car
+        return GUEST_CAR
+
+    def dump(self) -> dict | None:
+        if self.plugged is None:
+            return None
+        return {"plugged": self.plugged, "before": self.before}
+
+    def load(self, data) -> None:
+        if isinstance(data, dict) and isinstance(data.get("plugged"), bool):
+            self.plugged = data["plugged"]
+            before = data.get("before")
+            self.before = before if isinstance(before, str) else None
 
 
 def pick_charger(

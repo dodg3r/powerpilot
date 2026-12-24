@@ -28,6 +28,7 @@ from .const import (
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SELF_BALANCING,
+    CONF_CAR_LOCATION,
     CONF_CAR_SOC,
     CONF_CHARGER_STATUS,
     CONF_DEVICE_ENERGY,
@@ -46,7 +47,7 @@ from .ev_charge import (
     STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
     SunInfo,
 )
-from .cars import pick_charger, resolve_active
+from .cars import pick_charger, resolve_active, surely_away
 from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit
 from .charger_priority import (
     DEFAULT_PRIORITY,
@@ -325,6 +326,7 @@ class EvControlMixin:
             if charger is not None and charger.settings is not None:
                 _LOGGER.info("%s is home and plugged in: the car on %s", arrived, charger.slug)
                 charger.settings.set("car", arrived)
+        self._pick_guest(chargers, cars)
         for charger in chargers:
             name = self.active_car_name(charger)
             if name is None:
@@ -348,6 +350,24 @@ class EvControlMixin:
                 level_read_at=getattr(snap, "level_read_at", None),
                 charged_since_kwh=getattr(snap, "charged_since_kwh", None),
             )
+
+    def _pick_guest(self, chargers: list[Device], cars: list[Device]) -> None:
+        """The guest on a charger while all own cars are away (v0.123.0)."""
+        all_away = bool(cars) and all(
+            surely_away(getattr(d.snapshot, "location", None), bool(d.config.get(CONF_CAR_LOCATION)))
+            for d in cars
+        )
+        for charger in chargers:
+            if charger.settings is None or not charger.config.get(CONF_CHARGER_STATUS):
+                continue
+            car = charger.guest_pick.update(
+                time.monotonic(), charger.full_watch.plugged,
+                self.active_car_name(charger), all_away,
+            )
+            if car is not None and charger.settings.set("car", car):
+                _LOGGER.info("EV %s: %s", charger.slug,
+                             "a guest, every own car is away" if car == GUEST_CAR
+                             else f"the guest has left, {car} again")
 
     def fuse_trip(self) -> dict:
         """The phase above the hard limit now (v0.75.0): ``phase`` (1-3) and
@@ -540,6 +560,11 @@ class EvControlMixin:
         if not memory.failed or memory.failed_told:
             return
         memory.failed_told = True
+        if not memory.commanded_on and not device.charging:
+            # A pausing or full car's session some chargers do not end
+            # (v0.123.0): nothing draws, and it is stopped again if it does.
+            _LOGGER.info("EV %s: the stop was not answered, nothing draws", device.slug)
+            return
         state = device.charger_state()
         button = state.start_button if memory.commanded_on else state.stop_button
         _LOGGER.warning(
