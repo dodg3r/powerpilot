@@ -13,6 +13,8 @@ from custom_components.powerpilot.const import (
     CONF_BATTERY_MAX_CHARGE,
     CONF_BATTERY_MAX_DISCHARGE,
     CONF_BATTERY_SOC,
+    CONF_DEVICE_ENERGY,
+    CONF_DEVICES,
     CONF_GRID_POWER,
     CONF_PRICE_SENSOR,
     DOMAIN,
@@ -176,6 +178,57 @@ async def test_delete_everything(hass, hass_ws_client):
     assert hub.planner._days == [] and hub.planner._history == []
     assert hub.recent_notices.items == []
     assert hub.planner.snapshot.load_profile == hub.planner.load.as_dict()
+
+
+async def test_todays_numbers_start_over(hass):
+    """v0.126.0: a wrong amount sold stayed on the page until midnight."""
+    hub = await _setup(hass)
+    today = dt_util.now().date()
+
+    def fill():
+        hub.grid_day.export_kwh = hub.grid_day.export_value = 1284.0
+        hub.solar_day.export_kwh = 3.0
+
+    fill()
+    # Not when today is kept, nor for another kind of history.
+    hub.delete_history({"measured"}, today)
+    hub.delete_history({"notices"}, None)
+    assert hub.grid_day.export_value == 1284.0 and hub.today_wipes == 0
+    hub.delete_history({"measured"}, None)
+    assert hub.grid_day.export_value == 0 and hub.solar_day.export_kwh == 0
+    assert hub.today_wipes == 1
+    # The hub goes on counting from now.
+    hass.states.async_set("sensor.grid", "700", {"unit_of_measurement": "W"})
+    await hass.async_block_till_done()
+    assert hub.problems.active() == []
+    assert hub.grid_day.export_value == 0
+
+
+async def test_a_devices_energy_today_starts_over(hass):
+    def meter(kwh):
+        hass.states.async_set("sensor.pool", str(kwh), {"unit_of_measurement": "kWh"})
+
+    meter(100)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot",
+        CONF_DEVICES: [{"slug": "pool", "name": "Pool", "type": "other",
+                        CONF_DEVICE_ENERGY: "sensor.pool"}],
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+
+    def today():
+        return float(hass.states.get("sensor.powerpilot_pool_energy_today").state)
+
+    meter(102)
+    await hass.async_block_till_done()
+    assert today() == 2.0
+    hub.delete_history({"measured"}, None)
+    meter(102.5)
+    await hass.async_block_till_done()
+    assert today() == 0.5
 
 
 async def test_bad_requests_and_admins_only(hass, hass_ws_client, hass_read_only_access_token):

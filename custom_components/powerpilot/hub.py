@@ -32,6 +32,7 @@ from .const import (
     CONF_GRID_EXPORT_ENERGY,
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_POWER,
+    GRID_ENTITY_KEYS,
     CONF_PRICE_SENSOR,
     CONF_OUTDOOR_TEMP,
     CONF_WEATHER,
@@ -95,6 +96,8 @@ from .charger_priority import (
 from .heat_pump import HeatPumpSnapshot
 from .house import HouseReader, HouseSnapshot
 from .debug_log import DEBUG_LOG, LOG_DIR_NAME, move_logs
+from .entities_now import candidate
+from .entity_fit import ENERGY, wrong_picks, wrong_unit
 from .heat_pump import energy_to_kwh
 from .values import state_number as _number
 from .grid_energy import GridMeters
@@ -249,6 +252,9 @@ class PowerPilotHub(
         # The battery planner came back from the history file (v0.86.0);
         # else the plan sensor restores it from its attributes, as before.
         self.planner_restored = False
+        # Counts up when today's history is deleted (v0.126.0): the devices'
+        # energy today starts over then.
+        self.today_wipes = 0
         # Heat pump Control waits a moment after setup (v0.41.1).
         self._started_mono: float | None = None
         self._ev_started_mono: float | None = None
@@ -602,11 +608,28 @@ class PowerPilotHub(
 
     # ---------- Health (v0.92.0) ----------
 
-    def _watched_meters(self) -> dict[str, list[str]]:
-        entities = {
-            "import": [self.config[CONF_GRID_IMPORT_ENERGY]] if self.config.get(CONF_GRID_IMPORT_ENERGY) else [],
-            "export": [self.config[CONF_GRID_EXPORT_ENERGY]] if self.config.get(CONF_GRID_EXPORT_ENERGY) else [],
+    def grid_meter_entities(self) -> dict[str, list[str]]:
+        return {
+            "import": [self.config[CONF_GRID_IMPORT_ENERGY]] if self.has_import_meter else [],
+            "export": [self.config[CONF_GRID_EXPORT_ENERGY]] if self.has_export_meter else [],
         }
+
+    def _wrong_units(self) -> list[dict]:
+        """Picked entities whose unit their field can not read (v0.126.0)."""
+        house = {
+            key: self.config.get(key)
+            for key in (CONF_PRICE_SENSOR, *GRID_ENTITY_KEYS, *CONF_PHASE_CURRENTS)
+        }
+        out = wrong_picks(house, lambda e: candidate(self.hass, e))
+        for device in self.devices:
+            out += [
+                {**w, "device": device.slug}
+                for w in wrong_picks(device.config, lambda e: candidate(self.hass, e))
+            ]
+        return out
+
+    def _watched_meters(self) -> dict[str, list[str]]:
+        entities = self.grid_meter_entities()
         entities.update(self.energy_meter_entities())
         return entities
 
@@ -662,6 +685,7 @@ class PowerPilotHub(
             unpicked=self._heat_pumps_without_entity(),
             stalled=self.meter_watch.stalled(self._watched_meters()),
             problems=self.problems.active(),
+            wrong_units=self._wrong_units(),
         ))
 
     def _set_raw_prices(
@@ -958,11 +982,21 @@ class PowerPilotHub(
 
     @property
     def has_import_meter(self) -> bool:
-        return bool(self.config.get(CONF_GRID_IMPORT_ENERGY))
+        return bool(self._meter(self.config.get(CONF_GRID_IMPORT_ENERGY)))
 
     @property
     def has_export_meter(self) -> bool:
-        return bool(self.config.get(CONF_GRID_EXPORT_ENERGY))
+        return bool(self._meter(self.config.get(CONF_GRID_EXPORT_ENERGY)))
+
+    def _meter(self, entity: str | None) -> str | None:
+        """The energy meter, None when its unit is no energy (v0.126.0): a
+        wrong sensor counts as no meter, so the power counts instead."""
+        state = self.hass.states.get(entity) if entity else None
+        if state is not None and wrong_unit(
+            ENERGY, state.attributes.get("unit_of_measurement")
+        ):
+            return None
+        return entity or None
 
     @property
     def has_grid_meter(self) -> bool:
@@ -997,7 +1031,8 @@ class PowerPilotHub(
         # A solar device's lifetime total, else its daily sensor (v0.86.0;
         # a drop at the start of the day is a reset in ``MeterDelta``).
         found = [
-            d.config.get(CONF_DEVICE_ENERGY) or d.config.get(CONF_SOLAR_ENERGY_TODAY)
+            self._meter(d.config.get(CONF_DEVICE_ENERGY))
+            or self._meter(d.config.get(CONF_SOLAR_ENERGY_TODAY))
             for d in solars
         ]
         if solars and all(found):
@@ -1007,7 +1042,7 @@ class PowerPilotHub(
             for part, key in (
                 ("charge", CONF_BATTERY_CHARGE_ENERGY), ("discharge", CONF_BATTERY_DISCHARGE_ENERGY)
             ):
-                if battery.config.get(key):
+                if self._meter(battery.config.get(key)):
                     out[part] = [battery.config[key]]
         return out
 
@@ -1023,7 +1058,7 @@ class PowerPilotHub(
         out = {}
         for part, entities in self.energy_meter_entities().items():
             out[part] = self.energy_meters[part].step(
-                {e: self._entity_kwh(e) for e in entities}, today
+                {e: self._entity_kwh(e) for e in entities}, today, now
             )
         return out
 
@@ -1043,6 +1078,7 @@ class PowerPilotHub(
             dt_util.as_local(now).date(),
             self.config.get(CONF_GRID_IMPORT_ENERGY),
             self.config.get(CONF_GRID_EXPORT_ENERGY),
+            now,
         )
 
     @property

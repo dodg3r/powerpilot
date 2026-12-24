@@ -569,7 +569,8 @@
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
       "battery_phase_required": "Välj batteriets effekt på alla faser (både L2 och L3, eller ingen).",
-      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen."
+      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen.",
+      "wrong_unit": "Fel enhet. {wrong}. Välj en sensor med någon av enheterna efter pilen, eller töm fältet."
     },
     "abort": {
       "already_configured": "PowerPilot är redan konfigurerat.",
@@ -1156,7 +1157,8 @@
       "car_name_reserved": "En bil kan inte heta Gäst (profilen utan sensorer).",
       "buttons_both_required": "Välj både start- och stoppknappen.",
       "battery_phase_required": "Välj batteriets effekt på alla faser (både L2 och L3, eller ingen).",
-      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen."
+      "battery_balance_power_required": "Välj batterieffekten för att balansera mot huvudsäkringen.",
+      "wrong_unit": "Fel enhet. {wrong}. Välj en sensor med någon av enheterna efter pilen, eller töm fältet."
     }
   },
   "entity": {

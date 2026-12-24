@@ -15,6 +15,8 @@ What is wrong now, so it shows before it turns into odd numbers:
   (``fuse_watch.PhaseWatch``),
 - ``no_power_entity`` / ``no_eco_entity``: a heat pump in Control without
   the entity its control type switches,
+- ``wrong_unit``: a picked entity whose unit its field can not read
+  (``entity_fit.wrong_picks``); it is not counted,
 - ``failing``: a part of PowerPilot that keeps failing (``problems.py``).
 
 Nothing is checked in the first ``STARTUP_GRACE_MINUTES`` after a start for
@@ -25,6 +27,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
+
+from .const import CONF_CAR_SOC_LIMIT
 
 UNAVAILABLE_MINUTES = 15
 UNKNOWN_MINUTES = 60
@@ -68,6 +72,7 @@ class HealthInput:
     frozen_phases: list[int] = field(default_factory=list)  # fuse_watch
     # (code, device slug): a heat pump in Control without its entity
     unpicked: list[tuple[str, str]] = field(default_factory=list)
+    wrong_units: list[dict] = field(default_factory=list)   # entity_fit
 
 
 def _minutes(now: datetime, since: datetime | None) -> float:
@@ -126,6 +131,10 @@ def check(data: HealthInput) -> list[dict]:
         })
     for code, slug in data.unpicked:
         out.append({"code": code, "level": LEVEL_ERROR, "device": slug})
+    for item in data.wrong_units:
+        # A car's charge limit in A is only left out, as before.
+        level = LEVEL_WARNING if item.get("key") == CONF_CAR_SOC_LIMIT else LEVEL_ERROR
+        out.append({"code": "wrong_unit", "level": level, **item})
     for item in data.stalled:
         out.append({"code": "meter_stalled", "level": LEVEL_WARNING, **item})
     for problem in data.problems:

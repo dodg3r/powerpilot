@@ -26,6 +26,7 @@ from .const import (
     CONF_SOLAR_POWER,
 )
 from .devices import battery_extra_phases
+from .entity_fit import FIELD_KINDS, checked
 from .heat_pump import power_to_w
 from .values import rounded, state_number as _number
 
@@ -186,7 +187,11 @@ class HouseReader:
     def _value(self, key: str) -> float | None:
         entity_id = self.config.get(key)
         state = self.hass.states.get(entity_id) if entity_id else None
-        return _number(state.state) if state is not None else None
+        if state is None:
+            return None
+        return checked(
+            _number(state.state), state.attributes.get("unit_of_measurement"), FIELD_KINDS[key]
+        )
 
     def read(self) -> HouseSnapshot:
         grid = net_grid_w(

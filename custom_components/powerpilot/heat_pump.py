@@ -40,6 +40,7 @@ from .const import (
     HP_STATE_ON,
     HP_STATE_UNKNOWN,
 )
+from .entity_fit import CURRENT, ENERGY, FIELD_KINDS, POWER, checked, wrong_unit
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .values import state_number as _number
 
@@ -90,8 +91,11 @@ def is_eco_state(state: Any) -> bool | None:
 
 
 def power_to_w(value: float | None, unit: str | None) -> float | None:
-    """Normalise a power reading to W (kW and MW are converted)."""
+    """Normalise a power reading to W (kW and MW are converted). None with
+    a unit that is no power (v0.126.0); without a unit it is W."""
     if value is None:
+        return None
+    if wrong_unit(POWER, unit):
         return None
     unit = (unit or "").strip().lower()
     if unit == "kw":
@@ -102,8 +106,12 @@ def power_to_w(value: float | None, unit: str | None) -> float | None:
 
 
 def energy_to_kwh(value: float | None, unit: str | None) -> float | None:
-    """Normalise an energy reading to kWh (Wh and MWh are converted)."""
+    """Normalise an energy reading to kWh (Wh and MWh are converted). None
+    with a unit that is no energy (v0.126.0: a power sensor picked as a
+    meter counted as kWh); without a unit it is kWh."""
     if value is None:
+        return None
+    if wrong_unit(ENERGY, unit):
         return None
     unit = (unit or "").strip().lower()
     if unit == "wh":
@@ -114,8 +122,11 @@ def energy_to_kwh(value: float | None, unit: str | None) -> float | None:
 
 
 def current_to_a(value: float | None, unit: str | None) -> float | None:
-    """Normalise a current reading to A (mA and kA are converted)."""
+    """Normalise a current reading to A (mA and kA are converted). None
+    with a unit that is no current (v0.126.0)."""
     if value is None:
+        return None
+    if wrong_unit(CURRENT, unit):
         return None
     unit = (unit or "").strip().lower()
     if unit == "ma":
@@ -218,6 +229,10 @@ class HeatPumpReader:
         state = self._state(key)
         return _number(state.state) if state is not None else None
 
+    def _checked(self, key: str) -> float | None:
+        """A reading taken as it is, None when its unit is wrong (v0.126.0)."""
+        return checked(self._value(key), self._unit(key), FIELD_KINDS[key])
+
     def _unit(self, key: str) -> str | None:
         state = self._state(key)
         if state is None:
@@ -279,8 +294,8 @@ class HeatPumpReader:
             ),
             running=running,
             eco=eco,
-            indoor_c=self._value(CONF_HP_INDOOR),
-            outdoor_c=self._value(CONF_HP_OUTDOOR),
+            indoor_c=self._checked(CONF_HP_INDOOR),
+            outdoor_c=self._checked(CONF_HP_OUTDOOR),
             power_w=None if power is None else max(0.0, round(power, 1)),
             power_source=source,
             energy_kwh=energy,

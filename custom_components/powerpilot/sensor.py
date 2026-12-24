@@ -608,6 +608,7 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         # A heat pump without an energy meter (v0.97.0): its power (sensor
         # or current) added up since midnight.
         self._power_day = PowerDay()
+        self._wipes = hub.today_wipes
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -624,7 +625,11 @@ class DeviceEnergyTodaySensor(DeviceEntity, RestoreEntity):
         snap = self.device.snapshot
         meter = snap.energy_kwh if snap else None
         now = dt_util.now()
-        value = self._day.step(meter, now.date(), self._meter_entity())
+        if self._wipes != self.hub.today_wipes:
+            # Today's history was deleted: counted from now (v0.126.0).
+            self._wipes = self.hub.today_wipes
+            self._day.kwh = self._power_day.kwh = 0.0
+        value = self._day.step(meter, now.date(), self._meter_entity(), now)
         # Solar with a daily energy sensor (v0.86.0): produced today as
         # ``SolarMeter`` tells it.
         daily = (
@@ -674,6 +679,7 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
         super().__init__(hub, entry, device, "charged_today")
         self._counter = ChargedToday()
         self._meter = MeterDelta()
+        self._wipes = hub.today_wipes
 
     async def async_added_to_hass(self) -> None:
         last = await self.async_get_last_state()
@@ -705,13 +711,18 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
     def _update_from_hub(self) -> None:
         now = dt_util.now()
         day = now.date().isoformat()
+        if self._wipes != self.hub.today_wipes:
+            self._wipes = self.hub.today_wipes
+            self._counter.kwh = self._counter.cost = 0.0
         snap = self.device.snapshot
         meter = getattr(snap, "energy_kwh", None) if snap is not None else None
         # What it cost (v0.72.0): at the buy price now.
         price = self.hub.price_snapshot.current
         if self.device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
             # The charger's energy meter wins over its power (v0.52.0).
-            delta = self._meter.step(meter, now.date(), self.device.config.get(CONF_DEVICE_ENERGY))
+            delta = self._meter.step(
+                meter, now.date(), self.device.config.get(CONF_DEVICE_ENERGY), now
+            )
             self._attr_native_value = self._counter.add_kwh(delta, time.monotonic(), day, price)
         else:
             power = self.device.charger_power_w if self.device.charging else 0.0

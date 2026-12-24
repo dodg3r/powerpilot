@@ -200,6 +200,7 @@ const TEXT = {
       no_power_entity: ["No on / off entity picked{device}", "Control cannot turn the heat pump on and off. Pick the entity under Configure → Devices → the heat pump → On / off control."],
       no_eco_entity: ["No Eco entity picked{device}", "Control cannot switch Eco. Pick the entity under Configure → Devices → the heat pump → Eco control."],
       phase_frozen: ["The main fuse's reading stands still ({phases})", "The current has not changed for minutes, so it is not trusted: EV chargers in Control go to their lowest current and then stop until the reading moves."],
+      wrong_unit: ["{name} has the wrong unit ({unit})", "{entity}{device}. The field needs {needs}, so nothing is counted from it. Pick the right sensor under Configure."],
       failing: ["{area} keeps failing", "{count} times since {since}: {error}. Home Assistant's log has the details; the debug log below has more."],
       onDevice: " · {device}",
       parts: { import: "bought from the grid", export: "sold to the grid", solar: "solar", charge: "battery charge", discharge: "battery discharge" },
@@ -610,7 +611,7 @@ const TEXT = {
       },
       catNotes: {
         plan: "The plan per hour, the saving per day and what was learnt from the inverter's AI. The measured outcome stays.",
-        measured: "Past days are shown again from Home Assistant's statistics, without a plan.",
+        measured: "Past days are shown again from Home Assistant's statistics, without a plan. Without a date, today's numbers start over from now too.",
         battery_cost: "Starts again with the next charge. Not by date.",
         load_profile: "Learnt again from now on. Not by date.",
         notices: "The list under Notifications. Nothing is sent.",
@@ -1129,6 +1130,7 @@ const TEXT = {
       no_power_entity: ["Ingen på/av-entitet vald{device}", "Styra kan inte slå av och på värmepumpen. Välj entiteten under Konfigurera → Enheter → värmepumpen → På/av-styrning."],
       no_eco_entity: ["Ingen Eco-entitet vald{device}", "Styra kan inte växla Eco. Välj entiteten under Konfigurera → Enheter → värmepumpen → Eco-styrning."],
       phase_frozen: ["Huvudsäkringens mätvärde står still ({phases})", "Strömmen har inte ändrats på flera minuter och räknas därför som fel: elbilsladdare i läget Styra går ner till sin lägsta ström och stoppas sedan tills värdet rör sig."],
+      wrong_unit: ["{name} har fel enhet ({unit})", "{entity}{device}. Fältet behöver {needs}, så inget räknas från den. Välj rätt sensor under Konfigurera."],
       failing: ["{area} fallerar", "{count} gånger sedan {since}: {error}. Home Assistants logg har detaljerna; felsökningsloggen nedan har mer."],
       onDevice: " · {device}",
       parts: { import: "köpt från nätet", export: "sålt till nätet", solar: "sol", charge: "batteriladdning", discharge: "batteriurladdning" },
@@ -1531,7 +1533,7 @@ const TEXT = {
       },
       catNotes: {
         plan: "Planen per timme, besparingen per dag och det som lärts av växelriktarens AI. Det mätta utfallet finns kvar.",
-        measured: "Tidigare dagar visas igen från Home Assistants statistik, utan plan.",
+        measured: "Tidigare dagar visas igen från Home Assistants statistik, utan plan. Utan datum börjar även dagens siffror om från och med nu.",
         battery_cost: "Börjar om vid nästa laddning. Inte per datum.",
         load_profile: "Lärs in igen från och med nu. Inte per datum.",
         notices: "Listan under Notiser. Inget skickas.",

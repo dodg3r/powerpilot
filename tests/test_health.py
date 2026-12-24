@@ -11,6 +11,7 @@ from pytest_homeassistant_custom_component.common import (
 from homeassistant.util import dt as dt_util
 
 from custom_components.powerpilot.const import (
+    CONF_GRID_EXPORT_ENERGY,
     CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_POWER,
     CONF_NOTIFY_SERVICES,
@@ -262,3 +263,37 @@ def test_health_notice_names_every_part_like_the_page():
         "Schemat för Pumpen fallerar. Utskicket till notify.mobile_app_x fallerar. "
         "Prissensorn Elpris svarar inte. Huvudsäkringens mätvärde står still (L1, L2). something_new"
     )
+
+
+async def test_a_wrong_unit_is_told_and_never_counted(hass):
+    """v0.126.0: a power sensor picked as the sold energy meter."""
+    def states(watt):
+        hass.states.async_set("sensor.grid", str(watt), {"unit_of_measurement": "W"})
+        hass.states.async_set("sensor.watt", str(watt), {"unit_of_measurement": "W"})
+
+    states(20)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_GRID_POWER: "sensor.grid",
+        CONF_GRID_EXPORT_ENERGY: "sensor.watt",
+    })
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    hub = hass.data[DOMAIN][entry.entry_id]
+    # No meter: the grid's power counts instead.
+    assert not hub.has_export_meter
+    for watt in (24, 20, 25, 21, 27):
+        states(watt)
+        await hass.async_block_till_done()
+    assert hub.grid_day.export_kwh == 0
+    hub.started_at = dt_util.now() - timedelta(hours=1)
+    [found] = [f for f in hub.health() if f["code"] == "wrong_unit"]
+    assert found["level"] == "error" and found["entity"] == "sensor.watt"
+    assert found["unit"] == "W" and found["needs"] == "kWh / Wh / MWh"
+    notice = Notifier("sv").health([found], {"sensor.watt": "Effekt"})
+    assert notice.message.startswith("Effekt har fel enhet (W, behöver kWh / Wh / MWh).")
+    # The right sensor in its place counts as a meter.
+    hass.states.async_set("sensor.watt", "20", {"unit_of_measurement": "kWh"})
+    assert hub.has_export_meter
+    # Both languages of the page have the text.
+    assert panel_text().count("wrong_unit: [") == 2
