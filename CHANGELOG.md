@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.125.0
+- **Plan against outcome counts an EV charger's planned charging once.** Each
+  hour of the live charge plan was logged as it began. When the car did not
+  charge in a planned hour, the need moved to a later hour and was counted
+  again, so a day could show several times the real need. The outcome is now
+  compared with the plan from when the car was plugged in (`ev_basis.py`),
+  made again only for a new ready time, target or car, or when a level that
+  was unknown is read. Nothing is planned while no car is plugged in.
+- **A car without a level shows "need unknown"** in place of planned kWh.
+- **Energy a car did not take is no longer shown as money gained.** A
+  charger's amount is only the price difference on what it did charge.
+- Days already logged keep their planned kWh. The charging itself and the
+  battery plan are unchanged.
+
 ## v0.124.0
 - **A connected car says when it is ready**, also without a car-ready day or
   Force charging: "Connected · Fully charged" at 100 %, at its own charge limit

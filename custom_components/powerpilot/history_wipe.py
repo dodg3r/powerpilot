@@ -80,7 +80,8 @@ def wipe_day_log(
         for start, record in hours.items():
             devices = clean_devices(record.get("devices")) if isinstance(record, dict) else None
             device_plan = any(
-                e["plan_kwh"] is not None or e["plan_eco"] is not None for e in (devices or {}).values()
+                e["plan_kwh"] is not None or e["plan_eco"] is not None or e.get("plan_unknown")
+                for e in (devices or {}).values()
             )
             if isinstance(record, dict) and (device_plan or any(
                 record.get(k) is not None for k in PLAN_HOUR_KEYS

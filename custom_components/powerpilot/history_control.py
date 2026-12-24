@@ -106,6 +106,7 @@ class HistoryMixin:
             car_select=self._car_select,
             full={d.slug: d.full_watch for d in self.ev_chargers},
             force={d.slug: d.force_target for d in self.ev_chargers},
+            basis={d.slug: d.plan_basis for d in self.ev_chargers},
             guests={d.slug: d.guest_pick for d in self.ev_chargers},
         )
 
@@ -291,10 +292,12 @@ class HistoryMixin:
             power = getattr(snap, "power_w", None) if snap is not None else None
             if device.type == DEVICE_TYPE_EV_CHARGER:
                 plan = device.ev_plan
-                planned = None
-                if plan is not None and plan.state is not None:
-                    planned = plan.kwh_by_hour().get(current_hour, 0.0)
-                out[device.slug] = {"kind": KIND_EV, "power_w": power, "plan_kwh": planned}
+                # The plan from the plug-in, not the live one (v0.125.0).
+                planned = (
+                    device.plan_basis.reading(current_hour)
+                    if plan is not None and plan.state is not None else {"plan_kwh": None}
+                )
+                out[device.slug] = {"kind": KIND_EV, "power_w": power, **planned}
             elif device.type == DEVICE_TYPE_HEAT_PUMP:
                 settings = device.settings
                 mode = settings.mode if settings is not None else None

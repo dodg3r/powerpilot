@@ -50,6 +50,7 @@ from .solar_meters import SolarMeter
 from .car_full import ForceTarget, FullWatch
 from .car_memory import CarMemory, ChargeCounter
 from .cars import GuestPick
+from .ev_basis import PlanBasis
 from .ev_charge import (
     DAYS,
     REASON_BOOST,
@@ -245,6 +246,7 @@ class Device:
         # target; the guest picked by itself.
         self.full_watch = FullWatch()
         self.force_target = ForceTarget()
+        self.plan_basis = PlanBasis()
         self.guest_pick = GuestPick()
         self.quick = QuickPlan()            # the one-tap charge plan (v0.77.0)
         self.sun = SunInfo()
@@ -487,6 +489,13 @@ class Device:
         )
         plan = self.ev_plan
         watch.note_hour(current_hour, plan.deadline)
+        self.plan_basis.update(
+            plan, current_hour,
+            plugged=connected if watch.plugged is None else watch.plugged,
+            target=self.settings.target.get(plan.ready_day),
+            car=car.name if car is not None else None,
+            level_known=self.car_soc is not None,
+        )
         self._show_full()
         if plan.deadline != self._committed_deadline:
             self._committed_deadline = plan.deadline

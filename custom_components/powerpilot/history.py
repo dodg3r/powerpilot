@@ -158,6 +158,9 @@ class HistoryParts:
     full: dict = field(default_factory=dict)
     force: dict = field(default_factory=dict)
     guests: dict = field(default_factory=dict)
+    # The charge plan each charger's outcome is compared with (v0.125.0):
+    # slug -> ev_basis.PlanBasis.
+    basis: dict = field(default_factory=dict)
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -183,7 +186,8 @@ def dump(parts: HistoryParts) -> dict:
         "chargers": {k: d for k, d in ((k, v.dump()) for k, v in parts.chargers.items()) if d},
         **{
             name: {k: d for k, d in ((k, v.dump()) for k, v in kept.items()) if d}
-            for name, kept in (("full", parts.full), ("force", parts.force), ("guests", parts.guests))
+            for name, kept in (("full", parts.full), ("force", parts.force), ("guests", parts.guests),
+                               ("basis", parts.basis))
         },
         **({"cars_matched": parts.car_select.dump()} if parts.car_select is not None else {}),
     }
@@ -219,6 +223,7 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
     for key, kept in (
         ("cars", parts.cars), ("chargers", parts.chargers),
         ("full", parts.full), ("force", parts.force), ("guests", parts.guests),
+        ("basis", parts.basis),
     ):
         for slug, item in kept.items():
             item.load((data.get(key) or {}).get(slug))
