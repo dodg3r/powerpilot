@@ -510,7 +510,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   the car chosen per charger (`resolve_active`), `CarAutoSelect`,
   `GuestPick` (the guest by itself, 5 min after the plug-in, only while every
   car is `surely_away`; the earlier car back when it leaves). A silent
-  location is `unknown`, never `away`.
+  location is `unknown`, never `away`. `level_state`: a plugged-in car is
+  `full` or at its `target` (`EvControlMixin.level_state`,
+  `Device.shown_target`; the house sensor's `devices`), shown only; the page
+  words a device's state through `_stateText` / `_levelText`.
 - `phases.py` — pure: per-phase values from a sensor's L1 / L2 / L3
   attributes, current from power per phase.
 

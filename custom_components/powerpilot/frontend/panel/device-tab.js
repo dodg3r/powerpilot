@@ -398,6 +398,8 @@ export class DeviceTabPart {
         if (pa.reason === "full") {
           status = this._deviceStateText(t, device.type, "complete") + (on("boost") ? ` · ${e.boost}` : "");
         } else if (reason) status += ` · ${reason}`;
+        const level = charging || plan.state === "paused" ? "" : this._levelText(t, device);
+        if (level) status = level + (on("boost") ? ` · ${e.boost}` : "");
         tone = charging ? "charging" : plan.state === "paused" ? "alert" : "";
       }
       const name = pa.car ? this._esc(this._carName(t, pa.car)) : e.ringCar;
@@ -406,7 +408,7 @@ export class DeviceTabPart {
     } else if (device.type === "car") {
       outer = pct(a.level);
       tick = pct(a.limit);
-      status = this._deviceStateText(t, device.type, a.status || device.status);
+      status = this._levelText(t, device) || this._deviceStateText(t, device.type, a.status || device.status);
       if (a.level_remembered && outer !== null) {
         sub = e.lastKnown;
         status += ` · ${this._rememberedLine(t, a)}`;

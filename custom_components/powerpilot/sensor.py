@@ -211,6 +211,8 @@ class HouseSensor(PowerPilotEntity):
                         {"eco": getattr(d.snapshot, "eco", None) if d.snapshot else None}
                         if d.type == "heat_pump" else {}
                     ),
+                    # A plugged-in car that is full or at its target (v0.124.0).
+                    **(self.hub.level_state(d) if d.type in ("ev_charger", "car") else {}),
                 }
                 for d in self.hub.devices
             ],

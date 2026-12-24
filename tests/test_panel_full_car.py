@@ -23,3 +23,15 @@ def test_texts_in_both_languages():
         'chargerStatus: "Charger status"', 'chargerStatus: "Laddarens status"',
     ):
         assert text.count(words) == 1
+
+
+def test_a_connected_car_says_full_or_target_reached():
+    """v0.124.0: the same words wherever a car's or charger's state shows."""
+    text = panel_text()
+    for words in ('full: "Fulladdad", target: "Målet nått ({target} %)"',
+                  'full: "Fully charged", target: "Target reached ({target} %)"'):
+        assert text.count(words) == 1
+    for method in ("  _heroCard(t, device, a, tileHtml, live = {}) {", "  _chargerInfo(t, d) {",
+                   "  _chargerLine(t, d, inList = false) {", "  _evPlanCard(t, d, chartOnly = false) {"):
+        assert "_levelText(t, d" in between(text, method, "\n  }\n"), method
+    assert "this._stateText(t, d)" in between(text, "  _devicesCard(t, devices) {", "\n  }\n")

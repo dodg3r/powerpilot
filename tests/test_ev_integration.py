@@ -1004,3 +1004,50 @@ async def test_guest_picked_while_the_own_car_is_away(hass, clock):
     await _say(hass, clock, 600, "Preparing")
     assert hass.states.get(CAR).state == "Volvo"
     assert hass.states.get("sensor.powerpilot_volvo_status").state == "unknown"
+
+
+async def test_a_connected_car_says_full_or_target_reached(hass, clock):
+    """v0.124.0: also without a car-ready day or Force charging."""
+    def shown(slug):
+        devices = hass.states.get("sensor.powerpilot_house").attributes["devices"]
+        d = next(d for d in devices if d["slug"] == slug)
+        return d["level_state"], d["level_target"]
+
+    async def level(value):
+        hass.states.async_set("sensor.volvo_soc", str(value))
+        await _later(hass, clock, 5, grid="500")
+
+    hass.states.async_set("sensor.ev_status", "Preparing")
+    hass.states.async_set("device_tracker.volvo", "home")
+    car = _car(**{CONF_CAR_LOCATION: "device_tracker.volvo"})
+    await _setup(
+        hass, grid="500", fuse=0, devices=[_charger(**{CONF_CHARGER_STATUS: "sensor.ev_status"}), car]
+    )
+    await _select(hass, CAR, "Volvo")
+    await _select(hass, MODE, "shadow")
+    assert hass.states.get(PLAN).attributes["reason"] == "no_ready_day"
+    assert shown("garage") == shown("volvo") == (None, None)
+    await level(82)
+    assert shown("garage") == shown("volvo") == ("target", 80)
+    await level(100)
+    assert shown("garage") == shown("volvo") == ("full", None)
+    # Force charging on its way to 100 %: not there yet at 82 %.
+    await level(82)
+    await hass.services.async_call(
+        "number", "set_value",
+        {"entity_id": "number.powerpilot_garage_boost_target", "value": 100}, blocking=True,
+    )
+    await _switch(hass, "switch.powerpilot_garage_boost")
+    assert shown("garage") == (None, None)
+    await _switch(hass, "switch.powerpilot_garage_boost", False)
+    # Charging, unplugged, or another car on the charger: nothing.
+    await _say(hass, clock, 20, "Charging", "7000")
+    assert shown("garage") == shown("volvo") == (None, None)
+    await _say(hass, clock, 20, "Preparing")
+    assert shown("volvo") == ("target", 80)
+    hass.states.async_set("device_tracker.volvo", "not_home")
+    await _say(hass, clock, 20, "Preparing")
+    assert shown("garage") == shown("volvo") == (None, None)
+    hass.states.async_set("device_tracker.volvo", "home")
+    await _say(hass, clock, 20, "Available")
+    assert shown("garage") == shown("volvo") == (None, None)

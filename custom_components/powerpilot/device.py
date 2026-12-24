@@ -51,6 +51,7 @@ from .car_full import ForceTarget, FullWatch
 from .car_memory import CarMemory, ChargeCounter
 from .cars import GuestPick
 from .ev_charge import (
+    DAYS,
     REASON_BOOST,
     REASON_BOOST_DONE,
     REASON_FULL,
@@ -513,6 +514,22 @@ class Device:
             wanted = 100.0
         limit = car.limit if car is not None else None
         return min(wanted, limit) if limit else wanted
+
+    def shown_target(self, weekday: int) -> tuple[float | None, bool]:
+        """The level the car on this charger is to reach (v0.124.0) and
+        whether that is reached and holds: Force charging's own while it
+        works towards it, the charge plan's, else (no car-ready day) the
+        weekly planner's for today."""
+        settings, plan = self.settings, self.ev_plan
+        if settings is None:
+            return None, False
+        if settings.boost and self.force_target.target is None:
+            return settings.boost_target, False
+        if plan is not None and plan.target_soc is not None:
+            return plan.target_soc, self.latch.deadline == plan.deadline
+        if settings.boost:
+            return settings.boost_target, True
+        return settings.target[DAYS[weekday]], False
 
     def _watch_car(self, mono: float) -> list[str]:
         """Is the car full (``car_full``, v0.123.0)? When it is unplugged,

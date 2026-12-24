@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.124.0
+- **A connected car says when it is ready**, also without a car-ready day or
+  Force charging: "Connected · Fully charged" at 100 %, at its own charge limit
+  or when it takes no more, and "Connected · Target reached (80 %)" at or above
+  the target. The target is Force charging's while it charges, the charge
+  plan's, else the weekly planner's for today. It shows in the car's and the
+  charger's header, the Overview, the Simple view and the cards. Display only:
+  the charging is unchanged (`cars.level_state`).
+
 ## v0.123.0
 - **PowerPilot knows when a car is full, also without its sensors**
   (`car_full.py`). The car's own level decides whenever it can be read. For a

@@ -108,12 +108,12 @@ def test_automation_card_stacks_on_a_phone():
 
 def test_charger_line_says_what_happens():
     assert "plannedCharging" not in PANEL and "evPlanned" not in PANEL
-    line = between(PANEL, "  _chargerLine(t, d) {", "  _simpleDevicesCard(t, devices) {")
+    line = between(PANEL, "  _chargerLine(t, d, inList = false) {", "  _simpleDevicesCard(t, devices) {")
     for key in ("p.evCharging", "p.evAt", "p.evNoCar", "p.evWaiting", "this._carName(t, pa.car)", "charged_today"):
         assert key in line
     assert 'evNoCar: "ej ansluten"' in PANEL and 'evWaiting: "väntar"' in PANEL and 'evAt: "Laddar {when}"' in PANEL
     run = between(PANEL, "  _plannedRun(t, d) {", "  _autoModeEntity(d) {")
-    assert "this._chargerLine(t, d)" in run
+    assert "this._chargerLine(t, d, true)" in run
     assert 'if (d.type === "ev_charger") return this._chargerLine(t, d);' in PANEL
 
 
