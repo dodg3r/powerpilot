@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.121.0"
+VERSION = "0.122.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -73,10 +73,10 @@ FUSE_MODE_ADJUST = "adjust"
 FUSE_MODES = (FUSE_MODE_ADJUST, FUSE_MODE_DISPLAY, FUSE_MODE_NONE)
 CONF_FUSE_HARD_TRIP = "fuse_hard_trip"
 DEFAULT_FUSE_HARD_TRIP = 10.0
-HOUSE_ENTITY_KEYS = (
+GRID_ENTITY_KEYS = (
     CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_EXPORT_ENERGY, CONF_OUTDOOR_TEMP, CONF_WEATHER,
-) + CONF_PHASE_CURRENTS
+)
 HOUSE_NUMBER_KEYS = (CONF_MAIN_FUSE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP)
 HOUSE_BOOL_KEYS = (CONF_GRID_INVERT,)
 HOUSE_CHOICE_KEYS = {CONF_FUSE_MODE: FUSE_MODES}
@@ -90,7 +90,7 @@ FUSE_BATTERY_BALANCE_GRACE_SECONDS = 10
 CONF_PRICE_SENSOR = "price_sensor"
 CONF_PRICE_ADDITION = "price_addition"  # per kWh, excl. VAT
 CONF_PRICE_VAT = "price_vat"            # percent
-# Buy and sell prices from their parts (v0.40.0, Configure -> Prices). Per
+# Buy and sell prices from their parts (v0.40.0, Configure -> Electricity price). Per
 # kWh in the price sensor's currency. Buy parts with VAT, sell parts without.
 CONF_BUY_MARKUP = "buy_markup"              # supplier markup, incl. VAT
 CONF_BUY_GRID_FEE = "buy_grid_fee"          # grid fee, incl. VAT (high load)
@@ -273,11 +273,11 @@ DEVICE_TYPE_BATTERY = "battery"
 # whether it is plugged in. Chargers charge the car chosen on them.
 DEVICE_TYPE_CAR = "car"
 DEVICE_TYPES = [
+    DEVICE_TYPE_SOLAR,
+    DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_TYPE_EV_CHARGER,
     DEVICE_TYPE_CAR,
-    DEVICE_TYPE_SOLAR,
-    DEVICE_TYPE_BATTERY,
     DEVICE_TYPE_OTHER,
 ]
 # Entities of an EV charger or another device.

@@ -8,7 +8,8 @@ Charger:
   surplus counts at what the surplus would have been sold for, so the heat
   pump is placed on the sun when that is cheaper (``solar_surplus``). With
   the price limit on (v0.105.0) only hours under it count, so the run hours
-  are the most it runs and a day may get fewer hours, or none.
+  are the most it runs and a day may get fewer hours, or none; the hours
+  only the limit stops are marked (``price_stopped``, v0.122.0).
 - Manual: a start and a stop time per weekday, each day switched on or off.
   A stop at or before the start runs past midnight into the next day.
 
@@ -252,6 +253,8 @@ def plan_heat_pump(
         picked_on = {s: (effective.get(s, p) if p is not None else None) for s, p in prices.items()}
     limit = settings.max_price if auto and settings.price_limit else None
     cheap = cheapest_hours(picked_on, settings.run_hours, limit) if auto else set()
+    # Hours that would have run without the price limit (v0.122.0).
+    stopped = cheapest_hours(picked_on, settings.run_hours) - cheap if limit is not None else set()
     rows = []
     for start in hours:
         if auto:
@@ -263,6 +266,7 @@ def plan_heat_pump(
                 "start": start.isoformat(),
                 "run": 0.0 if blocked else run,
                 "scheduled": run,
+                "price_stopped": start in stopped,
                 "price": prices.get(start),
                 "surplus_kwh": surplus.get(start, 0.0),
                 "effective_price": (effective or {}).get(start, prices.get(start)),
@@ -274,11 +278,7 @@ def plan_heat_pump(
         reason = REASON_OUTDOOR
     elif auto and not any(p is not None for p in prices.values()):
         reason = REASON_NO_PRICES
-    elif (
-        limit is not None
-        and current_hour not in cheap
-        and current_hour in cheapest_hours(picked_on, settings.run_hours)
-    ):
+    elif current_hour in stopped:
         # Only the price limit keeps it from running now.
         reason = REASON_PRICE
     else:

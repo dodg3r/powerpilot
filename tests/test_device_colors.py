@@ -24,12 +24,17 @@ from homeassistant import config_entries
 from custom_components.powerpilot.const import DOMAIN
 
 
+from tests.test_config_flow import _nested
+
+
 async def _to_devices(hass):
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
-    for _ in ("user", "house", "price"):
-        result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    for _ in ("user", "price", "grid", "fuse"):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], _nested(result, {})
+        )
     assert result["step_id"] == "devices"
     return result
 
@@ -39,7 +44,7 @@ async def _add_device(hass, result, name, device_type, entities):
     result = await flow.async_configure(result["flow_id"], {"action": "add"})
     result = await flow.async_configure(result["flow_id"], {"name": name, "type": device_type})
     assert result["step_id"] == f"device_{device_type}"
-    return await flow.async_configure(result["flow_id"], entities)
+    return await flow.async_configure(result["flow_id"], _nested(result, entities))
 
 
 def test_palette_leaves_out_the_chart_colours():

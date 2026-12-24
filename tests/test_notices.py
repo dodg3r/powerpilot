@@ -334,3 +334,16 @@ def test_battery_plan_follows_the_hour_and_names_its_quarters():
     sv.check(_bview(10, **args))
     out = sv.check(_bview(140, **args))
     assert "Det sker kl. 12:45–13:00." in out[0].message
+
+
+def test_target_reached_says_when_only_the_charger_says_so():
+    """v0.122.0: on the car's last known level no level is promised."""
+    for lang in ("en", "sv"):
+        n = Notifier(lang)
+        n.check(_view(0))
+        plain = n.check(_view(10, reached=True))[0]
+        n = Notifier(lang)
+        n.check(_view(0))
+        done = n.check(_view(10, reached=True, finished=True))[0]
+        assert done.event == EVENT_TARGET_REACHED
+        assert done.message != plain.message and "{" not in done.message

@@ -191,11 +191,17 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   over restarts, `hub.set_device_setting`).
 - `device_colors.py` — pure: each heat pump's and EV charger's colour on
   the page (`PALETTE`, `free_color`, `assign_colors`).
-- `config_flow.py` — name → grid meter (optional outdoor temperature
-  sensor and weather entity) → price → devices (a list; types heat pump,
-  EV charger, car, solar, home battery (one, with its size and powers),
-  other). The options flow's menu: Devices, Cars, All settings, Prices
-  (buy and sell parts, the high-load window), Notifications; all store in
+- `config_flow.py` — name → price (`price` sensor, `prices` buy parts,
+  `prices_sell` sell parts and the high-load window; the parts only with a
+  sensor) → `grid` (meter, weather, outdoor temperature) → `fuse` →
+  devices (a list; type, then name; solar, home battery (one, with its size
+  and powers), heat pump, EV charger, car, other) → phones (only when Home
+  Assistant has any). The options flow's menu has the same parts, each saved
+  on its own (`_HouseSteps`, `_DeviceSteps` are shared). `FORM_GROUPS`: each
+  long form's groups and field order (`section`, Home Assistant 2024.7;
+  older gets the same fields flat); a new field goes in a group there and
+  its texts under both `data` and `sections` (tested). Groups come nested:
+  `flatten`. All store in
   `entry.options` (merged over `entry.data`). A field a device cannot do
   without is `vol.Required` (`REQUIRED_KEYS`); where one of two is needed
   both labels end in " *".
@@ -480,6 +486,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   until the status changes; a rejection saying the charger is already
   there stops further presses (`press_rejected`); "still pending" is no
   rejection (`press_pending`). The hub runs the steps in a task.
+- `car_memory.py` — pure: a car whose sensors are silent. `CarMemory` (the
+  last level read, when, plus what was charged since), `ChargeCounter` (kWh
+  per charger and to which car), both in the history store. The hub puts the
+  estimate in the car's snapshot (`_remember_cars`, `remembered`), so the
+  plan reads one level; `TargetLatch.estimated` gives way when the car
+  answers, `finished` = the charger said complete (`Device._note_complete`).
+  `cars.match_known`: silent (None) is neither home nor away.
 - `cars.py` — pure: cars as devices (type `car`), the guest (`GUEST_CAR`),
   the car chosen per charger (`resolve_active`), `CarAutoSelect`.
 - `phases.py` — pure: per-phase values from a sensor's L1 / L2 / L3
@@ -490,7 +503,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `heat_pump_schedule.py` — pure: `ScheduleSettings` (mode, Auto / Manual,
   run hours, Auto's price limit, outdoor limit, start / stop per weekday),
   Auto = the day's cheapest hours (`price_limit` / `max_price`: only those
-  under it, the run hours are then a maximum), Manual = windows per weekday; shown in Shadow and
+  under it, the run hours are then a maximum; `price_stopped` marks the hours
+  only the limit stops), Manual = windows per weekday; shown in Shadow and
   Control, never sent. The Eco settings (`eco_expensive`,
   `eco_max_hours`) live here too.
 - `heat_pump_eco.py` — pure: Eco on the `eco_max_hours` most expensive

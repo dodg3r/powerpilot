@@ -46,6 +46,7 @@ from .const import (
 )
 from .device_reader import DeviceReader, DeviceSnapshot
 from .solar_meters import SolarMeter
+from .car_memory import CarMemory, ChargeCounter
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
@@ -80,6 +81,7 @@ from .charger import (
     charger_current_counts,
     control_steps,
     is_active_charging,
+    is_complete,
     is_evse_paused,
     level_at_or_below,
     set_current_call,
@@ -117,6 +119,9 @@ _SOLAR_RESET_REASONS = frozenset({
     REASON_BOOST, REASON_BOOST_DONE, REASON_PLANNED,
 })
 
+# The charger's "complete" holds this long before it ends a plan (v0.122.0).
+COMPLETE_HOLD_S = 60.0
+
 _TYPE_MODELS = {
     "heat_pump": "Heat pump",
     "ev_charger": "EV charger",
@@ -136,6 +141,12 @@ class CarChoice:
     limit: float | None = None
     capacity_kwh: float = 0.0
     priority: str = DEFAULT_PRIORITY     # v0.28.0
+    # v0.122.0: ``level`` is the last known one (the car's sensors are
+    # silent): what was read, when, and the kWh charged since.
+    remembered: bool = False
+    level_read: float | None = None
+    level_read_at: datetime | None = None
+    charged_since_kwh: float | None = None
 
 
 
@@ -224,6 +235,12 @@ class Device:
         # Control (v0.17.0): what was sent, the target latch, the last round.
         self.memory = ChargerMemory()
         self.latch = TargetLatch()
+        # v0.122.0: a car's last known level; what a charger gave its car;
+        # the charger saying the charging is complete (monotonic seconds).
+        self.car_memory = CarMemory()
+        self.charge_counter = ChargeCounter()
+        self._drew = False
+        self._complete_since: float | None = None
         self.quick = QuickPlan()            # the one-tap charge plan (v0.77.0)
         self.sun = SunInfo()
         self.last_round: datetime | None = None
@@ -321,6 +338,11 @@ class Device:
     def car_soc(self) -> float | None:
         """The active car's level (v0.17.0: the car devices hold it)."""
         return self.car.level if self.car is not None else None
+
+    @property
+    def car_remembered(self) -> bool:
+        """``car_soc`` is the last known level (v0.122.0)."""
+        return bool(self.car is not None and self.car.remembered)
 
     @property
     def charger_power_w(self) -> float | None:
@@ -421,6 +443,7 @@ class Device:
         was_active = self.charging or bool(self.ev_plan and self.ev_plan.allowed_a > 0)
         connected = self.connect_grace.update(raw_connected, was_active, mono)
         changed += self._unplug_edge(connected, now)
+        self._note_complete(connected, mono)
         # What the car may take of the solar (v0.18.0, EV Smart Charger):
         # what is sold, what the car takes and what the battery charges,
         # unless the battery comes first.
@@ -453,6 +476,7 @@ class Device:
             connected=connected, sun=self.sun, latch=self.latch,
             solar_a=self.solar_decision.amps,
             committed=self.committed, startup_grace=startup_grace,
+            remembered=self.car_remembered,
         )
         plan = self.ev_plan
         if plan.deadline != self._committed_deadline:
@@ -476,8 +500,36 @@ class Device:
         if self._was_plugged and not connected:
             if self.settings.set("boost", False):
                 changed.append("boost")
+            if self.latch.estimated:
+                self.latch.clear()      # what the car has next time is not known
         self._was_plugged = connected
         return changed
+
+    def _note_complete(self, connected: bool, mono: float) -> None:
+        """On the car's last known level the charger's own "complete" ends
+        the plan too (v0.122.0): the car has charged on what PowerPilot
+        allowed and the status has said so for ``COMPLETE_HOLD_S`` without
+        any power. A stop PowerPilot asked for (some chargers then say
+        "finishing") and a Tuya's stop-set-start are no such end."""
+        plan = self.ev_plan
+        if not connected or plan is None or plan.allowed_a <= 0:
+            self._drew, self._complete_since = False, None
+            return
+        if self.charging:
+            self._drew, self._complete_since = True, None
+            return
+        if self._complete_since is None:
+            if self._drew and is_complete(self.status_text):
+                self._complete_since = mono
+            return
+        if (
+            mono - self._complete_since >= COMPLETE_HOLD_S
+            and self.car_remembered
+            and is_complete(self.status_text)
+            and plan.deadline is not None and plan.target_soc is not None
+        ):
+            _LOGGER.info("EV %s: the charger says the charging is complete", self.slug)
+            self.latch.finish(plan.deadline, plan.target_soc)
 
     def _new_limiter(self) -> FuseLimiter:
         return FuseLimiter(

@@ -88,3 +88,30 @@ def test_notices_round_trip():
     other.notices = RecentNotices()
     load(other, data, T0.date())
     assert other.notices.items == []
+
+
+def test_cars_last_level_is_kept_over_a_new_day():
+    """v0.122.0."""
+    from custom_components.powerpilot.car_memory import CarMemory, ChargeCounter
+    from custom_components.powerpilot.cars import CarAutoSelect
+
+    def parts():
+        out = _parts()
+        out.cars, out.chargers = {"volvo": CarMemory()}, {"garage": ChargeCounter()}
+        out.car_select = CarAutoSelect()
+        return out
+
+    old = parts()
+    old.cars["volvo"].note(40, 90, T0)
+    old.cars["volvo"].charge(3)
+    old.chargers["garage"].step(T0, "volvo", None, "sensor.ev_energy", 100.0)
+    old.car_select.arrivals({"Volvo": True})
+    old.latches["garage"].finish(datetime(2026, 11, 28, 7, 0), 80.0)
+    fresh = parts()
+    load(fresh, json.loads(json.dumps(dump(old))), date(2026, 11, 28))
+    assert fresh.cars == old.cars
+    assert fresh.chargers["garage"].car == "volvo" and fresh.chargers["garage"].meter_kwh == 100
+    assert fresh.car_select.matched == {"Volvo": True}
+    assert fresh.latches["garage"].finished and fresh.latches["garage"].estimated
+    # A file from before has none of it.
+    load(parts(), {}, date(2026, 11, 28))

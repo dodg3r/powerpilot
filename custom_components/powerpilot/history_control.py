@@ -95,6 +95,9 @@ class HistoryMixin:
             solar_learning=self.solar_learning,
             savings=self.savings,
             sessions=self.ev_sessions,
+            cars={d.slug: d.car_memory for d in self.cars},
+            chargers={d.slug: d.charge_counter for d in self.ev_chargers},
+            car_select=self._car_select,
         )
 
     def export_history(self) -> dict:

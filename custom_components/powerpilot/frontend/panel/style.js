@@ -450,6 +450,10 @@ const STYLE = `
   .np-bar.plan-blocked { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
     box-shadow: inset 0 0 0 1.5px var(--pp-solar); }
   .dot.plan-blocked { background: transparent; box-shadow: inset 0 0 0 1.5px var(--pp-solar); }
+  /* v0.122.0: the same for hours only the price limit stops, in red. */
+  .np-bar.plan-price { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);
+    box-shadow: inset 0 0 0 1.5px var(--pp-miss); }
+  .dot.plan-price { background: transparent; box-shadow: inset 0 0 0 1.5px var(--pp-miss); }
   .np-bar.reserve { background-image: repeating-linear-gradient(135deg,
     color-mix(in srgb, var(--pp-solar) 35%, transparent) 0 3px, transparent 3px 6px); }
   .dot.plan-cheap { background: color-mix(in srgb, var(--primary-text-color) 10%, transparent);

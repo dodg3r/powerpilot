@@ -1,15 +1,21 @@
 """Config flow for PowerPilot.
 
-Steps: name -> grid meter -> electricity price -> devices. Everything is
-optional: PowerPilot shows what is mapped.
+Steps (v0.122.0): name -> electricity price (the sensor, then the buy and
+sell parts) -> grid (meter and weather) -> main fuse -> devices -> phones.
+Everything is optional: PowerPilot shows what is mapped.
+
+Long forms are split in groups (``FORM_GROUPS``), a group for special cases
+folded until something in it is picked. Home Assistant has such groups
+(``section``) since 2024.7; an older one shows the same fields in the same
+order without them. A group's answers come nested: ``flatten`` them first.
 
 Devices (v0.8.0) work like the cars in EV Smart Charger: a list where a
-device is added (name -> type -> that type's entities), changed or removed.
+device is added (type and name -> that type's entities), changed or removed.
 Since v0.13.0 solar and the home battery are devices too (the battery with
 its size and powers), so nothing needs solar or a battery.
 
-The options flow opens with a menu: Devices (only the list) or All settings
-(grid -> price). Both store the result in ``entry.options``.
+The options flow opens with a menu with the same parts, each on its own; all
+store the result in ``entry.options``.
 """
 from __future__ import annotations
 
@@ -22,6 +28,11 @@ from homeassistant import config_entries
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
 from homeassistant.helpers import selector
+
+try:
+    from homeassistant.data_entry_flow import section
+except ImportError:  # before Home Assistant 2024.7
+    section = None
 
 from .const import (
     CONF_NOTIFY_SERVICES,
@@ -82,7 +93,10 @@ from .const import (
     DEFAULT_PRICES_VAT,
     DEFAULT_SELL_BENEFIT_HIGH,
     DEFAULT_SELL_BENEFIT_LOW,
+    CONF_BATTERY_INVERT,
+    CONF_BATTERY_SELF_BALANCING,
     CONF_SOLAR_POWER,
+    SOLAR_FORECAST_KEYS,
     DEFAULT_BATTERY_CAPACITY,
     DEFAULT_BATTERY_MAX_POWER,
     DEFAULT_NAME,
@@ -94,7 +108,7 @@ from .const import (
     DOMAIN,
     HEAT_PUMP_KEYS,
     HOUSE_BOOL_KEYS,
-    HOUSE_ENTITY_KEYS,
+    GRID_ENTITY_KEYS,
     HP_ECO_DOMAINS,
     HP_ECO_CONTROL_DOMAINS,
     HP_POWER_CONTROL_DOMAINS,
@@ -104,6 +118,7 @@ from .const import (
     SENSOR_DOMAINS,
     entity_list,
     CONF_CHARGER_PHASES,
+    CONF_CHARGER_MODEL,
     CONF_CHARGER_START_BUTTON,
     CONF_CHARGER_STOP_BUTTON,
     CONF_CHARGING_POWER_L2,
@@ -243,7 +258,7 @@ _LABELS = {
         "edit": "Ändra {name}",
         "remove": "Ta bort {name}",
         "heat_pump": "Värmepump",
-        "ev_charger": "Billaddare",
+        "ev_charger": "Elbilsladdare",
         "car": "Bil",
         "solar": "Solceller",
         "battery": "Hemmabatteri",
@@ -277,6 +292,60 @@ REQUIRED_KEYS = (CONF_HP_RUNNING,)
 
 _LOGGER = logging.getLogger(__name__)
 
+# The forms' groups (v0.122.0) in order: name -> (fields, folded until one of
+# its entities or boxes is set). A field in no group comes last, on its own.
+# Names and texts: ``sections`` in strings / translations.
+FORM_GROUPS: dict[str, dict[str, tuple[tuple[str, ...], bool]]] = {
+    "grid": {
+        "group_meter": ((
+            CONF_GRID_POWER, CONF_GRID_EXPORT, CONF_GRID_INVERT,
+            CONF_GRID_IMPORT_ENERGY, CONF_GRID_EXPORT_ENERGY,
+        ), False),
+        "group_weather": ((CONF_WEATHER, CONF_OUTDOOR_TEMP), False),
+    },
+    "fuse": {
+        "group_fuse": ((
+            CONF_MAIN_FUSE, CONF_FUSE_MODE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP,
+        ), False),
+        "group_phases": (CONF_PHASE_CURRENTS, False),
+    },
+    "device_solar": {
+        "group_power": ((CONF_SOLAR_POWER, CONF_DEVICE_ENERGY), False),
+        "group_forecast": (SOLAR_FORECAST_KEYS, False),
+        "group_today": ((CONF_SOLAR_ENERGY_TODAY,), True),
+    },
+    "device_battery": {
+        "group_power": ((CONF_BATTERY_SOC, CONF_BATTERY_POWER, CONF_BATTERY_INVERT), False),
+        "group_size": ((
+            CONF_BATTERY_CAPACITY, CONF_BATTERY_MAX_CHARGE, CONF_BATTERY_MAX_DISCHARGE,
+        ), False),
+        "group_energy": ((CONF_BATTERY_CHARGE_ENERGY, CONF_BATTERY_DISCHARGE_ENERGY), False),
+        "group_phases": ((
+            *CONF_BATTERY_PHASE_POWERS, CONF_BATTERY_PHASE_INVERT, CONF_BATTERY_SELF_BALANCING,
+        ), True),
+    },
+    "device_heat_pump": {
+        "group_power": ((CONF_HP_RUNNING, CONF_HP_POWER, CONF_HP_ENERGY), False),
+        "group_temperature": ((CONF_HP_INDOOR, CONF_HP_OUTDOOR), False),
+        "group_control": ((CONF_HP_ECO_CONTROL, CONF_HP_POWER_CONTROL), False),
+        "group_current": ((CONF_HP_CURRENT, CONF_HP_PHASES, CONF_HP_POWER_FACTOR), True),
+        "group_eco": ((CONF_HP_ECO,), True),
+    },
+    "device_ev_charger": {
+        "group_power": ((CONF_CHARGER_STATUS, CONF_DEVICE_POWER, CONF_DEVICE_ENERGY), False),
+        "group_model": ((
+            CONF_CHARGER_MODEL, CONF_CHARGER_PHASES, CONF_CHARGER_MIN_A, CONF_CHARGER_MAX_A,
+        ), False),
+        "group_control": ((
+            CONF_CHARGER_CURRENT, CONF_CHARGER_SWITCH,
+            CONF_CHARGER_START_BUTTON, CONF_CHARGER_STOP_BUTTON,
+        ), False),
+        "group_phases": ((
+            CONF_CHARGING_POWER_L2, CONF_CHARGING_POWER_L3, *CONF_CHARGER_CURRENTS,
+        ), True),
+    },
+}
+
 
 def _entity_field(key: str, current: dict, domains: list[str], required: bool = False) -> tuple:
     value = current.get(key)
@@ -288,7 +357,57 @@ def _entity_field(key: str, current: dict, domains: list[str], required: bool = 
     )
 
 
-def house_schema(current: dict | None = None, labels: dict | None = None) -> vol.Schema:
+def flatten(user_input: dict) -> dict:
+    """The answers without their groups (v0.122.0)."""
+    out: dict[str, Any] = {}
+    for key, value in user_input.items():
+        if isinstance(value, dict) and str(key).startswith("group_"):
+            out.update(value)
+        else:
+            out[key] = value
+    return out
+
+
+def grouped_schema(
+    form: str, fields: dict[Any, Any], current: dict, errors: dict | None = None,
+    make_section=None,
+) -> vol.Schema:
+    """A form's fields in its groups' order, in groups where Home Assistant
+    has them. A folded group opens when one of its entities or boxes is set
+    or its answer was wrong. ``make_section``: ``section``, given by tests."""
+    make_section = make_section or section
+    by_key = {str(marker): marker for marker in fields}
+    out: dict[Any, Any] = {}
+    for name, (keys, folded) in FORM_GROUPS.get(form, {}).items():
+        inner = {by_key[k]: fields[by_key.pop(k)] for k in keys if k in by_key}
+        if not inner:
+            continue
+        if make_section is None:
+            out.update(inner)
+            continue
+        used = any(
+            (errors or {}).get(str(marker))
+            or current.get(str(marker)) and not isinstance(sel, selector.NumberSelector)
+            for marker, sel in inner.items()
+        )
+        out[vol.Required(name)] = make_section(
+            vol.Schema(inner), {"collapsed": folded and not used}
+        )
+    out.update({marker: fields[marker] for marker in by_key.values()})
+    return vol.Schema(out)
+
+
+def form_errors(form: str, errors: dict[str, str]) -> dict[str, str]:
+    """Home Assistant shows no error at a field inside a group: such an
+    error goes above the form (the texts name the field)."""
+    if section is None:
+        return errors
+    inside = {k for keys, _folded in FORM_GROUPS.get(form, {}).values() for k in keys}
+    return {("base" if key in inside else key): text for key, text in errors.items()}
+
+
+def grid_schema(current: dict | None = None) -> vol.Schema:
+    """The grid meter and the weather."""
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in (CONF_GRID_POWER, CONF_GRID_EXPORT):
@@ -306,6 +425,13 @@ def house_schema(current: dict | None = None, labels: dict | None = None) -> vol
     fields[marker] = sel
     marker, sel = _entity_field(CONF_WEATHER, current, ["weather"])
     fields[marker] = sel
+    return grouped_schema("grid", fields, current)
+
+
+def fuse_schema(current: dict | None = None, labels: dict | None = None) -> vol.Schema:
+    """The main fuse, on its own page since v0.122.0."""
+    current = current or {}
+    fields: dict[Any, Any] = {}
     # The main fuse (v0.16.0): size 0 = no load balancing; the mode and the
     # hard limit (v0.18.0).
     mode = current.get(CONF_FUSE_MODE)
@@ -333,7 +459,7 @@ def house_schema(current: dict | None = None, labels: dict | None = None) -> vol
     for key in CONF_PHASE_CURRENTS:
         marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
         fields[marker] = sel
-    return vol.Schema(fields)
+    return grouped_schema("fuse", fields, current)
 
 
 async def async_energy_prefill(hass, current: dict) -> dict:
@@ -359,10 +485,15 @@ async def async_energy_prefill(hass, current: dict) -> dict:
     return out
 
 
-def normalize_house(user_input: dict) -> dict:
-    data: dict[str, Any] = {key: user_input.get(key) or None for key in HOUSE_ENTITY_KEYS}
+def normalize_grid(user_input: dict) -> dict:
+    data: dict[str, Any] = {key: user_input.get(key) or None for key in GRID_ENTITY_KEYS}
     for key in HOUSE_BOOL_KEYS:
         data[key] = bool(user_input.get(key))
+    return data
+
+
+def normalize_fuse(user_input: dict) -> dict:
+    data: dict[str, Any] = {key: user_input.get(key) or None for key in CONF_PHASE_CURRENTS}
     for key in HOUSE_NUMBER_KEYS:
         try:
             data[key] = max(0.0, float(user_input.get(key) or 0))
@@ -377,8 +508,7 @@ def normalize_house(user_input: dict) -> dict:
 
 
 def price_schema(current: dict | None = None) -> vol.Schema:
-    """The price sensor (setup and All settings). Its parts live under
-    Configure -> Prices since v0.40.0."""
+    """The price sensor; its buy and sell parts follow on their own pages."""
     current = current or {}
     marker, sel = _entity_field(CONF_PRICE_SENSOR, current, SENSOR_DOMAINS)
     return vol.Schema({marker: sel})
@@ -425,7 +555,7 @@ def price_defaults(current: dict) -> dict:
 
 
 def buy_schema(current: dict) -> vol.Schema:
-    """Configure -> Prices, step 1: what a bought kWh costs."""
+    """Electricity price, page 2: what a bought kWh costs."""
     d = price_defaults(current)
     low = d.get(CONF_BUY_GRID_FEE_LOW)
     return vol.Schema(
@@ -477,7 +607,7 @@ _END_HOURS = [f"{h:02d}:00" for h in range(1, 25)]
 
 
 def sell_schema(current: dict, labels: dict) -> vol.Schema:
-    """Configure -> Prices, step 2: what a sold kWh earns, and the grid
+    """Electricity price, page 3: what a sold kWh earns, and the grid
     company's high-load hours."""
     d = price_defaults(current)
     window = price_settings({**d, CONF_BUY_MARKUP: 0}).window
@@ -613,9 +743,6 @@ def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(
-                CONF_DEVICE_NAME, default=current.get(CONF_DEVICE_NAME) or ""
-            ): str,
-            vol.Required(
                 CONF_DEVICE_TYPE, default=current.get(CONF_DEVICE_TYPE) or DEVICE_TYPES[0]
             ): selector.SelectSelector(
                 selector.SelectSelectorConfig(
@@ -623,6 +750,9 @@ def device_schema(labels: dict, current: dict | None = None) -> vol.Schema:
                     mode=selector.SelectSelectorMode.LIST,
                 )
             ),
+            vol.Required(
+                CONF_DEVICE_NAME, default=current.get(CONF_DEVICE_NAME) or ""
+            ): str,
         }
     )
 
@@ -632,6 +762,7 @@ def device_entities_schema(
     current: dict | None = None,
     labels: dict | None = None,
     color: str | None = None,
+    errors: dict | None = None,
 ) -> vol.Schema:
     """The entities (and for a battery its fixed facts) of a device type,
     prefilled with the current mapping. Heat pumps and EV chargers start
@@ -686,7 +817,7 @@ def device_entities_schema(
                 mode=selector.SelectSelectorMode.DROPDOWN,
             )
         )
-    return vol.Schema(fields)
+    return grouped_schema(f"device_{device_type}", fields, current, errors)
 
 
 def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict, dict]:
@@ -819,6 +950,7 @@ class _DeviceSteps:
         current = devices[self._editing] if self._editing is not None else {}
         errors: dict[str, str] = {}
         if user_input is not None:
+            user_input = flatten(user_input)
             entities, errors = normalize_device_entities(device_type, user_input)
             if not errors:
                 if self._editing is None:
@@ -848,8 +980,9 @@ class _DeviceSteps:
                 current,
                 _labels(self.hass),
                 free_color(devices, skip=self._editing),
+                errors,
             ),
-            errors=errors,
+            errors=form_errors(f"device_{device_type}", errors),
             description_placeholders={"name": pending.get(CONF_DEVICE_NAME, "")},
         )
 
@@ -872,7 +1005,71 @@ class _DeviceSteps:
         return await self._async_step_entities(user_input)
 
 
-class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAIN):
+class _HouseSteps:
+    """The price, grid and main fuse pages (v0.122.0), shared by the config
+    flow, where each leads to the next, and the options flow, where each
+    part is saved on its own."""
+
+    _data: dict[str, Any]
+
+    def _current(self) -> dict:
+        raise NotImplementedError
+
+    async def _async_price_done(self):
+        raise NotImplementedError
+
+    async def _async_grid_done(self):
+        raise NotImplementedError
+
+    async def _async_fuse_done(self):
+        raise NotImplementedError
+
+    async def async_step_price(self, user_input: dict | None = None):
+        """The price sensor; without one there are no parts to set."""
+        if user_input is not None:
+            self._data.update(normalize_price(user_input))
+            if not self._data[CONF_PRICE_SENSOR]:
+                return await self._async_price_done()
+            return await self.async_step_prices()
+        return self.async_show_form(
+            step_id="price", data_schema=price_schema(self._current())
+        )
+
+    async def async_step_prices(self, user_input: dict | None = None):
+        """The parts of the buy price (v0.40.0), then the sell price."""
+        if user_input is not None:
+            self._data.update(normalize_buy(user_input))
+            return await self.async_step_prices_sell()
+        return self.async_show_form(
+            step_id="prices", data_schema=buy_schema(self._current())
+        )
+
+    async def async_step_prices_sell(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_sell(user_input))
+            return await self._async_price_done()
+        return self.async_show_form(
+            step_id="prices_sell",
+            data_schema=sell_schema(self._current(), _labels(self.hass)),
+        )
+
+    async def async_step_grid(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_grid(flatten(user_input)))
+            return await self._async_grid_done()
+        current = await async_energy_prefill(self.hass, self._current())
+        return self.async_show_form(step_id="grid", data_schema=grid_schema(current))
+
+    async def async_step_fuse(self, user_input: dict | None = None):
+        if user_input is not None:
+            self._data.update(normalize_fuse(flatten(user_input)))
+            return await self._async_fuse_done()
+        return self.async_show_form(
+            step_id="fuse", data_schema=fuse_schema(self._current(), _labels(self.hass))
+        )
+
+
+class PowerPilotConfigFlow(_HouseSteps, _DeviceSteps, config_entries.ConfigFlow, domain=DOMAIN):
     """Set up PowerPilot."""
 
     VERSION = 1
@@ -885,7 +1082,7 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
         self._abort_if_unique_id_configured()
         if user_input is not None:
             self._data[CONF_NAME] = user_input.get(CONF_NAME) or DEFAULT_NAME
-            return await self.async_step_house()
+            return await self.async_step_price()
         return self.async_show_form(
             step_id="user",
             data_schema=vol.Schema(
@@ -893,26 +1090,36 @@ class PowerPilotConfigFlow(_DeviceSteps, config_entries.ConfigFlow, domain=DOMAI
             ),
         )
 
-    async def async_step_house(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_house(user_input))
-            return await self.async_step_price()
-        current = await async_energy_prefill(self.hass, {})
-        return self.async_show_form(
-            step_id="house", data_schema=house_schema(current, _labels(self.hass))
-        )
-
-    async def async_step_price(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_price(user_input))
-            return await self.async_step_devices()
-        return self.async_show_form(step_id="price", data_schema=price_schema())
-
     def _base(self) -> dict:
         return self._data
 
+    _current = _base
+
+    async def _async_price_done(self):
+        return await self.async_step_grid()
+
+    async def _async_grid_done(self):
+        return await self.async_step_fuse()
+
+    async def _async_fuse_done(self):
+        return await self.async_step_devices()
+
     async def _async_devices_done(self):
         self._data.update(self._device_data())
+        if mobile_notify_services(self.hass):
+            return await self.async_step_notifications()
+        return self._create()
+
+    async def async_step_notifications(self, user_input: dict | None = None):
+        """The phones, last; left out while Home Assistant knows none."""
+        if user_input is not None:
+            self._data[CONF_NOTIFY_SERVICES] = list(user_input.get(CONF_NOTIFY_SERVICES) or [])
+            return self._create()
+        return self.async_show_form(
+            step_id="notifications", data_schema=notify_schema(self.hass, self._data)
+        )
+
+    def _create(self):
         return self.async_create_entry(title=self._data[CONF_NAME], data=self._data)
 
     @staticmethod
@@ -939,8 +1146,8 @@ def notify_schema(hass, current: dict) -> vol.Schema:
     })
 
 
-class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
-    """Configure: the devices, or all other settings."""
+class PowerPilotOptionsFlow(_HouseSteps, _DeviceSteps, config_entries.OptionsFlow):
+    """Configure: one part at a time."""
 
     _save_label = True
 
@@ -965,26 +1172,14 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict | None = None):
         return self.async_show_menu(
             step_id="init",
-            menu_options=["devices", "cars", "house", "prices", "notifications"],
+            menu_options=["price", "grid", "fuse", "devices", "cars", "notifications"],
         )
 
-    async def async_step_prices(self, user_input: dict | None = None):
-        """The parts of the buy price (v0.40.0), then the sell price."""
-        if user_input is not None:
-            self._data.update(normalize_buy(user_input))
-            return await self.async_step_prices_sell()
-        return self.async_show_form(
-            step_id="prices", data_schema=buy_schema(self._current())
-        )
+    async def _async_price_done(self):
+        return self._save(self._data)
 
-    async def async_step_prices_sell(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_sell(user_input))
-            return self._save(self._data)
-        return self.async_show_form(
-            step_id="prices_sell",
-            data_schema=sell_schema(self._current(), _labels(self.hass)),
-        )
+    _async_grid_done = _async_price_done
+    _async_fuse_done = _async_price_done
 
     async def async_step_cars(self, user_input: dict | None = None):
         """Only the cars (v0.17.0, like Configure -> Cars in EV Smart Charger)."""
@@ -994,27 +1189,10 @@ class PowerPilotOptionsFlow(_DeviceSteps, config_entries.OptionsFlow):
     async def _async_devices_done(self):
         return self._save(self._device_data())
 
-    async def async_step_house(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_house(user_input))
-            return await self.async_step_price()
-        current = await async_energy_prefill(self.hass, self._current())
-        return self.async_show_form(
-            step_id="house", data_schema=house_schema(current, _labels(self.hass))
-        )
-
     async def async_step_notifications(self, user_input: dict | None = None):
         """The phones that get PowerPilot's notifications (v0.22.0)."""
         if user_input is not None:
             return self._save({CONF_NOTIFY_SERVICES: list(user_input.get(CONF_NOTIFY_SERVICES) or [])})
         return self.async_show_form(
             step_id="notifications", data_schema=notify_schema(self.hass, self._current())
-        )
-
-    async def async_step_price(self, user_input: dict | None = None):
-        if user_input is not None:
-            self._data.update(normalize_price(user_input))
-            return self._save(self._data)
-        return self.async_show_form(
-            step_id="price", data_schema=price_schema(self._current())
         )

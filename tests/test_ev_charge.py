@@ -274,3 +274,22 @@ def test_new_settings_are_clamped():
     assert (s.solar_max_amps, s.solar_drop_delay, s.spike_delay) == (32, 5, 0)
 
 
+def test_target_latch_on_a_remembered_level():
+    """v0.122.0: a latch without a reading gives way when the car answers."""
+    latch = TargetLatch()
+    assert latch.update(DEADLINE, 80, 81, estimated=True) and latch.estimated
+    assert latch.update(DEADLINE, 80, 70, estimated=True)       # still silent
+    assert not latch.update(DEADLINE, 80, 70)                   # read: misses energy
+    # Read above the target: a real latch, a 1 % drop does not restart.
+    latch.update(DEADLINE, 80, 81, estimated=True)
+    assert latch.update(DEADLINE, 80, 81) and not latch.estimated
+    assert latch.update(DEADLINE, 80, 79)
+    # The charger said complete: done on any remembered level.
+    latch.clear()
+    latch.finish(DEADLINE, 80)
+    assert latch.update(DEADLINE, 80, 60, estimated=True) and latch.finished
+    plan = plan_ev(
+        _shadow(), CHARGER, NOW, HOUR, _prices(), 60.0, latch=latch, remembered=True, spare_w=8000
+    )
+    assert plan.reason == REASON_TARGET and plan.planned == [] and not plan.want_a
+    assert not latch.update(DEADLINE, 80, 60) and not latch.finished

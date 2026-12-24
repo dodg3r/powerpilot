@@ -281,7 +281,8 @@ export class HeatPumpPart {
   }
 
   // A heat pump's schedule as a price chart (v0.31.0): run hours filled
-  // purple (yellow on solar), hours held back by the outdoor limit outlined.
+  // purple (yellow on solar), hours held back by the outdoor limit outlined,
+  // and in another colour those only the price limit stops (v0.122.0).
   _hpChart(t, a, color = null) {
     const h = t.hp;
     // Control: "Will run"; Shadow: "Would run" (v0.39.0).
@@ -291,10 +292,12 @@ export class HeatPumpPart {
     const cols = a.hours.map((hour) => {
       const run = usesSchedule ? Number(hour.run) || 0 : 0;
       const blocked = usesSchedule && !run && Number(hour.scheduled) > 0;
-      const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked" : "";
+      const kind = run > 0 ? (Number(hour.surplus_kwh) > 0 ? "solar" : "charge") : blocked ? "blocked"
+        : usesSchedule && hour.price_stopped === true ? "price" : "";
       return {
         start: hour.start, price: hour.price, kind, eco: hour.eco === true, ecoColor: color,
-        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? runLabel : kind === "blocked" ? h.legendBlocked : "",
+        planLabel: kind === "solar" ? h.legendSolar : kind === "charge" ? runLabel : kind === "blocked" ? h.legendBlocked
+          : kind === "price" ? h.legendPrice : "",
       };
     });
     const has = (k) => cols.some((c) => c.kind === k);
@@ -303,6 +306,7 @@ export class HeatPumpPart {
       usesSchedule ? `<span><i class="dot a-charge"></i>${runLabel}</span>` : "",
       has("solar") ? `<span><i class="dot a-solar"></i>${h.legendSolar}</span>` : "",
       has("blocked") ? `<span><i class="dot plan-blocked"></i>${h.legendBlocked}</span>` : "",
+      has("price") ? `<span><i class="dot plan-price"></i>${h.legendPrice}</span>` : "",
       cols.some((c) => c.eco) ? `<span><i class="dot eco"${color ? ` style="background:${color}"` : ""}></i>${this._eco(h.legendEco)}</span>` : "",
       this._unknownLegend(t, cols),
     ].join("");
