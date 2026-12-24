@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.126.0
+- **Setup and Configure list only the entities that fit each field**, by unit:
+  energy fields Wh / kWh / MWh, power fields W / kW / MW, phase currents A, a
+  battery level %, temperatures °C, the price sensor a price per kWh / MWh or
+  a price list (`entity_fit.py`). A sensor without a unit is left out of the
+  energy and power lists; one already picked always stays in its list. A
+  charger's status, a car's connection and a heat pump's running / Eco state
+  have no unit to go by and list what they did.
+- **A wrong unit is refused when the form is saved**, with the entity, its
+  unit and the units the field reads.
+- **A wrong unit picked before is no longer counted.** A power sensor picked
+  as the export meter was read as kWh, and each of its changes added to the
+  energy sold. It now counts as no meter (the power counts instead) and the
+  Health card says so.
+- **An energy meter's increase is counted only if it is possible** in the time
+  since it last moved: at most 5 kWh plus 100 kW for that time (before: up to
+  200 kWh at any moment).
+- **Delete history without a date also starts today's numbers over** (bought
+  and sold, solar, battery, each device's energy today).
+
 ## v0.125.0
 - **Plan against outcome counts an EV charger's planned charging once.** Each
   hour of the live charge plan was logged as it began. When the car did not

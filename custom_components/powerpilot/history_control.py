@@ -25,8 +25,6 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_CAR_SOC,
     CONF_CAR_SOC_LIMIT,
-    CONF_GRID_EXPORT_ENERGY,
-    CONF_GRID_IMPORT_ENERGY,
     DEVICE_TYPE_HEAT_PUMP,
     DEVICE_MODE_CONTROL,
     DEVICE_MODE_SHADOW,
@@ -36,7 +34,7 @@ from .const import (
 )
 from .car_memory import charged_since, last_number
 from .data_store import async_open
-from .day_history import DayLog, add_plan
+from .day_history import DayLog, HourMeter, add_plan
 from .price import dump_known_prices, load_known_prices
 from .eco_learning import (
     LEARN_DAYS,
@@ -63,13 +61,11 @@ from .history import HistoryParts
 from .history import dump as dump_history
 from .history import load as load_history
 from .history_wipe import wipe_day_log, wipe_timed
-from .day_outcome import KIND_EV, KIND_HEAT_PUMP, summarize as summarize_outcome
+from .day_outcome import DeviceHours, KIND_EV, KIND_HEAT_PUMP, summarize as summarize_outcome
 from .heat_pump import energy_to_kwh
 from .values import state_number as _number
 from .energy_flow import flow_worth
-from .solar_surplus import (
-    HourlyLoad,
-)
+from .solar_surplus import BatteryDay, GridDay, HourlyLoad, SolarDay
 
 
 _LOGGER = logging.getLogger(__name__)
@@ -427,8 +423,7 @@ class HistoryMixin:
         whose hourly sums can correct the day log."""
         meters = self.energy_meter_entities()
         out = {
-            "import": [self.config[CONF_GRID_IMPORT_ENERGY]] if self.config.get(CONF_GRID_IMPORT_ENERGY) else [],
-            "export": [self.config[CONF_GRID_EXPORT_ENERGY]] if self.config.get(CONF_GRID_EXPORT_ENERGY) else [],
+            **self.grid_meter_entities(),
             "solar": list(meters["solar"]),
             "charge": list(meters["charge"]),
             "discharge": list(meters["discharge"]),
@@ -599,6 +594,12 @@ class HistoryMixin:
                 measured="measured" in categories, plan="plan" in categories,
             )
             self._day_store.async_delay_save(self.day_log.dump, 1)
+        if "measured" in categories and (cut is None or cut > dt_util.now().date()):
+            # Today's counters and the hour in progress too (v0.126.0): they
+            # held a wrong amount until midnight.
+            self.solar_day, self.battery_day, self.grid_day = SolarDay(), BatteryDay(), GridDay()
+            self._hour_meter, self._device_hours = HourMeter(), DeviceHours()
+            self.today_wipes += 1
         if self.planner is not None:
             out.update(self.planner.wipe(categories, cut))
         if "load_profile" in categories:

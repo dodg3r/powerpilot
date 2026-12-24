@@ -56,6 +56,7 @@ from .devices import (
 )
 from .values import state_number as _number
 from .phases import currents_from_powers, phase_attributes
+from .entity_fit import AMPS, wrong_unit
 from .heat_pump import HeatPumpReader, energy_to_kwh, power_to_w
 
 
@@ -118,7 +119,7 @@ class DeviceReader(HeatPumpReader):
 
     def _forecast(self, key: str) -> float | None:
         values = [
-            _number(state.state)
+            energy_to_kwh(_number(state.state), state.attributes.get("unit_of_measurement"))
             for state in (self.hass.states.get(e) for e in entity_list(self.config.get(key)))
             if state is not None
         ]
@@ -226,13 +227,15 @@ class DeviceReader(HeatPumpReader):
         if len(mapped) > 1:
             values = []
             for key in mapped:
-                value = self._value(key)
+                value = self._checked(key)
                 if value is None:
                     return None
                 values.append(0.0 if abs(value) < 0.1 else abs(value))
             return values
         if mapped:
             state = self._state(mapped[0])
+            if wrong_unit(AMPS, self._unit(mapped[0])):
+                state = None
             value = _number(state.state) if state is not None else None
             attrs = phase_attributes(
                 state.attributes if state is not None else None, value, zero_below=0.1
@@ -243,7 +246,7 @@ class DeviceReader(HeatPumpReader):
         if from_power is not None:
             return [0.0 if v < 0.1 else v for v in from_power]
         if mapped:
-            value = self._value(mapped[0])
+            value = self._checked(mapped[0])
             if value is None:
                 return None
             return [0.0 if abs(value) < 0.1 else abs(value)] * 3
@@ -256,7 +259,7 @@ class DeviceReader(HeatPumpReader):
         con = connection.state if connection is not None else None
         has_loc = bool(self.config.get(CONF_CAR_LOCATION))
         has_con = bool(self.config.get(CONF_CAR_CONNECTION))
-        level = self._value(CONF_CAR_SOC)
+        level = self._checked(CONF_CAR_SOC)
         limit = self._value(CONF_CAR_SOC_LIMIT)
         # A limit in A (a car's charging current limit) is not a level.
         if limit is not None:
@@ -300,7 +303,7 @@ class DeviceReader(HeatPumpReader):
             power_w=power,
             power_source="sensor" if power is not None else "none",
             energy_kwh=None,
-            level=self._value(CONF_BATTERY_SOC),
+            level=self._checked(CONF_BATTERY_SOC),
         )
 
     def _read_solar(self, now: float) -> DeviceSnapshot:

@@ -173,3 +173,40 @@ def test_stats_hours_take_the_meters():
     # Only meters, no power: the hour still exists.
     only = stats_hours([start], {}, StatIds(), LEGACY, {"import": {utc: 0.9}})
     assert only[start]["import_kwh"] == 0.9
+
+
+def test_no_more_than_a_house_can_use_counts():
+    """v0.126.0: a power sensor without a unit, picked as a meter, moves up
+    and down all day; its changes are no energy."""
+    meter = MeterDelta()
+    total, now = 0.0, H10
+    for i in range(1000):
+        value = 25.0 if i % 2 else 900.0
+        total += meter.step(value, TODAY, "sensor.x", now) or 0.0
+        now += timedelta(seconds=5)
+    assert total == 0.0
+    # A meter flapping between 0 and its value.
+    meter = MeterDelta()
+    total = 0.0
+    for i in range(100):
+        total += meter.step(0.0 if i % 2 else 150.0, TODAY, "sensor.x", now) or 0.0
+        now += timedelta(seconds=30)
+    assert total == 0.0
+
+
+def test_a_real_meter_catches_up_after_a_gap():
+    meter = MeterDelta()
+    meter.step(100.0, TODAY, "sensor.x", H10)
+    # Standing still, then an hour at once: the time since it last moved.
+    assert meter.step(100.0, TODAY, "sensor.x", H10 + timedelta(minutes=59)) == 0.0
+    assert meter.step(140.0, TODAY, "sensor.x", H10 + timedelta(hours=1)) == 40.0
+    # The time is kept over a restart; an older file has none.
+    back = MeterDelta()
+    back.load(json.loads(json.dumps(meter.dump())), TODAY)
+    assert back.at == H10 + timedelta(hours=1)
+    assert back.step(180.0, TODAY, "sensor.x", H10 + timedelta(hours=1, minutes=1)) is None
+    old = MeterDelta()
+    old.load({"last": 140.0, "day": TODAY.isoformat()}, TODAY)
+    assert old.step(190.0, TODAY, "sensor.x", H10) == 50.0
+    # A daily meter that starts over.
+    assert old.step(0.3, TODAY, "sensor.x", H10 + timedelta(minutes=5)) == 0.3

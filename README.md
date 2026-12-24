@@ -153,7 +153,8 @@ PowerPilot adds its own page to the sidebar:
   one per device with what is set once for it (its mode, a
   heat pump's control type, the battery's strategy and planner settings,
   solar charging's fine-tuning, a car's priority). The **Health** card says
-  what is wrong now: a picked entity that is missing or unavailable, no
+  what is wrong now: a picked entity that is missing, unavailable or has a
+  unit its field cannot read (it is not counted), no
   price for the hour now or tomorrow's prices late, a heat pump in Control
   without its on / off or Eco entity, a weather entity
   without a forecast, a phone whose notify service is gone, an energy meter
@@ -1035,7 +1036,8 @@ These files have fixed names. **Removing the integration and
 adding it again keeps them**: nothing is deleted on removal, and the new
 entry takes over the files (also older files named after the entry's id; the newest is taken, the
 others are left alone and logged). Settings → Delete history
-deletes the history itself. The devices, prices and settings in Configure
+deletes the history itself; the measured hours without a date also start
+today's numbers over. The devices, prices and settings in Configure
 are Home Assistant's config entry and are set up again after a removal.
 
 Each file has a version; an older file is brought up to date when it is

@@ -24,7 +24,7 @@ energy and the house use from them.
 """
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 
 from .grid_energy import MeterDelta
 from .values import number as _number
@@ -41,13 +41,13 @@ class MeterSet:
     def __init__(self) -> None:
         self.meters: dict[str, MeterDelta] = {}
 
-    def step(self, readings: dict[str, float | None], today: date) -> float | None:
+    def step(self, readings: dict[str, float | None], today: date, now: datetime | None = None) -> float | None:
         """``readings``: kWh per meter entity. The kWh since the reading
         before, summed; None when no meter gave an increase."""
         total = None
         for entity, value in readings.items():
             meter = self.meters.setdefault(entity, MeterDelta())
-            delta = meter.step(value, today, entity)
+            delta = meter.step(value, today, entity, now)
             if delta is not None:
                 total = (total or 0.0) + delta
         # A meter no longer set is forgotten.

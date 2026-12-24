@@ -205,6 +205,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `entry.options` (merged over `entry.data`). A field a device cannot do
   without is `vol.Required` (`REQUIRED_KEYS`); where one of two is needed
   both labels end in " *".
+- `entity_fit.py` — pure: which entities fit which field, by unit
+  (`FIELD_KINDS`, `UNITS`): what a field lists (`fitting`, a picked entity
+  always stays), the check on save (`wrong_picks`, form error `wrong_unit`)
+  and the unit readers' check. A wrong unit is never counted
+  (`hub._meter`: no meter, so the power counts), a missing one is read as
+  before. A new entity field gets a kind there (tested).
+  `entities_now.py` — Home Assistant's entities as it looks at them.
 - `entity_names.py` — pure: Swedish entity names (`localize_entities`,
   called by each platform before adding).
 
@@ -272,7 +279,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   hour meter, the 5-minute split, the battery plan and `HourlyLoad`.
 - `grid_energy.py` — pure: bought / sold from the grid's optional import /
   export meters (else the grid power integrated): `MeterDelta` (readings
-  to increases; a meter swap is a new start), `energy_changes`,
+  to increases; a meter swap is a new start; an increase counts only if
+  possible since the meter last moved, `MAX_BURST_KWH` + `MAX_POWER_KW` × time), `energy_changes`,
   `energy_dashboard_grid` (a suggestion in the grid step), `DayEnergy` (a
   device's Energy today), `PowerDay` (a heat pump without a meter).
 - `solar_meters.py` — pure: `SolarMeter`, a solar device's produced today /
@@ -341,7 +349,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   a charger's amount is `ev_moved` only.
 - `history_wipe.py` — pure: delete PowerPilot's own history, all or before
   a day, by category (`plan`, `measured`, `battery_cost`, `load_profile`,
-  `notices`); never settings, devices or Home Assistant's statistics.
+  `notices`); never settings, devices or Home Assistant's statistics. `measured` without
+  a date also starts today's counters over (`hub.today_wipes`).
 - `data_transfer.py` — pure: export / import of settings and learning
   (`build_export`, `check_file`, `merge_config`: entities from the file
   only where they exist here, devices by slug; `entity_steps`: mode capped

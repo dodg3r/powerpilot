@@ -294,6 +294,7 @@ class Device:
                 dt_util.now().date(),
                 self.config.get(CONF_SOLAR_ENERGY_TODAY) or None,
                 self.config.get(CONF_DEVICE_ENERGY) or None,
+                dt_util.now(),
             )
         if self.type == DEVICE_TYPE_HEAT_PUMP and self.snapshot is not None:
             # Power measured now: a power sensor or a current (v0.97.0).

@@ -22,7 +22,7 @@ Pure: only the standard library, so it is tested without Home Assistant.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
 
 from .grid_energy import MAX_STEP_KWH, RESET_SHARE, DayEnergy
 from .values import number as _number
@@ -55,11 +55,12 @@ class SolarMeter:
         today: date,
         daily_entity: str | None = None,
         total_entity: str | None = None,
+        now: datetime | None = None,
     ) -> tuple[float | None, float | None]:
         """(produced today, produced in all) in kWh after this reading,
         each None where it cannot be told."""
         from_total = (
-            self.day_energy.step(total, today, total_entity) if total_entity else None
+            self.day_energy.step(total, today, total_entity, now) if total_entity else None
         )
         stale = False
         if daily_entity:

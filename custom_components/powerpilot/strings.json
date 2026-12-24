@@ -569,7 +569,8 @@
       "car_name_reserved": "A car cannot be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
       "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
-      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
+      "battery_balance_power_required": "Pick the battery power to balance against the main fuse.",
+      "wrong_unit": "Wrong unit. {wrong}. Pick a sensor with one of the units after the arrow, or clear the field."
     },
     "abort": {
       "already_configured": "PowerPilot is already set up.",
@@ -1156,7 +1157,8 @@
       "car_name_reserved": "A car cannot be called Guest (the profile without sensors).",
       "buttons_both_required": "Map both the start and the stop button.",
       "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
-      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
+      "battery_balance_power_required": "Pick the battery power to balance against the main fuse.",
+      "wrong_unit": "Wrong unit. {wrong}. Pick a sensor with one of the units after the arrow, or clear the field."
     }
   },
   "entity": {

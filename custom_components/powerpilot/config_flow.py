@@ -159,6 +159,8 @@ from .device_colors import (
     free_color,
     valid_color,
 )
+from .entities_now import candidate, candidates
+from .entity_fit import Candidate, fitting, wrong_picks, wrong_text
 from .devices import (
     clean_device,
     device_errors,
@@ -347,13 +349,32 @@ FORM_GROUPS: dict[str, dict[str, tuple[tuple[str, ...], bool]]] = {
 }
 
 
-def _entity_field(key: str, current: dict, domains: list[str], required: bool = False) -> tuple:
+def _entity_selector(
+    key: str, current: dict, domains: list[str], items: list[Candidate] | None,
+    multiple: bool = False,
+) -> selector.EntitySelector:
+    """Lists only what fits the field (v0.126.0, ``entity_fit``): the domains
+    and, where the field has a unit, the entities with one it can read.
+    ``items``: every entity now; None = only the domains."""
+    config: dict[str, Any] = {"domain": domains}
+    if multiple:
+        config["multiple"] = True
+    listed = None if items is None else fitting(key, domains, items, current.get(key))
+    if listed is not None:
+        config["include_entities"] = listed
+    return selector.EntitySelector(selector.EntitySelectorConfig(**config))
+
+
+def _entity_field(
+    key: str, current: dict, domains: list[str], required: bool = False,
+    items: list[Candidate] | None = None,
+) -> tuple:
     value = current.get(key)
     description = {"suggested_value": value} if value else None
     marker = vol.Required if required else vol.Optional
     return (
         marker(key, description=description),
-        selector.EntitySelector(selector.EntitySelectorConfig(domain=domains)),
+        _entity_selector(key, current, domains, items),
     )
 
 
@@ -406,29 +427,32 @@ def form_errors(form: str, errors: dict[str, str]) -> dict[str, str]:
     return {("base" if key in inside else key): text for key, text in errors.items()}
 
 
-def grid_schema(current: dict | None = None) -> vol.Schema:
+def grid_schema(current: dict | None = None, items: list[Candidate] | None = None) -> vol.Schema:
     """The grid meter and the weather."""
     current = current or {}
     fields: dict[Any, Any] = {}
     for key in (CONF_GRID_POWER, CONF_GRID_EXPORT):
-        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS, items=items)
         fields[marker] = sel
     fields[vol.Optional(CONF_GRID_INVERT, default=bool(current.get(CONF_GRID_INVERT)))] = (
         selector.BooleanSelector()
     )
     # The grid's energy meters (v0.33.0): bought and sold from them.
     for key in (CONF_GRID_IMPORT_ENERGY, CONF_GRID_EXPORT_ENERGY):
-        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS, items=items)
         fields[marker] = sel
     # The house use follows the outdoor temperature (v0.14.0).
-    marker, sel = _entity_field(CONF_OUTDOOR_TEMP, current, SENSOR_DOMAINS)
+    marker, sel = _entity_field(CONF_OUTDOOR_TEMP, current, SENSOR_DOMAINS, items=items)
     fields[marker] = sel
     marker, sel = _entity_field(CONF_WEATHER, current, ["weather"])
     fields[marker] = sel
     return grouped_schema("grid", fields, current)
 
 
-def fuse_schema(current: dict | None = None, labels: dict | None = None) -> vol.Schema:
+def fuse_schema(
+    current: dict | None = None, labels: dict | None = None,
+    items: list[Candidate] | None = None,
+) -> vol.Schema:
     """The main fuse, on its own page since v0.122.0."""
     current = current or {}
     fields: dict[Any, Any] = {}
@@ -457,7 +481,7 @@ def fuse_schema(current: dict | None = None, labels: dict | None = None) -> vol.
             )
         )
     for key in CONF_PHASE_CURRENTS:
-        marker, sel = _entity_field(key, current, SENSOR_DOMAINS)
+        marker, sel = _entity_field(key, current, SENSOR_DOMAINS, items=items)
         fields[marker] = sel
     return grouped_schema("fuse", fields, current)
 
@@ -507,10 +531,10 @@ def normalize_fuse(user_input: dict) -> dict:
     return data
 
 
-def price_schema(current: dict | None = None) -> vol.Schema:
+def price_schema(current: dict | None = None, items: list[Candidate] | None = None) -> vol.Schema:
     """The price sensor; its buy and sell parts follow on their own pages."""
     current = current or {}
-    marker, sel = _entity_field(CONF_PRICE_SENSOR, current, SENSOR_DOMAINS)
+    marker, sel = _entity_field(CONF_PRICE_SENSOR, current, SENSOR_DOMAINS, items=items)
     return vol.Schema({marker: sel})
 
 
@@ -763,6 +787,7 @@ def device_entities_schema(
     labels: dict | None = None,
     color: str | None = None,
     errors: dict | None = None,
+    items: list[Candidate] | None = None,
 ) -> vol.Schema:
     """The entities (and for a battery its fixed facts) of a device type,
     prefilled with the current mapping. Heat pumps and EV chargers start
@@ -774,7 +799,7 @@ def device_entities_schema(
     for key in DEVICE_TYPE_KEYS[device_type]:
         if key in hidden:
             continue
-        marker, sel = _entity_field(key, current, _DOMAINS[key], key in REQUIRED_KEYS)
+        marker, sel = _entity_field(key, current, _DOMAINS[key], key in REQUIRED_KEYS, items)
         fields[marker] = sel
     for key in DEVICE_TYPE_BOOL_KEYS.get(device_type, ()):
         if key in hidden:
@@ -792,8 +817,8 @@ def device_entities_schema(
         # Several sensors (one per roof plane) are summed.
         value = entity_list(current.get(key))
         description = {"suggested_value": value} if value else None
-        fields[vol.Optional(key, description=description)] = selector.EntitySelector(
-            selector.EntitySelectorConfig(domain=SENSOR_DOMAINS, multiple=True)
+        fields[vol.Optional(key, description=description)] = _entity_selector(
+            key, current, SENSOR_DOMAINS, items, multiple=True
         )
     for key in DEVICE_TYPE_NUMBER_KEYS.get(device_type, ()):
         default, low, high, step = _BATTERY_NUMBERS[key]
@@ -841,7 +866,21 @@ def normalize_device_entities(device_type: str, user_input: dict) -> tuple[dict,
     return data, device_errors(device_type, data)
 
 
-class _DeviceSteps:
+class _UnitCheck:
+    """The entities each form lists and the check when it is saved
+    (v0.126.0): the list can not catch a sensor that was picked before or
+    one Home Assistant's form lets through."""
+
+    def _items(self) -> list[Candidate]:
+        return candidates(
+            self.hass, {d for domains in _DOMAINS.values() for d in domains}
+        )
+
+    def _wrong(self, data: dict) -> list[dict]:
+        return wrong_picks(data, lambda entity: candidate(self.hass, entity))
+
+
+class _DeviceSteps(_UnitCheck):
     """The device list, shared by the config flow and the options flow."""
 
     _devices: list[dict] | None = None
@@ -949,9 +988,13 @@ class _DeviceSteps:
         devices = self._seed_devices()
         current = devices[self._editing] if self._editing is not None else {}
         errors: dict[str, str] = {}
+        wrong: list[dict] = []
         if user_input is not None:
             user_input = flatten(user_input)
             entities, errors = normalize_device_entities(device_type, user_input)
+            wrong = self._wrong(entities)
+            if wrong and not errors:
+                errors = {wrong[0]["key"]: "wrong_unit"}
             if not errors:
                 if self._editing is None:
                     slug = make_slug(
@@ -981,9 +1024,12 @@ class _DeviceSteps:
                 _labels(self.hass),
                 free_color(devices, skip=self._editing),
                 errors,
+                self._items(),
             ),
             errors=form_errors(f"device_{device_type}", errors),
-            description_placeholders={"name": pending.get(CONF_DEVICE_NAME, "")},
+            description_placeholders={
+                "name": pending.get(CONF_DEVICE_NAME, ""), "wrong": wrong_text(wrong),
+            },
         )
 
     async def async_step_device_heat_pump(self, user_input: dict | None = None):
@@ -1005,7 +1051,7 @@ class _DeviceSteps:
         return await self._async_step_entities(user_input)
 
 
-class _HouseSteps:
+class _HouseSteps(_UnitCheck):
     """The price, grid and main fuse pages (v0.122.0), shared by the config
     flow, where each leads to the next, and the options flow, where each
     part is saved on its own."""
@@ -1024,16 +1070,29 @@ class _HouseSteps:
     async def _async_fuse_done(self):
         raise NotImplementedError
 
+    def _show_checked(self, form: str, schema: vol.Schema, wrong: list[dict]):
+        """A form of the house, with an error for a wrong unit."""
+        errors = {wrong[0]["key"]: "wrong_unit"} if wrong else {}
+        return self.async_show_form(
+            step_id=form,
+            data_schema=schema,
+            errors=form_errors(form, errors),
+            description_placeholders={"wrong": wrong_text(wrong)},
+        )
+
     async def async_step_price(self, user_input: dict | None = None):
         """The price sensor; without one there are no parts to set."""
+        current, wrong = self._current(), []
         if user_input is not None:
-            self._data.update(normalize_price(user_input))
+            data = normalize_price(user_input)
+            wrong = self._wrong(data)
+            current = {**current, **data}
+        if user_input is not None and not wrong:
+            self._data.update(data)
             if not self._data[CONF_PRICE_SENSOR]:
                 return await self._async_price_done()
             return await self.async_step_prices()
-        return self.async_show_form(
-            step_id="price", data_schema=price_schema(self._current())
-        )
+        return self._show_checked("price", price_schema(current, self._items()), wrong)
 
     async def async_step_prices(self, user_input: dict | None = None):
         """The parts of the buy price (v0.40.0), then the sell price."""
@@ -1055,17 +1114,27 @@ class _HouseSteps:
 
     async def async_step_grid(self, user_input: dict | None = None):
         if user_input is not None:
-            self._data.update(normalize_grid(flatten(user_input)))
-            return await self._async_grid_done()
-        current = await async_energy_prefill(self.hass, self._current())
-        return self.async_show_form(step_id="grid", data_schema=grid_schema(current))
+            data = normalize_grid(flatten(user_input))
+            wrong = self._wrong(data)
+            if not wrong:
+                self._data.update(data)
+                return await self._async_grid_done()
+            current = {**self._current(), **data}
+        else:
+            current, wrong = await async_energy_prefill(self.hass, self._current()), []
+        return self._show_checked("grid", grid_schema(current, self._items()), wrong)
 
     async def async_step_fuse(self, user_input: dict | None = None):
+        current, wrong = self._current(), []
         if user_input is not None:
-            self._data.update(normalize_fuse(flatten(user_input)))
-            return await self._async_fuse_done()
-        return self.async_show_form(
-            step_id="fuse", data_schema=fuse_schema(self._current(), _labels(self.hass))
+            data = normalize_fuse(flatten(user_input))
+            wrong = self._wrong(data)
+            if not wrong:
+                self._data.update(data)
+                return await self._async_fuse_done()
+            current = {**current, **data}
+        return self._show_checked(
+            "fuse", fuse_schema(current, _labels(self.hass), self._items()), wrong
         )
 
 

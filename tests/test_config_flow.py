@@ -19,6 +19,8 @@ from custom_components.powerpilot.const import (
     CONF_HOUSE_DEVICES_MOVED,
     CONF_SOLAR_FORECAST_TODAY,
     CONF_SOLAR_FORECAST_TOMORROW,
+    CONF_GRID_EXPORT_ENERGY,
+    CONF_GRID_IMPORT_ENERGY,
     CONF_GRID_INVERT,
     CONF_GRID_POWER,
     CONF_PRICE_ADDITION,
@@ -33,6 +35,7 @@ from custom_components.powerpilot.const import (
     CONF_PEAK_MONTHS,
     CONF_PEAK_START,
     CONF_PEAK_WEEKDAYS,
+    CONF_PHASE_CURRENTS,
     CONF_SELL_BENEFIT_HIGH,
     CONF_SELL_BENEFIT_LOW,
     CONF_SOLAR_POWER,
@@ -723,3 +726,81 @@ async def test_options_prices_buy_and_sell(hass):
     assert o[CONF_PEAK_MONTHS] == ["1", "2", "3", "11", "12"]
     assert o[CONF_PEAK_START] == "06:00" and o[CONF_PEAK_END] == "22:00"
     assert o["kept"] == 1
+
+
+# ---------- only what fits a field (v0.126.0) ----------
+
+
+def _units(hass):
+    for entity, unit in (
+        ("sensor.meter", "kWh"), ("sensor.meter_wh", "Wh"), ("sensor.watt", "W"),
+        ("sensor.amps", "A"), ("sensor.price", "SEK/kWh"), ("sensor.plain", None),
+    ):
+        hass.states.async_set(entity, "10", {"unit_of_measurement": unit} if unit else {})
+
+
+def _listed(result, key):
+    return next(
+        part.config["include_entities"]
+        for marker, part in _fields(result["data_schema"]).items() if str(marker) == key
+    )
+
+
+async def test_fields_list_only_what_fits(hass):
+    _units(hass)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_GRID_EXPORT_ENERGY: "sensor.watt",
+    })
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "grid")
+    assert _listed(result, CONF_GRID_POWER) == ["sensor.watt"]
+    assert _listed(result, CONF_GRID_IMPORT_ENERGY) == ["sensor.meter", "sensor.meter_wh"]
+    # A wrong one picked before still shows, so it can be seen and changed.
+    assert "sensor.watt" in _listed(result, CONF_GRID_EXPORT_ENERGY)
+    # ... and is refused, with the unit in the text.
+    result = await _answer(hass, result, {CONF_GRID_EXPORT_ENERGY: "sensor.watt"}, options=True)
+    assert result["type"] == FlowResultType.FORM and result["step_id"] == "grid"
+    assert set(result["errors"].values()) == {"wrong_unit"}
+    assert result["description_placeholders"]["wrong"] == "sensor.watt: W → kWh / Wh / MWh"
+    result = await _answer(hass, result, {CONF_GRID_EXPORT_ENERGY: "sensor.meter"}, options=True)
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_GRID_EXPORT_ENERGY] == "sensor.meter"
+
+
+async def test_wrong_unit_in_the_fuse_and_price_steps(hass):
+    _units(hass)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_PHASE_CURRENTS[0]: "sensor.watt",
+        CONF_PRICE_SENSOR: "sensor.watt",
+    })
+    entry.add_to_hass(hass)
+    for step, key, right in (
+        ("fuse", CONF_PHASE_CURRENTS[0], "sensor.amps"),
+        ("price", CONF_PRICE_SENSOR, "sensor.price"),
+    ):
+        result = await _options_menu(hass, entry, step)
+        assert right in _listed(result, key)
+        result = await _answer(hass, result, {key: "sensor.watt"}, options=True)
+        assert result["step_id"] == step
+        assert set(result["errors"].values()) == {"wrong_unit"}
+
+
+async def test_wrong_unit_in_a_device(hass):
+    _units(hass)
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot", data={
+        "name": "PowerPilot", CONF_HP_RUNNING: "switch.hp", CONF_HP_ENERGY: "sensor.watt",
+    })
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "devices")
+    for answer in ({"action": "edit:0"}, {"name": "Pump", "type": "heat_pump"}):
+        result = await hass.config_entries.options.async_configure(result["flow_id"], answer)
+    listed = _listed(result, CONF_HP_ENERGY)
+    assert "sensor.watt" in listed and "sensor.plain" not in listed
+    answers = {CONF_HP_RUNNING: "switch.hp", CONF_HP_ENERGY: "sensor.watt"}
+    result = await _answer(hass, result, answers, options=True)
+    assert result["step_id"] == "device_heat_pump"
+    assert set(result["errors"].values()) == {"wrong_unit"}
+    assert result["description_placeholders"]["wrong"].startswith("sensor.watt: W")
+    answers[CONF_HP_ENERGY] = "sensor.meter"
+    result = await _answer(hass, result, answers, options=True)
+    assert result["step_id"] == "devices"

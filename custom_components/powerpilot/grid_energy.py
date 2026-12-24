@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from .values import number as _number, stat_time as _stat_time
+from .values import iso_time as _iso_time, number as _number, stat_time as _stat_time
 
 # A drop to below this share of the last reading is a meter reset (a new
 # cycle); a smaller drop is noise and ignored.
@@ -24,6 +24,12 @@ RESET_SHARE = 0.9
 # An increase above this between two readings is not believed (a wrong
 # unit, a swapped sensor): the reading becomes the new starting point.
 MAX_STEP_KWH = 200.0
+# ... nor one no house can use or sell in the time since the meter last
+# moved (v0.126.0): this much at once (a coarse meter, a late update) plus
+# this power for the time. A fluctuating sensor picked as a meter, or a
+# meter flapping between 0 and its value, added up without end.
+MAX_BURST_KWH = 5.0
+MAX_POWER_KW = 100.0
 
 
 
@@ -38,9 +44,23 @@ class MeterDelta:
     # point, never energy: a lifetime total picked in the place of a small
     # meter would otherwise count as used now.
     entity: str | None = None
+    # When it last moved (v0.126.0); None: not known (from an older file).
+    at: datetime | None = None
+
+    def _believed(self, kwh: float, now: datetime | None) -> bool:
+        """Can this much have gone through since the meter last moved?"""
+        limit = MAX_STEP_KWH
+        if now is not None and self.at is not None:
+            hours = max(0.0, (now - self.at).total_seconds()) / 3600
+            limit = min(limit, MAX_BURST_KWH + MAX_POWER_KW * hours)
+        return kwh <= limit
 
     def step(
-        self, value: float | None, today: date, entity: str | None = None
+        self,
+        value: float | None,
+        today: date,
+        entity: str | None = None,
+        now: datetime | None = None,
     ) -> float | None:
         """The kWh since the reading before, None when nothing is counted
         (no reading, the first reading, a reset start, a jump or a reading
@@ -54,18 +74,21 @@ class MeterDelta:
         last, day = self.last, self.day
         self.day = today
         if last is None or day is None:
-            self.last = value
+            self.last, self.at = value, now
             return None
         if value >= last:
             delta = value - last
+            believed = self._believed(delta, now)
             self.last = value
-            if delta > MAX_STEP_KWH:
-                return None
-            return delta
+            if delta > 0 or self.at is None:
+                self.at = now
+            return delta if believed else None
         if value < last * RESET_SHARE:
-            # The meter started over: what it shows was used since then.
-            self.last = value
-            return value if value <= MAX_STEP_KWH else None
+            # The meter started over: what it shows was used since then, if
+            # it can have been; else it only fell (no meter, or a glitch).
+            believed = self._believed(value, now)
+            self.last, self.at = value, now
+            return value if believed else None
         # A small drop is noise: keep the higher reading.
         return 0.0
 
@@ -75,6 +98,8 @@ class MeterDelta:
         out = {"last": round(self.last, 4), "day": self.day.isoformat()}
         if self.entity is not None:
             out["entity"] = self.entity
+        if self.at is not None:
+            out["at"] = self.at.isoformat()
         return out
 
     def load(self, data, today: date) -> bool:
@@ -88,6 +113,8 @@ class MeterDelta:
         self.last, self.day = last, today
         entity = data.get("entity")
         self.entity = entity if isinstance(entity, str) and entity else None
+        at = _iso_time(data.get("at"))
+        self.at = at if at is not None and at.tzinfo is not None else None
         return True
 
 
@@ -109,7 +136,13 @@ class DayEnergy:
         if self.meter is None:
             self.meter = MeterDelta()
 
-    def step(self, value: float | None, today: date, entity: str | None = None) -> float | None:
+    def step(
+        self,
+        value: float | None,
+        today: date,
+        entity: str | None = None,
+        now: datetime | None = None,
+    ) -> float | None:
         """Today's kWh after this reading; None without a reading."""
         if self.day != today:
             self.day, self.kwh = today, 0.0
@@ -119,8 +152,9 @@ class DayEnergy:
             if 0.0 <= gain <= MAX_STEP_KWH and self.kwh == 0.0:
                 self.kwh = gain
                 self.meter.last, self.meter.day, self.meter.entity = value, today, entity
+                self.meter.at = now
                 return round(self.kwh, 3)
-        delta = self.meter.step(value, today, entity)
+        delta = self.meter.step(value, today, entity, now)
         if delta is not None:
             self.kwh += delta
         if value is None and self.meter.last is None:
@@ -207,10 +241,11 @@ class GridMeters:
     def step(
         self, import_kwh: float | None, export_kwh: float | None, today: date,
         import_entity: str | None = None, export_entity: str | None = None,
+        now: datetime | None = None,
     ) -> tuple[float | None, float | None]:
         return (
-            self.imp.step(import_kwh, today, import_entity),
-            self.exp.step(export_kwh, today, export_entity),
+            self.imp.step(import_kwh, today, import_entity, now),
+            self.exp.step(export_kwh, today, export_entity, now),
         )
 
     def dump(self) -> dict:

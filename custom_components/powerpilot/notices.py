@@ -145,6 +145,7 @@ HEALTH_TEXTS = {
         "phase_frozen": "The main fuse's reading stands still ({phases}).",
         "no_power_entity": "{device}: no on / off entity is picked.",
         "no_eco_entity": "{device}: no Eco entity is picked.",
+        "wrong_unit": "{name} has the wrong unit ({unit}, needs {needs}).",
         "failing": "{area} keeps failing.",
     },
     "sv": {
@@ -154,6 +155,7 @@ HEALTH_TEXTS = {
         "phase_frozen": "Huvudsäkringens mätvärde står still ({phases}).",
         "no_power_entity": "{device}: ingen på/av-entitet är vald.",
         "no_eco_entity": "{device}: ingen Eco-entitet är vald.",
+        "wrong_unit": "{name} har fel enhet ({unit}, behöver {needs}).",
         "failing": "{area} fallerar.",
     },
 }
@@ -566,6 +568,7 @@ class Notifier:
                 name=names.get(f.get("entity"), f.get("entity")),
                 device=names.get(f.get("device"), f.get("device")),
                 phases=", ".join(f.get("phases") or []), area=area,
+                unit=f.get("unit"), needs=f.get("needs"),
             ))
         return self._notice(EVENT_HEALTH, EVENT_HEALTH, what=" ".join(lines))
 

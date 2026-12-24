@@ -63,6 +63,8 @@ from .charger_priority import (
     rank_chargers,
 )
 from .values import state_number as _number
+from .entity_fit import AMPS, wrong_unit
+from .heat_pump import energy_to_kwh, power_to_w
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .charger import is_disconnected, press_pending, press_rejected, rejection_state
 from .device import CarChoice, Device
@@ -140,9 +142,11 @@ class EvControlMixin:
         attrs = phase_attributes(state.attributes, _number(state.state))
         if attrs is None or any(v is None for v in attrs):
             return None
-        kw = str(state.attributes.get("unit_of_measurement") or "").lower() == "kw"
+        watts = [power_to_w(v, state.attributes.get("unit_of_measurement")) for v in attrs]
+        if any(v is None for v in watts):
+            return None
         sign = -1 if battery.config.get(CONF_BATTERY_INVERT) else 1
-        return [sign * v * (1000 if kw else 1) for v in attrs]
+        return [sign * v for v in watts]
 
     def _battery_flexible_a(self, index: int) -> float | None:
         """Current the self-balancing battery takes from the grid on a phase
@@ -161,12 +165,11 @@ class EvControlMixin:
         config = self.battery.config
         keys, invert_key = battery_phase_keys(config)
         state = self.hass.states.get(config.get(keys[index]))
-        power = _number(state.state) if state is not None else None
+        power = None if state is None else power_to_w(
+            _number(state.state), state.attributes.get("unit_of_measurement")
+        )
         if power is None:
             return None
-        unit = str(state.attributes.get("unit_of_measurement") or "")
-        if unit.lower() == "kw":
-            power *= 1000
         if config.get(invert_key):
             power = -power
         return max(0.0, power) / PHASE_VOLTAGE
@@ -179,6 +182,11 @@ class EvControlMixin:
         if not mapped:
             return None
         states = [self.hass.states.get(e) for e in mapped]
+        # A sensor that does not read A is a missing phase (v0.126.0).
+        states = [
+            None if st is None or wrong_unit(AMPS, st.attributes.get("unit_of_measurement"))
+            else st for st in states
+        ]
         if len(mapped) == 1:
             attrs = None if states[0] is None else phase_attributes(
                 states[0].attributes, _number(states[0].state)
@@ -712,11 +720,9 @@ class EvControlMixin:
             value = _number(state.state) if state is not None else None
             if value is None:
                 continue
-            unit = str(state.attributes.get("unit_of_measurement") or "")
-            if unit == "Wh":
-                value /= 1000
-            elif unit == "MWh":
-                value *= 1000
+            value = energy_to_kwh(value, state.attributes.get("unit_of_measurement"))
+            if value is None:
+                continue
             total, seen = total + value, True
         return round(total, 2) if seen else None
 
