@@ -31,6 +31,7 @@ CAR_STATUS_CONNECTED = "connected"   # home and plugged in
 CAR_STATUS_HOME = "home"
 CAR_STATUS_AWAY = "away"
 CAR_STATUS_UNKNOWN = "unknown"
+NO_READING = frozenset({"", "none", "unknown", "unavailable"})
 
 
 def norm(value) -> str:
@@ -67,6 +68,24 @@ def car_matches(location: str | None, connection: str | None,
     return True
 
 
+def match_known(location: str | None, connection: str | None,
+                has_location: bool, has_connection: bool) -> bool | None:
+    """``car_matches``, None while a mapped sensor has no reading and none
+    that has one says no (v0.122.0): then nothing is known of the car."""
+    silent = False
+    for value, mapped, good in (
+        (location, has_location, CAR_LOCATION_HOME_STATES),
+        (connection, has_connection, CAR_CONNECTED_STATES),
+    ):
+        if not mapped:
+            continue
+        if norm(value) in NO_READING:
+            silent = True
+        elif norm(value) not in good:
+            return False
+    return None if silent else has_location or has_connection
+
+
 def resolve_active(choice: str | None, car_names: list[str]) -> str:
     """The active profile: the choice when it is a car or the guest, else
     the first car, else the guest."""
@@ -89,18 +108,31 @@ class CarAutoSelect:
     matched: dict[str, bool] = field(default_factory=dict)
     started: bool = False
 
-    def arrivals(self, matches: dict[str, bool]) -> str | None:
+    def arrivals(self, matches: dict[str, bool | None], unplugged: bool = False) -> str | None:
         """The one car that just arrived, or None (none, several, or the
-        first reading after a start)."""
+        first reading after a start). A car whose sensors are silent (None,
+        v0.122.0) stays as it was, so a dropout is no departure and its end
+        no arrival; ``unplugged``: no charger has a car, so it has left."""
         arrived = [
             name for name, now in matches.items()
             if now and not self.matched.get(name, False)
         ]
-        self.matched = dict(matches)
+        self.matched = {
+            name: bool(now) if now is not None
+            else self.matched.get(name, False) and not unplugged
+            for name, now in matches.items()
+        }
         if not self.started:
             self.started = True
             return None
         return arrived[0] if len(arrived) == 1 else None
+
+    def dump(self) -> dict:
+        return dict(self.matched)
+
+    def load(self, data) -> None:
+        if isinstance(data, dict):
+            self.matched = {str(k): v is True for k, v in data.items()}
 
 
 def pick_charger(

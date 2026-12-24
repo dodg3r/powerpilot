@@ -514,6 +514,7 @@ class DeviceStatusSensor(DeviceEntity):
                 {
                     "level": snap.level,
                     "limit": snap.limit,
+                    **remembered_level(snap),
                     "capacity_kwh": snap.capacity_kwh,
                     "location": snap.location,
                     "connection": snap.connection,
@@ -882,6 +883,7 @@ class ChargePlanSensor(DeviceEntity):
                 else "switch" if self.device.config.get("charger_switch") else None
             ),
             "car_soc": self.device.car_soc,
+            **remembered_level(self.device.car),
             "car_guest": self.device.car.guest if self.device.car else True,
             "car_capacity_kwh": self.device.car.capacity_kwh if self.device.car else None,
             "car": self.device.car.name if self.device.car else None,
@@ -950,6 +952,18 @@ class ChargePlanSensor(DeviceEntity):
                 round(solar.start_a * ev_phase_watts(self.device)) if solar else None
             ),
         }
+
+
+def remembered_level(car) -> dict:
+    """Whether a car's level is the last known one (v0.122.0), what was
+    read and when, and what the charger gave since."""
+    read_at = getattr(car, "level_read_at", None)
+    return {
+        "level_remembered": bool(getattr(car, "remembered", False)),
+        "level_read": getattr(car, "level_read", None),
+        "level_read_at": read_at.isoformat() if read_at else None,
+        "charged_since_kwh": getattr(car, "charged_since_kwh", None),
+    }
 
 
 def ev_phase_watts(device: Device) -> float:

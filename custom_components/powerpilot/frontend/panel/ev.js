@@ -144,6 +144,29 @@ export class EvPart {
     </select>`;
   }
 
+  // v0.122.0: the car's sensors are silent and the level is the last known
+  // one: what was read, when, and what the charger gave since. "" else.
+  _rememberedLine(t, a) {
+    if (!a.level_remembered || !this._hasPrice(a.level_read)) return "";
+    const kwh = Number(a.charged_since_kwh) || 0;
+    return t.ev.levelRemembered.replace("{level}", this._num(Number(a.level_read), 0))
+      .replace("{at}", this._readAt(a.level_read_at))
+      + (kwh >= 0.05 ? ` ${t.ev.levelCharged.replace("{kwh}", this._num(kwh, 1))}` : "");
+  }
+
+  // When something was read: the weekday, or the date from a week back.
+  _readAt(iso) {
+    const d = new Date(iso);
+    if (!iso || Number.isNaN(d.getTime())) return "–";
+    if (Date.now() - d.getTime() < 6 * 864e5) return `${this._weekday(d)} ${this._clock(d)}`;
+    const lang = (this._hass && this._hass.language) || "en";
+    return `${new Intl.DateTimeFormat(lang, { day: "numeric", month: "short" }).format(d)} ${this._clock(d)}`;
+  }
+
+  _weekday(d) {
+    return new Intl.DateTimeFormat((this._hass && this._hass.language) || "en", { weekday: "short" }).format(d);
+  }
+
   _carName(t, name) {
     return name === GUEST_CAR ? t.ev.guest : name;
   }
@@ -179,7 +202,7 @@ export class EvPart {
     const card = !!this._config && !this._withHero;
     const stats = [
       ...(card && a.car ? [[e.car, this._esc(this._carName(t, a.car))]] : []),
-      ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${this._num(Number(a.car_soc), 0)} %` : "–"],
+      ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${a.level_remembered ? "≈ " : ""}${this._num(Number(a.car_soc), 0)} %` : "–"],
         [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–", this._gotoAttr(d.slug, "week")]] : []),
       [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
       [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
@@ -222,6 +245,7 @@ export class EvPart {
         ${a.reason === "no_car" && (a.planned_hours || []).length
           ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(a.planned_hours[0]))}</p>` : ""}
         <p class="muted small">${action}</p>
+        ${a.level_remembered ? `<p class="muted small">${this._rememberedLine(t, a)}</p>` : ""}
         ${this._solarLine(e, a)}
         ${a.solar_skip ? `<p class="muted small">${e.reserve}</p>` : ""}
         ${a.fuse_gave_way ? `<p class="muted small">${e.priority.gaveWay}</p>` : ""}

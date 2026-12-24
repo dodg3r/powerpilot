@@ -115,7 +115,7 @@ export class DevicesPart {
       const st = this._hass.states[this._statusId(d)];
       const a = st ? st.attributes : {};
       const parts = [];
-      if (this._hasPrice(a.level)) parts.push(`${this._num(Number(a.level), 0)} %`);
+      if (this._hasPrice(a.level)) parts.push(`${a.level_remembered ? "≈ " : ""}${this._num(Number(a.level), 0)} %`);
       const on = Array.isArray(a.chargers) ? a.chargers : [];
       const names = this._devices().filter((x) => on.includes(x.slug)).map((x) => this._esc(x.name));
       parts.push(names.length ? t.ev.onCharger.replace("{names}", names.join(", ")) : t.ev.carNone);

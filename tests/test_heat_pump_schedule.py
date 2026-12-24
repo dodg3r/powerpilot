@@ -210,3 +210,22 @@ def test_price_limit_counts_solar_at_its_own_price_and_not_in_manual():
     settings.schedule_mode = "manual"
     settings.days = _days(monday=DaySetting(True, "00:00", "04:00"))
     assert plan_heat_pump(settings, MONDAY, prices, None).state == "run"
+
+
+def test_hours_only_the_price_limit_stops_are_marked():
+    """v0.122.0: for the chart; the run hours are as before."""
+    prices = {MONDAY + timedelta(hours=h): 0.5 + h / 10 for h in range(24)}
+    settings = ScheduleSettings(mode="shadow", run_hours=8, price_limit=True, max_price=0.8)
+
+    def stopped():
+        rows = plan_heat_pump(settings, MONDAY, prices, None).hours
+        assert not any(r["price_stopped"] and r["run"] for r in rows)
+        return [datetime.fromisoformat(r["start"]).hour for r in rows if r["price_stopped"]]
+
+    # 0-7 are the cheapest eight; the limit leaves 0-2.
+    assert stopped() == [3, 4, 5, 6, 7]
+    settings.set("max_price", 2)
+    assert stopped() == []
+    settings.set("max_price", 0.8)
+    settings.set("price_limit", False)
+    assert stopped() == []

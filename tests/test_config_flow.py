@@ -36,6 +36,7 @@ from custom_components.powerpilot.const import (
     CONF_SELL_BENEFIT_HIGH,
     CONF_SELL_BENEFIT_LOW,
     CONF_SOLAR_POWER,
+    DEVICE_TYPES,
     CONF_DEVICE_ENERGY,
     CONF_DEVICE_POWER,
     CONF_DEVICES,
@@ -44,22 +45,63 @@ from custom_components.powerpilot.const import (
     CONF_HP_RUNNING,
     DOMAIN,
 )
+from custom_components.powerpilot.config_flow import (
+    FORM_GROUPS,
+    device_entities_schema,
+    flatten,
+    form_errors,
+    fuse_schema,
+    grid_schema,
+    grouped_schema,
+)
 
 
-async def _to_devices(hass, house=None, price=None):
-    """Walk name -> grid -> price; return the device list."""
+def _fields(schema):
+    """Every field of a form with its selector, those in groups too."""
+    out = {}
+    for marker, part in schema.schema.items():
+        inner = str(marker).startswith("group_") and part.schema.schema
+        out.update(inner or {marker: part})
+    return out
+
+
+def _nested(result, answers):
+    """The answers as this Home Assistant's form gives them: in the form's
+    groups since 2024.7 (v0.122.0), flat before."""
+    groups = {
+        str(marker): {str(k) for k in part.schema.schema}
+        for marker, part in result["data_schema"].schema.items()
+        if str(marker).startswith("group_")
+    }
+    out = {name: {k: v for k, v in answers.items() if k in keys} for name, keys in groups.items()}
+    inside = set().union(*groups.values()) if groups else set()
+    out.update({k: v for k, v in answers.items() if k not in inside})
+    return out
+
+
+async def _answer(hass, result, answers, options=False):
+    flow = hass.config_entries.options if options else hass.config_entries.flow
+    return await flow.async_configure(result["flow_id"], _nested(result, answers))
+
+
+async def _to_devices(hass, grid=None, fuse=None, price=None):
+    """Walk name -> price (with its parts) -> grid -> fuse; return the device
+    list."""
     result = await hass.config_entries.flow.async_init(
         DOMAIN, context={"source": config_entries.SOURCE_USER}
     )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
-    assert result["step_id"] == "house"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], house or {}
-    )
     assert result["step_id"] == "price"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], price or {}
-    )
+    result = await _answer(hass, result, price or {})
+    if price:
+        assert result["step_id"] == "prices"
+        result = await _answer(hass, result, {})
+        assert result["step_id"] == "prices_sell"
+        result = await _answer(hass, result, {})
+    assert result["step_id"] == "grid"
+    result = await _answer(hass, result, grid or {})
+    assert result["step_id"] == "fuse"
+    result = await _answer(hass, result, fuse or {})
     assert result["step_id"] == "devices"
     return result
 
@@ -73,7 +115,7 @@ async def _add_device(hass, result, name, device_type, entities, options=False):
         result["flow_id"], {"name": name, "type": device_type}
     )
     assert result["step_id"] == f"device_{device_type}"
-    return await flow.async_configure(result["flow_id"], entities)
+    return await _answer(hass, result, entities, options)
 
 
 async def test_full_flow_creates_entry(hass):
@@ -85,15 +127,18 @@ async def test_full_flow_creates_entry(hass):
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"name": "My house"}
     )
-    assert result["step_id"] == "house"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_GRID_POWER: "sensor.grid"}
-    )
     assert result["step_id"] == "price"
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"],
-        {CONF_PRICE_SENSOR: "sensor.nordpool"},
-    )
+    result = await _answer(hass, result, {CONF_PRICE_SENSOR: "sensor.nordpool"})
+    # The price's parts are part of the setup (v0.122.0), so the first plan
+    # is made on what a kWh costs, not on the bare spot price.
+    assert result["step_id"] == "prices"
+    result = await _answer(hass, result, {CONF_BUY_GRID_FEE: 0.26})
+    assert result["step_id"] == "prices_sell"
+    result = await _answer(hass, result, {})
+    assert result["step_id"] == "grid"
+    result = await _answer(hass, result, {CONF_GRID_POWER: "sensor.grid"})
+    assert result["step_id"] == "fuse"
+    result = await _answer(hass, result, {})
     assert result["step_id"] == "devices"
     result = await _add_device(
         hass, result, "Tak", "solar",
@@ -157,9 +202,7 @@ async def test_full_flow_creates_entry(hass):
     assert result["data"][CONF_GRID_POWER] == "sensor.grid"
     assert result["data"][CONF_GRID_INVERT] is False
     assert result["data"][CONF_PRICE_SENSOR] == "sensor.nordpool"
-    # The price parts live under Configure -> Prices (v0.40.0).
-    assert CONF_PRICE_ADDITION not in result["data"]
-    assert CONF_PRICE_VAT not in result["data"]
+    assert result["data"][CONF_BUY_GRID_FEE] == 0.26
     # Settings that change over time are number entities, not setup fields.
     assert CONF_BATTERY_MIN_SOC not in result["data"]
 
@@ -194,7 +237,9 @@ async def test_battery_needs_power_or_level(hass):
     result = await _to_devices(hass)
     result = await _add_device(hass, result, "Batteri", "battery", {CONF_BATTERY_CAPACITY: 10})
     assert result["step_id"] == "device_battery"
-    assert result["errors"] == {CONF_BATTERY_POWER: "power_or_level_required"}
+    assert result["errors"] == form_errors(
+        "device_battery", {CONF_BATTERY_POWER: "power_or_level_required"}
+    )
 
 
 async def test_heat_pump_needs_running(hass):
@@ -207,18 +252,20 @@ async def test_heat_pump_needs_running(hass):
     result = await flow.async_configure(result["flow_id"], {"action": "add"})
     result = await flow.async_configure(result["flow_id"], {"name": "Heat pump", "type": "heat_pump"})
     assert result["step_id"] == "device_heat_pump"
-    markers = {str(k): k for k in result["data_schema"].schema}
+    markers = {str(k): k for k in _fields(result["data_schema"])}
     assert isinstance(markers[CONF_HP_RUNNING], vol.Required)
     assert not isinstance(markers[CONF_HP_POWER], vol.Required)
     with pytest.raises(vol.Invalid):
-        await flow.async_configure(result["flow_id"], {CONF_HP_POWER: "sensor.hp_power"})
+        await _answer(hass, result, {CONF_HP_POWER: "sensor.hp_power"})
 
 
 async def test_charger_needs_power_or_energy(hass):
     result = await _to_devices(hass)
     result = await _add_device(hass, result, "Charger", "ev_charger", {})
     assert result["step_id"] == "device_ev_charger"
-    assert result["errors"] == {CONF_DEVICE_POWER: "power_or_energy_required"}
+    assert result["errors"] == form_errors(
+        "device_ev_charger", {CONF_DEVICE_POWER: "power_or_energy_required"}
+    )
 
 
 async def test_device_names_must_differ(hass):
@@ -252,7 +299,7 @@ async def test_single_instance(hass):
 async def _options_menu(hass, entry, choice):
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] == FlowResultType.MENU
-    assert result["menu_options"] == ["devices", "cars", "house", "prices", "notifications"]
+    assert result["menu_options"] == ["price", "grid", "fuse", "devices", "cars", "notifications"]
     return await hass.config_entries.options.async_configure(
         result["flow_id"], {"next_step_id": choice}
     )
@@ -265,24 +312,43 @@ async def test_options_change_mapping(hass):
         options={"kept": 1},
     )
     entry.add_to_hass(hass)
-    result = await _options_menu(hass, entry, "house")
-    assert result["step_id"] == "house"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_GRID_POWER: "sensor.grid", CONF_GRID_INVERT: True}
+    result = await _options_menu(hass, entry, "grid")
+    assert result["step_id"] == "grid"
+    result = await _answer(
+        hass, result, {CONF_GRID_POWER: "sensor.grid", CONF_GRID_INVERT: True}, options=True
     )
-    assert result["step_id"] == "price"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_PRICE_SENSOR: "sensor.nordpool"}
-    )
+    # Each part is saved on its own (v0.122.0) and leaves the others alone.
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_GRID_INVERT] is True
-    assert entry.options[CONF_PRICE_SENSOR] == "sensor.nordpool"
+    assert entry.options["kept"] == 1
+    assert "fuse_mode" not in entry.options
+    assert CONF_PRICE_SENSOR not in entry.options
+    assert CONF_DEVICES not in entry.options
+
+    result = await _options_menu(hass, entry, "fuse")
+    result = await _answer(hass, result, {"main_fuse": 20}, options=True)
+    assert result["type"] == FlowResultType.CREATE_ENTRY
     # Load balancing (v0.18.0): show and limit, hard limit 10 A by default.
+    assert entry.options["main_fuse"] == 20
     assert entry.options["fuse_mode"] == "adjust"
     assert entry.options["fuse_hard_trip"] == 10
-    # The walk does not touch the devices or other stored options.
-    assert entry.options["kept"] == 1
-    assert CONF_DEVICES not in entry.options
+    assert entry.options[CONF_GRID_POWER] == "sensor.grid"
+
+
+async def test_options_price_sensor_removed(hass):
+    """Without a price sensor there are no parts to ask for; the stored
+    ones stay for a sensor picked later."""
+    entry = MockConfigEntry(
+        domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
+        data={"name": "PowerPilot", CONF_PRICE_SENSOR: "sensor.nordpool"},
+        options={CONF_BUY_GRID_FEE: 0.26},
+    )
+    entry.add_to_hass(hass)
+    result = await _options_menu(hass, entry, "price")
+    result = await _answer(hass, result, {}, options=True)
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_PRICE_SENSOR] is None
+    assert entry.options[CONF_BUY_GRID_FEE] == 0.26
 
 
 async def test_options_devices_take_over_the_old_heat_pump(hass):
@@ -303,8 +369,9 @@ async def test_options_devices_take_over_the_old_heat_pump(hass):
         result["flow_id"], {"name": "Bergvärme", "type": "heat_pump"}
     )
     assert result["step_id"] == "device_heat_pump"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_HP_RUNNING: "switch.hp", CONF_HP_ENERGY: "sensor.hp_energy"}
+    result = await _answer(
+        hass, result, {CONF_HP_RUNNING: "switch.hp", CONF_HP_ENERGY: "sensor.hp_energy"},
+        options=True,
     )
     assert result["step_id"] == "devices"
     result = await _add_device(
@@ -444,15 +511,13 @@ async def test_charger_buttons_need_both(hass):
         result["flow_id"], {"name": "Garage", "type": "ev_charger"}
     )
     assert result["step_id"] == "device_ev_charger"
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
-                            "charger_model": "tuya"}
+    result = await _answer(hass, result, {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
+        "charger_model": "tuya"}, options=True)
+    assert result["errors"] == form_errors(
+        "device_ev_charger", {"charger_stop_button": "buttons_both_required"}
     )
-    assert result["errors"] == {"charger_stop_button": "buttons_both_required"}
-    result = await hass.config_entries.options.async_configure(
-        result["flow_id"], {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
-                            "charger_stop_button": "button.halt", "charger_model": "tuya"}
-    )
+    result = await _answer(hass, result, {CONF_DEVICE_POWER: "sensor.ev", "charger_start_button": "button.go",
+        "charger_stop_button": "button.halt", "charger_model": "tuya"}, options=True)
     assert result["step_id"] == "devices"
     result = await hass.config_entries.options.async_configure(
         result["flow_id"], {"action": "done"}
@@ -464,7 +529,7 @@ async def test_charger_buttons_need_both(hass):
 
 async def test_fuse_mode_display(hass):
     result = await _to_devices(
-        hass, house={"main_fuse": 20, "fuse_mode": "display", "fuse_hard_trip": 5}
+        hass, fuse={"main_fuse": 20, "fuse_mode": "display", "fuse_hard_trip": 5}
     )
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {"action": "done"})
     assert result["type"] == FlowResultType.CREATE_ENTRY
@@ -480,29 +545,119 @@ async def test_self_balancing_battery_needs_every_phase(hass):
         "battery_power": "sensor.b1", "battery_phase_power_l2": "sensor.b2",
     })
     assert result["step_id"] == "device_battery"
-    assert result["errors"] == {"battery_phase_power_l3": "battery_phase_required"}
+    assert result["errors"] == form_errors(
+        "device_battery", {"battery_phase_power_l3": "battery_phase_required"}
+    )
 
 
-def test_total_or_l1_fields_are_grouped():
-    """v0.29.0: L2 and L3 follow their total-or-L1 field; the battery's
-    old first phase sensor shows only when an older setup has it."""
-    from custom_components.powerpilot.config_flow import device_entities_schema
+def _flat(form, current=None):
+    """The form's fields in the order they are shown."""
+    schema = {"grid": grid_schema, "fuse": fuse_schema}.get(form)
+    schema = schema(current) if schema else device_entities_schema(
+        form.removeprefix("device_"), current
+    )
+    return [str(marker) for marker in _fields(schema)]
 
-    charger = [str(k) for k in device_entities_schema("ev_charger").schema]
-    assert charger[:6] == [
-        "device_power", "charging_power_l2", "charging_power_l3",
-        "charger_current_l1", "charger_current_l2", "charger_current_l3",
-    ]
-    battery = [str(k) for k in device_entities_schema("battery").schema]
-    assert battery[:4] == [
-        "battery_power", "battery_phase_power_l2", "battery_phase_power_l3", "battery_soc",
-    ]
+
+def test_fields_come_in_their_groups_order():
+    """v0.122.0: the same order with and without groups; a field in no group
+    (the colour) last. No group names a field the form does not have."""
+    legacy = {"battery_phase_power_l1": "sensor.b1"}
+    for form, groups in FORM_GROUPS.items():
+        grouped = [key for keys, _folded in groups.values() for key in keys]
+        assert len(grouped) == len(set(grouped)), form
+        fields = _flat(form, legacy)
+        assert fields[: len(grouped)] == grouped, form
+        assert set(fields[len(grouped):]) <= {"color"}, form
+    # The battery's old phase fields show only when an older setup has them.
+    battery = _flat("device_battery")
     assert "battery_phase_power_l1" not in battery
     assert "battery_phase_invert" not in battery
-    legacy = [str(k) for k in device_entities_schema(
-        "battery", {"battery_phase_power_l1": "sensor.b1"}).schema]
-    assert legacy[:2] == ["battery_power", "battery_phase_power_l1"]
-    assert "battery_phase_invert" in legacy
+
+
+class _Section:
+    def __init__(self, schema, options):
+        self.schema, self.options = schema, options
+
+    def __call__(self, value):
+        return self.schema(value)
+
+
+def _folded(form, current=None, errors=None):
+    """Which groups are folded where Home Assistant has groups."""
+    current = current or {}
+    flat = _fields(device_entities_schema(form.removeprefix("device_"), current))
+    grouped = grouped_schema(form, flat, current, errors, make_section=_Section)
+    return {
+        str(name) for name, part in grouped.schema.items()
+        if isinstance(part, _Section) and part.options["collapsed"]
+    }
+
+
+def test_groups_for_special_cases_are_folded_until_used():
+    assert _folded("device_solar") == {"group_today"}
+    assert _folded("device_solar", {"solar_energy_today": "sensor.today"}) == set()
+    assert _folded("device_heat_pump") == {"group_current", "group_eco"}
+    # Numbers with a default (phases, power factor) are no reason to open.
+    assert _folded("device_heat_pump", {"heat_pump_phases": 3, "heat_pump_power_factor": 0.9}) == {
+        "group_current", "group_eco"
+    }
+    assert _folded("device_ev_charger", {"charging_power_l2": "sensor.l2"}) == set()
+    assert _folded("device_battery") == {"group_phases"}
+    assert _folded("device_battery", {"battery_self_balancing": True}) == set()
+    # A wrong answer is never hidden.
+    assert _folded("device_battery", errors={"battery_phase_power_l3": "x"}) == set()
+
+
+def test_flatten():
+    assert flatten({"group_a": {"x": 1}, "group_b": {}, "color": "pink"}) == {
+        "x": 1, "color": "pink"
+    }
+
+
+def test_type_comes_first_and_solar_leads():
+    from custom_components.powerpilot.config_flow import _LABELS, device_schema
+
+    assert [str(k) for k in device_schema(_LABELS["en"]).schema] == ["type", "name"]
+    assert DEVICE_TYPES == ["solar", "battery", "heat_pump", "ev_charger", "car", "other"]
+
+
+@pytest.mark.parametrize("path", ["strings.json", "translations/en.json", "translations/sv.json"])
+def test_every_form_has_its_texts(path):
+    """Each field has a label, flat and in its group, in setup and Configure."""
+    import json
+    from pathlib import Path
+
+    import custom_components.powerpilot as pkg
+
+    texts = json.loads((Path(pkg.__file__).parent / path).read_text(encoding="utf-8"))
+    assert set(texts["options"]["step"]["init"]["menu_options"]) == {
+        "price", "grid", "fuse", "devices", "cars", "notifications"
+    }
+    for part in ("config", "options"):
+        for form, groups in FORM_GROUPS.items():
+            step = texts[part]["step"][form]
+            assert list(step["sections"]) == list(groups)
+            for name, (keys, _folded_) in groups.items():
+                group = step["sections"][name]
+                assert group["name"]
+                assert group["data"] == {k: step["data"][k] for k in keys}
+                assert group.get("data_description", {}) == {
+                    k: step["data_description"][k] for k in keys if k in step["data_description"]
+                }
+        for step in ("price", "prices", "prices_sell", "notifications"):
+            assert texts[part]["step"][step]["title"]
+
+
+async def test_setup_ends_with_the_phones(hass):
+    """v0.122.0: only when Home Assistant knows a phone."""
+    hass.services.async_register("notify", "mobile_app_pixel", lambda call: None)
+    result = await _to_devices(hass)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"action": "done"})
+    assert result["step_id"] == "notifications"
+    result = await _answer(hass, result, {"notify_services": ["mobile_app_pixel"]})
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"]["notify_services"] == ["mobile_app_pixel"]
 
 
 async def test_options_notifications(hass):
@@ -526,7 +681,7 @@ async def test_options_notifications(hass):
 
 
 async def test_options_prices_buy_and_sell(hass):
-    """Configure -> Prices (v0.40.0): the buy parts, then the sell parts and
+    """Configure -> Electricity price (v0.40.0): the buy parts, then the sell parts and
     the high-load window."""
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=DOMAIN, title="PowerPilot",
@@ -535,7 +690,8 @@ async def test_options_prices_buy_and_sell(hass):
         options={"kept": 1},
     )
     entry.add_to_hass(hass)
-    result = await _options_menu(hass, entry, "prices")
+    result = await _options_menu(hass, entry, "price")
+    result = await _answer(hass, result, {CONF_PRICE_SENSOR: "sensor.nordpool"}, options=True)
     assert result["step_id"] == "prices"
     # The old addition is shown as the markup with VAT (same buy price).
     defaults = {

@@ -28,6 +28,9 @@ from .const import (
     CONF_BATTERY_INVERT,
     CONF_BATTERY_POWER,
     CONF_BATTERY_SELF_BALANCING,
+    CONF_CAR_SOC,
+    CONF_CHARGER_STATUS,
+    CONF_DEVICE_ENERGY,
     CONF_GRID_EXPORT,
     CONF_GRID_POWER,
     CONF_PHASE_CURRENTS,
@@ -39,6 +42,7 @@ from .devices import (
 )
 from .ev_plan import add_charging
 from .ev_charge import (
+    DEFAULT_EFFICIENCY,
     STARTUP_GRACE_S as EV_STARTUP_GRACE_S,
     SunInfo,
 )
@@ -52,7 +56,7 @@ from .charger_priority import (
 )
 from .values import state_number as _number
 from .phases import PHASE_VOLTAGE, phase_attributes
-from .charger import press_pending, press_rejected, rejection_state
+from .charger import is_disconnected, press_pending, press_rejected, rejection_state
 from .device import CarChoice, Device
 
 _LOGGER = logging.getLogger(__name__)
@@ -260,15 +264,59 @@ class EvControlMixin:
             return None
         return resolve_active(charger.settings.get("car"), self.car_names)
 
-    def _update_cars(self) -> None:
+    def _remember_cars(self, now: datetime) -> None:
+        """Each car's last known level (v0.122.0, ``car_memory``): what the
+        chargers gave goes to the car on them, a reading is noted, and a
+        level that is missing is replaced by the last known one."""
+        cars = {d.slug: d for d in self.cars}
+        slugs = {d.name: d.slug for d in self.cars}
+        for charger in self.ev_chargers:
+            slug, kwh = charger.charge_counter.step(
+                now, slugs.get(self.active_car_name(charger)),
+                charger.charger_power_w if charger.charging else 0.0,
+                charger.config.get(CONF_DEVICE_ENERGY) or None,
+                getattr(charger.snapshot, "energy_kwh", None),
+            )
+            if slug in cars:
+                cars[slug].car_memory.charge(kwh)
+        for car in cars.values():
+            snap, memory = car.snapshot, car.car_memory
+            if snap is None or not car.config.get(CONF_CAR_SOC):
+                continue
+            memory.note(snap.level, snap.limit, now)
+            remembered = snap.level is None and memory.level is not None
+            self._log_change(
+                f"car_level_{car.slug}", (remembered,),
+                "Car %s: the level is %s", car.slug,
+                "the last known one, its sensor is silent" if remembered else "read",
+            )
+            if not remembered:
+                continue
+            car.snapshot = replace(
+                snap,
+                level=memory.estimate(float(snap.capacity_kwh or 0.0), DEFAULT_EFFICIENCY),
+                limit=snap.limit if snap.limit is not None else memory.limit,
+                remembered=True,
+                level_read=memory.level,
+                level_read_at=memory.read_at,
+                charged_since_kwh=round(memory.charged_kwh, 2),
+            )
+
+    def _update_cars(self, now: datetime) -> None:
         """Automatic car selection and each charger's car (v0.17.0)."""
+        self._remember_cars(now)
         cars = self.cars
         chargers = self.ev_chargers
         by_name = {d.name: d for d in cars}
-        matches = {
-            d.name: bool(getattr(d.snapshot, "matches", False)) for d in cars
-        }
-        arrived = self._car_select.arrivals(matches) if cars else None
+        unplugged = bool(chargers) and all(
+            c.config.get(CONF_CHARGER_STATUS) and is_disconnected(c.status_text)
+            for c in chargers
+        )
+        arrived = self._car_select.arrivals(
+            {d.name: getattr(d.snapshot, "match_known", False) for d in cars}, unplugged
+        ) if cars else None
+        # Silent sensors count as they last were (v0.122.0).
+        matches = self._car_select.matched
         if arrived and chargers:
             slug = pick_charger(
                 arrived, [(c.slug, self.active_car_name(c)) for c in chargers], matches
@@ -295,6 +343,10 @@ class EvControlMixin:
                     if car is not None and car.settings is not None
                     else DEFAULT_PRIORITY
                 ),
+                remembered=bool(getattr(snap, "remembered", False)),
+                level_read=getattr(snap, "level_read", None),
+                level_read_at=getattr(snap, "level_read_at", None),
+                charged_since_kwh=getattr(snap, "charged_since_kwh", None),
             )
 
     def fuse_trip(self) -> dict:

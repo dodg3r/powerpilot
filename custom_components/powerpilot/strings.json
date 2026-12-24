@@ -3,488 +3,23 @@
     "step": {
       "user": {
         "title": "PowerPilot",
-        "description": "PowerPilot reads your house and shows it on its own page in the sidebar. It never sends commands to the home battery or heat pumps; only an EV charger set to Control is controlled.",
+        "description": "PowerPilot reads your house and shows it on its own page in the sidebar. The next steps ask for the electricity price, the grid, the main fuse and your devices. Everything can be changed later under Configure. Every device starts in the mode Read, where nothing is sent to it. Only EV chargers and heat pumps can be controlled, and only when you pick the mode Control. The home battery is never controlled.",
         "data": {
           "name": "Name"
         }
       },
-      "house": {
-        "title": "Grid meter",
-        "description": "The grid meter (or main fuse meter) is optional, but the house view needs it. Solar panels and a home battery are added as devices in the next step. PowerPilot only reads.",
-        "data": {
-          "grid_power": "Grid power",
-          "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling",
-          "grid_import_energy": "Grid energy bought (kWh meter)",
-          "grid_export_energy": "Grid energy sold (kWh meter)",
-          "outdoor_temp": "Outdoor temperature",
-          "weather_entity": "Weather forecast",
-          "main_fuse": "Main fuse (A)",
-          "fuse_margin": "Fuse margin (A)",
-          "phase_current_l1": "Current (L1, or all phases)",
-          "phase_current_l2": "Current L2 (optional)",
-          "phase_current_l3": "Current L3 (optional)",
-          "fuse_mode": "Load balancing",
-          "fuse_hard_trip": "Hard limit above the fuse (A)"
-        },
-        "data_description": {
-          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
-          "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export.",
-          "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
-          "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it.",
-          "outdoor_temp": "Optional. The estimate of the house's use follows the outdoor temperature. Without it, the first heat pump's outdoor sensor is used.",
-          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
-          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
-          "fuse_margin": "Amps kept free below the fuse.",
-          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 just below. Without them the grid power is split evenly over three phases.",
-          "phase_current_l2": "Optional.",
-          "phase_current_l3": "Optional.",
-          "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
-          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
-        }
-      },
       "price": {
         "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are used where the sensor has them. With a sensor picked, the next two pages ask for VAT, markup, grid fees and taxes.",
         "data": {
           "price_sensor": "Price sensor"
         },
         "data_description": {
           "price_sensor": "Optional, but the price chart and every plan need it."
-        }
-      },
-      "devices": {
-        "title": "Devices",
-        "description": "Solar panels, home battery, heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery. PowerPilot only reads them.\n\n{devices}",
-        "data": {
-          "action": "What do you want to do?"
-        }
-      },
-      "device": {
-        "title": "Device",
-        "description": "A name for the device and what kind of device it is. The next step asks for the entities of that kind.",
-        "data": {
-          "name": "Name",
-          "type": "Type"
-        }
-      },
-      "device_heat_pump": {
-        "title": "Heat pump: {name}",
-        "description": "Pick the entities your heat pump integration offers.",
-        "data": {
-          "heat_pump_running": "Running (on/off)",
-          "heat_pump_eco": "Eco mode",
-          "heat_pump_indoor_temp": "Indoor temperature",
-          "heat_pump_outdoor_temp": "Outdoor temperature",
-          "heat_pump_power": "Power",
-          "heat_pump_current": "Current (A)",
-          "heat_pump_energy": "Energy meter",
-          "heat_pump_eco_control": "Eco control (for Control)",
-          "heat_pump_power_control": "On / off control (for Control)",
-          "heat_pump_phases": "Phases",
-          "heat_pump_power_factor": "Power factor (cos φ)",
-          "color": "Colour"
-        },
-        "data_description": {
-          "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
-          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
-          "heat_pump_indoor_temp": "Optional.",
-          "heat_pump_outdoor_temp": "Optional.",
-          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
-          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
-          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
-          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
-          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
-          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
-          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
-        }
-      },
-      "device_ev_charger": {
-        "title": "EV charger: {name}",
-        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car, the charger charges the guest car.",
-        "data": {
-          "device_power": "Charging power (total, or L1) *",
-          "charging_power_l2": "Charging power L2 (optional)",
-          "charging_power_l3": "Charging power L3 (optional)",
-          "charger_status": "Charger status",
-          "device_energy": "Energy meter *",
-          "charger_model": "Charger model",
-          "charger_switch": "Charging on / off (switch)",
-          "charger_start_button": "Start charging (button)",
-          "charger_stop_button": "Stop charging (button)",
-          "charger_current": "Charging current setting",
-          "charger_current_l1": "Charger current (L1, or all phases)",
-          "charger_current_l2": "Charger current L2 (optional)",
-          "charger_current_l3": "Charger current L3 (optional)",
-          "charger_phases": "Phases",
-          "charger_min_a": "Lowest current (A)",
-          "charger_max_a": "Highest current (A)",
-          "color": "Colour"
-        },
-        "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
-          "charging_power_l2": "Optional.",
-          "charging_power_l3": "Optional.",
-          "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
-          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
-          "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
-          "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
-          "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
-          "charger_stop_button": "Optional, with the start button.",
-          "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
-          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
-          "charger_current_l2": "Optional.",
-          "charger_current_l3": "Optional.",
-          "charger_phases": "1 or 3.",
-          "charger_min_a": "Usually 6.",
-          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
-          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
-        }
-      },
-      "device_other": {
-        "title": "Device: {name}",
-        "description": "A power sensor or an energy meter is needed.",
-        "data": {
-          "device_power": "Power *",
-          "device_energy": "Energy meter *"
-        },
-        "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
-        }
-      },
-      "device_solar": {
-        "title": "Solar panels: {name}",
-        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
-        "data": {
-          "solar_power": "Solar power *",
-          "solar_energy_today": "Energy today",
-          "device_energy": "Total energy meter *",
-          "solar_forecast_today": "Solar forecast today",
-          "solar_forecast_tomorrow": "Solar forecast tomorrow"
-        },
-        "data_description": {
-          "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "solar_energy_today": "Optional. Production today in kWh, a sensor that starts over each day (most inverters have one). Shown at once as Produced today; with only this one PowerPilot counts the total itself.",
-          "device_energy": "* This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
-        }
-      },
-      "device_battery": {
-        "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
-        "data": {
-          "battery_power": "Battery power (total, or L1) *",
-          "battery_soc": "Battery level *",
-          "battery_charge_energy": "Battery charged energy meter",
-          "battery_discharge_energy": "Battery discharged energy meter",
-          "battery_invert": "Battery sensor shows plus when discharging",
-          "battery_capacity_kwh": "Battery size (kWh)",
-          "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
-          "battery_phase_power_l2": "Battery power L2 (optional)",
-          "battery_phase_power_l3": "Battery power L3 (optional)",
-          "battery_self_balancing": "The battery balances against the main fuse itself",
-          "battery_phase_invert": "Older phase sensors show plus when discharging"
-        },
-        "data_description": {
-          "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 just below (summed).",
-          "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
-          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
-          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
-          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
-          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
-          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
-          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
-          "battery_phase_power_l2": "Optional.",
-          "battery_phase_power_l3": "Optional."
-        }
-      },
-      "device_car": {
-        "title": "Car: {name}",
-        "description": "A car the EV chargers can charge (like the car profiles in EV Smart Charger). Pick the entities the car's integration offers; all are optional. Each charger has a Car select (with Guest, a car without sensors); a car that comes home and is plugged in becomes the car on its charger automatically.",
-        "data": {
-          "car_soc": "Battery level",
-          "car_soc_limit": "Charge limit",
-          "car_location": "Location",
-          "car_connection": "Charging cable connected",
-          "car_battery_kwh": "Battery size (kWh)"
-        },
-        "data_description": {
-          "car_soc": "The car's level in %. Without it the car is charged like a guest (the cheapest hours before the ready time).",
-          "car_soc_limit": "Optional. The charge limit set in the car (%). The target never goes above it and the car counts as full at it.",
-          "car_location": "Optional. A device_tracker or person; \"home\" counts as home. Used for automatic selection.",
-          "car_connection": "Optional. A sensor or binary_sensor; connected / on / plugged in counts as connected. Used for automatic selection.",
-          "car_battery_kwh": "The usable battery size."
-        }
-      }
-    },
-    "error": {
-      "running_required": "A heat pump needs its running entity.",
-      "power_or_energy_required": "Pick a power sensor or an energy meter.",
-      "name_required": "Give the device a name.",
-      "name_exists": "Another device already has this name.",
-      "type_required": "Pick a type.",
-      "power_or_level_required": "Pick a power sensor or the battery level.",
-      "battery_exists": "There is already a home battery.",
-      "car_name_reserved": "A car cannot be called Guest (the profile without sensors).",
-      "buttons_both_required": "Map both the start and the stop button.",
-      "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
-      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
-    },
-    "abort": {
-      "already_configured": "PowerPilot is already set up."
-    }
-  },
-  "options": {
-    "step": {
-      "init": {
-        "title": "Configure PowerPilot",
-        "menu_options": {
-          "devices": "Devices",
-          "cars": "Cars",
-          "house": "All settings",
-          "prices": "Prices",
-          "notifications": "Notifications"
-        }
-      },
-      "house": {
-        "title": "Grid meter",
-        "description": "The grid meter (or main fuse meter) is optional, but the house view needs it. Solar panels and a home battery are added as devices in the next step. PowerPilot only reads.",
-        "data": {
-          "grid_power": "Grid power",
-          "grid_export_power": "Grid export power",
-          "grid_invert": "Grid sensor shows plus when selling",
-          "grid_import_energy": "Grid energy bought (kWh meter)",
-          "grid_export_energy": "Grid energy sold (kWh meter)",
-          "outdoor_temp": "Outdoor temperature",
-          "weather_entity": "Weather forecast",
-          "main_fuse": "Main fuse (A)",
-          "fuse_margin": "Fuse margin (A)",
-          "phase_current_l1": "Current (L1, or all phases)",
-          "phase_current_l2": "Current L2 (optional)",
-          "phase_current_l3": "Current L3 (optional)",
-          "fuse_mode": "Load balancing",
-          "fuse_hard_trip": "Hard limit above the fuse (A)"
-        },
-        "data_description": {
-          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
-          "grid_export_power": "Optional. Only if import and export are separate sensors.",
-          "grid_invert": "Tick if your grid sensor is positive when you export.",
-          "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
-          "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it.",
-          "outdoor_temp": "Optional. The estimate of the house's use follows the outdoor temperature. Without it, the first heat pump's outdoor sensor is used.",
-          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
-          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
-          "fuse_margin": "Amps kept free below the fuse.",
-          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 just below. Without them the grid power is split evenly over three phases.",
-          "phase_current_l2": "Optional.",
-          "phase_current_l3": "Optional.",
-          "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
-          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
-        }
-      },
-      "price": {
-        "title": "Electricity price",
-        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are averaged per hour. VAT, markups, grid fees and taxes are set afterwards under Configure → Prices.",
-        "data": {
-          "price_sensor": "Price sensor"
-        },
-        "data_description": {
-          "price_sensor": "Optional, but the price chart and every plan need it."
-        }
-      },
-      "devices": {
-        "title": "Devices",
-        "description": "Solar panels, home battery, heat pumps, EV chargers and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery. PowerPilot only reads them.\n\n{devices}",
-        "data": {
-          "action": "What do you want to do?"
-        }
-      },
-      "device": {
-        "title": "Device",
-        "description": "A name for the device and what kind of device it is. The next step asks for the entities of that kind.",
-        "data": {
-          "name": "Name",
-          "type": "Type"
-        }
-      },
-      "device_heat_pump": {
-        "title": "Heat pump: {name}",
-        "description": "Pick the entities your heat pump integration offers.",
-        "data": {
-          "heat_pump_running": "Running (on/off)",
-          "heat_pump_eco": "Eco mode",
-          "heat_pump_indoor_temp": "Indoor temperature",
-          "heat_pump_outdoor_temp": "Outdoor temperature",
-          "heat_pump_power": "Power",
-          "heat_pump_current": "Current (A)",
-          "heat_pump_energy": "Energy meter",
-          "heat_pump_eco_control": "Eco control (for Control)",
-          "heat_pump_power_control": "On / off control (for Control)",
-          "heat_pump_phases": "Phases",
-          "heat_pump_power_factor": "Power factor (cos φ)",
-          "color": "Colour"
-        },
-        "data_description": {
-          "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
-          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'.",
-          "heat_pump_indoor_temp": "Optional.",
-          "heat_pump_outdoor_temp": "Optional.",
-          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
-          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
-          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
-          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
-          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
-          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
-          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
-          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
-        }
-      },
-      "device_ev_charger": {
-        "title": "EV charger: {name}",
-        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car, the charger charges the guest car.",
-        "data": {
-          "device_power": "Charging power (total, or L1) *",
-          "charging_power_l2": "Charging power L2 (optional)",
-          "charging_power_l3": "Charging power L3 (optional)",
-          "charger_status": "Charger status",
-          "device_energy": "Energy meter *",
-          "charger_model": "Charger model",
-          "charger_switch": "Charging on / off (switch)",
-          "charger_start_button": "Start charging (button)",
-          "charger_stop_button": "Stop charging (button)",
-          "charger_current": "Charging current setting",
-          "charger_current_l1": "Charger current (L1, or all phases)",
-          "charger_current_l2": "Charger current L2 (optional)",
-          "charger_current_l3": "Charger current L3 (optional)",
-          "charger_phases": "Phases",
-          "charger_min_a": "Lowest current (A)",
-          "charger_max_a": "Highest current (A)",
-          "color": "Colour"
-        },
-        "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 just below (summed). Without it the power is derived from the energy meter.",
-          "charging_power_l2": "Optional.",
-          "charging_power_l3": "Optional.",
-          "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
-          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
-          "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
-          "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
-          "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
-          "charger_stop_button": "Optional, with the start button.",
-          "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
-          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
-          "charger_current_l2": "Optional.",
-          "charger_current_l3": "Optional.",
-          "charger_phases": "1 or 3.",
-          "charger_min_a": "Usually 6.",
-          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
-          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
-        }
-      },
-      "device_other": {
-        "title": "Device: {name}",
-        "description": "A power sensor or an energy meter is needed.",
-        "data": {
-          "device_power": "Power *",
-          "device_energy": "Energy meter *"
-        },
-        "data_description": {
-          "device_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "device_energy": "* This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
-        }
-      },
-      "device_solar": {
-        "title": "Solar panels: {name}",
-        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
-        "data": {
-          "solar_power": "Solar power *",
-          "solar_energy_today": "Energy today",
-          "device_energy": "Total energy meter *",
-          "solar_forecast_today": "Solar forecast today",
-          "solar_forecast_tomorrow": "Solar forecast tomorrow"
-        },
-        "data_description": {
-          "solar_power": "* This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
-          "solar_energy_today": "Optional. Production today in kWh, a sensor that starts over each day (most inverters have one). Shown at once as Produced today; with only this one PowerPilot counts the total itself.",
-          "device_energy": "* This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
-          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
-          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
-        }
-      },
-      "device_battery": {
-        "title": "Home battery: {name}",
-        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
-        "data": {
-          "battery_power": "Battery power (total, or L1) *",
-          "battery_soc": "Battery level *",
-          "battery_charge_energy": "Battery charged energy meter",
-          "battery_discharge_energy": "Battery discharged energy meter",
-          "battery_invert": "Battery sensor shows plus when discharging",
-          "battery_capacity_kwh": "Battery size (kWh)",
-          "battery_max_charge_kw": "Largest charge power (kW)",
-          "battery_max_discharge_kw": "Largest discharge power (kW)",
-          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
-          "battery_phase_power_l2": "Battery power L2 (optional)",
-          "battery_phase_power_l3": "Battery power L3 (optional)",
-          "battery_self_balancing": "The battery balances against the main fuse itself",
-          "battery_phase_invert": "Older phase sensors show plus when discharging"
-        },
-        "data_description": {
-          "battery_power": "* This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 just below (summed).",
-          "battery_soc": "* This or the power is needed; the battery plan needs the level. Percent.",
-          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
-          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
-          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
-          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
-          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
-          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
-          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
-          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
-          "battery_phase_power_l2": "Optional.",
-          "battery_phase_power_l3": "Optional."
-        }
-      },
-      "device_car": {
-        "title": "Car: {name}",
-        "description": "A car the EV chargers can charge (like the car profiles in EV Smart Charger). Pick the entities the car's integration offers; all are optional. Each charger has a Car select (with Guest, a car without sensors); a car that comes home and is plugged in becomes the car on its charger automatically.",
-        "data": {
-          "car_soc": "Battery level",
-          "car_soc_limit": "Charge limit",
-          "car_location": "Location",
-          "car_connection": "Charging cable connected",
-          "car_battery_kwh": "Battery size (kWh)"
-        },
-        "data_description": {
-          "car_soc": "The car's level in %. Without it the car is charged like a guest (the cheapest hours before the ready time).",
-          "car_soc_limit": "Optional. The charge limit set in the car (%). The target never goes above it and the car counts as full at it.",
-          "car_location": "Optional. A device_tracker or person; \"home\" counts as home. Used for automatic selection.",
-          "car_connection": "Optional. A sensor or binary_sensor; connected / on / plugged in counts as connected. Used for automatic selection.",
-          "car_battery_kwh": "The usable battery size."
-        }
-      },
-      "device_name": {
-        "title": "Add a car",
-        "data": {
-          "name": "Name"
-        }
-      },
-      "notifications": {
-        "title": "Notifications",
-        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off under Settings → Notifications on the PowerPilot page. None picked = no notifications.",
-        "data": {
-          "notify_services": "Phones"
         }
       },
       "prices": {
-        "title": "Prices: buying",
+        "title": "Electricity price: buying",
         "description": "What a bought kWh costs: spot price × (1 + VAT) + supplier markup + grid fee + energy tax. Enter the amounts per kWh in the price sensor's currency (kr: 0.125 = 12.5 öre), including VAT, as on your bills. The price sensor should give the spot price without VAT. Nord Pool does, and PowerPilot turns a 1KOMMA5° sensor's full price back into the spot price itself, so with either enter all parts here.",
         "data": {
           "price_vat": "VAT on the spot price (%)",
@@ -502,7 +37,7 @@
         }
       },
       "prices_sell": {
-        "title": "Prices: selling",
+        "title": "Electricity price: selling",
         "description": "What a sold kWh earns: spot price (without VAT) + the grid company's grid benefit for the hour + any other addition. The grid benefit is higher in the high-load hours set below; your grid company decides them (the defaults are Ellevio's: weekdays 06–22, November to March).",
         "data": {
           "sell_grid_benefit_high": "Grid benefit per kWh, high load",
@@ -523,6 +58,1090 @@
           "peak_start": "The first high-load hour.",
           "peak_end": "The end of the last high-load hour (24:00 = midnight). Before the start: runs past midnight.",
           "peak_holidays_low": "Swedish public holidays and Midsummer, Christmas and New Year's Eve count as low load."
+        }
+      },
+      "grid": {
+        "title": "Grid",
+        "description": "Your electricity meter towards the grid, and the weather. All optional, but the house view needs the grid power. Solar panels and a home battery are added later, as devices.",
+        "data": {
+          "grid_power": "Grid power",
+          "grid_export_power": "Grid export power",
+          "grid_invert": "Grid sensor shows plus when selling",
+          "grid_import_energy": "Grid energy bought (kWh meter)",
+          "grid_export_energy": "Grid energy sold (kWh meter)",
+          "weather_entity": "Weather forecast",
+          "outdoor_temp": "Outdoor temperature"
+        },
+        "data_description": {
+          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+          "grid_export_power": "Optional. Only if import and export are separate sensors.",
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
+          "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it.",
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
+          "outdoor_temp": "Only needed when no heat pump has an outdoor sensor and there is no weather entity. The estimate of the house's use follows the outdoor temperature. Picked here, it is used first."
+        },
+        "sections": {
+          "group_meter": {
+            "name": "Grid meter",
+            "data": {
+              "grid_power": "Grid power",
+              "grid_export_power": "Grid export power",
+              "grid_invert": "Grid sensor shows plus when selling",
+              "grid_import_energy": "Grid energy bought (kWh meter)",
+              "grid_export_energy": "Grid energy sold (kWh meter)"
+            },
+            "data_description": {
+              "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+              "grid_export_power": "Optional. Only if import and export are separate sensors.",
+              "grid_invert": "Tick if your grid sensor is positive when you export.",
+              "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
+              "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it."
+            }
+          },
+          "group_weather": {
+            "name": "Weather",
+            "data": {
+              "weather_entity": "Weather forecast",
+              "outdoor_temp": "Outdoor temperature"
+            },
+            "data_description": {
+              "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
+              "outdoor_temp": "Only needed when no heat pump has an outdoor sensor and there is no weather entity. The estimate of the house's use follows the outdoor temperature. Picked here, it is used first."
+            }
+          }
+        }
+      },
+      "fuse": {
+        "title": "Main fuse",
+        "description": "Only needed for load balancing: EV chargers are kept below the main fuse. Leave the fuse at 0 to skip this page.",
+        "data": {
+          "main_fuse": "Main fuse (A)",
+          "fuse_mode": "Load balancing",
+          "fuse_margin": "Fuse margin (A)",
+          "fuse_hard_trip": "Hard limit above the fuse (A)",
+          "phase_current_l1": "Current (L1, or all phases)",
+          "phase_current_l2": "Current L2 (optional)",
+          "phase_current_l3": "Current L3 (optional)"
+        },
+        "data_description": {
+          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+          "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
+          "fuse_margin": "Amps kept free below the fuse.",
+          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10).",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
+          "phase_current_l2": "Optional.",
+          "phase_current_l3": "Optional."
+        },
+        "sections": {
+          "group_fuse": {
+            "name": "Fuse and load balancing",
+            "data": {
+              "main_fuse": "Main fuse (A)",
+              "fuse_mode": "Load balancing",
+              "fuse_margin": "Fuse margin (A)",
+              "fuse_hard_trip": "Hard limit above the fuse (A)"
+            },
+            "data_description": {
+              "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+              "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
+              "fuse_margin": "Amps kept free below the fuse.",
+              "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
+            }
+          },
+          "group_phases": {
+            "name": "Measurement per phase",
+            "data": {
+              "phase_current_l1": "Current (L1, or all phases)",
+              "phase_current_l2": "Current L2 (optional)",
+              "phase_current_l3": "Current L3 (optional)"
+            },
+            "data_description": {
+              "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
+              "phase_current_l2": "Optional.",
+              "phase_current_l3": "Optional."
+            }
+          }
+        }
+      },
+      "devices": {
+        "title": "Devices",
+        "description": "Solar panels, home battery, heat pumps, EV chargers, cars and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery.\n\n{devices}",
+        "data": {
+          "action": "What do you want to do?"
+        }
+      },
+      "device": {
+        "title": "Device",
+        "description": "What kind of device it is, and a name for it. The next step asks for the entities of that kind.",
+        "data": {
+          "type": "Type",
+          "name": "Name"
+        }
+      },
+      "device_solar": {
+        "title": "Solar panels: {name}",
+        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
+        "data": {
+          "solar_power": "Solar power *",
+          "solar_energy_today": "Energy today",
+          "device_energy": "Total energy meter *",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "solar_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "solar_energy_today": "Only if needed. Production today in kWh, a sensor that starts over each day. Pick it when there is no total meter, or when the total is updated rarely (statistics made for the Energy dashboard move once an hour). With only this one PowerPilot counts the total itself.",
+          "device_energy": "This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Production",
+            "data": {
+              "solar_power": "Solar power *",
+              "device_energy": "Total energy meter *"
+            },
+            "data_description": {
+              "solar_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+              "device_energy": "This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight."
+            }
+          },
+          "group_forecast": {
+            "name": "Forecast",
+            "data": {
+              "solar_forecast_today": "Solar forecast today",
+              "solar_forecast_tomorrow": "Solar forecast tomorrow"
+            },
+            "data_description": {
+              "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+              "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+            }
+          },
+          "group_today": {
+            "name": "Only if needed: energy today",
+            "description": "Only when there is no total energy meter, or when it moves rarely.",
+            "data": {
+              "solar_energy_today": "Energy today"
+            },
+            "data_description": {
+              "solar_energy_today": "Only if needed. Production today in kWh, a sensor that starts over each day. Pick it when there is no total meter, or when the total is updated rarely (statistics made for the Energy dashboard move once an hour). With only this one PowerPilot counts the total itself."
+            }
+          }
+        }
+      },
+      "device_battery": {
+        "title": "Home battery: {name}",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
+        "data": {
+          "battery_power": "Battery power (total, or L1) *",
+          "battery_soc": "Battery level *",
+          "battery_charge_energy": "Battery charged energy meter",
+          "battery_discharge_energy": "Battery discharged energy meter",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_charge_kw": "Largest charge power (kW)",
+          "battery_max_discharge_kw": "Largest discharge power (kW)",
+          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+          "battery_phase_power_l2": "Battery power L2 (optional)",
+          "battery_phase_power_l3": "Battery power L3 (optional)",
+          "battery_self_balancing": "The battery balances against the main fuse itself",
+          "battery_phase_invert": "Older phase sensors show plus when discharging"
+        },
+        "data_description": {
+          "battery_power": "This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 under the group per phase (summed).",
+          "battery_soc": "This or the power is needed; the battery plan needs the level. Percent.",
+          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+          "battery_phase_power_l2": "Optional.",
+          "battery_phase_power_l3": "Optional."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Level and power",
+            "data": {
+              "battery_soc": "Battery level *",
+              "battery_power": "Battery power (total, or L1) *",
+              "battery_invert": "Battery sensor shows plus when discharging"
+            },
+            "data_description": {
+              "battery_soc": "This or the power is needed; the battery plan needs the level. Percent.",
+              "battery_power": "This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 under the group per phase (summed).",
+              "battery_invert": "Tick if your battery sensor is positive when it discharges."
+            }
+          },
+          "group_size": {
+            "name": "Size and limits",
+            "data": {
+              "battery_capacity_kwh": "Battery size (kWh)",
+              "battery_max_charge_kw": "Largest charge power (kW)",
+              "battery_max_discharge_kw": "Largest discharge power (kW)"
+            },
+            "data_description": {
+              "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+              "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+              "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+            }
+          },
+          "group_energy": {
+            "name": "Energy meters",
+            "data": {
+              "battery_charge_energy": "Battery charged energy meter",
+              "battery_discharge_energy": "Battery discharged energy meter"
+            },
+            "data_description": {
+              "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+              "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter."
+            }
+          },
+          "group_phases": {
+            "name": "Only if needed: per phase and own balancing",
+            "description": "For a battery with a power sensor per phase, or one that balances against the main fuse itself.",
+            "data": {
+              "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+              "battery_phase_power_l2": "Battery power L2 (optional)",
+              "battery_phase_power_l3": "Battery power L3 (optional)",
+              "battery_phase_invert": "Older phase sensors show plus when discharging",
+              "battery_self_balancing": "The battery balances against the main fuse itself"
+            },
+            "data_description": {
+              "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+              "battery_phase_power_l2": "Optional.",
+              "battery_phase_power_l3": "Optional.",
+              "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid)."
+            }
+          }
+        }
+      },
+      "device_heat_pump": {
+        "title": "Heat pump: {name}",
+        "description": "Pick the entities your heat pump integration offers.",
+        "data": {
+          "heat_pump_running": "Running (on/off)",
+          "heat_pump_eco": "Eco mode",
+          "heat_pump_indoor_temp": "Indoor temperature",
+          "heat_pump_outdoor_temp": "Outdoor temperature",
+          "heat_pump_power": "Power",
+          "heat_pump_current": "Current (A)",
+          "heat_pump_energy": "Energy meter",
+          "heat_pump_eco_control": "Eco control (for Control)",
+          "heat_pump_power_control": "On / off control (for Control)",
+          "heat_pump_phases": "Phases",
+          "heat_pump_power_factor": "Power factor (cos φ)",
+          "color": "Colour"
+        },
+        "data_description": {
+          "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'. Only needed without an Eco control entity.",
+          "heat_pump_indoor_temp": "Optional.",
+          "heat_pump_outdoor_temp": "Optional.",
+          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Running and energy",
+            "data": {
+              "heat_pump_running": "Running (on/off)",
+              "heat_pump_power": "Power",
+              "heat_pump_energy": "Energy meter"
+            },
+            "data_description": {
+              "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+              "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+              "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+            }
+          },
+          "group_temperature": {
+            "name": "Temperatures",
+            "data": {
+              "heat_pump_indoor_temp": "Indoor temperature",
+              "heat_pump_outdoor_temp": "Outdoor temperature"
+            },
+            "data_description": {
+              "heat_pump_indoor_temp": "Optional.",
+              "heat_pump_outdoor_temp": "Optional."
+            }
+          },
+          "group_control": {
+            "name": "Control",
+            "description": "PowerPilot changes these only in the mode Control. Every device starts in the mode Read.",
+            "data": {
+              "heat_pump_eco_control": "Eco control (for Control)",
+              "heat_pump_power_control": "On / off control (for Control)"
+            },
+            "data_description": {
+              "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+              "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
+            }
+          },
+          "group_current": {
+            "name": "Only if needed: no power sensor",
+            "description": "For a heat pump with a current sensor but no power sensor.",
+            "data": {
+              "heat_pump_current": "Current (A)",
+              "heat_pump_phases": "Phases",
+              "heat_pump_power_factor": "Power factor (cos φ)"
+            },
+            "data_description": {
+              "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
+              "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+              "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor."
+            }
+          },
+          "group_eco": {
+            "name": "Only if needed: Eco without control",
+            "description": "Not needed when Eco control is picked above: Eco is then read from it.",
+            "data": {
+              "heat_pump_eco": "Eco mode"
+            },
+            "data_description": {
+              "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'. Only needed without an Eco control entity."
+            }
+          }
+        }
+      },
+      "device_ev_charger": {
+        "title": "EV charger: {name}",
+        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car, the charger charges the guest car.",
+        "data": {
+          "device_power": "Charging power (total, or L1) *",
+          "charging_power_l2": "Charging power L2 (optional)",
+          "charging_power_l3": "Charging power L3 (optional)",
+          "charger_status": "Charger status",
+          "device_energy": "Energy meter *",
+          "charger_model": "Charger model",
+          "charger_switch": "Charging on / off (switch)",
+          "charger_start_button": "Start charging (button)",
+          "charger_stop_button": "Stop charging (button)",
+          "charger_current": "Charging current setting",
+          "charger_current_l1": "Charger current (L1, or all phases)",
+          "charger_current_l2": "Charger current L2 (optional)",
+          "charger_current_l3": "Charger current L3 (optional)",
+          "charger_phases": "Phases",
+          "charger_min_a": "Lowest current (A)",
+          "charger_max_a": "Highest current (A)",
+          "color": "Colour"
+        },
+        "data_description": {
+          "device_power": "This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 under the group per phase (summed). Without it the power is derived from the energy meter.",
+          "charging_power_l2": "Optional.",
+          "charging_power_l3": "Optional.",
+          "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
+          "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
+          "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
+          "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
+          "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
+          "charger_stop_button": "Optional, with the start button.",
+          "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
+          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
+          "charger_current_l2": "Optional.",
+          "charger_current_l3": "Optional.",
+          "charger_phases": "1 or 3.",
+          "charger_min_a": "Usually 6.",
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Status and energy",
+            "data": {
+              "charger_status": "Charger status",
+              "device_power": "Charging power (total, or L1) *",
+              "device_energy": "Energy meter *"
+            },
+            "data_description": {
+              "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
+              "device_power": "This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 under the group per phase (summed). Without it the power is derived from the energy meter.",
+              "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
+            }
+          },
+          "group_model": {
+            "name": "Charger facts",
+            "data": {
+              "charger_model": "Charger model",
+              "charger_phases": "Phases",
+              "charger_min_a": "Lowest current (A)",
+              "charger_max_a": "Highest current (A)"
+            },
+            "data_description": {
+              "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
+              "charger_phases": "1 or 3.",
+              "charger_min_a": "Usually 6.",
+              "charger_max_a": "What the charger and its fuse allow, e.g. 16."
+            }
+          },
+          "group_control": {
+            "name": "Control",
+            "description": "PowerPilot changes these only in the mode Control. Every device starts in the mode Read.",
+            "data": {
+              "charger_current": "Charging current setting",
+              "charger_switch": "Charging on / off (switch)",
+              "charger_start_button": "Start charging (button)",
+              "charger_stop_button": "Stop charging (button)"
+            },
+            "data_description": {
+              "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
+              "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
+              "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
+              "charger_stop_button": "Optional, with the start button."
+            }
+          },
+          "group_phases": {
+            "name": "Only if needed: measurement per phase",
+            "description": "For a charger with a sensor per phase, or with its own current sensor.",
+            "data": {
+              "charging_power_l2": "Charging power L2 (optional)",
+              "charging_power_l3": "Charging power L3 (optional)",
+              "charger_current_l1": "Charger current (L1, or all phases)",
+              "charger_current_l2": "Charger current L2 (optional)",
+              "charger_current_l3": "Charger current L3 (optional)"
+            },
+            "data_description": {
+              "charging_power_l2": "Optional.",
+              "charging_power_l3": "Optional.",
+              "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
+              "charger_current_l2": "Optional.",
+              "charger_current_l3": "Optional."
+            }
+          }
+        }
+      },
+      "device_car": {
+        "title": "Car: {name}",
+        "description": "A car the EV chargers can charge (like the car profiles in EV Smart Charger). Pick the entities the car's integration offers; all are optional. Each charger has a Car select (with Guest, a car without sensors); a car that comes home and is plugged in becomes the car on its charger automatically.",
+        "data": {
+          "car_soc": "Battery level",
+          "car_soc_limit": "Charge limit",
+          "car_location": "Location",
+          "car_connection": "Charging cable connected",
+          "car_battery_kwh": "Battery size (kWh)"
+        },
+        "data_description": {
+          "car_soc": "The car's level in %. Without it the car is charged like a guest (the cheapest hours before the ready time).",
+          "car_soc_limit": "Optional. The charge limit set in the car (%). The target never goes above it and the car counts as full at it.",
+          "car_location": "Optional. A device_tracker or person; \"home\" counts as home. Used for automatic selection.",
+          "car_connection": "Optional. A sensor or binary_sensor; connected / on / plugged in counts as connected. Used for automatic selection.",
+          "car_battery_kwh": "The usable battery size."
+        }
+      },
+      "device_other": {
+        "title": "Device: {name}",
+        "description": "A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Power *",
+          "device_energy": "Energy meter *"
+        },
+        "data_description": {
+          "device_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off under Settings → Notifications on the PowerPilot page. None picked = no notifications.",
+        "data": {
+          "notify_services": "Phones"
+        }
+      }
+    },
+    "error": {
+      "running_required": "A heat pump needs its running entity.",
+      "power_or_energy_required": "Pick a power sensor or an energy meter.",
+      "name_required": "Give the device a name.",
+      "name_exists": "Another device already has this name.",
+      "type_required": "Pick a type.",
+      "power_or_level_required": "Pick a power sensor or the battery level.",
+      "battery_exists": "There is already a home battery.",
+      "car_name_reserved": "A car cannot be called Guest (the profile without sensors).",
+      "buttons_both_required": "Map both the start and the stop button.",
+      "battery_phase_required": "Map the battery's power on every phase (L2 and L3 both, or neither).",
+      "battery_balance_power_required": "Pick the battery power to balance against the main fuse."
+    },
+    "abort": {
+      "already_configured": "PowerPilot is already set up.",
+      "already_in_progress": "PowerPilot is already being set up. Finish or close the other setup first."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure PowerPilot",
+        "menu_options": {
+          "price": "Electricity price",
+          "grid": "Grid",
+          "fuse": "Main fuse",
+          "devices": "Devices",
+          "cars": "Cars",
+          "notifications": "Notifications"
+        }
+      },
+      "device_name": {
+        "title": "Add a car",
+        "data": {
+          "name": "Name"
+        }
+      },
+      "price": {
+        "title": "Electricity price",
+        "description": "The price chart and every plan use this sensor. Supported: the core Nord Pool integration installed on this Home Assistant, sensors with today / tomorrow price lists (such as Nord Pool from HACS) and sensors with a forecast price list (such as 1KOMMA5°). 15-minute prices are used where the sensor has them. With a sensor picked, the next two pages ask for VAT, markup, grid fees and taxes.",
+        "data": {
+          "price_sensor": "Price sensor"
+        },
+        "data_description": {
+          "price_sensor": "Optional, but the price chart and every plan need it."
+        }
+      },
+      "prices": {
+        "title": "Electricity price: buying",
+        "description": "What a bought kWh costs: spot price × (1 + VAT) + supplier markup + grid fee + energy tax. Enter the amounts per kWh in the price sensor's currency (kr: 0.125 = 12.5 öre), including VAT, as on your bills. The price sensor should give the spot price without VAT. Nord Pool does, and PowerPilot turns a 1KOMMA5° sensor's full price back into the spot price itself, so with either enter all parts here.",
+        "data": {
+          "price_vat": "VAT on the spot price (%)",
+          "buy_markup": "Supplier markup per kWh (incl. VAT)",
+          "buy_grid_fee": "Grid fee per kWh (incl. VAT)",
+          "buy_grid_fee_low": "Grid fee per kWh in low load, time tariff only (incl. VAT)",
+          "buy_energy_tax": "Energy tax per kWh (incl. VAT)"
+        },
+        "data_description": {
+          "price_vat": "25 in Sweden. 0 only if the price sensor's prices already include VAT and PowerPilot reads them as they are (not Nord Pool or 1KOMMA5°).",
+          "buy_markup": "Your electricity supplier's markup, for example 0.125 for 12.5 öre.",
+          "buy_grid_fee": "The grid company's transfer fee. It applies to every hour you buy.",
+          "buy_grid_fee_low": "Leave empty (most contracts). Only for a grid fee that is lower at some hours (a time tariff): then this fee applies outside the high-load hours on the next page and the fee above inside them.",
+          "buy_energy_tax": "0.45 in Sweden in 2026 (36 öre + VAT)."
+        }
+      },
+      "prices_sell": {
+        "title": "Electricity price: selling",
+        "description": "What a sold kWh earns: spot price (without VAT) + the grid company's grid benefit for the hour + any other addition. The grid benefit is higher in the high-load hours set below; your grid company decides them (the defaults are Ellevio's: weekdays 06–22, November to March).",
+        "data": {
+          "sell_grid_benefit_high": "Grid benefit per kWh, high load",
+          "sell_grid_benefit_low": "Grid benefit per kWh, low load",
+          "sell_addition": "Other addition per sold kWh",
+          "peak_months": "High-load months",
+          "peak_weekdays": "High-load weekdays",
+          "peak_start": "High load from",
+          "peak_end": "High load until",
+          "peak_holidays_low": "Public holidays are low load"
+        },
+        "data_description": {
+          "sell_grid_benefit_high": "Ellevio: 0.063 (6.3 öre).",
+          "sell_grid_benefit_low": "Ellevio: 0.051 (5.1 öre).",
+          "sell_addition": "For example a supplier's bonus (+) or fee (−) per sold kWh. Usually 0.",
+          "peak_months": "Months with high load. None: every hour is low load.",
+          "peak_weekdays": "Days with high load.",
+          "peak_start": "The first high-load hour.",
+          "peak_end": "The end of the last high-load hour (24:00 = midnight). Before the start: runs past midnight.",
+          "peak_holidays_low": "Swedish public holidays and Midsummer, Christmas and New Year's Eve count as low load."
+        }
+      },
+      "grid": {
+        "title": "Grid",
+        "description": "Your electricity meter towards the grid, and the weather. All optional, but the house view needs the grid power. Solar panels and a home battery are added later, as devices.",
+        "data": {
+          "grid_power": "Grid power",
+          "grid_export_power": "Grid export power",
+          "grid_invert": "Grid sensor shows plus when selling",
+          "grid_import_energy": "Grid energy bought (kWh meter)",
+          "grid_export_energy": "Grid energy sold (kWh meter)",
+          "weather_entity": "Weather forecast",
+          "outdoor_temp": "Outdoor temperature"
+        },
+        "data_description": {
+          "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+          "grid_export_power": "Optional. Only if import and export are separate sensors.",
+          "grid_invert": "Tick if your grid sensor is positive when you export.",
+          "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
+          "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it.",
+          "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
+          "outdoor_temp": "Only needed when no heat pump has an outdoor sensor and there is no weather entity. The estimate of the house's use follows the outdoor temperature. Picked here, it is used first."
+        },
+        "sections": {
+          "group_meter": {
+            "name": "Grid meter",
+            "data": {
+              "grid_power": "Grid power",
+              "grid_export_power": "Grid export power",
+              "grid_invert": "Grid sensor shows plus when selling",
+              "grid_import_energy": "Grid energy bought (kWh meter)",
+              "grid_export_energy": "Grid energy sold (kWh meter)"
+            },
+            "data_description": {
+              "grid_power": "Net grid power in W or kW: plus = buying, minus = selling. With a separate export sensor below, pick the import sensor here.",
+              "grid_export_power": "Optional. Only if import and export are separate sensors.",
+              "grid_invert": "Tick if your grid sensor is positive when you export.",
+              "grid_import_energy": "Optional. The grid's import energy meter (kWh, always increasing), like the one in the Energy dashboard. When set, energy bought today and per hour is counted from it, exactly and across restarts. Otherwise it comes from the grid power.",
+              "grid_export_energy": "Optional. The grid's export energy meter (kWh, always increasing). When set, energy sold today and per hour is counted from it."
+            }
+          },
+          "group_weather": {
+            "name": "Weather",
+            "data": {
+              "weather_entity": "Weather forecast",
+              "outdoor_temp": "Outdoor temperature"
+            },
+            "data_description": {
+              "weather_entity": "Optional. A weather entity with a forecast (hourly if offered, e.g. Met.no). The battery plan then expects higher use in colder hours ahead.",
+              "outdoor_temp": "Only needed when no heat pump has an outdoor sensor and there is no weather entity. The estimate of the house's use follows the outdoor temperature. Picked here, it is used first."
+            }
+          }
+        }
+      },
+      "fuse": {
+        "title": "Main fuse",
+        "description": "Only needed for load balancing: EV chargers are kept below the main fuse. Leave the fuse at 0 to skip this page.",
+        "data": {
+          "main_fuse": "Main fuse (A)",
+          "fuse_mode": "Load balancing",
+          "fuse_margin": "Fuse margin (A)",
+          "fuse_hard_trip": "Hard limit above the fuse (A)",
+          "phase_current_l1": "Current (L1, or all phases)",
+          "phase_current_l2": "Current L2 (optional)",
+          "phase_current_l3": "Current L3 (optional)"
+        },
+        "data_description": {
+          "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+          "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
+          "fuse_margin": "Amps kept free below the fuse.",
+          "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10).",
+          "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
+          "phase_current_l2": "Optional.",
+          "phase_current_l3": "Optional."
+        },
+        "sections": {
+          "group_fuse": {
+            "name": "Fuse and load balancing",
+            "data": {
+              "main_fuse": "Main fuse (A)",
+              "fuse_mode": "Load balancing",
+              "fuse_margin": "Fuse margin (A)",
+              "fuse_hard_trip": "Hard limit above the fuse (A)"
+            },
+            "data_description": {
+              "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
+              "fuse_mode": "Show and limit: the chargers only get the room the fuse leaves (applied in Control mode). Only show: the room is calculated and shown, but the chargers are not limited. Off: no load balancing.",
+              "fuse_margin": "Amps kept free below the fuse.",
+              "fuse_hard_trip": "A phase this many amps above the fuse stops the chargers at once (default 10)."
+            }
+          },
+          "group_phases": {
+            "name": "Measurement per phase",
+            "data": {
+              "phase_current_l1": "Current (L1, or all phases)",
+              "phase_current_l2": "Current L2 (optional)",
+              "phase_current_l3": "Current L3 (optional)"
+            },
+            "data_description": {
+              "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
+              "phase_current_l2": "Optional.",
+              "phase_current_l3": "Optional."
+            }
+          }
+        }
+      },
+      "devices": {
+        "title": "Devices",
+        "description": "Solar panels, home battery, heat pumps, EV chargers, cars and other devices. Each device gets its own tab on the PowerPilot page. Add only what you have: nothing needs solar or a battery.\n\n{devices}",
+        "data": {
+          "action": "What do you want to do?"
+        }
+      },
+      "device": {
+        "title": "Device",
+        "description": "What kind of device it is, and a name for it. The next step asks for the entities of that kind.",
+        "data": {
+          "type": "Type",
+          "name": "Name"
+        }
+      },
+      "device_solar": {
+        "title": "Solar panels: {name}",
+        "description": "Pick what your inverter integration offers. A power sensor or an energy meter is needed. Panels on several inverters can be several devices; a hybrid inverter is one solar device and one battery device.",
+        "data": {
+          "solar_power": "Solar power *",
+          "solar_energy_today": "Energy today",
+          "device_energy": "Total energy meter *",
+          "solar_forecast_today": "Solar forecast today",
+          "solar_forecast_tomorrow": "Solar forecast tomorrow"
+        },
+        "data_description": {
+          "solar_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "solar_energy_today": "Only if needed. Production today in kWh, a sensor that starts over each day. Pick it when there is no total meter, or when the total is updated rarely (statistics made for the Energy dashboard move once an hour). With only this one PowerPilot counts the total itself.",
+          "device_energy": "This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight.",
+          "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+          "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Production",
+            "data": {
+              "solar_power": "Solar power *",
+              "device_energy": "Total energy meter *"
+            },
+            "data_description": {
+              "solar_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+              "device_energy": "This, the energy today or the power is needed. Lifetime production meter in kWh. With only this one, today is its increase since midnight."
+            }
+          },
+          "group_forecast": {
+            "name": "Forecast",
+            "data": {
+              "solar_forecast_today": "Solar forecast today",
+              "solar_forecast_tomorrow": "Solar forecast tomorrow"
+            },
+            "data_description": {
+              "solar_forecast_today": "Optional. Expected production for the whole day in kWh (e.g. Forecast.Solar or Solcast). With panels in several directions, pick one sensor per direction; they are added up.",
+              "solar_forecast_tomorrow": "Optional. The same for tomorrow (one sensor per direction)."
+            }
+          },
+          "group_today": {
+            "name": "Only if needed: energy today",
+            "description": "Only when there is no total energy meter, or when it moves rarely.",
+            "data": {
+              "solar_energy_today": "Energy today"
+            },
+            "data_description": {
+              "solar_energy_today": "Only if needed. Production today in kWh, a sensor that starts over each day. Pick it when there is no total meter, or when the total is updated rarely (statistics made for the Energy dashboard move once an hour). With only this one PowerPilot counts the total itself."
+            }
+          }
+        }
+      },
+      "device_battery": {
+        "title": "Home battery: {name}",
+        "description": "Pick what your battery or inverter integration offers, and the battery's fixed facts. With a size, both powers, the level and a price sensor PowerPilot plans the battery (shadow mode: the plan is only shown, nothing is sent to the battery). Lowest level, max cycles and minimum price spread are set on the PowerPilot page under Settings → the battery.",
+        "data": {
+          "battery_power": "Battery power (total, or L1) *",
+          "battery_soc": "Battery level *",
+          "battery_charge_energy": "Battery charged energy meter",
+          "battery_discharge_energy": "Battery discharged energy meter",
+          "battery_invert": "Battery sensor shows plus when discharging",
+          "battery_capacity_kwh": "Battery size (kWh)",
+          "battery_max_charge_kw": "Largest charge power (kW)",
+          "battery_max_discharge_kw": "Largest discharge power (kW)",
+          "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+          "battery_phase_power_l2": "Battery power L2 (optional)",
+          "battery_phase_power_l3": "Battery power L3 (optional)",
+          "battery_self_balancing": "The battery balances against the main fuse itself",
+          "battery_phase_invert": "Older phase sensors show plus when discharging"
+        },
+        "data_description": {
+          "battery_power": "This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 under the group per phase (summed).",
+          "battery_soc": "This or the power is needed; the battery plan needs the level. Percent.",
+          "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+          "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter.",
+          "battery_invert": "Tick if your battery sensor is positive when it discharges.",
+          "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+          "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+          "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging.",
+          "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid).",
+          "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+          "battery_phase_power_l2": "Optional.",
+          "battery_phase_power_l3": "Optional."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Level and power",
+            "data": {
+              "battery_soc": "Battery level *",
+              "battery_power": "Battery power (total, or L1) *",
+              "battery_invert": "Battery sensor shows plus when discharging"
+            },
+            "data_description": {
+              "battery_soc": "This or the power is needed; the battery plan needs the level. Percent.",
+              "battery_power": "This or the level is needed. W or kW, plus = charging. A sensor with L1, L2 and L3 attributes provides each phase on its own; a sensor per phase: L1 here, L2 and L3 under the group per phase (summed).",
+              "battery_invert": "Tick if your battery sensor is positive when it discharges."
+            }
+          },
+          "group_size": {
+            "name": "Size and limits",
+            "data": {
+              "battery_capacity_kwh": "Battery size (kWh)",
+              "battery_max_charge_kw": "Largest charge power (kW)",
+              "battery_max_discharge_kw": "Largest discharge power (kW)"
+            },
+            "data_description": {
+              "battery_capacity_kwh": "Usable capacity. 0 = no plan.",
+              "battery_max_charge_kw": "The lower of the battery's and the inverter's limit when charging.",
+              "battery_max_discharge_kw": "The lower of the battery's and the inverter's limit when discharging."
+            }
+          },
+          "group_energy": {
+            "name": "Energy meters",
+            "data": {
+              "battery_charge_energy": "Battery charged energy meter",
+              "battery_discharge_energy": "Battery discharged energy meter"
+            },
+            "data_description": {
+              "battery_charge_energy": "Optional. Increasing meter in kWh of the energy charged into the battery. When set it counts the battery's energy (more exact than the power); the power still shows the live value.",
+              "battery_discharge_energy": "Optional. Increasing meter in kWh of the energy taken out of the battery. Used like the charged meter."
+            }
+          },
+          "group_phases": {
+            "name": "Only if needed: per phase and own balancing",
+            "description": "For a battery with a power sensor per phase, or one that balances against the main fuse itself.",
+            "data": {
+              "battery_phase_power_l1": "Battery power per phase L1 (older setup)",
+              "battery_phase_power_l2": "Battery power L2 (optional)",
+              "battery_phase_power_l3": "Battery power L3 (optional)",
+              "battery_phase_invert": "Older phase sensors show plus when discharging",
+              "battery_self_balancing": "The battery balances against the main fuse itself"
+            },
+            "data_description": {
+              "battery_phase_power_l1": "From an older setup: with L1, L2 and L3 set here, the battery power above is the total. Clear it to use the battery power above as L1.",
+              "battery_phase_power_l2": "Optional.",
+              "battery_phase_power_l3": "Optional.",
+              "battery_self_balancing": "Its grid charging is credited back before the chargers are limited, and a lower current waits 10 s for the battery's power sensor. If a phase is still above the fuse after 10 s, the battery's charging no longer counts back and the chargers are lowered. Uses the battery's power per phase (L1-L3 above, or the sensor's L1, L2 and L3 attributes), otherwise the battery power split over three phases (only what comes from the grid)."
+            }
+          }
+        }
+      },
+      "device_heat_pump": {
+        "title": "Heat pump: {name}",
+        "description": "Pick the entities your heat pump integration offers.",
+        "data": {
+          "heat_pump_running": "Running (on/off)",
+          "heat_pump_eco": "Eco mode",
+          "heat_pump_indoor_temp": "Indoor temperature",
+          "heat_pump_outdoor_temp": "Outdoor temperature",
+          "heat_pump_power": "Power",
+          "heat_pump_current": "Current (A)",
+          "heat_pump_energy": "Energy meter",
+          "heat_pump_eco_control": "Eco control (for Control)",
+          "heat_pump_power_control": "On / off control (for Control)",
+          "heat_pump_phases": "Phases",
+          "heat_pump_power_factor": "Power factor (cos φ)",
+          "color": "Colour"
+        },
+        "data_description": {
+          "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+          "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'. Only needed without an Eco control entity.",
+          "heat_pump_indoor_temp": "Optional.",
+          "heat_pump_outdoor_temp": "Optional.",
+          "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+          "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
+          "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted).",
+          "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+          "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only.",
+          "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+          "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Running and energy",
+            "data": {
+              "heat_pump_running": "Running (on/off)",
+              "heat_pump_power": "Power",
+              "heat_pump_energy": "Energy meter"
+            },
+            "data_description": {
+              "heat_pump_running": "A switch, binary sensor or sensor that shows whether the heat pump is running. Text states such as heating/idle and numbers (above 0 = running, e.g. compressor frequency) work too.",
+              "heat_pump_power": "Optional. W or kW. Without it the power comes from the current sensor, else from the energy meter.",
+              "heat_pump_energy": "Optional. Increasing meter in kWh (Wh and MWh are converted)."
+            }
+          },
+          "group_temperature": {
+            "name": "Temperatures",
+            "data": {
+              "heat_pump_indoor_temp": "Indoor temperature",
+              "heat_pump_outdoor_temp": "Outdoor temperature"
+            },
+            "data_description": {
+              "heat_pump_indoor_temp": "Optional.",
+              "heat_pump_outdoor_temp": "Optional."
+            }
+          },
+          "group_control": {
+            "name": "Control",
+            "description": "PowerPilot changes these only in the mode Control. Every device starts in the mode Read.",
+            "data": {
+              "heat_pump_eco_control": "Eco control (for Control)",
+              "heat_pump_power_control": "On / off control (for Control)"
+            },
+            "data_description": {
+              "heat_pump_eco_control": "Optional. The entity from the heat pump's own integration that PowerPilot switches to Eco in the mode Control, on the most expensive hours of each day (at most the set number of Eco hours): a switch or input_boolean (on = Eco), a select with an option containing 'eco', or a climate entity with an Eco preset. Afterwards PowerPilot sets it back to what it was. Apart from this and the on / off control, nothing is sent to the heat pump.",
+              "heat_pump_power_control": "Optional. The entity from the heat pump's own integration that PowerPilot turns off outside the run hours and on again when a run hour comes, in the mode Control with the control type On / off or Both: a switch or input_boolean, or a climate entity (HVAC mode off and back). Leave it empty for a heat pump that must keep running in winter and use Eco only."
+            }
+          },
+          "group_current": {
+            "name": "Only if needed: no power sensor",
+            "description": "For a heat pump with a current sensor but no power sensor.",
+            "data": {
+              "heat_pump_current": "Current (A)",
+              "heat_pump_phases": "Phases",
+              "heat_pump_power_factor": "Power factor (cos φ)"
+            },
+            "data_description": {
+              "heat_pump_current": "Optional. For a heat pump without a power sensor: the current it draws (A; mA is converted), per phase. A sensor with L1, L2 and L3 attributes gives each phase on its own. The power is current × 230 V × phases × power factor. An energy meter still wins for the energy; the power sensor wins for the power.",
+              "heat_pump_phases": "1 or 3. Only used with the current sensor.",
+              "heat_pump_power_factor": "Only used with the current sensor. 0.95 suits most heat pumps with an inverter compressor."
+            }
+          },
+          "group_eco": {
+            "name": "Only if needed: Eco without control",
+            "description": "Not needed when Eco control is picked above: Eco is then read from it.",
+            "data": {
+              "heat_pump_eco": "Eco mode"
+            },
+            "data_description": {
+              "heat_pump_eco": "Optional. On/off, or a mode whose state contains 'eco'. Only needed without an Eco control entity."
+            }
+          }
+        }
+      },
+      "device_ev_charger": {
+        "title": "EV charger: {name}",
+        "description": "Pick the entities your charger integration offers. A power sensor or an energy meter is needed. The car's level and battery size belong to the car (device type Car); without a car, the charger charges the guest car.",
+        "data": {
+          "device_power": "Charging power (total, or L1) *",
+          "charging_power_l2": "Charging power L2 (optional)",
+          "charging_power_l3": "Charging power L3 (optional)",
+          "charger_status": "Charger status",
+          "device_energy": "Energy meter *",
+          "charger_model": "Charger model",
+          "charger_switch": "Charging on / off (switch)",
+          "charger_start_button": "Start charging (button)",
+          "charger_stop_button": "Stop charging (button)",
+          "charger_current": "Charging current setting",
+          "charger_current_l1": "Charger current (L1, or all phases)",
+          "charger_current_l2": "Charger current L2 (optional)",
+          "charger_current_l3": "Charger current L3 (optional)",
+          "charger_phases": "Phases",
+          "charger_min_a": "Lowest current (A)",
+          "charger_max_a": "Highest current (A)",
+          "color": "Colour"
+        },
+        "data_description": {
+          "device_power": "This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 under the group per phase (summed). Without it the power is derived from the energy meter.",
+          "charging_power_l2": "Optional.",
+          "charging_power_l3": "Optional.",
+          "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
+          "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted).",
+          "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
+          "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
+          "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
+          "charger_stop_button": "Optional, with the start button.",
+          "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
+          "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
+          "charger_current_l2": "Optional.",
+          "charger_current_l3": "Optional.",
+          "charger_phases": "1 or 3.",
+          "charger_min_a": "Usually 6.",
+          "charger_max_a": "What the charger and its fuse allow, e.g. 16.",
+          "color": "The device's colour on the PowerPilot page: a dot by its name and its row under the price chart's bars (Eco hours, planned charging). A new device gets the first colour no other device has."
+        },
+        "sections": {
+          "group_power": {
+            "name": "Status and energy",
+            "data": {
+              "charger_status": "Charger status",
+              "device_power": "Charging power (total, or L1) *",
+              "device_energy": "Energy meter *"
+            },
+            "data_description": {
+              "charger_status": "Optional. Shows whether a car is plugged in (Tuya charger_free, OCPP Available = no car) and whether a session is open.",
+              "device_power": "This or the energy meter is needed. W or kW. A sensor with L1, L2 and L3 attributes (such as OCPP's Power Active Import) provides each phase on its own. A charger with a sensor per phase: L1 here, L2 and L3 under the group per phase (summed). Without it the power is derived from the energy meter.",
+              "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
+            }
+          },
+          "group_model": {
+            "name": "Charger facts",
+            "data": {
+              "charger_model": "Charger model",
+              "charger_phases": "Phases",
+              "charger_min_a": "Lowest current (A)",
+              "charger_max_a": "Highest current (A)"
+            },
+            "data_description": {
+              "charger_model": "Generic: any current between the lowest and the highest, and it can be lowered while charging. Tuya: only 6, 8, 10, 13, 16, 20, 24 or 32 A; lowering the current while charging is done as stop, set, start.",
+              "charger_phases": "1 or 3.",
+              "charger_min_a": "Usually 6.",
+              "charger_max_a": "What the charger and its fuse allow, e.g. 16."
+            }
+          },
+          "group_control": {
+            "name": "Control",
+            "description": "PowerPilot changes these only in the mode Control. Every device starts in the mode Read.",
+            "data": {
+              "charger_current": "Charging current setting",
+              "charger_switch": "Charging on / off (switch)",
+              "charger_start_button": "Start charging (button)",
+              "charger_stop_button": "Stop charging (button)"
+            },
+            "data_description": {
+              "charger_current": "Optional. The number or select that sets the charging current (A). Only used in Control mode.",
+              "charger_switch": "Optional. The switch that starts and stops charging. Or map both buttons below instead (e.g. Growatt THOR). Only used in Control mode.",
+              "charger_start_button": "Optional, with the stop button, when the charger has buttons instead of a switch.",
+              "charger_stop_button": "Optional, with the start button."
+            }
+          },
+          "group_phases": {
+            "name": "Only if needed: measurement per phase",
+            "description": "For a charger with a sensor per phase, or with its own current sensor.",
+            "data": {
+              "charging_power_l2": "Charging power L2 (optional)",
+              "charging_power_l3": "Charging power L3 (optional)",
+              "charger_current_l1": "Charger current (L1, or all phases)",
+              "charger_current_l2": "Charger current L2 (optional)",
+              "charger_current_l3": "Charger current L3 (optional)"
+            },
+            "data_description": {
+              "charging_power_l2": "Optional.",
+              "charging_power_l3": "Optional.",
+              "charger_current_l1": "Optional. The current the charger measures (A). The main fuse counts it as the charger's part. With one sensor, its L1, L2 and L3 attributes are used if it has them; otherwise it counts for every phase. Without it the current per phase comes from the charging power per phase.",
+              "charger_current_l2": "Optional.",
+              "charger_current_l3": "Optional."
+            }
+          }
+        }
+      },
+      "device_car": {
+        "title": "Car: {name}",
+        "description": "A car the EV chargers can charge (like the car profiles in EV Smart Charger). Pick the entities the car's integration offers; all are optional. Each charger has a Car select (with Guest, a car without sensors); a car that comes home and is plugged in becomes the car on its charger automatically.",
+        "data": {
+          "car_soc": "Battery level",
+          "car_soc_limit": "Charge limit",
+          "car_location": "Location",
+          "car_connection": "Charging cable connected",
+          "car_battery_kwh": "Battery size (kWh)"
+        },
+        "data_description": {
+          "car_soc": "The car's level in %. Without it the car is charged like a guest (the cheapest hours before the ready time).",
+          "car_soc_limit": "Optional. The charge limit set in the car (%). The target never goes above it and the car counts as full at it.",
+          "car_location": "Optional. A device_tracker or person; \"home\" counts as home. Used for automatic selection.",
+          "car_connection": "Optional. A sensor or binary_sensor; connected / on / plugged in counts as connected. Used for automatic selection.",
+          "car_battery_kwh": "The usable battery size."
+        }
+      },
+      "device_other": {
+        "title": "Device: {name}",
+        "description": "A power sensor or an energy meter is needed.",
+        "data": {
+          "device_power": "Power *",
+          "device_energy": "Energy meter *"
+        },
+        "data_description": {
+          "device_power": "This or the energy meter is needed. W or kW. Without it the power is derived from the energy meter.",
+          "device_energy": "This or the power is needed. Increasing meter in kWh (Wh and MWh are converted)."
+        }
+      },
+      "notifications": {
+        "title": "Notifications",
+        "description": "The phones (Home Assistant mobile app) that get PowerPilot's notifications: charging started / stopped, car ready, target at risk, plug in the car, main fuse stop, a main fuse phase above the limit, prices missing and the monthly report. Each kind can be turned off under Settings → Notifications on the PowerPilot page. None picked = no notifications.",
+        "data": {
+          "notify_services": "Phones"
         }
       }
     },

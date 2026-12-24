@@ -2,7 +2,7 @@
 
 The price sensor's prices (usually spot prices without VAT) are turned into
 the buy price and the sell price per kWh from the parts set under
-Configure -> Prices (v0.40.0, ``PriceSettings``; before: (price + addition)
+Configure -> Electricity price (v0.40.0, ``PriceSettings``; before: (price + addition)
 x (1 + VAT / 100)). The math is pure; reading the sensor is
 done by ``price_source``.
 """
@@ -363,7 +363,7 @@ def load_known_prices(
 #
 # The price sensor gives the spot price (Nord Pool: without VAT). What a kWh
 # really costs to buy, and what a sold kWh really earns, is built from parts
-# set under Configure -> Prices:
+# set under Configure -> Electricity price:
 #
 #   buy  = spot x (1 + VAT) + supplier markup + grid fee + energy tax
 #   sell = spot + grid benefit + other sell addition
@@ -568,7 +568,7 @@ def price_settings(config: dict) -> PriceSettings:
 
     Before v0.40.0 there was one addition (without VAT) and the VAT, giving
     (spot + addition) x (1 + VAT). Until the prices are saved under
-    Configure -> Prices the addition becomes the supplier markup with VAT,
+    Configure -> Electricity price the addition becomes the supplier markup with VAT,
     addition x (1 + VAT), which gives exactly the same buy price; the sell
     price stays the spot price.
     """

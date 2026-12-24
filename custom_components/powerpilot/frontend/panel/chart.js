@@ -24,7 +24,7 @@ export class ChartPart {
   // A device's plan over the prices (v0.31.0), in the Overview chart's
   // design: bar height = the hour's price, colour = what the device does,
   // tap or hover to read. ``cols``: start, price, kind (charge / solar /
-  // cheap / blocked / ""), planLabel, optional ev (kWh) and reserve.
+  // cheap / blocked / price / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
   // ``nowIdx`` (v0.94.2): the column of the hour now when the chart starts
   // earlier (the price card's two days); a plan starts at the hour now.
@@ -43,7 +43,7 @@ export class ChartPart {
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols, all);
     const selIdx = this._selected(cols, unit, Math.max(0, nowIdx));
-    const kindCls = { discharge: "a-discharge", sell: "a-sell", charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", low: "cheap" };
+    const kindCls = { discharge: "a-discharge", sell: "a-sell", charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", price: "plan-price", low: "cheap" };
     // The ready time's column and where in that hour it falls (v0.32.0).
     let readyIdx = -1;
     let readyFrac = 0;

@@ -6,6 +6,7 @@ from custom_components.powerpilot.cars import (
     car_matches,
     car_options,
     car_status,
+    match_known,
     pick_charger,
     resolve_active,
 )
@@ -46,3 +47,30 @@ def test_pick_charger():
     chargers = [("a", "Saab"), ("b", "Guest")]
     assert pick_charger("Volvo", chargers, {"Saab": True}) == "b"
     assert pick_charger("Volvo", chargers, {"Saab": False}) == "a"
+
+
+def test_silent_sensors_say_nothing_of_the_car():
+    """v0.122.0: None is not "away"."""
+    assert match_known("home", "connected", True, True) is True
+    assert match_known("not_home", "unavailable", True, True) is False
+    assert match_known("home", "unavailable", True, True) is None
+    assert match_known(None, "unknown", False, True) is None
+    assert match_known(None, None, False, False) is False
+
+
+def test_a_dropout_is_no_departure_and_its_end_no_arrival():
+    select = CarAutoSelect()
+    select.arrivals({"Volvo": True, "Tesla": False})
+    assert select.arrivals({"Volvo": None, "Tesla": False}) is None
+    assert select.matched["Volvo"] is True
+    assert select.arrivals({"Volvo": True, "Tesla": False}) is None
+    # The charger says nobody is plugged in: a silent car has left, so its
+    # return is an arrival.
+    assert select.arrivals({"Volvo": None, "Tesla": False}, unplugged=True) is None
+    assert select.matched["Volvo"] is False
+    assert select.arrivals({"Volvo": True, "Tesla": False}) == "Volvo"
+    # Kept over a restart.
+    fresh = CarAutoSelect()
+    fresh.load(select.dump())
+    fresh.arrivals({"Volvo": None, "Tesla": None})
+    assert fresh.matched == {"Volvo": True, "Tesla": False}

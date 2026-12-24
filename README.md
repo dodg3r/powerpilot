@@ -58,7 +58,12 @@ Not recommended yet (see the warning at the top). To try it anyway:
 - **By hand**: copy `custom_components/powerpilot` to your Home Assistant
   `custom_components` folder and restart.
 
-Then add **PowerPilot** under Settings → Devices & services.
+Then add **PowerPilot** under Settings → Devices & services. The setup asks
+for a name, the electricity price (the sensor, then what you pay and earn on
+top of the spot price), the grid, the main fuse, your devices and the phones
+for notifications. Everything can be skipped and changed later under
+**Configure**, which has the same parts. From Home Assistant 2024.7 the longer
+forms are split in groups; the ones only some houses need are folded.
 
 ## The PowerPilot page
 
@@ -321,7 +326,7 @@ panels and the home battery are devices (see below).
 | Grid export power | Only if import and export are separate sensors |
 | Grid energy bought (kWh meter) | Optional. The grid's import energy meter (always increasing), the same one the Energy dashboard uses. Bought today and per hour are counted from it |
 | Grid energy sold (kWh meter) | Optional. The grid's export energy meter. Sold today and per hour are counted from it |
-| Outdoor temperature | Optional. The house use estimate follows it (else the first heat pump's outdoor sensor) |
+| Outdoor temperature | Only needed without a heat pump's outdoor sensor or a weather entity. The house use estimate follows it |
 | Weather forecast | Optional weather entity; the battery plan expects higher use in colder hours ahead |
 | Main fuse (A) | Optional. 0 = no load balancing |
 | Fuse margin (A) | Room kept below the fuse, default 1 A |
@@ -384,7 +389,7 @@ reads hourly prices for today and tomorrow from:
   Assistant was down can be missing). 1KOMMA5°'s price includes its own parts and VAT; the
   sensor also shows them (`grid_costs`, `vat_rate`), so PowerPilot turns
   the list back into spot prices and the price parts under Configure →
-  Prices apply as with Nord Pool. A sensor without those two attributes
+  Electricity price apply as with Nord Pool. A sensor without those two attributes
   is read as it is: then set the parts it already includes to 0.
 - **The core Nord Pool integration** (Home Assistant's built-in one). Its
   sensor has no price list, so PowerPilot asks the
@@ -393,13 +398,14 @@ reads hourly prices for today and tomorrow from:
   same Home Assistant** as PowerPilot: the service works from the sensor's
   config entry.
 
-15-minute prices (Nord Pool since October 2025) are averaged into one
-price per hour.
+15-minute prices (Nord Pool since October 2025) are used where the sensor
+has them; plans that work per hour use the hour's average.
 
 ### Buy and sell prices
 
 The price sensor gives the spot price (Nord Pool: without VAT). What you
-really pay and earn is set under **Configure → Prices**, in two pages; no
+really pay and earn is set in the setup and under **Configure → Electricity price**, on the two
+pages after the sensor; no
 helpers are needed. Amounts are per kWh in the price sensor's currency
 (kr: 0.125 = 12.5 öre).
 
@@ -511,7 +517,7 @@ How it plans, for every known price hour from now on:
   ones weigh less and less, down to 20 %. Hours not measured yet use the
   average over all hours.
 - **Outdoor temperature**: the house uses more when it is cold. With
-  an outdoor temperature (the sensor picked in Configure → All settings,
+  an outdoor temperature (the sensor picked in Configure → Grid,
   else the first heat pump's outdoor sensor) PowerPilot also learns how
   much more the house uses per degree colder than when each hour was learnt
   (heating only, used once it has seen at least a day of hours with
@@ -551,8 +557,8 @@ past hours, the estimated house use and the estimated saving as attributes.
 
 Solar panels, the home battery, heat pumps, EV chargers, cars and other
 devices are added under **Configure → Devices** (cars also under
-**Configure → Cars**), like the cars in EV Smart Charger: **Add a device** → a name and a
-type → the entities of that type. Devices can be changed or removed in the
+**Configure → Cars**), like the cars in EV Smart Charger: **Add a device** → a type and a
+name → the entities of that type. Devices can be changed or removed in the
 same list. Each device becomes its own device in Home Assistant with up to
 three sensors, named from a slug made of the name when the device is added (the
 slug stays when the device is renamed):
@@ -686,7 +692,9 @@ hours only among the hours under the price limit. The run hours are then
 the most it runs: a day with too few such hours gets fewer, or none. The
 limit is compared with the buy price (an hour with solar surplus: with the
 lower price below). `price_limit` is the schedule sensor's reason when only
-the limit keeps the heat pump from running now.
+the limit keeps the heat pump from running now. The hours only the limit stops
+have their own mark in the chart ("Stopped by the price limit",
+`price_stopped` in the sensor's `hours`).
 
 **Solar surplus**: with solar panels (a battery is not needed) Auto
 counts an hour with forecast solar surplus (the solar forecast minus the
@@ -877,7 +885,7 @@ PowerPilot assumes a car is plugged in.
 
 | Role | Entity | Required |
 | --- | --- | --- |
-| Battery level (%) | sensor, number, input_number | No (else charged like the guest) |
+| Battery level (%) | sensor, number, input_number | No (never read: charged like the guest) |
 | Charge limit (%) | sensor, number, input_number | No |
 | Location | device_tracker, person | No |
 | Connection | sensor, binary_sensor | No |
@@ -892,6 +900,17 @@ when one car arrives at once, not right after a start). With one charger it
 always becomes that charger's car; with several, the first charger whose
 car is not itself home and plugged in. A manual choice stays until then.
 
+**When the car's sensors go silent** (unavailable or unknown) the car stays
+on its charger and PowerPilot goes on from the last level it read, also after a
+restart. What the charger has given the car since then (its energy meter,
+else its power) is added. The charge plan runs until the target is reached
+that way, or until the charger itself says the charging is complete. The page
+says the level is the last known one and when it was read; the attributes are
+`level_remembered`, `level_read`, `level_read_at` and `charged_since_kwh`.
+When the car answers again its own level counts. If the car was driven while
+its sensors were silent, the remembered level can be too high and the car is
+charged less than the target.
+
 ### Other
 
 A power sensor and / or an energy meter. Status: `on` (above 5 W), `off` or
@@ -904,8 +923,8 @@ More entities:
 - `sensor.powerpilot_price` — total price now; the hours are attributes
 
 Change the mapping any time under the integration's **Configure**: it
-opens with a menu, **Devices** (only the device list) or **All settings**
-(grid meter, price).
+opens with a menu: **Electricity price**, **Grid**, **Main fuse**,
+**Devices**, **Cars** and **Notifications**. Each part is saved on its own.
 
 ## Notifications
 

@@ -446,11 +446,31 @@ class TargetLatch:
 
     deadline: datetime | None = None
     target: float | None = None
+    # Latched without a reading of the car (v0.122.0): on its last known
+    # level, or because the charger said the charging is complete.
+    estimated: bool = False
+    finished: bool = False
 
-    def update(self, deadline: datetime | None, target: float, soc: float | None) -> bool:
+    def clear(self) -> None:
+        self.deadline, self.target = None, None
+        self.estimated = self.finished = False
+
+    def finish(self, deadline: datetime, target: float) -> None:
+        """The charger says the charging is complete (v0.122.0)."""
+        self.deadline, self.target = deadline, target
+        self.estimated = self.finished = True
+
+    def update(
+        self, deadline: datetime | None, target: float, soc: float | None,
+        estimated: bool = False,
+    ) -> bool:
         if self.deadline != deadline or (self.target is not None and target > self.target):
-            self.deadline, self.target = None, None
+            self.clear()
+        if self.estimated and not estimated and soc is not None and soc < target:
+            self.clear()    # the car answers again and misses energy
         if deadline is not None and soc is not None and soc >= target:
+            if self.deadline is None or not estimated:
+                self.estimated, self.finished = estimated, False
             self.deadline, self.target = deadline, target
         return deadline is not None and self.deadline == deadline
 
@@ -549,6 +569,7 @@ def plan_ev(
     solar_a: int | None = None,
     committed: set[datetime] | None = None,
     startup_grace: bool = False,
+    remembered: bool = False,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
@@ -562,6 +583,7 @@ def plan_ev(
     turned into a current directly. ``committed``: hours where planned
     charging started (kept planned, v0.47.0). ``startup_grace``: Home
     Assistant started a moment ago (a plan without any price waits).
+    ``remembered``: ``soc`` is the car's last known level (v0.122.0).
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -596,7 +618,9 @@ def plan_ev(
     else:
         target = min(settings.target[day], cap)
         result.target_soc = target
-        completed = (latch or TargetLatch()).update(deadline, target, soc)
+        completed = (latch or TargetLatch()).update(
+            deadline, target, soc, estimated=remembered
+        )
         hours = window_hours(current_hour, deadline)
         skip = solar_skip_hours(
             hours, deadline, sun.sunrise, sun.sunset_eve, sun.forecast_kwh,
@@ -667,7 +691,7 @@ def plan_ev(
         }
         for s in shown_hours(plan.hours, current_hour, known)
     ]
-    full = soc is not None and soc >= cap
+    full = (soc is not None and soc >= cap) or bool(latch is not None and latch.finished)
 
     def charge(reason: str, amps: int, state: str = EV_STATE_CHARGE) -> EvPlan:
         result.state, result.reason, result.want_a = state, reason, amps

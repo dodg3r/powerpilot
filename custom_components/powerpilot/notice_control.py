@@ -79,6 +79,7 @@ class NoticeMixin:
                 target=plan.target_soc if plan else None,
                 deadline=dt_util.as_local(deadline) if deadline else None,
                 reached=deadline is not None and device.latch.deadline == deadline,
+                finished=device.latch.finished,
                 needed_kwh=plan.needed_kwh if plan else None,
                 planned_kwh=sum(plan.kwh_by_hour().values()) if plan and plan.planned else (0.0 if plan else None),
                 connected=device.connected,

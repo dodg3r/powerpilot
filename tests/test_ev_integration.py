@@ -15,6 +15,7 @@ from custom_components.powerpilot.const import (
     CONF_CHARGER_STATUS,
     CONF_CHARGER_STOP_BUTTON,
     CONF_CHARGER_SWITCH,
+    CONF_DEVICE_ENERGY,
     CONF_DEVICE_POWER,
     CONF_DEVICES,
     CONF_GRID_POWER,
@@ -825,3 +826,82 @@ async def test_main_mode_select_is_removed(hass):
     await hass.async_block_till_done()
     assert hass.states.get("select.powerpilot_main_mode") is None
     assert registry.async_get_entity_id("select", DOMAIN, old) is None
+
+
+async def test_silent_car_charges_on_its_last_known_level(hass, clock):
+    """v0.122.0: the car's sensors drop out. Its car stays on the charger, the
+    plan goes on from the last level plus what is charged, also over a
+    restart, and the charger's "complete" ends it."""
+    charger = _charger(**{
+        CONF_DEVICE_ENERGY: "sensor.ev_energy", CONF_CHARGER_STATUS: "sensor.ev_status",
+    })
+    car = _car(**{CONF_CAR_CONNECTION: "sensor.volvo_plug", CONF_CAR_LOCATION: "device_tracker.volvo"})
+    tesla = _car("Tesla", "tesla")
+
+    def energy(kwh):
+        hass.states.async_set("sensor.ev_energy", str(kwh), {"unit_of_measurement": "kWh"})
+
+    energy(100)
+    hass.states.async_set("sensor.ev_status", "Charging")
+    hass.states.async_set("sensor.volvo_plug", "connected")
+    hass.states.async_set("device_tracker.volvo", "home")
+    hass.states.async_set("sensor.tesla_soc", "70")
+    entry = await _setup(hass, devices=[charger, tesla, car])
+    await _select(hass, CAR, "Volvo")
+    for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
+        await _switch(hass, f"switch.powerpilot_garage_{day}_ready")
+    await _select(hass, MODE, "shadow")
+    plan = hass.states.get(PLAN).attributes
+    assert plan["car_soc"] == 40 and plan["needed_kwh"] == 26.67
+    assert plan["level_remembered"] is False
+
+    for entity in ("sensor.volvo_soc", "sensor.volvo_plug", "device_tracker.volvo"):
+        hass.states.async_set(entity, "unavailable")
+    await _later(hass, clock, 61)
+    plan = hass.states.get(PLAN).attributes
+    assert plan["car"] == "Volvo" and plan["car_soc"] == 40 and plan["level_remembered"] is True
+    assert plan["needed_kwh"] == 26.67
+    # 6 kWh charged: 5.4 kWh in the battery, 9 %.
+    energy(106)
+    await _later(hass, clock, 10)
+    plan = hass.states.get(PLAN).attributes
+    assert plan["car_soc"] == 49 and plan["level_read"] == 40
+    assert plan["charged_since_kwh"] == 6 and plan["level_read_at"]
+    status = hass.states.get("sensor.powerpilot_volvo_status").attributes
+    assert status["level_remembered"] is True and status["level_read"] == 40
+
+    # A restart while the sensors are still silent.
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    energy(108)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    plan = hass.states.get(PLAN).attributes
+    assert plan["level_remembered"] is True and plan["car_soc"] == 52
+    if hass.states.get(MODE).state != "shadow":     # settings are restored by a real start
+        await _select(hass, MODE, "shadow")
+        await _select(hass, CAR, "Volvo")
+        for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
+            if hass.states.get(f"switch.powerpilot_garage_{day}_ready").state == "off":
+                await _switch(hass, f"switch.powerpilot_garage_{day}_ready")
+
+    # It draws on what PowerPilot allows, then the charger says complete.
+    hass.states.async_set("sensor.ev_power", "7000", {"unit_of_measurement": "W"})
+    await _later(hass, clock, 200)
+    await _later(hass, clock, 61)
+    assert hass.states.get(PLAN).attributes["want_a"] > 0
+    hass.states.async_set("sensor.ev_status", "Completed")
+    hass.states.async_set("sensor.ev_power", "0", {"unit_of_measurement": "W"})
+    await _later(hass, clock, 1)
+    assert hass.states.get(PLAN).attributes["reason"] != "target_reached"
+    await _later(hass, clock, 61)
+    await _later(hass, clock, 1)
+    plan = hass.states.get(PLAN).attributes
+    assert plan["reason"] == "target_reached" and not plan["want_a"]
+
+    # The car answers: its own level counts again.
+    hass.states.async_set("sensor.volvo_soc", "60")
+    await _later(hass, clock, 1)
+    plan = hass.states.get(PLAN).attributes
+    assert plan["car_soc"] == 60 and plan["level_remembered"] is False
+    assert plan["reason"] != "target_reached"

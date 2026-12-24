@@ -9,6 +9,7 @@ the device.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import datetime
 import time
 
 from homeassistant.core import HomeAssistant
@@ -45,7 +46,7 @@ from .const import (
     CONF_CHARGING_POWER_L2,
     CONF_CHARGING_POWER_L3,
 )
-from .cars import car_matches, car_status
+from .cars import car_matches, car_status, match_known
 from .devices import (
     battery_extra_phases,
     battery_status,
@@ -78,6 +79,14 @@ class DeviceSnapshot:
     location: str | None = None
     connection: str | None = None
     matches: bool = False
+    # v0.122.0: ``matches``, None while its sensors are silent, and whether
+    # ``level`` is the last known one, when it was read and what the charger
+    # gave since (``car_memory``, set by the hub).
+    match_known: bool | None = None
+    remembered: bool = False
+    level_read: float | None = None
+    level_read_at: datetime | None = None
+    charged_since_kwh: float | None = None
     # EV charger (v0.17.0): the measured current per phase (A), None
     # without current sensors; since v0.29.0 also from the power per phase.
     phase_currents: list[float] | None = None
@@ -269,6 +278,7 @@ class DeviceReader(HeatPumpReader):
             location=loc,
             connection=con,
             matches=car_matches(loc, con, has_loc, has_con),
+            match_known=match_known(loc, con, has_loc, has_con),
         )
 
     def _read_battery(self) -> DeviceSnapshot:

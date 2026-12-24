@@ -359,6 +359,7 @@ export class DeviceTabPart {
       const pa = plan ? plan.attributes : {};
       outer = pct(pa.car_soc);
       tick = pct(pa.target_soc);
+      if (pa.level_remembered && outer !== null) sub = e.lastKnown;
       const covers = this._hass.states[COVERS_EV];
       if (h.has_battery && covers && covers.state === "on") inner = pct(h.battery_soc);
       const on = (key) => {
@@ -385,6 +386,10 @@ export class DeviceTabPart {
       outer = pct(a.level);
       tick = pct(a.limit);
       status = this._deviceStateText(t, device.type, a.status || device.status);
+      if (a.level_remembered && outer !== null) {
+        sub = e.lastKnown;
+        status += ` · ${this._rememberedLine(t, a)}`;
+      }
       legend.push(`<div class="ring-ev"><span class="ring-dot"></span>${e.ringCar}${tick !== null ? ` · ${e.ringLimit.replace("{v}", pctText(tick))}` : ""}</div>`);
     } else if (device.type !== "battery") {
       // A heat pump, solar panels or another device (v0.99.0): its power

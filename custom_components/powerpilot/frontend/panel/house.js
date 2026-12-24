@@ -339,6 +339,7 @@ export class HousePart {
       power_w: d.power_w,
       car: ["charging", "connected", "complete"].includes(status),
       soc: num(pa.car_soc),
+      remembered: pa.level_remembered === true,
       target: num(pa.target_soc),
       deadline: pa.deadline ? new Date(pa.deadline) : null,
       carName: pa.car && !pa.car_guest ? pa.car : null,
@@ -736,7 +737,7 @@ export class HousePart {
     const tone = CHARGER_TONES[info.tone];
     const soc = info.soc === null ? "" : `
       <div class="cc-car"><span class="muted">${this._esc(info.carName || "")}</span>
-        <span><b>${this._num(info.soc, 0)} %</b>${info.target === null ? "" : ` <span class="muted">→ ${this._esc(t.iso.target.replace("{target}", this._num(info.target, 0)))}${info.deadline ? ` ${this._esc(t.iso.by.replace("{time}", this._clock(info.deadline)))}` : ""}</span>`}</span></div>
+        <span><b>${info.remembered ? "≈ " : ""}${this._num(info.soc, 0)} %</b>${info.target === null ? "" : ` <span class="muted">→ ${this._esc(t.iso.target.replace("{target}", this._num(info.target, 0)))}${info.deadline ? ` ${this._esc(t.iso.by.replace("{time}", this._clock(info.deadline)))}` : ""}</span>`}</span></div>
       <div class="cc-bar"><div style="width:${Math.max(0, Math.min(100, info.soc))}%;background:${color}"></div>
         ${info.target === null ? "" : `<i style="left:${Math.max(0, Math.min(100, info.target))}%"></i>`}</div>`;
     return `

@@ -94,7 +94,11 @@ def load_running(power: PowerWhileRunning, data) -> None:
 def dump_latch(latch: TargetLatch) -> dict | None:
     if latch.deadline is None:
         return None
-    return {"deadline": latch.deadline.isoformat(), "target": latch.target}
+    out = {"deadline": latch.deadline.isoformat(), "target": latch.target}
+    for key in ("estimated", "finished"):
+        if getattr(latch, key):
+            out[key] = True
+    return out
 
 
 def load_latch(latch: TargetLatch, data) -> None:
@@ -104,6 +108,8 @@ def load_latch(latch: TargetLatch, data) -> None:
     target = _number(data.get("target"))
     if deadline is not None and target is not None:
         latch.deadline, latch.target = deadline, target
+        latch.estimated = data.get("estimated") is True
+        latch.finished = data.get("finished") is True
 
 
 @dataclass
@@ -142,6 +148,12 @@ class HistoryParts:
     eco_learning: dict = field(default_factory=dict)
     # The faults the phones were told of (v0.118.0): health.HealthWatch.
     health: object | None = None
+    # v0.122.0: each car's last known level (slug -> car_memory.CarMemory),
+    # what each charger gave (slug -> car_memory.ChargeCounter) and which
+    # cars were home and plugged in (cars.CarAutoSelect).
+    cars: dict = field(default_factory=dict)
+    chargers: dict = field(default_factory=dict)
+    car_select: object | None = None
 
 
 def dump(parts: HistoryParts) -> dict:
@@ -163,6 +175,9 @@ def dump(parts: HistoryParts) -> dict:
         "sessions": {k: d for k, d in ((k, v.dump()) for k, v in parts.sessions.items()) if d},
         **({"health": parts.health.dump()} if parts.health is not None else {}),
         "eco_learning": {k: d for k, d in ((k, v.dump()) for k, v in parts.eco_learning.items()) if d},
+        "cars": {k: d for k, d in ((k, v.dump()) for k, v in parts.cars.items()) if d},
+        "chargers": {k: d for k, d in ((k, v.dump()) for k, v in parts.chargers.items()) if d},
+        **({"cars_matched": parts.car_select.dump()} if parts.car_select is not None else {}),
     }
 
 
@@ -193,6 +208,11 @@ def load(parts: HistoryParts, data, today: date) -> HourlyLoad:
         parts.health.load(data.get("health"))
     for slug, learning in parts.eco_learning.items():
         learning.load((data.get("eco_learning") or {}).get(slug))
+    for key, kept in (("cars", parts.cars), ("chargers", parts.chargers)):
+        for slug, item in kept.items():
+            item.load((data.get(key) or {}).get(slug))
+    if parts.car_select is not None:
+        parts.car_select.load(data.get("cars_matched"))
     if parts.inverter is not None and data.get("inverter"):
         parts.inverter.load(data.get("inverter"))
     if parts.solar_learning is not None and isinstance(data.get("solar_learning"), dict):

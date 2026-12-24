@@ -1168,7 +1168,7 @@ class PowerPilotHub(
                     plan.planned_until,
                 )
         with self._guard("cars", "Car selection failed"):
-            self._update_cars()
+            self._update_cars(now)
         with self._guard("ev", "EV charging failed"):
             self._update_ev(now, current_hour, prices)
         with self._guard("ev_sessions", "EV sessions failed"):

@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.122.0
+- **The car's sensors may go silent.** When a car's level or connection is
+  unavailable, PowerPilot keeps the car on its charger and plans from the last
+  level it read plus what has been charged since, also over a restart
+  (`car_memory.py`). The plan runs until its target, or until the charger
+  says the charging is complete. The page says the level is the last known
+  one and when it was read. Before, the car was charged like a guest (the 5
+  cheapest hours) while its level was missing.
+- **The setup in a logical order**: name, electricity price (now with what
+  you pay and earn on top of the spot price, before only under Configure),
+  grid, main fuse on its own page, devices (type first) and phones. Configure
+  has the same parts, each saved on its own; "All settings" is gone. On Home
+  Assistant 2024.7 and later the long forms are split in groups, and the
+  ones only some houses need are folded. Existing choices are kept.
+- **Clearer setup texts**: when solar's "Energy today", a heat pump's "Eco
+  mode" and the outdoor temperature are needed; 15-minute prices and heat pump
+  control are described as they work.
+- **Hours the price limit stops show in the heat pump's chart**, as the
+  outdoor limit's hours already did. The run hours are unchanged.
+
 ## v0.121.0
 - **A whole device in one dashboard card.** The PowerPilot device card has a
   new option, "Show the whole device" (`whole: true`): everything on the

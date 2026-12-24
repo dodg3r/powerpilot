@@ -180,7 +180,7 @@ def forecast_to_spot(attributes: dict[str, Any]):
     sensor shows them for the price now as ``grid_costs`` and ``vat_rate``
     (a fraction, 0.25); they do not change through the day. PowerPilot
     works from the spot price like with Nord Pool, so the parts under
-    Configure -> Prices apply as usual.
+    Configure -> Electricity price apply as usual.
     """
     grid = _to_float(attributes.get("grid_costs"))
     vat = _to_float(attributes.get("vat_rate"))

@@ -221,6 +221,7 @@ TEXTS = {
         "started": ("{name}: charging started", "Charging started at {kw} kW."),
         "stopped": ("{name}: charging stopped", "Charged {kwh} kWh today."),
         EVENT_TARGET_REACHED: ("{name}: car ready", "{car} reached {target} % before {ready}."),
+        "target_finished": ("{name}: charging complete", "The charger says {car} is done. The car's own level is not known."),
         EVENT_TARGET_RISK: ("{name}: target at risk",
                             "{car} may not reach {target} % by {ready}: about {short} kWh short."),
         EVENT_PLUG_IN: ("{name}: plug in the car", "{car} needs {kwh} kWh by {ready} and is not plugged in."),
@@ -269,6 +270,7 @@ TEXTS = {
         "started": ("{name}: laddningen startade", "Laddningen startade med {kw} kW."),
         "stopped": ("{name}: laddningen stoppade", "Laddat {kwh} kWh i dag."),
         EVENT_TARGET_REACHED: ("{name}: bilen är klar", "{car} nådde {target} % före {ready}."),
+        "target_finished": ("{name}: laddningen är klar", "Laddboxen säger att {car} är färdig. Bilens egen nivå är inte känd."),
         EVENT_TARGET_RISK: ("{name}: målet kanske inte nås i tid",
                             "{car} kanske inte når {target} % till {ready}: det fattas ungefär {short} kWh."),
         EVENT_PLUG_IN: ("{name}: koppla in bilen", "{car} behöver {kwh} kWh till {ready} och är inte inkopplad."),
@@ -329,6 +331,7 @@ class ChargerView:
     target: float | None = None
     deadline: datetime | None = None       # the ready time, local
     reached: bool = False                  # target reached for this deadline
+    finished: bool = False                 # by the charger's word, the car silent (v0.122.0)
     needed_kwh: float | None = None
     planned_kwh: float | None = None       # what the planned hours give
     connected: bool = True
@@ -726,7 +729,8 @@ class Notifier:
         if c.reached and m.reached_for != c.deadline:
             m.reached_for = c.deadline
             if not first:
-                out.append(self._notice(EVENT_TARGET_REACHED, EVENT_TARGET_REACHED,
+                text = "target_finished" if c.finished else EVENT_TARGET_REACHED
+                out.append(self._notice(EVENT_TARGET_REACHED, text,
                                         name=c.name, car=car, target=target, ready=ready))
         # Target at risk: once per ready time.
         short = None
