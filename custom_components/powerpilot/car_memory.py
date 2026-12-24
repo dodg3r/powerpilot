@@ -10,6 +10,10 @@ the car since that level was first read is added to it (``CarMemory``).
 energy meter when it has one, else from its power. The energy goes to the
 car that stood on the charger when it was charged.
 
+A car never read (its sensors were silent already when PowerPilot was
+installed or updated) gets its last level from Home Assistant's history
+(``last_number``, ``charged_since``; v0.123.0).
+
 A level read again always wins. The remembered level knows nothing of a
 drive made while the sensors were silent.
 """
@@ -19,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .grid_energy import RESET_SHARE
-from .values import iso_time, number as _number
+from .values import iso_time, number as _number, state_number
 
 # A power held longer than this between two readings is not counted.
 MAX_GAP_SECONDS = 180.0
@@ -138,3 +142,29 @@ class ChargeCounter:
             self.meter_kwh, self.meter_entity = kwh, entity
             car = data.get("car")
             self.car = car if isinstance(car, str) else None
+
+
+def last_number(readings: list[tuple[datetime, object]]) -> tuple[datetime, float] | None:
+    """The last reading (when, state) that is a number."""
+    for at, state in reversed(readings):
+        value = state_number(state)
+        if value is not None:
+            return at, value
+    return None
+
+
+def charged_since(readings: list[tuple[datetime, object]], since: datetime) -> float:
+    """kWh a charger's energy meter counted after ``since``."""
+    counter, total, before = ChargeCounter(), 0.0, None
+    for at, state in readings:
+        value = state_number(state)
+        if value is None:
+            continue
+        if at <= since:
+            before = value
+            continue
+        if before is not None:
+            counter.step(since, None, None, "meter", before)
+            before = None
+        total += counter.step(at, None, None, "meter", value)[1]
+    return total

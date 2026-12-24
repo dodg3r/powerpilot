@@ -897,11 +897,110 @@ async def test_silent_car_charges_on_its_last_known_level(hass, clock):
     await _later(hass, clock, 61)
     await _later(hass, clock, 1)
     plan = hass.states.get(PLAN).attributes
-    assert plan["reason"] == "target_reached" and not plan["want_a"]
+    assert plan["reason"] == "full" and plan["car_full"] and not plan["want_a"]
 
     # The car answers: its own level counts again.
     hass.states.async_set("sensor.volvo_soc", "60")
     await _later(hass, clock, 1)
     plan = hass.states.get(PLAN).attributes
     assert plan["car_soc"] == 60 and plan["level_remembered"] is False
+    assert plan["reason"] != "full" and not plan["car_full"]
     assert plan["reason"] != "target_reached"
+
+
+def _thor(**extra) -> dict:
+    """A charger with buttons that only starts from "preparing"."""
+    return _charger(**{
+        CONF_CHARGER_SWITCH: None, CONF_CHARGER_START_BUTTON: "button.ev_start",
+        CONF_CHARGER_STOP_BUTTON: "button.ev_stop", CONF_CHARGER_STATUS: "sensor.ev_status",
+        **extra,
+    })
+
+
+async def _say(hass, clock, seconds, status, power="0"):
+    """The charger's readings for ``seconds``, a round every 20 s."""
+    hass.states.async_set("sensor.ev_status", status)
+    hass.states.async_set("sensor.ev_power", power, {"unit_of_measurement": "W"})
+    for _ in range(max(1, seconds // 20)):
+        await _later(hass, clock, 20, grid="500")
+
+
+async def test_force_charging_stays_on_with_a_full_car(hass, clock):
+    """v0.123.0: a car without a level is full, the charger goes back to
+    "preparing": no new start, Force charging on until the cable is out."""
+    press = async_mock_service(hass, "button", "press")
+    async_mock_service(hass, "input_number", "set_value")
+    hass.states.async_set("button.ev_start", "unknown")
+    hass.states.async_set("button.ev_stop", "unknown")
+    hass.states.async_set("sensor.ev_status", "Preparing")
+    await _setup(hass, grid="500", fuse=0, devices=[_thor()])
+    await _select(hass, MODE, "control")
+    await _switch(hass, "switch.powerpilot_garage_boost")
+    await _say(hass, clock, 60, "Preparing")
+    assert [c.data["entity_id"] for c in press] == ["button.ev_start"]
+    await _say(hass, clock, 1200, "Charging", "11000")
+    assert hass.states.get(PLAN).attributes["reason"] == "boost"
+    for status, seconds in (("SuspendedEV", 40), ("Finishing", 40), ("Preparing", 3600)):
+        await _say(hass, clock, seconds, status)
+    plan = hass.states.get(PLAN)
+    assert plan.attributes["reason"] == "full" and plan.attributes["car_full"] is True
+    assert plan.attributes["charger_state"] == "complete"
+    assert plan.attributes["charger_status_entity"] == "sensor.ev_status"
+    assert hass.states.get("switch.powerpilot_garage_boost").state == "on"
+    assert len(press) == 1
+    # A blink is no unplug; the cable out is.
+    await _say(hass, clock, 20, "Available")
+    await _say(hass, clock, 60, "Preparing")
+    assert hass.states.get("switch.powerpilot_garage_boost").state == "on" and len(press) == 1
+    await _say(hass, clock, 100, "Available")
+    assert hass.states.get("switch.powerpilot_garage_boost").state == "off"
+    assert hass.states.get(PLAN).attributes["car_full"] is False
+
+
+async def test_a_full_car_is_switched_off_on_the_schedule(hass, clock):
+    """v0.123.0: without Force charging nothing is left on for the car."""
+    async_mock_service(hass, "input_number", "set_value")
+    async_mock_service(hass, "input_boolean", "turn_on")
+    off = async_mock_service(hass, "input_boolean", "turn_off")
+    hass.states.async_set("sensor.ev_status", "Preparing")
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    entry = await _setup(
+        hass, grid="500", fuse=0, devices=[_charger(**{CONF_CHARGER_STATUS: "sensor.ev_status"})]
+    )
+    device = hass.data[DOMAIN][entry.entry_id].ev_chargers[0]
+    await _select(hass, MODE, "control")
+    for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
+        await _switch(hass, f"switch.powerpilot_garage_{day}_ready")
+    now = dt_util.now().replace(minute=0, second=0, microsecond=0)
+    device.committed |= {now, now + timedelta(hours=1)}       # its hour has begun
+    hass.states.async_set("input_boolean.ev_switch", "on")
+    await _say(hass, clock, 600, "Charging", "11000")
+    assert hass.states.get(PLAN).attributes["reason"] == "planned"
+    assert off == []
+    await _say(hass, clock, 100, "Charging")            # it draws nothing
+    plan = hass.states.get(PLAN).attributes
+    assert plan["reason"] == "full" and not plan["want_a"] and plan["planned_hours"] == []
+    assert off and off[-1].data["entity_id"] == "input_boolean.ev_switch"
+
+
+async def test_guest_picked_while_the_own_car_is_away(hass, clock):
+    hass.states.async_set("sensor.ev_status", "Available")
+    hass.states.async_set("device_tracker.volvo", "not_home")
+    car = _car(**{CONF_CAR_LOCATION: "device_tracker.volvo"})
+    await _setup(hass, devices=[_charger(**{CONF_CHARGER_STATUS: "sensor.ev_status"}), car])
+    await _select(hass, CAR, "Volvo")
+    await _say(hass, clock, 40, "Available")
+    await _say(hass, clock, 200, "Preparing")
+    assert hass.states.get(CAR).state == "Volvo"
+    await _say(hass, clock, 200, "Preparing")
+    assert hass.states.get(CAR).state == "Guest"
+    await _say(hass, clock, 120, "Available")
+    assert hass.states.get(CAR).state == "Volvo"
+    # A silent location is no guest, and the car's place is unknown.
+    hass.states.async_set("device_tracker.volvo", "unavailable")
+    await _say(hass, clock, 600, "Preparing")
+    assert hass.states.get(CAR).state == "Volvo"
+    assert hass.states.get("sensor.powerpilot_volvo_status").state == "unknown"

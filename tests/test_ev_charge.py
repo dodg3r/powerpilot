@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
+from custom_components.powerpilot.car_full import ForceTarget
 from custom_components.powerpilot.ev_charge import (
     EV_STATE_CHARGE,
     EV_STATE_IDLE,
@@ -13,6 +14,7 @@ from custom_components.powerpilot.ev_charge import (
     EvSettings,
     REASON_BOOST,
     REASON_BOOST_DONE,
+    REASON_FULL,
     REASON_FUSE,
     REASON_GUEST,
     REASON_NO_CAPACITY,
@@ -284,12 +286,58 @@ def test_target_latch_on_a_remembered_level():
     latch.update(DEADLINE, 80, 81, estimated=True)
     assert latch.update(DEADLINE, 80, 81) and not latch.estimated
     assert latch.update(DEADLINE, 80, 79)
-    # The charger said complete: done on any remembered level.
-    latch.clear()
-    latch.finish(DEADLINE, 80)
-    assert latch.update(DEADLINE, 80, 60, estimated=True) and latch.finished
+
+
+def test_a_full_car_ends_the_plan():
+    """v0.123.0: scheduled charging is off, so nothing draws on dear hours."""
     plan = plan_ev(
-        _shadow(), CHARGER, NOW, HOUR, _prices(), 60.0, latch=latch, remembered=True, spare_w=8000
+        _shadow(), CHARGER, NOW, HOUR, _prices(), None, guest=True, full=True, spare_w=8000
     )
-    assert plan.reason == REASON_TARGET and plan.planned == [] and not plan.want_a
-    assert not latch.update(DEADLINE, 80, 60) and not latch.finished
+    assert plan.reason == REASON_FULL and plan.planned == [] and plan.want_a == 0
+
+
+def test_a_full_car_with_force_charging():
+    """The switch stays on, the charger stays available, idle."""
+    s = _shadow(boost=True, boost_amps=10)
+    plan = plan_ev(s, CHARGER, NOW, HOUR, _prices(), None, full=True)
+    assert plan.reason == REASON_FULL and plan.state == EV_STATE_IDLE and plan.want_a == 10
+    # Full by the car's own level, or at its own limit.
+    s.set("boost_target", 100)
+    assert plan_ev(s, CHARGER, NOW, HOUR, _prices(), 100.0).reason == REASON_FULL
+    assert plan_ev(s, CHARGER, NOW, HOUR, _prices(), 80.0, limit=80.0).reason == REASON_FULL
+    # A remembered level may be wrong: charge until the charger says so.
+    assert plan_ev(s, CHARGER, NOW, HOUR, _prices(), 100.0, remembered=True).reason == REASON_BOOST
+
+
+def test_force_target_reached_then_the_schedule():
+    s, force = _shadow(boost=True, boost_target=70), ForceTarget()
+    args = dict(force=force)
+    assert plan_ev(s, CHARGER, NOW, HOUR, _prices(), 69.0, **args).reason == REASON_BOOST
+    done = plan_ev(s, CHARGER, NOW, HOUR, _prices(), 70.0, **args)
+    assert done.reason == REASON_BOOST_DONE and done.want_a == 0 and done.planned
+    # A percent lower does not start it again.
+    assert plan_ev(s, CHARGER, NOW, HOUR, _prices(), 69.0, **args).reason == REASON_BOOST_DONE
+    # The schedule still charges to its own target in its hour.
+    night = datetime(2026, 11, 28, 2, 10)
+    assert plan_ev(
+        s, CHARGER, night, night.replace(minute=0), _prices(), 70.0, **args
+    ).reason == REASON_PLANNED
+
+
+def test_guest_hours_are_not_picked_again():
+    """v0.123.0: a rising evening price must not mean every hour."""
+    prices = {HOUR + timedelta(hours=n): 1.0 + n * 0.1 for n in range(11)}
+    used = []
+    for hour in sorted(prices):
+        plan = plan_ev(
+            _shadow(), CHARGER, hour + timedelta(minutes=5), hour, prices, None,
+            guest=True, hours_used=len(used),
+        )
+        if len(used) < 5 and hour in plan.planned:
+            used.append(hour)
+            assert len(plan.planned) == 6 - len(used)
+        elif len(used) == 5:
+            break
+    assert used == sorted(prices)[:5]
+    # Used up and still not full: every hour left, to full before the ready time.
+    assert plan.planned == [h for h in sorted(prices) if h >= hour]

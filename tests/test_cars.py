@@ -3,12 +3,15 @@ from __future__ import annotations
 
 from custom_components.powerpilot.cars import (
     CarAutoSelect,
+    GUEST_WAIT_S,
+    GuestPick,
     car_matches,
     car_options,
     car_status,
     match_known,
     pick_charger,
     resolve_active,
+    surely_away,
 )
 
 
@@ -56,6 +59,53 @@ def test_silent_sensors_say_nothing_of_the_car():
     assert match_known("home", "unavailable", True, True) is None
     assert match_known(None, "unknown", False, True) is None
     assert match_known(None, None, False, False) is False
+
+
+def test_silent_sensors_read_unknown_not_away():
+    """v0.123.0"""
+    assert car_status("unavailable", "unavailable", True, True) == "unknown"
+    assert car_status("unknown", "off", True, True) == "unknown"
+    assert car_status("unavailable", "connected", True, True) == "connected"
+    assert car_status("home", "unavailable", True, True) == "home"
+    assert surely_away("not_home", True) and surely_away("Work", True)
+    assert not surely_away("home", True)
+    assert not surely_away("unavailable", True) and not surely_away(None, True)
+    assert not surely_away("not_home", False)
+
+
+def test_guest_picked_by_itself():
+    pick = GuestPick()
+    assert pick.update(0, False, "Volvo", True) is None
+    assert pick.update(10, True, "Volvo", True) is None
+    assert pick.update(10 + GUEST_WAIT_S - 1, True, "Volvo", True) is None
+    assert pick.update(10 + GUEST_WAIT_S, True, "Volvo", True) == "Guest"
+    assert pick.update(2000, True, "Guest", True) is None
+    kept = GuestPick()
+    kept.load(pick.dump())
+    assert kept.update(3000, None, "Guest", True) is None       # no contact
+    assert kept.update(3010, False, "Guest", True) == "Volvo"
+    assert kept.update(3020, False, "Volvo", True) is None
+
+
+def test_guest_not_picked():
+    # Already plugged in at the start.
+    pick = GuestPick()
+    pick.update(0, True, "Volvo", True)
+    assert pick.update(1000, True, "Volvo", True) is None
+    # An own car home or silent.
+    pick = GuestPick()
+    pick.update(0, False, "Volvo", False)
+    pick.update(10, True, "Volvo", False)
+    assert pick.update(1000, True, "Volvo", True) is None
+    # Another car chosen by hand after the plug-in, or after the guest.
+    pick = GuestPick()
+    pick.update(0, False, "Volvo", True)
+    pick.update(10, True, "Volvo", True)
+    pick.update(20, True, "Tesla", True)
+    assert pick.update(1000, True, "Volvo", True) is None
+    pick = GuestPick(plugged=True, before="Volvo")
+    pick.update(0, True, "Tesla", True)
+    assert pick.update(10, False, "Tesla", True) is None
 
 
 def test_a_dropout_is_no_departure_and_its_end_no_arrival():

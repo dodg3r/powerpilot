@@ -3,6 +3,33 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.123.0
+- **PowerPilot knows when a car is full, also without its sensors**
+  (`car_full.py`). The car's own level decides whenever it can be read. For a
+  guest or a silent car the charger's readings do: no power for a minute while
+  it says charging, a pause by the car followed by `finishing` or lasting 10
+  minutes, or "complete" for a minute. The page then says "Fully charged"
+  until the cable is out, also when the charger goes back to `preparing`, over
+  a short `available`, lost contact and a restart. Before, such a car read as
+  waiting and got new start commands.
+- **A full car ends the charge plan and the charger is turned off**, so it can
+  not start drawing in the expensive hours.
+- **Force charging stays on until the car is unplugged**, also when the car is
+  full or the target is reached. Before, it turned itself off at the target. A
+  full car may take power again while it is on. Without a charger status sensor
+  it still turns off at the target.
+- **A guest charges until it is full.** Its 5 cheapest hours are no longer
+  picked again among the hours left; if they are not enough it goes on until
+  the ready time. Guest is picked by itself when a car is plugged in while all
+  own cars are away, and the earlier car comes back afterwards.
+- **A car whose level was never read** gets its last one from Home Assistant's
+  history, plus what the charger has given it since. A car with a silent
+  location reads "Unknown", not "Away".
+- **The charger's own status in a tile** in the charger's header (its tab and
+  the device card).
+- No start is sent while a charger says `finishing` or just after `available`,
+  and lost contact with the charger is no longer taken for an unplugged car.
+
 ## v0.122.0
 - **The car's sensors may go silent.** When a car's level or connection is
   unavailable, PowerPilot keeps the car on its charger and plans from the last

@@ -39,6 +39,11 @@ Brought in from EV Smart Charger (``power_model`` status classifiers and
   again until the readings show it or the status changes. Switch chargers
   are not affected.
 
+- No start press while the status says ``finishing`` (v0.123.0): such a
+  charger starts only from ``preparing``.
+- A full or pausing car gets no start (``control_steps(no_start=)``,
+  v0.123.0, ``car_full.FullWatch.holds``).
+
 - A stop has a backup (v0.113.0): the lowest current is set too
   (``_lower_on_stop``), so a charger that misses the stop draws little.
 
@@ -112,6 +117,21 @@ def is_active_charging(status) -> bool:
 def is_evse_paused(status) -> bool:
     """The charger itself holds the session (OCPP SuspendedEVSE)."""
     return _key(status).replace("_", "") == "suspendedevse"
+
+
+def is_ev_paused(status) -> bool:
+    """The car itself pauses the session (OCPP SuspendedEV)."""
+    return _key(status).replace("_", "") == "suspendedev"
+
+
+def is_passing(status) -> bool:
+    """A word that only passes by between two others (v0.123.0)."""
+    return _key(status) == "idle"
+
+
+def is_ending(status) -> bool:
+    """A session is being ended, by the car or by a stop (OCPP Finishing)."""
+    return _key(status) == "finishing"
 
 
 def is_session_closed(status) -> bool:
@@ -312,6 +332,8 @@ def _on_steps(state: ChargerState, memory: ChargerMemory, now: float, force: boo
     if state.uses_buttons:
         if not force and is_session_open(state.status) and not memory.recent(False, now):
             return []            # a session is open: the charger rejects a start
+        if is_ending(state.status):
+            return []            # ending a session: it starts from "preparing"
         if not _press(state, memory, True, now):
             return []            # pressed 3 times without an answer: given up
         return [("call", _domain(state.start_button), "press", {"entity_id": state.start_button})]
@@ -386,9 +408,12 @@ def control_steps(
     now: float,
     min_a: int | None = None,
     fuse_stop: bool = False,
+    no_start: bool = False,
 ) -> list:
     """The steps that bring the charger to ``target_a`` (0 = stop). With
-    ``min_a`` a stop also lowers the current (``_lower_on_stop``)."""
+    ``min_a`` a stop also lowers the current (``_lower_on_stop``).
+    ``no_start`` (v0.123.0): the current is still set, a charger that is off
+    stays off."""
     note_readings(state, memory)
     on = is_on(state, memory, now)
     if target_a <= 0:
@@ -409,6 +434,8 @@ def control_steps(
         differs = False          # just sent: wait for the charger to show it
     if differs:
         if lower and on and model == CHARGER_MODEL_TUYA:
+            if no_start and (state.power_w or 0.0) <= DRAWING_W:
+                return steps     # a full car: no stop and start for nothing
             # Tuya: a lower current while charging is stop -> set -> start.
             steps += _off_steps(state, memory, now, force=True)
             steps.append(("sleep", STOP_DELAY_S))
@@ -426,7 +453,7 @@ def control_steps(
             memory.sent_a, memory.current_sent_at = target_a, now
             if not lower:
                 memory.raised_at = now
-    if not on:
+    if not on and not no_start:
         steps += _on_steps(state, memory, now)
     return steps
 

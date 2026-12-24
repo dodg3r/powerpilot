@@ -810,7 +810,25 @@ The charger status tells whether a car is plugged in: `charger_free`,
 `available`, `disconnected`, `unplugged`, `not_connected`, `no_car`,
 `no_vehicle` mean no car; `unavailable` / `unknown` is no car either. An
 unknown word counts as a car that is plugged in. Without a status sensor
-PowerPilot assumes a car is plugged in.
+PowerPilot assumes a car is plugged in. The page shows the charger's own word
+in a tile, "Charger status".
+
+**Full car.** The car's own level decides whenever it can be read. Without one
+(a guest, silent sensors) a car that has charged is full when
+
+- it draws nothing for a minute while the status still says `charging`,
+- it pauses by itself (`SuspendedEV`) and the charger then says `finishing`, or
+  the pause lasts 10 minutes, or
+- the charger says the charging is complete for a minute.
+
+`SuspendedEVSE` (the charger's own pause) and a stop PowerPilot asked for never
+count. The page then says "Fully charged" also when the charger goes back to
+`preparing`, until the car is unplugged; a short `available`, lost contact or a
+restart does not matter. A full car ends the charge plan and the charger is
+turned off, so nothing is drawn in expensive hours. Only with Force charging on may it
+take power again, e.g. for heating; after 10 minutes of that it no longer counts
+as full. No start is sent to a full or pausing car, within 30 seconds of
+`available`, or while a charger with buttons says `finishing`.
 
 **PowerPilot's own charging** (from EV Smart Charger):
 
@@ -835,7 +853,8 @@ PowerPilot assumes a car is plugged in.
   two sun hours before the deadline) the dark hours of the night before are
   only a reserve. Target reached holds for that deadline (a 1 % drop does
   not restart); raising the target re-opens it. A car without a level (the
-  guest) gets the 5 cheapest hours.
+  guest) charges until it is full: the 5 cheapest hours first, then, if it
+  still takes power, the hours left before the ready time.
 - `select.powerpilot_<slug>_profile`: `solar_surplus` (default; the car
   takes live solar surplus outside the planned hours) or `manual`. On the
   page: "Charge on solar surplus" on / off, under Settings → the charger.
@@ -854,8 +873,9 @@ PowerPilot assumes a car is plugged in.
   integrated every 10 s from midnight (kWh), kept over a restart.
 - `switch.powerpilot_<slug>_stop` (Stop charging) and `_boost` (Force
   charging: `number.powerpilot_<slug>_boost_amps`
-  until `_boost_target`, whatever the price, then it turns itself off; also
-  off when the car is unplugged; without a car level until switched off).
+  until `_boost_target` or a full car, whatever the price; the switch stays
+  on until the car has been unplugged for a minute. Without a charger status
+  sensor it turns itself off at its target instead).
   Stop and Force charging are never on at once. `charged_today`
   has the attribute `cost` (each part at the buy price when charged).
 - Order: Stop charging > no car plugged in > Force charging > a
@@ -866,7 +886,7 @@ PowerPilot assumes a car is plugged in.
   `ready_day`, `needed_kwh`, `deadline`, `plan_active`, `solar_skip`,
   `planned_hours`, `cheapest_hours`, `planned_kwh`, `want_a` (before the
   fuse), `current_a` (after it), `fuse_state`, `fuse_mode`, `fuse_would_a`,
-  `connected`, `control` (switch / buttons), `model`, `week`, `hours` and
+  `connected`, `car_full`, `charger_status_entity`, `control` (switch / buttons), `model`, `week`, `hours` and
   the solar surplus (`spare_w`, `surplus_a`, `solar_a`, `solar_pending`,
   `solar_pending_s`, `start_threshold_a`, `stop_threshold_a`,
   `battery_reserved_w`, `battery_first_active`).
@@ -899,12 +919,17 @@ car on a charger when it arrives (only the moment it starts to match, only
 when one car arrives at once, not right after a start). With one charger it
 always becomes that charger's car; with several, the first charger whose
 car is not itself home and plugged in. A manual choice stays until then.
+**Guest** is picked when a car has been plugged in for 5 minutes while the
+location of every car says it is somewhere else (a car without a location, or
+with a silent one, is never taken as away); the earlier car comes back when the
+guest leaves.
 
 **When the car's sensors go silent** (unavailable or unknown) the car stays
 on its charger and PowerPilot goes on from the last level it read, also after a
 restart. What the charger has given the car since then (its energy meter,
 else its power) is added. The charge plan runs until the target is reached
-that way, or until the charger itself says the charging is complete. The page
+that way, or until the car is full (see the EV charger). A car whose level was
+never read gets its last one from Home Assistant's history (10 days). The page
 says the level is the last known one and when it was read; the attributes are
 `level_remembered`, `level_read`, `level_read_at` and `charged_since_kwh`.
 When the car answers again its own level counts. If the car was driven while

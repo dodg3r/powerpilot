@@ -470,6 +470,18 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   80 %); the day is given back after the ready time (`QuickPlan.update`,
   only values still as set; off → `QuickPlan.finish`), kept in the history
   store (`quick`).
+- `car_full.py` — pure: is the car on the charger full. `FullWatch` per
+  charger: the car's own level decides whenever it is read; else the
+  charger's readings, after the car has drawn (`charging` without power
+  60 s, `SuspendedEV` then `finishing` or 10 min, "complete" 60 s; never
+  `SuspendedEVSE` or PowerPilot's own stop). Latched until the cable is out
+  60 s (`Device._watch_car`, which also turns Force charging off then) or
+  the car draws 10 min; `holds` = no start now. `plan_ev(full=)` gives
+  reason `full`: the charger is off, except with Force charging on
+  (`want_a` kept, state idle, `control_steps(no_start=)`). Also the hours a
+  car without a level has charged (`hours_before`: the 5 cheapest are not
+  picked again). `ForceTarget`: Force charging's reached target; the switch
+  stays on. All in the history store (`full`, `force`, `guests`).
 - `charger_priority.py` — pure: which charger gives way first when the
   fuse runs short (`rank_chargers`: Force charging and High, then Auto by
   time left, then Normal; Read chargers excluded), `offered_room`,
@@ -491,10 +503,14 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   per charger and to which car), both in the history store. The hub puts the
   estimate in the car's snapshot (`_remember_cars`, `remembered`), so the
   plan reads one level; `TargetLatch.estimated` gives way when the car
-  answers, `finished` = the charger said complete (`Device._note_complete`).
+  answers. A level never read comes from the recorder at the start
+  (`HistoryMixin._async_recall_cars`, `last_number`, `charged_since`).
   `cars.match_known`: silent (None) is neither home nor away.
 - `cars.py` — pure: cars as devices (type `car`), the guest (`GUEST_CAR`),
-  the car chosen per charger (`resolve_active`), `CarAutoSelect`.
+  the car chosen per charger (`resolve_active`), `CarAutoSelect`,
+  `GuestPick` (the guest by itself, 5 min after the plug-in, only while every
+  car is `surely_away`; the earlier car back when it leaves). A silent
+  location is `unknown`, never `away`.
 - `phases.py` — pure: per-phase values from a sensor's L1 / L2 / L3
   attributes, current from power per phase.
 

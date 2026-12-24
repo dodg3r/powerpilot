@@ -7,6 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 import logging
+import math
 import time
 
 import inspect
@@ -46,10 +47,13 @@ from .const import (
 )
 from .device_reader import DeviceReader, DeviceSnapshot
 from .solar_meters import SolarMeter
+from .car_full import ForceTarget, FullWatch
 from .car_memory import CarMemory, ChargeCounter
+from .cars import GuestPick
 from .ev_charge import (
     REASON_BOOST,
     REASON_BOOST_DONE,
+    REASON_FULL,
     REASON_NO_CAR,
     REASON_PLANNED,
     REASON_READ_MODE,
@@ -63,6 +67,7 @@ from .ev_charge import (
     QuickPlan,
     TargetLatch,
     apply_ceiling,
+    next_deadline,
     passed_ready_days,
     plan_ev,
 )
@@ -81,8 +86,8 @@ from .charger import (
     charger_current_counts,
     control_steps,
     is_active_charging,
-    is_complete,
     is_evse_paused,
+    is_session_open,
     level_at_or_below,
     set_current_call,
 )
@@ -116,11 +121,8 @@ _LOGGER = logging.getLogger(__name__)
 # A plan reason that is not solar's: solar charging starts over after it.
 _SOLAR_RESET_REASONS = frozenset({
     REASON_READ_MODE, REASON_STOPPED, REASON_NO_CAR,
-    REASON_BOOST, REASON_BOOST_DONE, REASON_PLANNED,
+    REASON_BOOST, REASON_FULL, REASON_PLANNED,
 })
-
-# The charger's "complete" holds this long before it ends a plan (v0.122.0).
-COMPLETE_HOLD_S = 60.0
 
 _TYPE_MODELS = {
     "heat_pump": "Heat pump",
@@ -235,12 +237,14 @@ class Device:
         # Control (v0.17.0): what was sent, the target latch, the last round.
         self.memory = ChargerMemory()
         self.latch = TargetLatch()
-        # v0.122.0: a car's last known level; what a charger gave its car;
-        # the charger saying the charging is complete (monotonic seconds).
+        # v0.122.0: a car's last known level; what a charger gave its car.
         self.car_memory = CarMemory()
         self.charge_counter = ChargeCounter()
-        self._drew = False
-        self._complete_since: float | None = None
+        # v0.123.0: is the car on the charger full; Force charging's reached
+        # target; the guest picked by itself.
+        self.full_watch = FullWatch()
+        self.force_target = ForceTarget()
+        self.guest_pick = GuestPick()
         self.quick = QuickPlan()            # the one-tap charge plan (v0.77.0)
         self.sun = SunInfo()
         self.last_round: datetime | None = None
@@ -256,9 +260,8 @@ class Device:
         self._committed_deadline: datetime | None = None
         self._seen_active: bool | None = None
         self._seen_connected: bool | None = None
-        # v0.48.0: the plug edge, PowerPilot drove the charger (profile
-        # manual), the fuse ceiling.
-        self._was_plugged: bool | None = None
+        # v0.48.0: PowerPilot drove the charger (profile manual), the fuse
+        # ceiling.
         self.owned = False
         self.hands_off = False
         self.fuse_ceiling_a: int | None = None
@@ -428,7 +431,7 @@ class Device:
         startup_grace: bool = False,
     ) -> list[str]:
         """Plan the charger; returns the settings the plan turned off
-        (passed car-ready days, a finished Boost) for their entities."""
+        (passed car-ready days, Force charging at unplug) for their entities."""
         if not self.is_ev:
             return []
         changed: list[str] = self.quick.update(now, self.settings)
@@ -442,8 +445,7 @@ class Device:
         self._note_status(raw_connected, mono)
         was_active = self.charging or bool(self.ev_plan and self.ev_plan.allowed_a > 0)
         connected = self.connect_grace.update(raw_connected, was_active, mono)
-        changed += self._unplug_edge(connected, now)
-        self._note_complete(connected, mono)
+        changed += self._watch_car(mono)
         # What the car may take of the solar (v0.18.0, EV Smart Charger):
         # what is sold, what the car takes and what the battery charges,
         # unless the battery comes first.
@@ -469,6 +471,7 @@ class Device:
             self.committed.clear()
         car = self.car
         charger = replace(self.ev, capacity_kwh=car.capacity_kwh if car else 0.0)
+        watch = self.full_watch
         self.ev_plan = plan_ev(
             self.settings, charger, now, current_hour, prices, self.car_soc,
             surplus=surplus, sell=sell, spare_w=self.spare.watts,
@@ -477,8 +480,13 @@ class Device:
             solar_a=self.solar_decision.amps,
             committed=self.committed, startup_grace=startup_grace,
             remembered=self.car_remembered,
+            full=watch.full,
+            hours_used=watch.hours_before(current_hour, next_deadline(now, self.settings)[0]),
+            force=self.force_target,
         )
         plan = self.ev_plan
+        watch.note_hour(current_hour, plan.deadline)
+        self._show_full()
         if plan.deadline != self._committed_deadline:
             self._committed_deadline = plan.deadline
             self.committed.clear()
@@ -488,48 +496,65 @@ class Device:
         if self.ev_plan.reason in _SOLAR_RESET_REASONS:
             # Something else decides: solar starts over afterwards.
             self.solar.reset()
-        if self.ev_plan.reason == REASON_BOOST_DONE:
+        if plan.reason == REASON_BOOST_DONE and not self.config.get(CONF_CHARGER_STATUS):
+            # Nothing tells when the car is unplugged: off at the target.
             if self.settings.set("boost", False):
                 changed.append("boost")
         return changed
 
-    def _unplug_edge(self, connected: bool, now: datetime) -> list[str]:
-        """The car was unplugged (v0.48.0, EV Smart Charger): Force charging
-        (the ``boost`` setting) turns off. The first reading only records."""
-        changed: list[str] = []
-        if self._was_plugged and not connected:
-            if self.settings.set("boost", False):
-                changed.append("boost")
-            if self.latch.estimated:
-                self.latch.clear()      # what the car has next time is not known
-        self._was_plugged = connected
-        return changed
+    def _wanted_level(self) -> float:
+        """The level the car charges to now (%), by its own limit at most."""
+        settings, plan, car = self.settings, self.ev_plan, self.car
+        if settings.boost and self.force_target.target is None:
+            wanted = settings.boost_target
+        elif plan is not None and plan.target_soc is not None:
+            wanted = plan.target_soc
+        else:
+            wanted = 100.0
+        limit = car.limit if car is not None else None
+        return min(wanted, limit) if limit else wanted
 
-    def _note_complete(self, connected: bool, mono: float) -> None:
-        """On the car's last known level the charger's own "complete" ends
-        the plan too (v0.122.0): the car has charged on what PowerPilot
-        allowed and the status has said so for ``COMPLETE_HOLD_S`` without
-        any power. A stop PowerPilot asked for (some chargers then say
-        "finishing") and a Tuya's stop-set-start are no such end."""
-        plan = self.ev_plan
-        if not connected or plan is None or plan.allowed_a <= 0:
-            self._drew, self._complete_since = False, None
-            return
-        if self.charging:
-            self._drew, self._complete_since = True, None
-            return
-        if self._complete_since is None:
-            if self._drew and is_complete(self.status_text):
-                self._complete_since = mono
-            return
-        if (
-            mono - self._complete_since >= COMPLETE_HOLD_S
-            and self.car_remembered
-            and is_complete(self.status_text)
-            and plan.deadline is not None and plan.target_soc is not None
-        ):
-            _LOGGER.info("EV %s: the charger says the charging is complete", self.slug)
-            self.latch.finish(plan.deadline, plan.target_soc)
+    def _watch_car(self, mono: float) -> list[str]:
+        """Is the car full (``car_full``, v0.123.0)? When it is unplugged,
+        Force charging (the ``boost`` setting) turns off and what was only
+        assumed of the car is forgotten."""
+        plan, was_full = self.ev_plan, self.full_watch.full
+        level = self.car_soc
+        unplugged = self.full_watch.update(
+            mono, self.status_text, self.charger_power_w, self.phase_currents,
+            allowed=(
+                not self.controls or self.hands_off
+                or (plan is not None and plan.allowed_a > 0)
+            ),
+            controlled=self.controls and not self.hands_off,
+            level=None if self.car_remembered else level,
+            wanted=self._wanted_level(),
+        )
+        if self.full_watch.full != was_full:
+            _LOGGER.info(
+                "EV %s: the car is %s (charger status %s, level %s)", self.slug,
+                "full" if self.full_watch.full else "not full any more",
+                self.status_text, level,
+            )
+        if not unplugged:
+            return []
+        if self.latch.estimated:
+            self.latch.clear()      # what the car has next time is not known
+        return ["boost"] if self.settings.set("boost", False) else []
+
+    def _show_full(self) -> None:
+        """A full car reads "complete" also when its charger says something
+        else now (v0.123.0)."""
+        snap = self.snapshot
+        full = self.full_watch.full or self.ev_plan.reason == REASON_FULL
+        if full and snap is not None and snap.status == "connected":
+            self.snapshot = replace(snap, status="complete")
+
+    def force_again(self) -> None:
+        """The user turned Force charging on (v0.123.0): a car counted as
+        full gets a new try."""
+        self.full_watch.restart()
+        self.force_target.target = None
 
     def _new_limiter(self) -> FuseLimiter:
         return FuseLimiter(
@@ -551,7 +576,7 @@ class Device:
             slug=self.slug,
             priority=car.priority if car is not None else DEFAULT_PRIORITY,
             included=self.balanced,
-            boost=bool(self.settings.boost),
+            boost=bool(self.settings.boost and not self.full_watch.full),
             deadline=plan.deadline if plan is not None else None,
             needed_kwh=float(plan.needed_kwh or 0.0) if plan is not None else 0.0,
         )
@@ -602,6 +627,9 @@ class Device:
         self.fuse_ceiling_a = ceiling if adjust else None
         if not adjust:
             return min(self.ev_plan.allowed_a, ceiling) if ceiling is not None else self.ev_plan.allowed_a
+        if self.ev_plan.reason == REASON_FULL:
+            # A full car keeps no room from the other chargers.
+            return math.ceil(self.ev.current_for(self.charger_power_w))
         return self.ev_plan.allowed_a
 
     @property
@@ -618,7 +646,10 @@ class Device:
         state = self.charger_state()
         if plan.want_a > 0:
             self.owned = True
-        elif self.owned and not self.charging and state.switch_on is not True:
+        elif (
+            self.owned and not self.charging and state.switch_on is not True
+            and not (state.uses_buttons and is_session_open(state.status))
+        ):
             self.owned = False          # what PowerPilot started has stopped
         # Profile manual (v0.48.0, like EV Smart Charger): a charge started
         # by hand is left alone; only the main fuse still lowers or stops
@@ -644,6 +675,7 @@ class Device:
         return control_steps(
             plan.allowed_a, state, self.memory, self.ev.model, mono_now,
             min_a=self.ev.levels[0], fuse_stop=self.fuse_ceiling_a == 0,
+            no_start=plan.reason == REASON_FULL or self.full_watch.holds(mono_now),
         )
 
     def shutdown_steps(self, mono_now: float) -> list[tuple]:

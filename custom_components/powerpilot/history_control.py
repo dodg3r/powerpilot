@@ -23,6 +23,8 @@ import logging
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_CAR_SOC,
+    CONF_CAR_SOC_LIMIT,
     CONF_GRID_EXPORT_ENERGY,
     CONF_GRID_IMPORT_ENERGY,
     DEVICE_TYPE_HEAT_PUMP,
@@ -32,6 +34,7 @@ from .const import (
     CONF_DEVICE_ENERGY,
     CONF_SOLAR_ENERGY_TODAY,
 )
+from .car_memory import charged_since, last_number
 from .data_store import async_open
 from .day_history import DayLog, add_plan
 from .price import dump_known_prices, load_known_prices
@@ -61,6 +64,7 @@ from .history import dump as dump_history
 from .history import load as load_history
 from .history_wipe import wipe_day_log, wipe_timed
 from .day_outcome import KIND_EV, KIND_HEAT_PUMP, summarize as summarize_outcome
+from .heat_pump import energy_to_kwh
 from .values import state_number as _number
 from .energy_flow import flow_worth
 from .solar_surplus import (
@@ -69,6 +73,8 @@ from .solar_surplus import (
 
 
 _LOGGER = logging.getLogger(__name__)
+
+CAR_RECALL_DAYS = 10        # what the recorder keeps by default
 
 
 class HistoryMixin:
@@ -98,6 +104,9 @@ class HistoryMixin:
             cars={d.slug: d.car_memory for d in self.cars},
             chargers={d.slug: d.charge_counter for d in self.ev_chargers},
             car_select=self._car_select,
+            full={d.slug: d.full_watch for d in self.ev_chargers},
+            force={d.slug: d.force_target for d in self.ev_chargers},
+            guests={d.slug: d.guest_pick for d in self.ev_chargers},
         )
 
     def export_history(self) -> dict:
@@ -155,6 +164,69 @@ class HistoryMixin:
             if hours:
                 self._set_raw_prices(hours, quarters)
             _LOGGER.debug("History restored: %s", sorted(data))
+
+    async def _async_recall_cars(self) -> None:
+        """A car whose level was never read (v0.123.0): its last one from
+        Home Assistant's history, and what the charger has given it since."""
+        cars = [
+            c for c in self.cars if c.config.get(CONF_CAR_SOC) and c.car_memory.level is None
+        ]
+        if not cars or "recorder" not in self.hass.config.components:
+            return
+        from homeassistant.components.recorder import get_instance, history
+
+        now = dt_util.utcnow()
+
+        async def readings(entity_id: str | None, since: datetime) -> list[tuple]:
+            if not entity_id:
+                return []
+            states = await get_instance(self.hass).async_add_executor_job(
+                history.state_changes_during_period, self.hass, since, now, entity_id,
+            )
+            return [
+                (s.last_changed, s.state, s.attributes.get("unit_of_measurement"))
+                for s in (states or {}).get(entity_id, [])
+            ]
+
+        async def percent(entity_id: str | None) -> tuple | None:
+            """The last reading in % (a car's limit may be in A)."""
+            return last_number([
+                (at, state) for at, state, unit in await readings(
+                    entity_id, now - timedelta(days=CAR_RECALL_DAYS)
+                ) if unit in (None, "%")
+            ])
+
+        recalled = False
+        for car in cars:
+            try:
+                last = await percent(car.config[CONF_CAR_SOC])
+                if last is None:
+                    continue
+                limit = await percent(car.config.get(CONF_CAR_SOC_LIMIT))
+                charged = 0.0
+                for charger in self.ev_chargers:
+                    if self.active_car_name(charger) == car.name:
+                        charged += charged_since([
+                            (at, energy_to_kwh(_number(state), unit))
+                            for at, state, unit in await readings(
+                                charger.config.get(CONF_DEVICE_ENERGY), last[0]
+                            )
+                        ], last[0])
+            except Exception:  # noqa: BLE001 - history is a bonus
+                _LOGGER.debug("Car %s: no history of its level", car.slug, exc_info=True)
+                continue
+            memory = car.car_memory
+            if memory.level is not None or not 0 <= last[1] <= 100:
+                continue            # it has answered meanwhile
+            memory.level, memory.read_at, memory.charged_kwh = last[1], last[0], charged
+            if memory.limit is None and limit is not None and 0 < limit[1] <= 100:
+                memory.limit = limit[1]
+            recalled = True
+            _LOGGER.info("Car %s: last known level %s %% (%s) from the history, %.1f kWh charged since",
+                         car.slug, last[1], last[0], charged)
+        if recalled:
+            self.schedule_history_save()
+            self.refresh()
 
     # ---------- History per day (v0.24.0) ----------
 

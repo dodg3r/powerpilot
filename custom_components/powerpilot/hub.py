@@ -354,6 +354,8 @@ class PowerPilotHub(
         device = self.device(slug)
         if device is not None and device.settings is not None:
             if device.settings.set(key, value):
+                if key == "boost" and value and device.is_ev:
+                    device.force_again()
                 self.refresh()
 
     def quick_charge_plan(self, slug: str, on: bool = True) -> None:
@@ -449,6 +451,8 @@ class PowerPilotHub(
         # A solar total from only a daily sensor starts from its statistics
         # sum (v0.86.0).
         self.hass.async_create_task(self._async_seed_solar_totals())
+        # A car whose sensors were silent all along (v0.123.0).
+        self.hass.async_create_task(self._async_recall_cars())
         # Before Home Assistant's own stop event where that exists (2023.7),
         # so the chargers' integrations still answer (v0.113.0).
         add_job = getattr(self.hass, "async_add_shutdown_job", None)

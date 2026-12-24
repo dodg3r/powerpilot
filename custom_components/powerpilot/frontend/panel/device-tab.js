@@ -307,6 +307,8 @@ export class DeviceTabPart {
         const cost = this._hasPrice(charged.attributes.cost) ? ` · ${this._num(Number(charged.attributes.cost), 2)} ${this._money(t)}` : "";
         tiles.push([t.ev.chargedToday, `${kwhOf(charged.state)}${cost}`]);
       }
+      const word = this._chargerWord(t, device);
+      if (word) tiles.push([t.ev.chargerStatus, this._esc(word)]);
     } else if (device.type === "car") {
       const e = t.ev;
       const on = Array.isArray(a.chargers) ? a.chargers : [];
@@ -331,6 +333,23 @@ export class DeviceTabPart {
     // v0.112.0: a tile that is a setting goes to it (`_gotoAttr`).
     const tileHtml = tiles.map(([label, value, go]) => `<div class="tile"${go || ""}><span>${label}</span><b>${value}</b></div>`).join("");
     return this._heroCard(t, device, a, tileHtml, { power, energy: energy ? energy.state : null });
+  }
+
+  // The charger's own status in its integration's words (v0.123.0), next to
+  // PowerPilot's in the status line; "" without a status sensor.
+  _chargerWord(t, device) {
+    const plan = this._hass.states[this._chargePlanId(device)];
+    const id = plan && plan.attributes.charger_status_entity;
+    if (!id) return "";
+    const state = this._hass.states[id];
+    const raw = state ? state.state : plan.attributes.charger_status;
+    if (!raw || ["unavailable", "unknown"].includes(raw)) return t.states.ev_charger.offline;
+    if (state && typeof this._hass.formatEntityState === "function") {
+      const text = this._hass.formatEntityState(state);
+      if (text && text !== raw) return text;
+    }
+    const plain = String(raw).replace(/_/g, " ");
+    return plain.charAt(0).toUpperCase() + plain.slice(1);
   }
 
   // The EV Smart Charger hero (v0.25.0): a ring with the level, a banner
@@ -376,7 +395,9 @@ export class DeviceTabPart {
       if (plan) {
         status = e.states[plan.state] || e.states.idle;
         const reason = e.reasons[pa.reason];
-        if (reason) status += ` · ${reason}`;
+        if (pa.reason === "full") {
+          status = this._deviceStateText(t, device.type, "complete") + (on("boost") ? ` · ${e.boost}` : "");
+        } else if (reason) status += ` · ${reason}`;
         tone = charging ? "charging" : plan.state === "paused" ? "alert" : "";
       }
       const name = pa.car ? this._esc(this._carName(t, pa.car)) : e.ringCar;
