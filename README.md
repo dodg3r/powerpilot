@@ -320,6 +320,15 @@ tap_action:
   action: toggle
 ```
 
+### Plan per hour or quarter hour
+
+Settings → the charger → Charge plan settings → **Plan per**
+(`select.powerpilot_<charger>_plan_step`). Hour (the default) charges in the
+cheapest hours. Quarter hour charges in the cheapest quarters, held together
+in longer passes: another pass or a pause must save more than 1 in the price's
+currency. It needs a price sensor with quarter-hour prices; without them the
+plan is per hour.
+
 ## Grid meter
 
 PowerPilot is modular: the only thing it needs for its price chart is a

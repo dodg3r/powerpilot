@@ -55,7 +55,7 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   device's button
   (`device-settings.js`: mode, control type, Eco in the cold and in the
   battery plan, solar charging on / off (a charger's `profile` select,
-  `_optionToggle`) and its fine-tuning, the battery's strategy,
+  `_optionToggle`) and its fine-tuning, a charger's `plan_step`, the battery's strategy,
   inverter profiles (`_inverterProfiles`),
   planner numbers and `_learningCard`, solar learning, a car's priority).
   A new device setting goes to one of the two, never both. Device tabs look as alike as possible where the function is
@@ -466,6 +466,13 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   deadline, surplus hours at their effective price, else live solar
   surplus), `apply_ceiling` (the main fuse), `QuickPlan`. Force charging
   keeps the keys `boost` / `boost_amps` / `boost_target`.
+  `plan_step` (`select.powerpilot_<slug>_plan_step`, hour default /
+  quarter): per quarter (only with quarter prices, `plans_quarters`)
+  `planned`, `cheapest` and `Device.committed` hold quarter starts
+  (`EvPlan.step_min`; `planned_hours()`, `kwh_by_hour()`, `kwh_for_battery`
+  for readers that count in hours), picked by `charge_planner.pick_quarters`
+  (the cheapest quarters, each new pass costs `PASS_COST`). The page:
+  `_planQuarters`, `_planStepSetting`.
   `charge_planner.py` and `fuse_math.py` are EV Smart Charger's (v2.56.0)
   planner and fuse logic (the limiter with `lower_now` / `reported_at`). The hub reads the fuse (phase current
   sensors, else the grid power split evenly), shares the room between
