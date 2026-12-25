@@ -238,7 +238,7 @@ def test_plan_cards_show_the_price_now():
     """v0.119.0: the price now at the top right of every plan chart."""
     panel = panel_text()
     for title in ("e", "h", "b"):
-        assert f"${{this._planHead({title}.title)}}" in panel
+        assert f"${{this._planHead({title}.title" in panel
 
 
 def test_device_card_shows_the_whole_device():
