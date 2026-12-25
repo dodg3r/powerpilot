@@ -34,7 +34,7 @@ from .heat_pump_schedule import SCHEDULE_MODES, TIME_OPTIONS
 from .device import Device
 from .hub import PowerPilotHub
 from .cars import car_options
-from .ev_charge import PROFILES
+from .ev_charge import PLAN_STEPS, PROFILES
 from .heat_pump_power import CONTROL_TYPES
 from .charger_priority import PRIORITIES
 from .planner import STRATEGIES
@@ -83,6 +83,9 @@ async def async_setup_entry(
                          "mdi:ev-station", list(EV_MODES_OFFERED)),
             DeviceSelect(hub, entry, device, "profile", "profile", "Charging profile",
                          "mdi:solar-power-variant", list(PROFILES)),
+            # The charge plan per hour or quarter hour (v0.128.0).
+            DeviceSelect(hub, entry, device, "plan_step", "plan_step", "Plan charging per",
+                         "mdi:clock-time-three-outline", list(PLAN_STEPS)),
             CarSelect(hub, entry, device),
             # The one-tap charge plan's ready time (v0.77.0).
             DeviceSelect(hub, entry, device, "quick_time", "quick_time",
@@ -106,7 +109,7 @@ async def async_setup_entry(
 
 
 # Selects whose options are translated (``entity.select.<key>.state``).
-_TRANSLATED = ("mode", "schedule_mode", "control_type", "profile", "priority")
+_TRANSLATED = ("mode", "schedule_mode", "control_type", "profile", "plan_step", "priority")
 
 
 class HouseStyleSelect(SelectEntity, RestoreEntity):

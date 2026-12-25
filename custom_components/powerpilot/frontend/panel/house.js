@@ -328,7 +328,7 @@ export class HousePart {
     const pa = plan ? plan.attributes : {};
     const today = this._hass.states[this._hpId(d, "sensor", "charged_today")];
     const status = d.status;
-    const next = this._nextCharge(t, pa.planned_hours);
+    const next = this._nextCharge(t, pa);
     const tone = status === "charging" ? "charging" : status === "complete" || this._levelText(t, d) ? "complete"
       : status === "connected" && next ? "waiting" : "";
     const word = tone === "waiting" ? t.iso.waiting
@@ -351,12 +351,15 @@ export class HousePart {
     };
   }
 
-  // The next planned charge: "01–04", or "now–04" while it runs.
-  _nextCharge(t, hours) {
+  // The next planned charge of a charge plan's attributes: "01–04", or
+  // "now–04" while it runs; per quarter hour (v0.128.0) "01:15–04:30".
+  _nextCharge(t, a) {
+    const quarters = this._planQuarters(a);
+    const hours = quarters ? [...quarters] : a.planned_hours;
     if (!Array.isArray(hours) || !hours.length) return null;
     const starts = [...new Set(hours.map((h) => new Date(h).getTime()).filter((v) => Number.isFinite(v)))].sort((x, y) => x - y);
     const now = Date.now();
-    const HOUR = 3600000;
+    const HOUR = quarters ? 900000 : 3600000;
     let i = 0;
     while (i < starts.length) {
       const first = starts[i];
@@ -364,7 +367,8 @@ export class HousePart {
       i += 1;
       while (i < starts.length && starts[i] === end) { end += HOUR; i += 1; }
       if (end > now) {
-        const hh = (ms) => String(new Date(ms).getHours()).padStart(2, "0");
+        const whole = [first, end].every((ms) => new Date(ms).getMinutes() === 0);
+        const hh = (ms) => (whole ? String(new Date(ms).getHours()).padStart(2, "0") : this._clock(new Date(ms)));
         return { start: first, end, when: `${first <= now ? t.iso.now : hh(first)}–${hh(end)}` };
       }
     }

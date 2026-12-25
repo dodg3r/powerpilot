@@ -1189,6 +1189,12 @@
           "manual": "Manuell"
         }
       },
+      "plan_step": {
+        "state": {
+          "hour": "Timme",
+          "quarter": "Kvart"
+        }
+      },
       "priority": {
         "state": {
           "high": "Hög",

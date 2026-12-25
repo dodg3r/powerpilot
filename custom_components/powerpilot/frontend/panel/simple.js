@@ -105,7 +105,7 @@ export class SimplePart {
       return [p.evCharging, this._power(d.power_w), kwh === null ? "" : `${this._num(kwh, 1)} kWh`]
         .filter(Boolean).join(" · ");
     }
-    const next = plans ? this._nextCharge(t, pa.planned_hours) : null;
+    const next = plans ? this._nextCharge(t, pa) : null;
     if (next && !["no_car", "complete", "offline"].includes(status)) return p.evAt.replace("{when}", next.when);
     const level = this._levelText(t, d);
     const word = level ? (inList ? t.levelState.connected : level).toLowerCase() : status === "no_car" ? p.evNoCar

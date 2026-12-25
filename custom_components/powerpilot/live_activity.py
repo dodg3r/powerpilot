@@ -132,6 +132,7 @@ class ChargerLive:
     deadline: datetime | None = None
     planned: list[datetime] = field(default_factory=list)
     price: float | None = None
+    step_min: int = 60               # what ``planned`` counts in (v0.128.0)
 
 
 @dataclass
@@ -190,17 +191,23 @@ def _hm(moment: datetime) -> str:
     return f"{moment.hour:02d}:{moment.minute:02d}"
 
 
-def _window(starts: list[datetime], now: datetime | None = None) -> str | None:
-    """The first run of whole hours ahead, e.g. ``01–05``."""
-    hours = sorted(s for s in starts if now is None or s + timedelta(hours=1) > now)
+def _window(
+    starts: list[datetime], now: datetime | None = None, step_min: int = 60
+) -> str | None:
+    """The first run of whole hours ahead, e.g. ``01–05``, or of quarters
+    (``step_min`` 15), e.g. ``01:15–04:30``."""
+    step = timedelta(minutes=step_min)
+    hours = sorted(s for s in starts if now is None or s + step > now)
     if not hours:
         return None
     first = end = hours[0]
     for start in hours[1:]:
-        if start != end + timedelta(hours=1):
+        if start != end + step:
             break
         end = start
-    end += timedelta(hours=1)
+    end += step
+    if first.minute or end.minute:
+        return f"{_hm(first)}–{_hm(end)}"
     return f"{first.hour:02d}–{end.hour:02d}"
 
 
@@ -219,7 +226,7 @@ def charger_card(c: ChargerLive, now: datetime, settings: dict, lang: str) -> Ca
     if soc is not None:
         level = f"{soc} %" + (f" → {target} %" if target is not None else "")
     ready = t["ready"].format(time=_hm(c.deadline)) if c.deadline else None
-    window = _window(c.planned, now)
+    window = _window(c.planned, now, c.step_min)
     tag = f"{TAG_PREFIX}{c.slug}"
     if c.charging and settings.get(LIVE_CHARGING):
         kw = f"{_num(c.power_w / 1000, 1, lang)} kW" if c.power_w else None
@@ -237,7 +244,7 @@ def charger_card(c: ChargerLive, now: datetime, settings: dict, lang: str) -> Ca
         )
     waiting = c.connected and not c.charging and window is not None
     if waiting and settings.get(LIVE_CHARGING) and settings.get(LIVE_CHARGING_WAITING):
-        first = min(s for s in c.planned if s + timedelta(hours=1) > now)
+        first = min(s for s in c.planned if s + timedelta(minutes=c.step_min) > now)
         parts = [p for p in (t["plugged"], level, ready) if p]
         parts.append(t["starts"].format(window=window))
         return Card(

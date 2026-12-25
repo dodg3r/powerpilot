@@ -716,8 +716,9 @@ class ChargedTodaySensor(DeviceEntity, RestoreEntity):
             self._counter.kwh = self._counter.cost = 0.0
         snap = self.device.snapshot
         meter = getattr(snap, "energy_kwh", None) if snap is not None else None
-        # What it cost (v0.72.0): at the buy price now.
-        price = self.hub.price_snapshot.current
+        # What it cost (v0.72.0): at the buy price now, the quarter's when
+        # the charge plan is per quarter (v0.128.0).
+        price = self.hub.ev_price_now(self.device)
         if self.device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
             # The charger's energy meter wins over its power (v0.52.0).
             delta = self._meter.step(
@@ -906,8 +907,15 @@ class ChargePlanSensor(DeviceEntity):
             "car_limit": self.device.car.limit if self.device.car else None,
             "needed_kwh": plan.needed_kwh if plan else None,
             "deadline": plan.deadline.isoformat() if plan and plan.deadline else None,
-            "planned_hours": [s.isoformat() for s in plan.planned] if plan else [],
-            "cheapest_hours": [s.isoformat() for s in plan.cheapest] if plan else [],
+            "planned_hours": [s.isoformat() for s in plan.planned_hours()] if plan else [],
+            "cheapest_hours": [s.isoformat() for s in plan.cheapest_hours()] if plan else [],
+            # v0.128.0: the plan per quarter hour: the setting, what the plan
+            # counts in now (hours without quarter prices) and its quarters.
+            "plan_step": settings.plan_step,
+            "planned_step_min": plan.step_min if plan else 60,
+            "planned_quarters": (
+                [s.isoformat() for s in plan.planned] if plan and plan.quarters else []
+            ),
             "planned_kwh": round(sum(plan.kwh_by_hour().values()), 2) if plan else 0.0,
             # v0.30.0: per hour, for the Overview's price chart (also
             # without a home battery and before the car is plugged in).

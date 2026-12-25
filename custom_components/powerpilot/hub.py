@@ -1214,7 +1214,7 @@ class PowerPilotHub(
         with self._guard("ev_sessions", "EV sessions failed"):
             self._update_ev_sessions(now)
         if self.planner is not None:
-            ev_kwh, ev_w = self._ev_charging()
+            ev_kwh, ev_w = self._ev_charging(now)
             with self._guard("battery_plan", "Battery plan failed"):
                 self.planner.update(
                     now, self.house_snapshot, prices, current_hour, ev_kwh, ev_w,

@@ -43,6 +43,9 @@ Brought in from EV Smart Charger:
   once its ready time has passed the day's own values come back, each only
   if nobody changed it in between. Turned off earlier, they come back at
   once.
+- v0.128.0: the plan per hour or per quarter hour (``plan_step``), when the
+  price sensor has quarter prices; the quarters are held together in passes
+  (``charge_planner.pick_quarters``).
 - In the order of EV Smart Charger: Stop charging > no car plugged in >
   Force charging (its current until its target) > a planned hour (the night current) > solar surplus (charging
   profile "solar_surplus") > idle.
@@ -58,7 +61,17 @@ from datetime import date, datetime, timedelta
 import math
 
 from .car_full import ForceTarget
-from .charge_planner import build_plan, energy_needed_kwh, pick_cheapest, window_hours
+from .charge_planner import (
+    build_plan,
+    build_quarter_plan,
+    energy_needed_kwh,
+    pick_cheapest,
+    pick_quarters,
+    quarter_of,
+    quarter_prices,
+    window_hours,
+    window_quarters,
+)
 from .charger import amp_levels, level_at_or_below
 from .const import CHARGER_MODEL_GENERIC, GUEST_HOURS
 from .solar_charge import IMPORT_THRESHOLD_W as DEFAULT_IMPORT_THRESHOLD_W
@@ -87,6 +100,10 @@ OVERVIEW_HOURS = 12                # hours shown without a car-ready day
 PROFILE_MANUAL = "manual"
 PROFILE_SOLAR = "solar_surplus"
 PROFILES = (PROFILE_MANUAL, PROFILE_SOLAR)
+
+STEP_HOUR = "hour"                # the charge plan per hour (default)
+STEP_QUARTER = "quarter"          # per quarter hour (v0.128.0)
+PLAN_STEPS = (STEP_HOUR, STEP_QUARTER)
 
 DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 
@@ -125,6 +142,7 @@ class EvSettings:
 
     mode: str = "read"
     profile: str = PROFILE_SOLAR
+    plan_step: str = STEP_HOUR
     night_amps: float = DEFAULT_NIGHT_AMPS
     solar_skip_kwh: float = DEFAULT_SOLAR_SKIP_KWH
     keep_weekly: bool = True
@@ -205,6 +223,9 @@ class EvSettings:
             value = bool(value)
         elif key == "profile":
             if value not in PROFILES:
+                return False
+        elif key == "plan_step":
+            if value not in PLAN_STEPS:
                 return False
         elif key == "car":
             value = str(value or "")
@@ -503,25 +524,64 @@ class EvPlan:
     target_soc: float | None = None
     hours: list[dict] = field(default_factory=list)
     power_kw: float = 0.0            # at the night current
-    solar_hours: int = 0
+    solar_hours: float = 0
     plan_active: bool = False
     solar_skip: bool = False
     reserve_used: bool = False
     connected: bool = True
+    # What ``planned`` and ``cheapest`` count in: 60 (hours) or 15 minutes.
+    step_min: int = 60
+
+    @property
+    def quarters(self) -> bool:
+        return self.step_min == 15
+
+    def planned_hours(self) -> list[datetime]:
+        """The hours with planned charging in them."""
+        return _hours_of(self.planned) if self.quarters else list(self.planned)
+
+    def cheapest_hours(self) -> list[datetime]:
+        return _hours_of(self.cheapest) if self.quarters else list(self.cheapest)
 
     def kwh_by_hour(self) -> dict[datetime, float]:
         """The planned charging per hour (kWh), the last hour only what is
         left (for the battery plan)."""
+        by_slot = self.kwh_by_slot()
+        if not self.quarters:
+            return by_slot
+        out: dict[datetime, float] = {}
+        for start, kwh in by_slot.items():
+            hour = start.replace(minute=0)
+            out[hour] = round(out.get(hour, 0.0) + kwh, 3)
+        return out
+
+    def kwh_for_battery(self, now: datetime) -> dict[datetime, float]:
+        """``kwh_by_hour`` as the battery plan reads it: it takes an hour's
+        kWh as spread over the whole hour and counts the part still left of
+        the hour now, but a plan per quarter holds only the quarters left."""
+        out = self.kwh_by_hour()
+        hour = now.replace(minute=0, second=0, microsecond=0)
+        if self.quarters and hour in out:
+            out[hour] = round(out[hour] * 4 / (4 - now.minute // 15), 3)
+        return out
+
+    def kwh_by_slot(self) -> dict[datetime, float]:
+        """The same per planned hour or quarter, as ``planned`` counts."""
         left = self.needed_kwh
+        full = self.power_kw * self.step_min / 60
         out: dict[datetime, float] = {}
         for start in self.planned:
-            kwh = self.power_kw if left is None else min(self.power_kw, max(0.0, left))
+            kwh = full if left is None else min(full, max(0.0, left))
             if kwh <= 0:
                 break
             out[start] = round(kwh, 3)
             if left is not None:
                 left -= kwh
         return out
+
+
+def _hours_of(quarters: list[datetime]) -> list[datetime]:
+    return sorted({q.replace(minute=0) for q in quarters})
 
 
 # The charge plan chart shows at least this many hours (v0.33.0), the same
@@ -558,6 +618,13 @@ def _hours_without_level(
     )
 
 
+def plans_quarters(settings: EvSettings, quarters: dict | None, current_hour: datetime) -> bool:
+    """The plan is per quarter hour: chosen, and there are quarter prices."""
+    return settings.plan_step == STEP_QUARTER and any(
+        s >= current_hour and p is not None for s, p in (quarters or {}).items()
+    )
+
+
 def plan_ev(
     settings: EvSettings,
     charger: EvCharger,
@@ -581,6 +648,8 @@ def plan_ev(
     full: bool = False,
     hours_used: int = 0,
     force: ForceTarget | None = None,
+    quarters: dict[datetime, float | None] | None = None,
+    sell_quarters: dict[datetime, float | None] | None = None,
 ) -> EvPlan:
     """What the charger should do now and when it charges until the deadline.
 
@@ -601,7 +670,10 @@ def plan_ev(
     ends the charge plan and solar charging, so the charger is turned off;
     with Force charging on the charger stays available (``want_a``) and the
     car may take power again. ``force``: Force charging's reached target; the
-    charger then does what it would without Force charging.
+    charger then does what it would without Force charging. ``quarters`` /
+    ``sell_quarters``: the prices per quarter hour. With the setting
+    ``plan_step`` on quarter the plan, ``committed`` and ``hours_used`` are
+    then in quarters (v0.128.0); without quarter prices it is per hour.
     """
     if settings.mode == "read":
         return EvPlan(None, REASON_READ_MODE)
@@ -616,8 +688,23 @@ def plan_ev(
     effective = {s: p for s, p in effective.items() if p is not None}
     surplus = surplus or {}
     deadline, day = next_deadline(now, settings)
+    by_quarter = plans_quarters(settings, quarters, current_hour)
     result = EvPlan(EV_STATE_IDLE, REASON_WAITING, power_kw=power, connected=connected,
-                    deadline=deadline, ready_day=day)
+                    deadline=deadline, ready_day=day, step_min=15 if by_quarter else 60)
+    slot, step, per_hour = current_hour, timedelta(hours=1), 1
+    slot_price = effective           # what each hour or quarter really costs
+    if by_quarter:
+        slot, step, per_hour = quarter_of(now, current_hour), timedelta(minutes=15), 4
+        slot_price = quarter_prices(known, quarters)
+        if surplus:
+            # The surplus as a power is the same in each quarter of its hour.
+            slot_price = effective_prices(
+                slot_price,
+                quarter_prices({s: p for s, p in (sell or {}).items() if p is not None},
+                               sell_quarters or {}),
+                {h + step * k: kwh for h, kwh in surplus.items() for k in range(4)},
+                power,
+            )
     needed = None
     if deadline is None:
         # Overview: every hour with a known price, the cheapest marked.
@@ -626,10 +713,17 @@ def plan_ev(
             (last + timedelta(hours=1)) if last else current_hour,
             current_hour + timedelta(hours=OVERVIEW_HOURS),
         )
-        plan = build_plan(
-            window_start=current_hour, deadline=end, prices=effective,
-            cheapest_count=GUEST_HOURS, needed_kwh=None, power_kw=power,
-        )
+        hours = window_hours(current_hour, end)
+        if by_quarter:
+            plan = build_quarter_plan(
+                slots=window_quarters(slot, end), deadline=end, prices=slot_price,
+                cheapest_count=GUEST_HOURS * 4, needed_kwh=None, power_kw=power,
+            )
+        else:
+            plan = build_plan(
+                window_start=current_hour, deadline=end, prices=effective,
+                cheapest_count=GUEST_HOURS, needed_kwh=None, power_kw=power,
+            )
         result.reason = REASON_NO_READY_DAY
         planned: list[datetime] = []
         skip: set[datetime] = set()
@@ -652,14 +746,26 @@ def plan_ev(
         wants = not completed
         if wants and not guest and charger.capacity_kwh > 0:
             needed = energy_needed_kwh(soc, target, charger.capacity_kwh, charger.efficiency)
-        kept = sorted(h for h in (committed or ()) if h in hours) if wants else []
-        plan = build_plan(
-            window_start=current_hour, deadline=deadline, prices=effective,
-            cheapest_count=GUEST_HOURS,
-            needed_kwh=needed if wants else 0.0,
-            power_kw=power, earliest=now, allowed=set(hours) - skip, reserve=skip,
-            committed=kept or None,
-        )
+        slots = window_quarters(slot, deadline) if by_quarter else hours
+        kept = sorted(h for h in (committed or ()) if h in slots) if wants else []
+        # The quarter before this one charged: going on is no new pass.
+        running = by_quarter and slot - step in (committed or ())
+        slot_skip = {s for s in slots if s.replace(minute=0) in skip} if by_quarter else skip
+        if by_quarter:
+            plan = build_quarter_plan(
+                slots=slots, deadline=deadline, prices=slot_price,
+                cheapest_count=GUEST_HOURS * 4,
+                needed_kwh=needed if wants else 0.0, power_kw=power,
+                running=running, committed=kept, reserve=slot_skip,
+            )
+        else:
+            plan = build_plan(
+                window_start=current_hour, deadline=deadline, prices=effective,
+                cheapest_count=GUEST_HOURS,
+                needed_kwh=needed if wants else 0.0,
+                power_kw=power, earliest=now, allowed=set(hours) - skip, reserve=skip,
+                committed=kept or None,
+            )
         covered = all(h in known for h in hours)
         sunset = sun.sunset_before_deadline
         result.plan_active = bool(
@@ -675,20 +781,30 @@ def plan_ev(
         if not wants:
             planned = []
         elif needed is None:
-            planned = _hours_without_level(
-                [h for h in hours if (h not in skip or h in kept) and h + timedelta(hours=1) > now],
-                known=effective, kept=kept, count=GUEST_HOURS - hours_used,
-            )
+            open_slots = [
+                s for s in slots if (s not in slot_skip or s in kept) and s + step > now
+            ]
+            count = GUEST_HOURS * per_hour - hours_used
+            if by_quarter and count > 0:
+                priced = sum(1 for s in open_slots if s in slot_price or s in kept)
+                planned = pick_quarters(
+                    slots, slot_price, min(count, priced), power / 4,
+                    running=running, committed=kept, reserve=slot_skip,
+                )
+            else:
+                planned = _hours_without_level(
+                    open_slots, known=effective, kept=kept, count=count,
+                )
         elif needed <= 0:
             planned = []
         elif covered:
-            planned = [s for s in plan.planned if s in effective or s in kept]
+            planned = [s for s in plan.planned if s in slot_price or s in kept]
         else:
             # The plan went live without every price (v0.47.0, EV Smart
             # Charger v2.21.0): hours without a price may be planned too,
             # latest first, so missing prices never leave the car empty.
             planned = list(plan.planned)
-            result.unpriced = any(s not in effective for s in planned)
+            result.unpriced = any(s not in slot_price for s in planned)
         if not result.plan_active:
             planned = []
         result.reserve_used = plan.reserve_used and bool(planned)
@@ -697,19 +813,27 @@ def plan_ev(
     result.planned = planned
     result.cheapest = list(plan.cheapest)
     result.needed_kwh = None if needed is None else round(needed, 2)
-    result.solar_hours = sum(1 for s in planned if surplus.get(s, 0.0) > 0)
+    sunny = [s for s in planned if surplus.get(s.replace(minute=0) if by_quarter else s, 0.0) > 0]
+    result.solar_hours = len(sunny) / 4 if by_quarter else len(sunny)
+    planned_hours, cheapest_hours = set(result.planned_hours()), set(result.cheapest_hours())
+    slot_kwh = result.kwh_by_slot() if by_quarter else {}
     result.hours = [
         {
             "start": s.isoformat(),
-            "charge": s in planned,
-            "cheapest": s in plan.cheapest,
+            "charge": s in planned_hours,
+            "cheapest": s in cheapest_hours,
             "reserve": s in skip,
             "price": known.get(s),
             "effective_price": effective.get(s),
             "surplus_kwh": surplus.get(s, 0.0),
             "after_deadline": deadline is not None and s >= deadline,
+            # Each quarter's planned kWh and whether it is a cheapest one.
+            **({
+                "charge_q": [slot_kwh.get(s + step * k, 0.0) for k in range(4)],
+                "cheapest_q": [s + step * k in plan.cheapest for k in range(4)],
+            } if by_quarter else {}),
         }
-        for s in shown_hours(plan.hours, current_hour, known)
+        for s in shown_hours(hours, current_hour, known)
     ]
     at_limit = full or (soc is not None and soc >= cap)
 
@@ -733,7 +857,7 @@ def plan_ev(
             return charge(REASON_BOOST, boost_a)
     elif force is not None:
         force.update(False, settings.boost_target, soc)
-    if current_hour in planned and deadline is not None and now < deadline:
+    if slot in planned and deadline is not None and now < deadline:
         return charge(REASON_PLANNED, night_a)
     if settings.profile != PROFILE_SOLAR or at_limit:
         solar_a = 0

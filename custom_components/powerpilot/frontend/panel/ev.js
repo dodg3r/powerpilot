@@ -117,6 +117,7 @@ export class EvPart {
           ${this._segmented(id("select", "mode"), t.modes)}
           <p class="muted small xp">${e.modeNotes[m] || e.modeNotes.read}</p>
         </div>`)}
+        ${this._group(g.chargePlan, this._planStepSetting(t, d), "planstep")}
         ${this._group(g.planLimits, `
         ${step("solar_skip_kwh", e.solarSkip, e.solarSkipNote)}
         ${step("battery_first", e.batteryFirst, e.batteryFirstNote)}`)}
@@ -132,6 +133,21 @@ export class EvPart {
         ${step("solar_drop_delay", e.solarDrop, e.solarDropNote)}
         ${step("spike_delay", e.spikeDelay, e.spikeDelayNote)}
         ${step("import_threshold", e.importThreshold, e.importThresholdNote)}` : ""}`)}`;
+  }
+
+  // The charge plan per hour or quarter hour (v0.128.0).
+  _planStepSetting(t, d) {
+    const e = t.ev;
+    const id = this._hpId(d, "select", "plan_step");
+    if (!this._hass.states[id]) return "";
+    const hourly = !this._hasQuarters(this._hass.states[PRICE]);
+    return `
+        <div class="setting-block">
+          <span class="setting-name">${e.planStep}</span>
+          ${this._segmented(id, e.planSteps)}
+          ${hourly ? `<p class="muted small">${e.planStepHourly}</p>` : ""}
+          <p class="muted small xp">${e.planStepNote}</p>
+        </div>`;
   }
 
   // The car on a charger (v0.17.0): the guest shown in the page's language.
@@ -182,9 +198,10 @@ export class EvPart {
       const excluded = a.fuse_mode && a.fuse_mode !== "none" ? `<p class="muted small">${e.priority.excluded}</p>` : "";
       return `<div class="card"><h2>${e.title}</h2><p class="muted">${e.readNote}</p>${excluded}</div>`;
     }
+    const quarters = this._planQuarters(a);
     const chart = this._evChart(t, a);
     if (chartOnly) {
-      return `<div class="card">${this._planHead(e.title)}
+      return `<div class="card">${this._planHead(e.title, !!quarters)}
         ${chart || `<p class="muted">${this._noPricesText(t, this._hass.states[PRICE])}</p>`}</div>`;
     }
     const control = a.mode === "control";
@@ -205,7 +222,7 @@ export class EvPart {
       ...(card ? [[e.carLevel, this._hasPrice(a.car_soc) ? `${a.level_remembered ? "≈ " : ""}${this._num(Number(a.car_soc), 0)} %` : "–"],
         [e.target, this._hasPrice(a.target_soc) ? `${this._num(Number(a.target_soc), 0)} %` : "–", this._gotoAttr(d.slug, "week")]] : []),
       [e.needed, this._hasPrice(a.needed_kwh) ? `${this._num(Number(a.needed_kwh), 1)} kWh` : "–"],
-      [e.planned, `${(a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
+      [e.planned, `${quarters ? this._hoursText(quarters.size / 4) : (a.planned_hours || []).length} h · ${this._num(Number(a.planned_kwh) || 0, 1)} kWh`],
       [e.readyByShort, a.deadline ? this._untilLabel(a.deadline) : "–", this._gotoAttr(d.slug, "week")],
       ...(card ? [[e.charger, a.connected === false ? e.noCar
         : a.charger_state ? this._levelText(t, d) || this._deviceStateText(t, "ev_charger", a.charger_state)
@@ -234,16 +251,16 @@ export class EvPart {
     if (card && charged && this._hasPrice(charged.state)) {
       stats.push([e.chargedToday, `${this._num(Number(charged.state), 1)} kWh`]);
     }
-    if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._num(Number(a.solar_hours), 0)} h`]);
+    if (Number(a.solar_hours) > 0) stats.push([t.hp.solarHours, `${this._hoursText(Number(a.solar_hours))} h`]);
     return `
       <div class="card">
-        ${this._planHead(e.title)}
+        ${this._planHead(e.title, !!quarters)}
         <div class="plan-now">
           <b>${now}</b>
           ${reason ? `<span class="plan-label">· ${reason}</span>` : ""}
         </div>
         ${a.reason === "no_car" && (a.planned_hours || []).length
-          ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(a.planned_hours[0]))}</p>` : ""}
+          ? `<p class="muted small">${e.plugInPlan.replace("{at}", this._untilLabel(quarters ? a.planned_quarters[0] : a.planned_hours[0]))}</p>` : ""}
         <p class="muted small">${action}</p>
         ${a.level_remembered ? `<p class="muted small">${this._rememberedLine(t, a)}</p>` : ""}
         ${this._solarLine(e, a)}
@@ -252,6 +269,11 @@ export class EvPart {
         ${chart}
         ${this._stats(stats)}
       </div>`;
+  }
+
+  // Hours counted in quarters: "3", "3,5", "3,25".
+  _hoursText(h) {
+    return this._num(h, Number.isInteger(h) ? 0 : Number.isInteger(h * 2) ? 1 : 2);
   }
 
   // The charge plan as a price chart (v0.31.0), like the Overview's.
@@ -276,19 +298,30 @@ export class EvPart {
         planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : "",
       };
     });
-    const has = (k) => cols.some((c) => c.kind === k);
+    // A plan per quarter hour (v0.128.0): the chart's columns are quarters.
+    const price = this._hass.states[PRICE];
+    const quarters = !!this._planQuarters(a) && this._hasQuarters(price);
+    const shown = !quarters ? cols : this._quarterFrame(price, cols).map((c) => {
+      const h = hours.find((x) => new Date(x.start).getTime() === this._hourStart(new Date(c.start))) || {};
+      const k = Math.floor(new Date(c.start).getMinutes() / 15);
+      const ev = Array.isArray(h.charge_q) ? Number(h.charge_q[k]) || 0 : 0;
+      const kind = ev > 0 ? (Number(h.surplus_kwh) > 0 ? "solar" : "charge")
+        : Array.isArray(h.cheapest_q) && h.cheapest_q[k] ? "cheap" : "";
+      return { ...c, ev, kind, planLabel: kind === "solar" ? e.readSolar : kind === "charge" ? e.legendCharge : "" };
+    });
+    const has = (k) => shown.some((c) => c.kind === k);
     const legend = [
       // Planned charging and the cheapest hours always (v0.98.0).
       `<span><i class="dot a-charge"></i>${e.legendCharge}</span>`,
       has("solar") ? `<span><i class="dot a-solar"></i>${t.hp.legendSolar}</span>` : "",
-      `<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>`,
+      `<span><i class="dot ${quarters ? "cheap" : "plan-cheap"}"></i>${quarters ? e.legendCheapQ : e.legendCheap}</span>`,
       a.deadline ? `<span><i class="dot ready"></i>${e.chartEnds.replace("{at}", this._untilLabel(a.deadline))}</span>` : "",
-      this._unknownLegend(t, cols),
+      this._unknownLegend(t, shown),
     ].join("");
     // Every known hour is shown (v0.32.0, was cut at the ready time); the
     // ready time is a green line where it falls.
     const ready = a.deadline ? { at: a.deadline, label: e.readyMark.replace("{at}", this._untilLabel(a.deadline)) } : null;
-    return this._planChart(t, cols, legend, ready);
+    return this._planChart(t, shown, legend, ready, { quarters });
   }
 
   // The charger's place when the fuse runs short (v0.28.0): "1 of 2 · high".
