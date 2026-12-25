@@ -305,6 +305,10 @@ class PriceSensor(PowerPilotEntity):
             # colour of the price now (green low, red high).
             "level": snap.level,
             "quarter_level": snap.quarter_level,
+            # The same for the spot price (v0.127.0): its colour where the
+            # page shows spot.
+            "spot_level": snap.spot_level,
+            "spot_quarter_level": snap.spot_quarter_level,
             # The outdoor temperature per hour ahead (v0.85.0), for the
             # price chart's temperature line: [[start, °C], ...].
             "temps": self.hub.temps_by_hour(snap.hours),

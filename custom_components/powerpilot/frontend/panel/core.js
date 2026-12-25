@@ -167,8 +167,11 @@ const RESOLUTION = "select.powerpilot_price_resolution";
 // What the price charts show (v0.94.0): "buy" (the buy price with its
 // parts) or "spot" (the price sensor's plain spot price).
 const PRICE_BASIS = "select.powerpilot_price_chart_basis";
+// What the house picture's heading shows (v0.127.0): the same two, its own
+// choice.
+const HOUSE_PRICE_BASIS = "select.powerpilot_house_price_basis";
 // PowerPilot's own selects the page may set (besides each device's).
-const SELECTS_OWN = [HOUSE_STYLE, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE, QUIET_START, QUIET_END];
+const SELECTS_OWN = [HOUSE_STYLE, HOUSE_PRICE_BASIS, RESOLUTION, PRICE_BASIS, STRATEGY, PROFILE, QUIET_START, QUIET_END];
 // The price charts' ceiling (v0.88.0): every price chart is drawn from 0 to
 // this price (the price sensor's unit), so a bar's height means the same
 // every day. Only the page reads it.
@@ -410,7 +413,7 @@ export {
   NOTIFY_PREFIX, NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, LIVE_SWITCHES,
   QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, IDLE_W, GRID_IDLE_W,
   COLORS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, NP_TOP_PX, NP_LANE_PX,
-  DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, RESOLUTION, SELECTS_OWN, CEILING,
+  DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, HOUSE_PRICE_BASIS, RESOLUTION, SELECTS_OWN, CEILING,
   DEFAULT_CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING, DEFAULT_SPOT_CEILING,
   SPOT_GREEN_LINE, chartScale, VIEW_LOCK, SOLAR_LEARNING, MONTH,
   VIEW_DATA_KEY, VIEW_KEY, VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS, buyPriceAt,

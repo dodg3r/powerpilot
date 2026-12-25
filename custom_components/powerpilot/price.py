@@ -52,6 +52,10 @@ class PriceSnapshot:
     # (cheapest third ahead) is unchanged.
     level: str | None = None
     quarter_level: str | None = None
+    # The same two for the spot price now among the day's spot prices
+    # (v0.127.0), for where the page shows the spot price.
+    spot_level: str | None = None
+    spot_quarter_level: str | None = None
 
 
 def build_snapshot(
@@ -90,6 +94,7 @@ def build_snapshot(
     ]
     snapshot.earlier = earlier_hours(prices, current_hour, sell, spot)
     snapshot.level = day_level(prices, current_hour)
+    snapshot.spot_level = day_level(spot, current_hour)
     return snapshot
 
 
@@ -119,6 +124,7 @@ def add_quarters(
         at = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
         snapshot.quarter_current = buy.get(at)
         snapshot.quarter_level = day_level(buy, at)
+        snapshot.spot_quarter_level = day_level(spot or {}, at)
     return snapshot
 
 
