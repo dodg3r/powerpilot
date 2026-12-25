@@ -156,17 +156,17 @@ def test_hours_charged_for_a_ready_time():
     watch = FullWatch()
     watch.update(0, "charging", ON)
     for n in range(3):
-        watch.note_hour(HOUR + timedelta(hours=n), DEADLINE)
+        watch.note_quarter(HOUR + timedelta(hours=n), DEADLINE)
     assert watch.hours_before(HOUR + timedelta(hours=2), DEADLINE) == 2
     assert watch.hours_before(HOUR, None) == 0
     assert watch.hours_before(HOUR, DEADLINE + timedelta(days=1)) == 0
-    watch.note_hour(HOUR, DEADLINE + timedelta(days=1))
+    watch.note_quarter(HOUR, DEADLINE + timedelta(days=1))
     assert watch.hours == {HOUR}
 
 
 def test_kept_over_a_restart():
     car = Car().charge()
-    car.watch.note_hour(HOUR, DEADLINE)
+    car.watch.note_quarter(HOUR, DEADLINE)
     car.run(70, "charging")
     fresh = FullWatch()
     fresh.load(json.loads(json.dumps(car.watch.dump())))

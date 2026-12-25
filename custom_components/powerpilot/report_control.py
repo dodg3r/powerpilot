@@ -217,13 +217,14 @@ class ReportMixin:
                 continue
             if not session.active:
                 continue
+            price = self.ev_price_now(device) if self.ev_by_quarter(device) else None
             meter = getattr(device.snapshot, "energy_kwh", None)
             if device.config.get(CONF_DEVICE_ENERGY) and meter is not None:
                 last = self._ev_meter_last.get(device.slug)
                 self._ev_meter_last[device.slug] = meter
-                session.add_kwh(now, None if last is None else meter - last, controlled)
+                session.add_kwh(now, None if last is None else meter - last, controlled, price)
             else:
-                session.add(now, device.charger_power_w if device.charging else 0.0, controlled)
+                session.add(now, device.charger_power_w if device.charging else 0.0, controlled, price)
 
     @staticmethod
     def _new_session():
@@ -246,6 +247,7 @@ class ReportMixin:
         return out
 
     def _end_session(self, device, session, now: datetime) -> None:
+        paid = session.paid_prices()
         start, charged, controlled = session.end()
         self._ev_meter_last.pop(device.slug, None)
         self.schedule_history_save()
@@ -268,7 +270,7 @@ class ReportMixin:
                 so_far.get("price"), so_far.get("sell"),
                 so_far.get("export_kwh"), so_far.get("solar_kwh"),
             )
-        result = session_saving(dt_util.as_local(start), charged, facts, max_kw)
+        result = session_saving(dt_util.as_local(start), charged, facts, max_kw, paid)
         _LOGGER.info("EV %s session from %s: %s", device.slug, start, result)
         if result is None:
             return

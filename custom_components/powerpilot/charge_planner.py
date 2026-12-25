@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+from functools import lru_cache
 import math
 
 
@@ -168,4 +169,155 @@ def build_plan(
             if picked:
                 plan.planned = sorted(plan.planned + picked)
                 plan.reserve_used = True
+    return plan
+
+
+# ---------------------------------------------------------------------------
+# Planning per quarter hour (v0.128.0). The cheapest quarters alone would
+# start and stop the charger all the time, so each new pass of charging
+# counts as if it cost ``PASS_COST``: the plan splits a pass, or pauses it
+# over a dear quarter, only when that saves more.
+# ---------------------------------------------------------------------------
+
+QUARTER = timedelta(minutes=15)
+PASS_COST = 1.0              # in the price's currency (as ``LOCK_MIN_GAIN``)
+_UNPRICED_COST = 1e4         # only when the priced quarters are too few
+_RESERVE_COST = 1e7          # only when all the others are too few
+_TIE = 1e-5
+
+
+def quarter_of(moment: datetime, hour: datetime) -> datetime:
+    """The start of the quarter ``moment`` is in, counted from its hour."""
+    passed = int((moment - hour).total_seconds() // 900)
+    return hour + QUARTER * max(0, min(3, passed))
+
+
+def window_quarters(start: datetime, end: datetime) -> list[datetime]:
+    """The quarter starts from ``start`` (a quarter) up to ``end``."""
+    out = []
+    while start < end:
+        out.append(start)
+        start += QUARTER
+    return out
+
+
+def quarter_prices(
+    hours: dict[datetime, float], quarters: dict[datetime, float | None]
+) -> dict[datetime, float]:
+    """A price for each quarter of the hours with a price: its own, else
+    its hour's."""
+    out = {}
+    for hour, price in hours.items():
+        for k in range(4):
+            at = hour + QUARTER * k
+            own = quarters.get(at)
+            out[at] = price if own is None else own
+    return out
+
+
+@lru_cache(maxsize=32)
+def _pick_passes(
+    costs: tuple[float, ...], count: int, running: bool, forced: bool
+) -> tuple[int, ...]:
+    """The indexes of the ``count`` slots with the lowest cost, each new
+    pass adding ``PASS_COST``. The plan is made again at every reading,
+    mostly from the same values: cached."""
+    n = len(costs)
+    inf = float("inf")
+    # best[prev][j]: the lowest cost of j more slots among those from i on,
+    # when the slot before i is charging (prev 1) or not (prev 0).
+    best = [[0.0] + [inf] * count, [0.0] + [inf] * count]
+    choices = []
+    for i in range(n - 1, -1, -1):
+        cost = costs[i]
+        must = forced and i == 0
+        after_off, after_on = best
+        rows, takes = [], []
+        for start in (PASS_COST, 0.0):
+            row, take = [0.0], [False]
+            for j in range(1, count + 1):
+                on = cost + start + after_on[j - 1]
+                off = inf if must else after_off[j]
+                # Equal cost: the earlier slot.
+                use = on < inf and on <= off + _TIE
+                row.append(on if use else off)
+                take.append(use)
+            rows.append(row)
+            takes.append(take)
+        best = rows
+        choices.append(takes)
+    choices.reverse()
+    picked, left, prev = [], count, 1 if running else 0
+    for i in range(n):
+        if left <= 0:
+            break
+        prev = 1 if choices[i][prev][left] else 0
+        if prev:
+            picked.append(i)
+            left -= 1
+    return tuple(picked)
+
+
+def pick_quarters(
+    slots: list[datetime],
+    prices: dict[datetime, float],
+    count: int,
+    slot_kwh: float,
+    *,
+    running: bool = False,
+    committed: list[datetime] | None = None,
+    reserve: set[datetime] | None = None,
+) -> list[datetime]:
+    """``count`` of the consecutive quarters ``slots``, the cheapest ones
+    held together in passes.
+
+    As in ``build_plan``: quarters without a price only when the priced ones
+    are too few, latest first, and ``reserve`` quarters last of all.
+    ``running``: the quarter before the first one charged, so going on is no
+    new pass. A ``committed`` first quarter has started and stays."""
+    count = min(count, len(slots))
+    if count <= 0:
+        return []
+    forced = bool(committed) and slots[0] in committed
+    reserve = reserve or set()
+    costs = []
+    for i, slot in enumerate(slots):
+        price = prices.get(slot)
+        cost = _UNPRICED_COST + len(slots) - i if price is None else price * slot_kwh
+        costs.append(round(cost + (_RESERVE_COST if slot in reserve else 0.0), 6))
+    picked = _pick_passes(tuple(costs), count, running or forced, forced)
+    return [slots[i] for i in picked]
+
+
+def build_quarter_plan(
+    *,
+    slots: list[datetime],
+    deadline: datetime,
+    prices: dict[datetime, float],
+    cheapest_count: int,
+    needed_kwh: float | None,
+    power_kw: float,
+    running: bool = False,
+    committed: list[datetime] | None = None,
+    reserve: set[datetime] | None = None,
+) -> NightPlan:
+    """``build_plan`` per quarter hour: ``hours``, ``cheapest`` and
+    ``planned`` of the result are quarters."""
+    reserve = reserve or set()
+    known = {slot: prices[slot] for slot in slots if slot in prices}
+    plan = NightPlan(
+        window_start=slots[0] if slots else deadline,
+        deadline=deadline, hours=slots, prices=known,
+    )
+    plan.cheapest = pick_cheapest(
+        [s for s in slots if s in known and s not in reserve], known, cheapest_count
+    )
+    plan.needed_kwh = None if needed_kwh is None else round(needed_kwh, 2)
+    count = hours_needed(needed_kwh, power_kw / 4)
+    if count:
+        plan.planned = pick_quarters(
+            slots, known, count, power_kw / 4,
+            running=running, committed=committed, reserve=reserve,
+        )
+        plan.reserve_used = any(s in reserve for s in plan.planned)
     return plan

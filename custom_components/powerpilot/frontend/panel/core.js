@@ -19,7 +19,7 @@ const HP_SETTINGS = [
 ];
 // An EV charger's own settings (v0.16.0 / v0.17.0): [domain, entity key].
 const EV_SETTINGS = [
-  ["select", "mode"], ["select", "profile"], ["select", "car"],
+  ["select", "mode"], ["select", "profile"], ["select", "plan_step"], ["select", "car"],
   ["number", "night_amps"], ["number", "solar_skip_kwh"], ["number", "boost_amps"], ["number", "boost_target"],
   ["number", "solar_start_offset"], ["number", "battery_first"], ["sensor", "charged_today"],
   ["switch", "keep_weekly"], ["switch", "boost"], ["switch", "stop"],

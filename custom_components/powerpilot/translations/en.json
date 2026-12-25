@@ -1189,6 +1189,12 @@
           "manual": "Manual"
         }
       },
+      "plan_step": {
+        "state": {
+          "hour": "Hour",
+          "quarter": "Quarter hour"
+        }
+      },
       "priority": {
         "state": {
           "high": "High",

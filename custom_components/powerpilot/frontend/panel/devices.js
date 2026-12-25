@@ -102,11 +102,14 @@ export class DevicesPart {
       const text = this._esc(this._chargerLine(t, d, true));
       if (!ahead.length) return { text };
       const set = new Set(ahead.map((x) => Math.floor(new Date(x).getTime() / 3600e3)));
+      const quarters = this._planQuarters(own.attributes);
+      // An hour charging in some of its quarters only is weaker (v0.128.0).
+      const share = (k) => (!quarters ? 1 : [0, 1, 2, 3].filter((q) => quarters.has(k * 3600e3 + q * 900e3)).length / 4);
       const start = new Date(this._hourStart());
       const last = Math.max(...set);
       const cells = [];
       for (let k = Math.floor(start.getTime() / 3600e3); k <= last && cells.length < 48; k++) {
-        cells.push([new Date(k * 3600e3).toISOString(), set.has(k) ? 1 : 0]);
+        cells.push([new Date(k * 3600e3).toISOString(), set.has(k) ? share(k) : 0]);
       }
       return { text, strip: this._miniStrip(cells, "ev", this._deviceColor(d)) };
     }

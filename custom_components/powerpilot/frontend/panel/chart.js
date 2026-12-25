@@ -26,12 +26,14 @@ export class ChartPart {
   // tap or hover to read. ``cols``: start, price, kind (charge / solar /
   // cheap / blocked / price / ""), planLabel, optional ev (kWh) and reserve.
   // ``ready`` (v0.32.0): { at, label }, a green line at that time.
+  // ``quarters`` (v0.128.0, ``_quarterFrame``): the columns are quarters, drawn
+  // as in the price card's 15 min view.
   // ``nowIdx`` (v0.94.2): the column of the hour now when the chart starts
   // earlier (the price card's two days); a plan starts at the hour now.
-  _planChart(t, cols, legend, ready = null, { nowIdx = 0 } = {}) {
+  _planChart(t, cols, legend, ready = null, { nowIdx = 0, quarters = false } = {}) {
     const priceState = this._hass.states[PRICE];
     // v0.94.0: the spot price in the place of the buy price.
-    cols = this._asSpot(cols, priceState);
+    if (!quarters) cols = this._asSpot(cols, priceState);
     // One scale over every day the plan has (v0.88.0), also when cut.
     const all = cols;
     // A dashboard card set to today only (v0.53.0): the hours left today.
@@ -42,19 +44,33 @@ export class ChartPart {
     if (!cols.length) return "";
     const unit = (priceState && priceState.attributes.unit_of_measurement) || "";
     const scale = this._priceScale(cols, all);
+    const nowQ = this._quarterStart(new Date());
+    if (quarters) nowIdx = cols.findIndex((c) => new Date(c.start).getTime() === nowQ);
     const selIdx = this._selected(cols, unit, Math.max(0, nowIdx));
     const kindCls = { discharge: "a-discharge", sell: "a-sell", charge: "a-charge", solar: "a-solar", cheap: "plan-cheap", blocked: "plan-blocked", price: "plan-price", low: "cheap" };
-    // The ready time's column and where in that hour it falls (v0.32.0).
+    // The ready time's column and where in it it falls (v0.32.0).
     let readyIdx = -1;
     let readyFrac = 0;
     if (ready) {
-      const pos = (new Date(ready.at).getTime() - new Date(cols[0].start).getTime()) / 3600e3;
+      const pos = (new Date(ready.at).getTime() - new Date(cols[0].start).getTime()) / (quarters ? 900e3 : 3600e3);
       if (pos >= 0 && pos <= cols.length) {
         readyIdx = Math.min(cols.length - 1, Math.floor(pos));
         readyFrac = pos - readyIdx;
       }
     }
-    const tick = this._tick(cols.length > 24 ? 4 : 3);
+    const readyMark = (idx) => (idx === readyIdx ? `<div class="np-ready${readyIdx > cols.length * 0.7 ? " flip" : ""}"
+            style="left:calc(${(readyFrac * 100).toFixed(1)}% - ${readyFrac === 0 ? 2.5 : readyFrac === 1 ? -0.5 : 1}px)"
+            aria-hidden="true"><span>${ready.label}</span></div>` : "");
+    const tick = this._tick(cols.length > (quarters ? 96 : 24) ? 4 : 3);
+    if (quarters) {
+      const marks = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice) =>
+        `<div class="np-barbox">${hasPrice ? "" : `<div class="np-bar unknown" style="height:100%"></div>`}</div>
+          <i class="np-qstrip${["charge", "solar"].includes(c.kind) ? ` a-${c.kind}` : ""}"></i>${readyMark(idx)}`);
+      return this._priceChart(t, cols, unit, selIdx, scale, {
+        cls: " plan-chart quarters", grid: this._gridInset(false, 1), bars: marks, legend,
+        extra: this._quarterLine(cols, scale, nowIdx, (c) => c.kind),
+      });
+    }
     const bars = this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, height, hasPrice, style) => {
       const cls = [
         "np-bar", kindCls[c.kind] || "", c.reserve ? "reserve" : "",
@@ -62,9 +78,7 @@ export class ChartPart {
       ].filter(Boolean).join(" ");
       return `<div class="${cls}" style="${style}"></div>
           ${c.eco ? `<i class="np-eco"${c.ecoColor ? ` style="background:${c.ecoColor}"` : ""}></i>` : ""}
-          ${idx === readyIdx ? `<div class="np-ready${readyIdx > cols.length * 0.7 ? " flip" : ""}"
-            style="left:calc(${(readyFrac * 100).toFixed(1)}% - ${readyFrac === 0 ? 2.5 : readyFrac === 1 ? -0.5 : 1}px)"
-            aria-hidden="true"><span>${ready.label}</span></div>` : ""}`;
+          ${readyMark(idx)}`;
     });
     return this._priceChart(t, cols, unit, selIdx, scale, { cls: " plan-chart", bars, legend });
   }
@@ -480,7 +494,7 @@ export class ChartPart {
         for (const [start, kwh] of Object.entries(by)) {
           if (Number(kwh) > 0) hours.set(new Date(start).getTime(), Number(kwh));
         }
-        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "ev", hours });
+        lanes.push({ slug: d.slug, name: d.name, color: this._deviceColor(d), kind: "ev", hours, quarters: this._planQuarters(st.attributes) });
       }
     }
     return lanes;
@@ -511,11 +525,21 @@ export class ChartPart {
     return lanes;
   }
 
-  // A column's lane marks: one row per lane, empty where it has none.
+  // The quarters a charge plan per quarter hour (v0.128.0) charges in (ms);
+  // null for a plan per hour.
+  _planQuarters(a) {
+    if (Number(a.planned_step_min) !== 15 || !Array.isArray(a.planned_quarters)) return null;
+    return new Set(a.planned_quarters.map((x) => new Date(x).getTime()));
+  }
+
+  // A column's lane marks: one row per lane, empty where it has none. A
+  // quarter's column takes its hour's mark, or its own from a plan per
+  // quarter.
   _laneMarks(lanes, c) {
     if (!lanes.length) return "";
-    const ms = new Date(c.start).getTime();
-    return `<span class="np-lanes">${lanes.map((l) => (l.hours.get(ms) > 0
+    const own = new Date(c.start).getTime();
+    const ms = c.quarter ? new Date(own).setMinutes(0, 0, 0) : own;
+    return `<span class="np-lanes">${lanes.map((l) => ((c.quarter && l.quarters ? l.quarters.has(own) : l.hours.get(ms) > 0)
       ? `<i style="background:${l.color}"></i>` : "<i class=\"none\"></i>")).join("")}</span>`;
   }
 

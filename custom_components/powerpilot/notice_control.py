@@ -253,7 +253,8 @@ class NoticeMixin:
                 target=plan.target_soc if plan else None,
                 deadline=local(plan.deadline) if plan and plan.deadline else None,
                 planned=[local(s) for s in plan.planned] if plan else [],
-                price=price_now,
+                price=self.ev_price_now(device) if self.ev_by_quarter(device) else price_now,
+                step_min=plan.step_min if plan else 60,
             ))
         battery = None
         if self.battery is not None:

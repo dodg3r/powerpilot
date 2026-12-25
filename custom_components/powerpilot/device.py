@@ -50,6 +50,7 @@ from .solar_meters import SolarMeter
 from .car_full import ForceTarget, FullWatch
 from .car_memory import CarMemory, ChargeCounter
 from .cars import GuestPick
+from .charge_planner import QUARTER, quarter_of
 from .ev_basis import PlanBasis
 from .ev_charge import (
     DAYS,
@@ -72,6 +73,7 @@ from .ev_charge import (
     next_deadline,
     passed_ready_days,
     plan_ev,
+    plans_quarters,
 )
 from .solar_charge import (
     RECONNECT_BLOCK_S,
@@ -433,6 +435,8 @@ class Device:
         house: HouseSnapshot | None,
         mono_now: float | None = None,
         startup_grace: bool = False,
+        quarters: dict | None = None,
+        sell_quarters: dict | None = None,
     ) -> list[str]:
         """Plan the charger; returns the settings the plan turned off
         (passed car-ready days, Force charging at unplug) for their entities."""
@@ -470,12 +474,19 @@ class Device:
             spike_delay_s=self.settings.spike_delay,
             import_threshold_w=self.settings.import_threshold,
         )
-        self.committed = {h for h in self.committed if h >= current_hour}
+        # What the plan counts in now: the hour, or the quarter (v0.128.0),
+        # where the one before is kept too (is a pass going on?).
+        quarter = quarter_of(now, current_hour)
+        by_quarter = plans_quarters(self.settings, quarters, current_hour)
+        slot = quarter if by_quarter else current_hour
+        oldest = quarter - QUARTER if by_quarter else current_hour
+        self.committed = {h for h in self.committed if h >= oldest}
         if not connected:
             self.committed.clear()
         car = self.car
         charger = replace(self.ev, capacity_kwh=car.capacity_kwh if car else 0.0)
         watch = self.full_watch
+        deadline = next_deadline(now, self.settings)[0]
         self.ev_plan = plan_ev(
             self.settings, charger, now, current_hour, prices, self.car_soc,
             surplus=surplus, sell=sell, spare_w=self.spare.watts,
@@ -485,11 +496,15 @@ class Device:
             committed=self.committed, startup_grace=startup_grace,
             remembered=self.car_remembered,
             full=watch.full,
-            hours_used=watch.hours_before(current_hour, next_deadline(now, self.settings)[0]),
+            hours_used=(
+                watch.quarters_before(slot, deadline) if by_quarter
+                else watch.hours_before(slot, deadline)
+            ),
             force=self.force_target,
+            quarters=quarters, sell_quarters=sell_quarters,
         )
         plan = self.ev_plan
-        watch.note_hour(current_hour, plan.deadline)
+        watch.note_quarter(quarter, plan.deadline)
         self.plan_basis.update(
             plan, current_hour,
             plugged=connected if watch.plugged is None else watch.plugged,
@@ -503,7 +518,7 @@ class Device:
             self.committed.clear()
         if plan.reason == REASON_PLANNED:
             # A started planned hour stays planned (EV Smart Charger v2.20.0).
-            self.committed.add(current_hour)
+            self.committed.add(slot)
         if self.ev_plan.reason in _SOLAR_RESET_REASONS:
             # Something else decides: solar starts over afterwards.
             self.solar.reset()

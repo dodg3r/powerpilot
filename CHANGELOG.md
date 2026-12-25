@@ -3,6 +3,26 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.128.0
+- **The EV charge plan per hour or per quarter hour**, chosen per charger:
+  Settings → the charger → Charge plan settings → "Plan per"
+  (`select.powerpilot_<charger>_plan_step`). Hour is the default and works as
+  before.
+- **Quarter hour** picks the cheapest quarters before the ready time and holds
+  them together in passes: a new pass or a pause must save more than 1 in the
+  price's currency (`charge_planner.pick_quarters`). A started quarter is
+  finished, and nothing is planned past the ready time. A car without a level
+  gets the 20 cheapest quarters.
+- **With only hourly prices the plan is per hour**, whatever is chosen; the
+  setting says so.
+- **The charge plan's chart shows quarters** when the plan does, and the next
+  charge is shown as e.g. 01:15–04:30 (page, cards and live activities). The
+  price chart's 15 min view marks the charger's quarters.
+- With a plan per quarter hour, what the charger took is costed at the
+  quarter's price (Charged today, the monthly report).
+- The plan sensor has `plan_step`, `planned_step_min` and `planned_quarters`;
+  `planned_hours` stays a list of hours.
+
 ## v0.127.0
 - **The house picture can show the spot price** in its heading
   (`select.powerpilot_house_price_basis`, Settings → General → House picture,

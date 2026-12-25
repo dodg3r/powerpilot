@@ -201,11 +201,12 @@ export class PricesPart {
   }
 
   // A device's plan card's heading (v0.119.0): its title and the price now
-  // as on the price card. The plan charts are per hour, so the hour's.
-  _planHead(title) {
+  // as on the price card. The plan charts are per hour, so the hour's;
+  // ``quarter``: a charge plan per quarter hour (v0.128.0).
+  _planHead(title, quarter = false) {
     const price = this._hass.states[PRICE];
     const unit = (price && price.attributes.unit_of_measurement) || "";
-    return `<div class="price-head"><h2>${title}</h2>${price ? this._nowPriceTag(price, unit) : ""}</div>`;
+    return `<div class="price-head"><h2>${title}</h2>${price ? this._nowPriceTag(price, unit, quarter) : ""}</div>`;
   }
 
   // The quarter series the charts show: the quarters' spot prices when the
@@ -462,7 +463,7 @@ export class PricesPart {
       return `${top ? `<span class="np-top">${c.past ? this._outcomeStrip(t, { actual: c.actual, followed: c.followed }) : ""}</span>` : ""}
           <div class="np-barbox"></div>
           ${planned ? `<i class="${cls}"></i>` : ""}
-          ${this._laneMarks(lanes, c.hour)}`;
+          ${this._laneMarks(lanes, c)}`;
     }) : this._priceBars(t, cols, unit, selIdx, scale, tick, (c, idx, h, has, style) =>
       this._batteryCol(t, c, has, style, { planned, top, extra: [c.past ? "past" : "", idx === nowIdx ? "now" : ""] })
       + this._laneMarks(lanes, c));

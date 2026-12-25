@@ -73,7 +73,7 @@ def test_no_tap_hint_and_charge_plan_legend_always():
     ev = between(PANEL, "  _evChart(t, a) {", "  _hpChart(t, a, color = null) {")
     assert 'kind === "cheap" ? e.legendCheap' not in ev
     assert '`<span><i class="dot a-charge"></i>${e.legendCharge}</span>`,' in ev
-    assert '`<span><i class="dot plan-cheap"></i>${e.legendCheap}</span>`,' in ev
+    assert '"plan-cheap"}"></i>${quarters ? e.legendCheapQ : e.legendCheap}</span>`,' in ev
     assert 'class="np-legend xp"' not in PANEL
 
 

@@ -555,6 +555,8 @@ class EvControlMixin:
             changed = device.update_ev(
                 now, current_hour, prices, self.surplus, self._sell_prices, house, mono,
                 startup_grace=startup_grace,
+                quarters=self._price_cache.buy_quarters,
+                sell_quarters=self._price_cache.sell_quarters,
             )
             for key in changed:
                 _LOGGER.info("EV %s: %s turned off", device.slug, key)
@@ -596,9 +598,10 @@ class EvControlMixin:
                 self._log_change(
                     f"ev_{device.slug}",
                     (plan.state, plan.reason, plan.allowed_a, len(plan.planned), ranked.rank),
-                    "EV %s: %s (%s), want %s A, allowed %s A, fuse %s, priority %s (%s), %d h planned, need %s kWh",
+                    "EV %s: %s (%s), want %s A, allowed %s A, fuse %s, priority %s (%s), %s h planned, need %s kWh",
                     device.slug, plan.state, plan.reason, plan.want_a, plan.allowed_a,
-                    device.fuse_state, ranked.rank, ranked.why, len(plan.planned), plan.needed_kwh,
+                    device.fuse_state, ranked.rank, ranked.why,
+                    len(plan.planned) * plan.step_min / 60, plan.needed_kwh,
                 )
             if device.controls and not device.busy and not self._stopping:
                 steps = device.control_steps(mono) or self._restore_after_shutdown(device, mono)
@@ -726,7 +729,18 @@ class EvControlMixin:
             total, seen = total + value, True
         return round(total, 2) if seen else None
 
-    def _ev_charging(self) -> tuple[dict[datetime, float], float | None]:
+    @staticmethod
+    def ev_by_quarter(device: Device) -> bool:
+        """The charger's plan is per quarter hour now (v0.128.0)."""
+        return device.ev_plan is not None and device.ev_plan.quarters
+
+    def ev_price_now(self, device: Device) -> float | None:
+        """The buy price now for what a charger takes: the quarter's when
+        its plan is per quarter, else the hour's."""
+        quarter = self.price_snapshot.quarter_current if self.ev_by_quarter(device) else None
+        return self.price_snapshot.current if quarter is None else quarter
+
+    def _ev_charging(self, now: datetime) -> tuple[dict[datetime, float], float | None]:
         """Planned EV charging of every charger with PowerPilot's own charge
         plan (Shadow / Control), and what those chargers draw now (W, None
         when none of them has a power)."""
@@ -736,7 +750,7 @@ class EvControlMixin:
             if device.ev_plan is None or device.ev_plan.state is None:
                 continue
             snap = device.snapshot
-            planned = add_charging(planned, device.ev_plan.kwh_by_hour())
+            planned = add_charging(planned, device.ev_plan.kwh_for_battery(dt_util.as_local(now)))
             if snap is not None and snap.power_w is not None:
                 power = (power or 0.0) + snap.power_w
         return planned, power

@@ -80,7 +80,7 @@ class FullWatch:
     full: bool = False
     charged: bool = False               # the car has drawn since it was plugged in
     deadline: datetime | None = None    # the ready time the hours count for
-    hours: set[datetime] = field(default_factory=set)
+    hours: set[datetime] = field(default_factory=set)   # quarters since v0.128.0
     # Of this run (monotonic seconds).
     drew: bool = False                  # drawn since PowerPilot last allowed it
     paused: bool = False                # the car paused by itself after that
@@ -205,18 +205,24 @@ class FullWatch:
             )
         )
 
-    def note_hour(self, hour: datetime, deadline: datetime | None) -> None:
-        """Count an hour the car draws in, per ready time."""
+    def note_quarter(self, quarter: datetime, deadline: datetime | None) -> None:
+        """Count a quarter hour the car draws in, per ready time."""
         if deadline != self.deadline:
             self.deadline, self.hours = deadline, set()
         if deadline is not None and self.draw_since is not None:
-            self.hours.add(hour)
+            self.hours.add(quarter)
 
     def hours_before(self, hour: datetime, deadline: datetime | None) -> int:
         """Hours already charged for this ready time, the hour now not counted."""
         if deadline is None or deadline != self.deadline:
             return 0
-        return sum(1 for h in self.hours if h < hour)
+        return len({h.replace(minute=0) for h in self.hours if h < hour})
+
+    def quarters_before(self, quarter: datetime, deadline: datetime | None) -> int:
+        """The same in quarters (the charge plan per quarter, v0.128.0)."""
+        if deadline is None or deadline != self.deadline:
+            return 0
+        return sum(1 for h in self.hours if h < quarter)
 
     def dump(self) -> dict | None:
         if self.plugged is None:

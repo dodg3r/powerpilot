@@ -101,6 +101,7 @@ NAMES_SV = {
     "Saved this month": "Sparat denna månad",
     "Correct the solar forecast": "Rätta solprognosen",
     "Charging profile": "Laddprofil",
+    "Plan charging per": "Planera laddning per",
     "Car": "Bil",
     "Charge plan max current": "Laddplanens maxström",
     "Skip night before sunny day": "Hoppa över natten före en solig dag",
