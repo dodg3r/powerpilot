@@ -9,7 +9,7 @@
 const Q = new URL(import.meta.url).search;
 const {
   HOUSE, PRICE, IDLE_W, GRID_IDLE_W, COLORS, DEVICE_COLORS,
-  DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, HOUSE_LAYOUTS, HOUSE_STYLE_KEYS, ISO,
+  DEVICE_ICONS, HOUSE_NODE_TYPES, HOUSE_STYLE, HOUSE_PRICE_BASIS, HOUSE_LAYOUTS, HOUSE_STYLE_KEYS, ISO,
   isoPt, levelColor, levelGauge, ISO_PYLON, NEON_HUB, CHARGER_TONES,
 } = await import(`./core.js${Q}`);
 const { TEXT } = await import(`./text.js${Q}`);
@@ -189,20 +189,28 @@ export class HousePart {
       </div>`;
   }
 
+  // The price in the house picture's heading (v0.127.0): "buy" or "spot",
+  // the page's own select for it (a dashboard card may pick its own).
+  _housePriceBasis() {
+    const st = this._hass.states[HOUSE_PRICE_BASIS];
+    return st && st.state === "spot" ? "spot" : "buy";
+  }
+
   // The 3D house's heading (v0.73.0): the buy price now and the sell
-  // price under it; no cheap / expensive word (it is relative to the day).
+  // price under it, or the spot price alone (v0.127.0); no cheap / expensive word (it is relative to the day).
   _isoPrice(t) {
     const price = this._hass.states[PRICE];
-    const buy = this._buyNow(price);
-    if (buy === null) return "";
+    const spot = this._housePriceBasis() === "spot";
+    const now = spot ? this._spotNow(price) : this._buyNow(price);
+    if (now === null) return "";
     const unit = this._esc(price.attributes.unit_of_measurement || "");
     const house = this._hass.states[HOUSE];
-    const sell = house && house.attributes.export_price;
+    const sell = spot || !house ? null : house.attributes.export_price;
     // Green when cheap, red when expensive (v0.74.1).
-    const tone = this._priceTone(price);
+    const tone = this._priceTone(price, false, spot);
     // The outdoor temperature now (v0.85.0), where there is one.
     const out = house && house.attributes.outdoor_now;
-    return `<span>${t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(buy, 2)}</b> ${unit}</span>${
+    return `<span>${spot ? t.spotPrice : t.price} <b${tone ? ` class="${tone}"` : ""}>${this._num(now, 2)}</b> ${unit}</span>${
       this._hasPrice(sell) ? `<span>${t.iso.sell} <b>${this._num(Number(sell), 2)}</b> ${unit}</span>` : ""}${
       this._hasPrice(out) ? `<span>${t.iso.outdoor} <b>${this._num(Number(out), 0)}</b> °C</span>` : ""}`;
   }

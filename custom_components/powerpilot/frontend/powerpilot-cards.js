@@ -556,6 +556,13 @@ class PowerPilotHouseCard extends PowerPilotCardBase {
     return HOUSE_STYLES.includes(own) ? own : super._houseStyle();
   }
 
+  // The heading's price (v0.127.0): the card's own, else the page's choice
+  // for the house picture (not the price charts').
+  _housePriceBasis() {
+    const own = this._config && this._config.price_basis;
+    return own === "buy" || own === "spot" ? own : super._housePriceBasis();
+  }
+
   // The house, the price and each device's sensors that the picture reads
   // (a heat pump's Eco, a charger's session, the solar forecast, the
   // battery's level).
@@ -746,7 +753,7 @@ class PowerPilotCardEditor extends HTMLElement {
     } else if (this.card.cardType === "powerpilot-energy-card") {
       fields.push(`<label class="check"><input type="checkbox" data-key="day_nav"${cfg.day_nav !== false ? " checked" : ""}>${c.dayNav}</label>`);
     }
-    if (type || this.card.anyDevice || this.card.cardType === "powerpilot-price-card") {
+    if (type || this.card.anyDevice || ["powerpilot-price-card", "powerpilot-house-card"].includes(this.card.cardType)) {
       const basis = cfg.price_basis === "buy" || cfg.price_basis === "spot" ? cfg.price_basis : "";
       fields.push(`<label>${c.basis}<select data-key="price_basis">
         <option value=""${!basis ? " selected" : ""}>${c.basisPage}</option>

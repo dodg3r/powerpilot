@@ -48,7 +48,7 @@ const {
   CAR_SETTINGS, FUSE, LIVE_MS, LIVE_STALE_MS, HOLD_MS, DRAG_HOLD_MS, TAP_MS, TAP_MOVE_PX,
   SELECT_HOLD_MS, PLAN, MODE, STRATEGY, PROFILE, TAB_KEY, GOTO_KEY, GOTO_WAIT_MS, GOTO_FLASH_MS, EXPLAIN_KEY,
   COVERS_EV, DEBUG_LOG, NOTIFY_PREFIX, NOTIFY_EVENTS, LIVE_PREFIX,
-  LIVE_SWITCHES, QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE,
+  LIVE_SWITCHES, QUIET, QUIET_FUSE, QUIET_START, QUIET_END, SETTINGS, DEVICE_COLORS, DEVICE_PALETTE, COLOR_TYPES, HOUSE_STYLE, HOUSE_PRICE_BASIS,
   RESOLUTION, CEILING, GREEN_LINE, PRICE_BASIS, SPOT_CEILING,
   SPOT_GREEN_LINE, VIEW_LOCK, SOLAR_LEARNING, MONTH, VIEW_DATA_KEY, VIEW_KEY,
   VIEW_EVENT, VIEWS, VIEW_STATE, DEVICE_SECTIONS,
@@ -183,7 +183,7 @@ class PowerPilotPanel extends HTMLElement {
   _settingIds(hass, devices) {
     const lists = { heat_pump: HP_SETTINGS, ev_charger: EV_SETTINGS, car: CAR_SETTINGS };
     return [
-      MODE, STRATEGY, PROFILE, HOUSE_STYLE, RESOLUTION, CEILING, GREEN_LINE,
+      MODE, STRATEGY, PROFILE, HOUSE_STYLE, HOUSE_PRICE_BASIS, RESOLUTION, CEILING, GREEN_LINE,
       PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, COVERS_EV, DEBUG_LOG, VIEW_LOCK, SOLAR_LEARNING,
       ...NOTIFY_EVENTS.map((e) => `${NOTIFY_PREFIX}${e}`),
       ...LIVE_SWITCHES.map((k) => `${LIVE_PREFIX}${k}`),
@@ -534,9 +534,11 @@ class PowerPilotPanel extends HTMLElement {
   // opinion (v0.74.1). v0.84.0: judged against the whole calendar day
   // 00-24 (the price sensor's `level`; the quarter now against the day's
   // quarters, `quarter_level`, in the 15 min view), not the hours ahead.
-  _priceTone(price, quarter = false) {
+  // v0.127.0: a shown spot price against the day's spot prices.
+  _priceTone(price, quarter = false, spot = false) {
     const a = (price && price.attributes) || {};
-    const level = quarter && a.quarter_level ? a.quarter_level : a.level;
+    const own = spot ? { hour: a.spot_level, quarter: a.spot_quarter_level } : { hour: a.level, quarter: a.quarter_level };
+    const level = quarter && own.quarter ? own.quarter : own.hour;
     return level === "low" ? "p-cheap" : level === "high" ? "p-dear" : "";
   }
 

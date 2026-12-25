@@ -1202,6 +1202,12 @@
           "auto": "Auto"
         }
       },
+      "house_price_basis": {
+        "state": {
+          "buy": "Köppris",
+          "spot": "Spotpris"
+        }
+      },
       "price_chart_basis": {
         "state": {
           "buy": "Köppris",

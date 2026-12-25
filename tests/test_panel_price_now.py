@@ -34,6 +34,6 @@ console.log(JSON.stringify([
 def test_every_price_now_uses_it():
     now = between(PANEL, "  _nowPrice(price, quarter = false) {", "  _nowPriceTag(")
     assert "return this._buyNow(price);" in now and "buyPriceAt(price, this._hourStart())" in now
-    assert "const buy = this._buyNow(price);" in between(PANEL, "  _isoPrice(t) {", "  _solarStrip(t, a) {")
+    assert "this._buyNow(price);" in between(PANEL, "  _isoPrice(t) {", "  _solarStrip(t, a) {")
     assert "const buy = this._buyNow(price);" in between(PANEL, "  _solarValueCard(t) {", "  _solarSetup(t) {")
     assert "Number(price.state)" not in PANEL

@@ -318,6 +318,7 @@ const TEXT = {
     greenLineOff: "Off",
     houseStyles: { neon: "Neon glass", iso: "3D house" },
     houseStyleNote: "The house drawn on the Overview. Neon glass: a glass house on a lit floor with flows of light; 3D house: the same house in daylight colours.",
+    houseBasisNote: "The price in the house picture's heading. Buy price: what a kWh costs you, with the sell price under it. Spot price: the plain spot price alone (without VAT). The price charts have their own choice; the plans and the costs always count the buy price.",
     devices: "Devices",
     devicesEmpty: "No devices. Add solar panels, a home battery, heat pumps, EV chargers and more under Configure → Devices.",
     hp: {
@@ -1253,6 +1254,7 @@ const TEXT = {
     greenLineOff: "Av",
     houseStyles: { neon: "Neonglas", iso: "3D-hus" },
     houseStyleNote: "Huset som ritas på fliken Översikt. Neonglas: ett glashus på ett upplyst golv med flöden av ljus; 3D-hus: samma hus i dagsljusfärger.",
+    houseBasisNote: "Priset i husbildens rubrik. Köppris: vad en kWh kostar dig, med säljpriset under. Spotpris: bara det rena spotpriset (utan moms). Prisgraferna har ett eget val; planerna och kostnaderna räknar alltid på köppriset.",
     devices: "Enheter",
     devicesEmpty: "Inga enheter. Lägg till solceller, hemmabatteri, värmepumpar, elbilsladdare med mera under Konfigurera → Enheter.",
     hp: {

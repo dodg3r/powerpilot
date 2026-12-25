@@ -1202,6 +1202,12 @@
           "auto": "Auto"
         }
       },
+      "house_price_basis": {
+        "state": {
+          "buy": "Buy price",
+          "spot": "Spot price"
+        }
+      },
       "price_chart_basis": {
         "state": {
           "buy": "Buy price",
