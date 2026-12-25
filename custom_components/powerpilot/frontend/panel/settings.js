@@ -10,7 +10,7 @@
 const Q = new URL(import.meta.url).search;
 const {
   MODE, COVERS_EV, DEBUG_LOG, WIPE_CATEGORIES, NOTIFY_PREFIX,
-  NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, HOUSE_STYLE, CEILING,
+  NOTICES_REFRESH_MS, NOTIFY_EVENTS, LIVE_PREFIX, HOUSE_STYLE, HOUSE_PRICE_BASIS, CEILING,
   GREEN_LINE, PRICE_BASIS, SPOT_CEILING, SPOT_GREEN_LINE, QUIET,
   QUIET_FUSE, QUIET_START, QUIET_END,
 } = await import(`./core.js${Q}`);
@@ -171,11 +171,13 @@ export class SettingsPart {
     }
   }
 
-  // The house picture on the Overview (v0.21.0, PowerPilot's own select).
+  // The house picture on the Overview (v0.21.0, PowerPilot's own select)
+  // and the price in its heading (v0.127.0, its own choice).
   _houseStyleCard(t) {
     const st = this._hass.states[HOUSE_STYLE];
     if (!st) return "";
     const options = (st.attributes.options || []).filter((o) => t.houseStyles[o]);
+    const basis = this._hass.states[HOUSE_PRICE_BASIS];
     return `
       <div class="card">
         <h2>${t.houseStyleTitle}</h2>
@@ -184,6 +186,15 @@ export class SettingsPart {
             <button data-select-entity="${HOUSE_STYLE}" data-option="${o}" class="${st.state === o ? "on" : ""}">${t.houseStyles[o]}</button>`).join("")}
         </div>
         <p class="muted small xp">${t.houseStyleNote}</p>
+        ${basis ? `
+        <div class="setting">
+          <span class="setting-name">${t.basisTitle}</span>
+          <div class="segmented">
+            ${["buy", "spot"].map((o) => `
+            <button data-select-entity="${HOUSE_PRICE_BASIS}" data-option="${o}" class="${basis.state === o ? "on" : ""}">${t.basis[o]}</button>`).join("")}
+          </div>
+        </div>
+        <p class="muted small xp">${t.houseBasisNote}</p>` : ""}
       </div>`;
   }
 

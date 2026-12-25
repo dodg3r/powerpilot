@@ -233,6 +233,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 - `select.py` — battery mode (Read / Shadow) and strategy,
   `select.powerpilot_house_style` (neon (default) / iso; anything else
   restores as neon; only the page reads it),
+  `select.powerpilot_house_price_basis` (buy / spot in the house picture's
+  heading, only the page and the house card read it),
   `select.powerpilot_price_resolution` (hour / quarter, only the page reads
   it), `select.powerpilot_price_chart_basis` (buy / spot, only the page
   reads it), the inverter profile, device modes, schedules and times. The battery
@@ -666,6 +668,9 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   `spot` series, `_quarterSeries`; a past day's `spot_price` from
   `price.with_spot_prices`), no sell price, own ceiling and green line,
   title "Spot price" (`_priceTitle`). Plans and costs keep the buy price.
+  The house picture's heading has its own choice (`_housePriceBasis`, the
+  house card's `price_basis`; spot = no sell price line). A shown spot price
+  is coloured by the price sensor's `spot_level` / `spot_quarter_level`.
   Buy / Spot toggle by the price chart (`_basisToggle`: the page's select,
   Advanced only; the price card's own `_basis`, also Simple).
 - The price chart: one drawer for all charts. `_priceScale` (a fixed axis

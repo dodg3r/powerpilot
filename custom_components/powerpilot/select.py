@@ -46,7 +46,8 @@ async def async_setup_entry(
 ) -> None:
     hub: PowerPilotHub = hass.data[DOMAIN][entry.entry_id]
     entities: list[SelectEntity] = [
-        HouseStyleSelect(entry), PriceResolutionSelect(entry), PriceBasisSelect(entry),
+        HouseStyleSelect(entry), HousePriceBasisSelect(entry),
+        PriceResolutionSelect(entry), PriceBasisSelect(entry),
     ]
     # No sound from the phones at night (v0.118.0), once phones are picked.
     if hub.notify_services:
@@ -173,6 +174,17 @@ class PriceBasisSelect(HouseStyleSelect):
     _attr_options = list(PRICE_BASES)
     _key = "price_chart_basis"
     _default = PRICE_BASIS_BUY
+
+
+class HousePriceBasisSelect(PriceBasisSelect):
+    """What the house picture's heading shows (v0.127.0): the buy price with
+    the sell price under it, or the plain spot price alone. Its own choice,
+    apart from the price charts'; only the page and the house card read it."""
+
+    _attr_name = "House picture price"
+    _attr_translation_key = "house_price_basis"
+    _attr_icon = "mdi:home-lightning-bolt-outline"
+    _key = "house_price_basis"
 
 
 class QuietStartSelect(HouseStyleSelect):

@@ -196,7 +196,7 @@ export class PricesPart {
   // The price now, large at a chart card's top right.
   _nowPriceTag(price, unit, quarter = false) {
     const now = this._nowPrice(price, quarter);
-    const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price));
+    const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price), this._spotMode());
     return `<div class="price-now"><b class="${tone}">${now === null ? "–" : this._num(now, 2)}</b> ${unit}</div>`;
   }
 

@@ -132,8 +132,8 @@ def test_3d_battery_level_always_shown():
 
 def test_house_heading_price_coloured_without_words():
     body = between(PANEL, "  _isoPrice(t) {", "  _isoWidth(")
-    assert "this._priceTone(price)" in body and "priceNow" not in body
-    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false) {"):]
+    assert "this._priceTone(price, false, spot)" in body and "priceNow" not in body
+    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false, spot = false) {"):]
     assert '"p-cheap"' in tone[:600] and '"p-dear"' in tone[:600]
     assert ".iso-price b.p-cheap, .price-now b.p-cheap" in PANEL
 
@@ -142,14 +142,14 @@ def test_no_cheap_words_with_the_price():
     """v0.74.1: cheap is a matter of opinion; colour only, also in Simple."""
     for gone in ("_priceLevelLine", "Billigt nu", "Cheap now", "nextCheap", "price-level"):
         assert gone not in PANEL
-    assert "const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price));" in PANEL
+    assert "const tone = this._priceTone(price, !!quarter && this._hasPrice(price.attributes.quarter_price), this._spotMode());" in PANEL
     assert '<div class="price-now"><b class="${tone}">' in PANEL
 
 
 def test_price_now_coloured_against_the_whole_day():
     """v0.84.0: the colour comes from the price sensor's day level (the
     quarter's in the 15 min view), not the hours ahead."""
-    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false) {"):]
+    tone = PANEL[PANEL.index("  _priceTone(price, quarter = false, spot = false) {"):]
     tone = tone[:tone.index("\n  }\n")]
     assert "a.quarter_level" in tone and "a.level" in tone
     assert "attributes.hours" not in tone

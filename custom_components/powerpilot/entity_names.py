@@ -26,6 +26,7 @@ NAMES_SV = {
     "Battery plan": "Batteriplan",
     "Main fuse": "Huvudsäkring",
     "House picture": "Husbild",
+    "House picture price": "Husbildens pris",
     "Price chart resolution": "Prisgrafens upplösning",
     "Price chart ceiling": "Prisgrafens tak",
     "Price chart green line": "Prisgrafens gröna linje",

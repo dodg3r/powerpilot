@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.127.0
+- **The house picture can show the spot price** in its heading
+  (`select.powerpilot_house_price_basis`, Settings → General → House picture,
+  "Show price as": Buy price (default) / Spot price). With spot only the plain
+  spot price now shows (without VAT), no sell price. Its own choice, apart
+  from the price charts'; plans and costs keep the buy price
+  (`_housePriceBasis`).
+- **House card**: option `price_basis` (buy / spot, empty = the page's choice
+  for the house picture), as on the price card.
+- **A spot price now is coloured by the day's spot prices**, in the house
+  picture and above the price charts (price sensor attributes `spot_level`,
+  `spot_quarter_level`). Above the charts the colour came from the buy price,
+  which can differ with a grid fee for high load hours.
+
 ## v0.126.0
 - **Setup and Configure list only the entities that fit each field**, by unit:
   energy fields Wh / kWh / MWh, power fields W / kW / MW, phase currents A, a

@@ -523,6 +523,7 @@ const STYLE = `
     margin-top: 12px; text-align: center; }
   .stats div { display: flex; flex-direction: column; align-items: center; }
   .stats span, .tile span { font-size: 12px; color: var(--secondary-text-color); }
+  .card > .segmented ~ .setting { margin-top: 12px; }
   .setting { display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 6px 0; border-bottom: 1px solid var(--divider-color, rgba(0,0,0,0.08)); }
   .setting:last-of-type { border-bottom: none; }

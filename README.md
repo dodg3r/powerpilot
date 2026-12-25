@@ -77,7 +77,10 @@ PowerPilot adds its own page to the sidebar:
   next planned charge). Only what you have is drawn. The Settings tab
   chooses the picture (`select.powerpilot_house_style`): **Neon glass**
   (default: a glass house on a lit floor, flows that run as light to a core
-  inside the house; more and faster with more power) or the **3D house**.
+  inside the house; more and faster with more power) or the **3D house**,
+  and the price in its heading (`select.powerpilot_house_price_basis`): the
+  buy price with the sell price under it (default) or the plain spot price
+  alone, whatever the price charts show.
   Under the picture a row shows the solar produced today against the
   forecast, tomorrow's forecast and the total produced. Under the house each EV charger has its own card: status, power,
   the car's level against its target, charged today (kWh and money at the
@@ -231,6 +234,11 @@ resolution: quarter    # hour / quarter; empty = as on the PowerPilot page
 ```
 
 The price card's 60 / 15 min buttons only change that card.
+
+```yaml
+type: custom:powerpilot-house-card
+price_basis: spot      # buy / spot; empty = as the page's house picture
+```
 
 ```yaml
 type: custom:powerpilot-charge-plan-card
