@@ -746,11 +746,24 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
 
 ## Tests
 
-CI (GitHub Actions) runs `pytest` with
-`pytest-homeassistant-custom-component==0.12.49` (Home Assistant 2023.1.7).
-Locally (about two minutes): `uv venv -p 3.10 .venv && VIRTUAL_ENV=.venv uv
-pip install -r requirements_test.txt "setuptools<70"`, then
-`.venv/bin/python -m pytest -q`.
+CI (GitHub Actions) runs `pytest` on the oldest supported Home Assistant
+(2023.1.7, Python 3.10, `requirements_test.txt`) and a new one (2026.10.4,
+Python 3.14, `requirements_test_new.txt`: raise the package and its
+constraints link together), and the browser tests in Chromium and WebKit.
+Locally: `uv venv -p 3.10 .venv && VIRTUAL_ENV=.venv uv pip install -r
+requirements_test.txt "setuptools<70"`, then `.venv/bin/python -m pytest -q`;
+the new one the same way with `-p 3.14` and its own file.
+
+Browser tests (`browser_tests/`, Playwright from Python): install
+`browser_tests/requirements.txt` in a 3.14 venv, then `pytest browser_tests`
+(`CHROMIUM_PATH` for a Chromium already there, `POWERPILOT_BROWSERS` for
+webkit). `home.js` stands in for Home Assistant's frontend and refuses any
+service but PowerPilot's own settings; `conftest.py` has `show(...)`.
+`tests/test_whole_house.py` runs a made-up house through the real
+integration and writes the houses they show (`POWERPILOT_HOUSE_DIR` keeps
+them between runs). A new websocket command goes in its `_answers`, a new
+card in `CARDS` (`test_cards.py`), a new tab in `_every_place`
+(`test_page.py`). Made-up names only: the repository is public.
 
 Tests live per module or topic (`tests/test_<module>.py`), not per version.
 `tests/conftest.py` sets `hub.REFRESH_MIN_SECONDS` to 0 so a test sees each

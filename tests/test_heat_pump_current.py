@@ -141,7 +141,11 @@ def test_power_day_over_a_restart():
 
 def test_setup_form_has_current_phases_and_power_factor():
     schema = device_entities_schema("heat_pump", {})
-    keys = [str(k) for k in schema.schema]
+    # Grouped (Home Assistant 2024.7) or flat: the same fields.
+    keys = []
+    for key, field in schema.schema.items():
+        inner = getattr(field, "schema", None)
+        keys += [str(k) for k in inner.schema] if hasattr(inner, "schema") else [str(key)]
     for key in (CONF_HP_CURRENT, CONF_HP_PHASES, CONF_HP_POWER_FACTOR):
         assert key in keys
     data, errors = normalize_device_entities("heat_pump", {

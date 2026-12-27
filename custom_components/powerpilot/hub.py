@@ -838,9 +838,12 @@ class PowerPilotHub(
         was on before the restart, so the start is in the file too (the
         switch itself is set up later)."""
         try:
-            from homeassistant.helpers.restore_state import RestoreStateData
+            from homeassistant.helpers import restore_state
 
-            data = await RestoreStateData.async_get_instance(self.hass)
+            if hasattr(restore_state, "async_get"):
+                data = restore_state.async_get(self.hass)
+            else:  # an older Home Assistant
+                data = await restore_state.RestoreStateData.async_get_instance(self.hass)
             stored = data.last_states.get(f"switch.{DOMAIN}_debug_log")
         except Exception:  # noqa: BLE001 - best effort
             _LOGGER.debug("The debug log switch's last state was not read", exc_info=True)
