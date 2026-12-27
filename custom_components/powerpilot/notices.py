@@ -729,6 +729,8 @@ class Notifier:
         # Target reached: once per ready time (the state found at start counts as told).
         first = not m.seen
         m.seen = True
+        if not c.reached and not c.connected and (c.needed_kwh or 0) >= RISK_MIN_KWH:
+            m.reached_for = None        # it has driven: told again when it is charged
         if c.reached and m.reached_for != c.deadline:
             m.reached_for = c.deadline
             if not first:

@@ -3,6 +3,15 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.128.2
+- **Fixed: a car that comes home with a low level is charged for the next
+  ready time.** A car still at its target when a ready time passed counted as
+  done for the next one too, and stayed so after a drive. "Target reached" now
+  holds only while the car is plugged in; unplugged, its level decides. A
+  plugged-in car that drops a percent still does not start again. Needs the
+  charger's status sensor, which tells that the car is unplugged.
+- The notice "car ready" comes again when such a car has been charged.
+
 ## v0.128.1
 - **Tested on a new Home Assistant too** (2026.10.4, Python 3.14), beside the
   oldest supported (2023.1). `requirements_test_new.txt`.

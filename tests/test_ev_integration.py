@@ -957,6 +957,39 @@ async def test_force_charging_stays_on_with_a_full_car(hass, clock):
     assert hass.states.get(PLAN).attributes["car_full"] is False
 
 
+@pytest.mark.parametrize("silent_away", [False, True])
+async def test_a_car_that_has_driven_is_charged_for_the_same_ready_time(hass, clock, silent_away):
+    """v0.128.2: the target reached before the drive says nothing after it."""
+    hass.states.async_set("sensor.ev_status", "Preparing")
+    entry = await _setup(hass, grid="500", fuse=0, devices=[
+        _charger(**{CONF_CHARGER_STATUS: "sensor.ev_status"}), _car()])
+    device = hass.data[DOMAIN][entry.entry_id].ev_chargers[0]
+    await _select(hass, MODE, "shadow")
+    for day in ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"):
+        await _switch(hass, f"switch.powerpilot_garage_{day}_ready")
+    hass.states.async_set("sensor.volvo_soc", "81")
+    await _say(hass, clock, 40, "Preparing")
+    deadline = device.ev_plan.deadline
+    assert deadline is not None and device.ev_plan.reason == "target_reached"
+    # Plugged in, a percent less does not start it again; nor does a blink.
+    hass.states.async_set("sensor.volvo_soc", "79")
+    await _say(hass, clock, 40, "Preparing")
+    await _say(hass, clock, 20, "Available")
+    await _say(hass, clock, 40, "Preparing")
+    assert device.latch.deadline == deadline
+    # Off for the day: reached as long as its level says so, then not.
+    hass.states.async_set("sensor.volvo_soc", "81")
+    await _say(hass, clock, 200, "Available")
+    assert device.latch.deadline == deadline
+    hass.states.async_set("sensor.volvo_soc", "unavailable" if silent_away else "38")
+    await _say(hass, clock, 200, "Available")
+    hass.states.async_set("sensor.volvo_soc", "38")
+    await _say(hass, clock, 40, "Preparing")
+    assert device.ev_plan.deadline == deadline and device.latch.deadline is None
+    assert device.ev_plan.reason != "target_reached"
+    assert device.ev_plan.needed_kwh == pytest.approx(60 * 0.42 / device.ev.efficiency, abs=0.1)
+
+
 async def test_a_full_car_is_switched_off_on_the_schedule(hass, clock):
     """v0.123.0: without Force charging nothing is left on for the car."""
     async_mock_service(hass, "input_number", "set_value")

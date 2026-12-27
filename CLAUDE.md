@@ -499,7 +499,8 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   charger's readings, after the car has drawn (`charging` without power
   60 s, `SuspendedEV` then `finishing` or 10 min, "complete" 60 s; never
   `SuspendedEVSE` or PowerPilot's own stop). Latched until the cable is out
-  60 s (`Device._watch_car`, which also turns Force charging off then) or
+  60 s (`Device._watch_car`, which also turns Force charging off then and
+  keeps `TargetLatch` cleared while the car is unplugged) or
   the car draws 10 min; `holds` = no start now. `plan_ev(full=)` gives
   reason `full`: the charger is off, except with Force charging on
   (`want_a` kept, state idle, `control_steps(no_start=)`). Also the hours a
