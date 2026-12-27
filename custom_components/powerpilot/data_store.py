@@ -12,6 +12,7 @@ adopts it. Settings → Delete history deletes the history itself.
 """
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import shutil
@@ -31,6 +32,13 @@ from .data_files import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+# Newer Home Assistant refuses a file of a newer version before
+# ``_async_migrate_func`` is asked; this lets it through to there.
+_READ_NEWER = (
+    {"max_readable_version": 10**6}
+    if "max_readable_version" in inspect.signature(Store.__init__).parameters
+    else {}
+)
 
 
 def _storage_files(directory: str) -> dict[str, float]:
@@ -60,7 +68,7 @@ class PowerPilotStore(Store):
     """A PowerPilot data file with its kind's version and migrations."""
 
     def __init__(self, hass: HomeAssistant, kind: str, key: str) -> None:
-        super().__init__(hass, VERSIONS[kind], key)
+        super().__init__(hass, VERSIONS[kind], key, **_READ_NEWER)
         self.kind = kind
 
     async def async_keep_copy(self, tag) -> str | None:

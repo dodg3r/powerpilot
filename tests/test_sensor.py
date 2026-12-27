@@ -40,6 +40,15 @@ async def _setup(hass, data):
     return entry
 
 
+def _registry_device(hass, entry, suffix=""):
+    """The entry's Home Assistant device with this identifier, or None."""
+    from homeassistant.helpers import device_registry as dr
+
+    wanted = (DOMAIN, f"{entry.entry_id}{suffix}")
+    devices = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    return next((d for d in devices if wanted in d.identifiers), None)
+
+
 async def test_heat_pump_sensors(hass):
     hass.states.async_set("switch.hp", "on")
     hass.states.async_set("sensor.indoor", "21")
@@ -120,7 +129,7 @@ async def test_old_heat_pump_keeps_its_ids_as_a_device(hass):
     registry = dr.async_get(hass)
     device = registry.async_get(entity.device_id)
     assert device.name == "Heat pump"
-    main = registry.async_get_device({(DOMAIN, entry.entry_id)})
+    main = _registry_device(hass, entry)
     assert device.via_device_id == main.id
     house = hass.states.get("sensor.powerpilot_house")
     assert house.attributes["devices"][0]["slug"] == "heat_pump"
@@ -137,16 +146,13 @@ def test_via_link_follows_home_assistant():
 
 
 async def test_removed_device_leaves_home_assistant(hass):
-    from homeassistant.helpers import device_registry as dr
-
     hass.states.async_set("switch.hp", "on")
     entry = await _setup(hass, {"name": "PowerPilot", CONF_HP_RUNNING: "switch.hp"})
-    registry = dr.async_get(hass)
-    assert registry.async_get_device({(DOMAIN, f"{entry.entry_id}_heat_pump")})
+    assert _registry_device(hass, entry, "_heat_pump")
     hass.config_entries.async_update_entry(entry, options={CONF_DEVICES: []})
     await hass.async_block_till_done()
-    assert registry.async_get_device({(DOMAIN, f"{entry.entry_id}_heat_pump")}) is None
-    assert registry.async_get_device({(DOMAIN, entry.entry_id)}) is not None
+    assert _registry_device(hass, entry, "_heat_pump") is None
+    assert _registry_device(hass, entry) is not None
     assert hass.states.get("sensor.powerpilot_heat_pump_status") is None
 
 
@@ -708,6 +714,26 @@ async def test_debug_log_switch_off_by_default(hass):
     switch = hass.states.get("switch.powerpilot_debug_log")
     assert switch.state == "off"
     assert switch.attributes["log_file"] is None
+
+
+async def test_debug_log_is_on_from_the_start(hass, monkeypatch):
+    """On before the restart: the file is on before the first price read,
+    in old and new Home Assistant alike."""
+    from homeassistant.core import State
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+
+    from custom_components.powerpilot.hub import PowerPilotHub
+
+    calls = []
+
+    async def turned_on(self, enabled):
+        calls.append(enabled)
+
+    monkeypatch.setattr(PowerPilotHub, "async_set_debug_log", turned_on)
+    mock_restore_cache(hass, [State("switch.powerpilot_debug_log", "on")])
+    hub = PowerPilotHub(hass, "entry", {"name": "PowerPilot"})
+    await hub._async_restore_debug_log()
+    assert calls == [True]
 
 
 async def test_simple_view_lock_switch(hass):

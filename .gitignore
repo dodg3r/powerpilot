@@ -5,3 +5,6 @@ __pycache__/
 pytest.log
 custom_components/powerpilot/logs/
 .venv/
+
+# Pictures of failed browser tests
+browser_tests/failed/

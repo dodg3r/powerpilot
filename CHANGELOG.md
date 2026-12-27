@@ -3,6 +3,20 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.128.1
+- **Tested on a new Home Assistant too** (2026.10.4, Python 3.14), beside the
+  oldest supported (2023.1). `requirements_test_new.txt`.
+- **The page and the dashboard cards are tested in real browsers**
+  (`browser_tests/`, Chromium and WebKit): every tab, card and editor draws,
+  every control only sets PowerPilot's own settings, and redraws never move
+  the page. Their house comes from the real integration
+  (`tests/test_whole_house.py`: every device type run for a day and a half).
+- Fixed on newer Home Assistant: the debug log is on from the very start when
+  it was on before the restart.
+- Fixed on newer Home Assistant: history written by a newer PowerPilot is read
+  after going back to an older version, instead of starting empty.
+- Fixed: the Reports tab no longer fails while PowerPilot starts again.
+
 ## v0.128.0
 - **The EV charge plan per hour or per quarter hour**, chosen per charger:
   Settings → the charger → Charge plan settings → "Plan per"

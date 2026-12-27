@@ -16,7 +16,8 @@ export class MonthPart {
   // `powerpilot/month`.
   _monthReport() {
     const st = this._hass.states[MONTH];
-    if (!st) return null;
+    // Without a month while PowerPilot starts again (unavailable).
+    if (!st || !st.attributes.month) return null;
     const a = st.attributes;
     const months = Array.isArray(a.months) && a.months.length ? a.months : [a.month];
     const key = this._month && months.includes(this._month) ? this._month : a.month;

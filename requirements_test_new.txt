@@ -1,0 +1,6 @@
+# The tests on a new Home Assistant (Python 3.14). requirements_test.txt has
+# the oldest one PowerPilot supports. The second line holds every other
+# package at the version that Home Assistant itself uses: change both together.
+pytest-homeassistant-custom-component==0.13.375  # Home Assistant 2026.10.4
+-c https://raw.githubusercontent.com/home-assistant/core/2026.10.4/homeassistant/package_constraints.txt
+aiohttp-cors
