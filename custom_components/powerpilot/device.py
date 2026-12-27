@@ -558,8 +558,9 @@ class Device:
 
     def _watch_car(self, mono: float) -> list[str]:
         """Is the car full (``car_full``, v0.123.0)? When it is unplugged,
-        Force charging (the ``boost`` setting) turns off and what was only
-        assumed of the car is forgotten."""
+        Force charging (the ``boost`` setting) turns off, and until it is
+        plugged in again only its level now says whether the target is
+        reached."""
         plan, was_full = self.ev_plan, self.full_watch.full
         level = self.car_soc
         unplugged = self.full_watch.update(
@@ -578,10 +579,12 @@ class Device:
                 "full" if self.full_watch.full else "not full any more",
                 self.status_text, level,
             )
+        if self.full_watch.plugged is False:
+            # The target reached holds for a plugged-in car only: one that has
+            # driven misses energy again, also for the same ready time (v0.128.2).
+            self.latch.clear()
         if not unplugged:
             return []
-        if self.latch.estimated:
-            self.latch.clear()      # what the car has next time is not known
         return ["boost"] if self.settings.set("boost", False) else []
 
     def _show_full(self) -> None:

@@ -61,6 +61,20 @@ def test_target_reached_once_and_not_at_start():
     assert n.check(_view(40, deadline=later, reached=True)) == []
 
 
+def test_target_reached_again_after_a_drive():
+    """v0.128.2: charged, driven and charged again for the same ready time."""
+    n = Notifier("en")
+    n.check(_view(0))
+    assert len(n.check(_view(10, reached=True))) == 1
+    # A percent less on the road is no drive to tell of.
+    assert n.check(_view(20, connected=False, needed_kwh=0.6, planned_kwh=0.6)) == []
+    assert n.check(_view(30, connected=False, reached=True)) == []
+    assert n.check(_view(40, connected=False, needed_kwh=25.0, planned_kwh=25.0)) == []
+    assert n.check(_view(50, needed_kwh=25.0, planned_kwh=25.0)) == []
+    out = n.check(_view(60, reached=True))
+    assert [x.event for x in out] == [EVENT_TARGET_REACHED]
+
+
 def test_target_risk_once_per_ready_time():
     n = Notifier("en")
     out = n.check(_view(0, needed_kwh=30, planned_kwh=22))
