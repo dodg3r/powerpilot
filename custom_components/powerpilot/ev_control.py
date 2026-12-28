@@ -35,6 +35,7 @@ from .const import (
     CONF_GRID_EXPORT,
     CONF_GRID_POWER,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_POWERS,
     DEFAULT_FUSE_MARGIN,
 )
 from .devices import (
@@ -63,7 +64,7 @@ from .charger_priority import (
     rank_chargers,
 )
 from .values import state_number as _number
-from .entity_fit import AMPS, wrong_unit
+from .entity_fit import AMPS, POWER, wrong_unit
 from .heat_pump import energy_to_kwh, power_to_w
 from .phases import PHASE_VOLTAGE, phase_attributes
 from .charger import is_disconnected, press_pending, press_rejected, rejection_state
@@ -200,6 +201,27 @@ class EvControlMixin:
                 return attrs or [None, None, None]
         return [_number(st.state) if st is not None else None for st in states]
 
+    def _grid_phase_powers(self, phases: int) -> list[float | None]:
+        """The main fuse's power (W) per phase, in the order of the phase
+        currents, None where there is none (v0.129.0). One sensor with L1 /
+        L2 / L3 attributes gives all three."""
+        read: dict[int, float | None] = {}
+        for n, key in enumerate(CONF_PHASE_POWERS):
+            state = self.hass.states.get(self.config[key]) if self.config.get(key) else None
+            unit = None if state is None else state.attributes.get("unit_of_measurement")
+            if state is None or wrong_unit(POWER, unit):
+                continue
+            value = _number(state.state)
+            attrs = phase_attributes(state.attributes, value) if n == 0 else None
+            if attrs is not None:
+                read = {i: power_to_w(v, unit) for i, v in enumerate(attrs)}
+                break
+            read[n] = power_to_w(value, unit)
+        mapped = [n for n, key in enumerate(CONF_PHASE_CURRENTS) if self.config.get(key)]
+        if len(mapped) != phases:       # one current sensor for every phase
+            mapped = list(range(phases))
+        return [read.get(n) for n in mapped]
+
     def _phase_stamps(self, phases: int) -> list:
         """When each phase was last reported (v0.113.0): the phase sensors,
         else the grid power's. ``last_reported`` (Home Assistant 2024.3)
@@ -247,7 +269,8 @@ class EvControlMixin:
                 charger_a[n] += amps
         values = list(grid_currents) if grid_currents is not None else [grid] * phases
         frozen = self.phase_watch.update(
-            self._phase_stamps(phases), values, charger_a, time.monotonic()
+            self._phase_stamps(phases), values, charger_a, time.monotonic(),
+            self._grid_phase_powers(phases) if grid_currents is not None else (),
         )
         readings = []
         for n in range(phases):

@@ -351,6 +351,7 @@ panels and the home battery are devices (see below).
 | Load balancing | Show and limit (default), only show, or off |
 | Hard limit above the fuse (A) | A phase this far above the fuse stops the chargers at once, default 10 A |
 | Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
+| Phase powers L1-L3 | Optional: the same meter's power per phase (W or kW; one sensor with L1 / L2 / L3 attributes gives all three). Only used to tell a steady load from a frozen current sensor |
 
 When the setup has never had the energy meters, the grid step suggests
 the grid meters from the Energy dashboard. One meter works too: the other
@@ -375,8 +376,11 @@ the charger to its minimum, then stops it after 2 minutes (the fuse logic
 of EV Smart Charger). One phase without a reading is enough. So is a
 frozen one, judged only while a charger draws: no report at all from the
 meter for 2 minutes, or a phase the charger draws on whose value has not
-changed for 5 minutes. A steady but
-healthy phase moves when the charger is lowered; it is then trusted again
+changed for 5 minutes. With the meter's power per phase picked too, a
+current that stands still while its power moves a little is a steady load
+and not frozen; a power that has gone more than about 350 W away for a
+minute without the current moving shows a frozen one (from 2 minutes). A
+steady but healthy phase moves when the charger is lowered; it is then trusted again
 and for twice as long (at most 8 and 20 minutes). A frozen phase shows on
 the Health card. When the fuse stops a charger its current is also set to
 the lowest, in case it misses the stop (for any other stop when it still

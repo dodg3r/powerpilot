@@ -52,6 +52,7 @@ from .const import (
     CONF_DEVICE_ENERGY,
     CONF_SOLAR_ENERGY_TODAY,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_POWERS,
     DOMAIN,
     MANUFACTURER,
     VERSION,
@@ -618,7 +619,7 @@ class PowerPilotHub(
         """Picked entities whose unit their field can not read (v0.126.0)."""
         house = {
             key: self.config.get(key)
-            for key in (CONF_PRICE_SENSOR, *GRID_ENTITY_KEYS, *CONF_PHASE_CURRENTS)
+            for key in (CONF_PRICE_SENSOR, *GRID_ENTITY_KEYS, *CONF_PHASE_CURRENTS, *CONF_PHASE_POWERS)
         }
         out = wrong_picks(house, lambda e: candidate(self.hass, e))
         for device in self.devices:
@@ -654,7 +655,8 @@ class PowerPilotHub(
             for entity_id in device.reader.entities():
                 owner.setdefault(entity_id, device.slug)
         entities = list(self.tracked_entities())
-        for key in (CONF_PRICE_SENSOR, CONF_WEATHER, CONF_OUTDOOR_TEMP):
+        # The phase powers are read at each refresh but never start one.
+        for key in (CONF_PRICE_SENSOR, CONF_WEATHER, CONF_OUTDOOR_TEMP, *CONF_PHASE_POWERS):
             if self.config.get(key):
                 entities.append(self.config[key])
         checks = []

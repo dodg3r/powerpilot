@@ -6,10 +6,10 @@ import pytest
 from pytest_homeassistant_custom_component.common import async_mock_service
 
 from custom_components.powerpilot.charger import ChargerMemory, ChargerState, control_steps
-from custom_components.powerpilot.const import CONF_PHASE_CURRENTS, DOMAIN
+from custom_components.powerpilot.const import CONF_PHASE_CURRENTS, CONF_PHASE_POWERS, DOMAIN
 from custom_components.powerpilot.fuse_math import FuseLimiter, PhaseReading, compute_fuse_limit
 from custom_components.powerpilot.fuse_watch import (
-    METER_SILENT_S, PHASE_STILL_S, RETRY_S, BatteryBackoff, PhaseWatch,
+    METER_SILENT_S, PHASE_STILL_S, POWER_OFF_S, RETRY_S, BatteryBackoff, PhaseWatch,
 )
 from custom_components.powerpilot.health import HealthInput, check
 
@@ -146,6 +146,79 @@ def test_missing_phase_is_not_called_frozen():
         assert watch.update([1] * 3, [None, 5, 5], [9, 9, 9], t) == []
 
 
+# ---------- a phase's power beside its current (v0.129.0) ----------
+
+CAR = [9, 9, 9]
+
+
+def _run(watch, start, stop, currents, power, reports=True, step=5):
+    """The last answer; ``power(t)`` gives the power per phase."""
+    out = []
+    for t in range(start, stop + 1, step):
+        out = watch.update([t if reports else 0] * 3, currents, CAR, t, power(t))
+    return out
+
+
+def _wobble(*base):
+    return lambda t: [None if b is None else b + t // 5 % 3 for b in base]
+
+
+@pytest.mark.parametrize("reports", [True, False])
+def test_steady_load_with_a_moving_power_is_not_frozen(reports):
+    watch = PhaseWatch()
+    for t in range(0, 7200, 5):
+        assert watch.update(
+            [t if reports else 0] * 3, [7.4, 7.5, 8], CAR, t, _wobble(1670, 1690, 1800)(t)
+        ) == []
+
+
+def test_power_that_goes_away_shows_a_frozen_current():
+    watch = PhaseWatch()
+    assert _run(watch, 0, 1000, [7.4, 7.5, 8], _wobble(1670, 1690, 1800)) == []
+    gone = _wobble(1670, 3000, 1800)
+    assert _run(watch, 1005, 1000 + int(POWER_OFF_S), [7.4, 7.5, 8], gone) == []
+    assert _run(watch, 1065, 1070, [7.4, 7.5, 8], gone) == [2]
+    # Trusted again when the current moves.
+    assert _run(watch, 1075, 1500, [7.4, 13, 8], gone) == []
+
+
+def test_short_power_peak_is_no_proof():
+    watch = PhaseWatch()
+    _run(watch, 0, 600, [7.4] * 3, _wobble(1670, 1670, 1670))
+    _run(watch, 605, 630, [7.4] * 3, _wobble(3000, 1670, 1670))
+    assert _run(watch, 635, 900, [7.4] * 3, _wobble(1670, 1670, 1670)) == []
+
+
+@pytest.mark.parametrize("late", [10, 45])
+def test_power_that_follows_the_current_late(late):
+    """A slow power sensor still shows the load before the step."""
+    watch = PhaseWatch()
+    _run(watch, 0, 600, [7.4] * 3, lambda t: [1670] * 3)
+    assert _run(watch, 605, 605 + late, [15] * 3, lambda t: [1670] * 3) == []
+    after = _wobble(3400, 3400, 3400)
+    assert _run(watch, 610 + late, 1500, [15] * 3, after) == []
+
+
+def test_both_still_is_frozen_as_before():
+    watch = PhaseWatch()
+    still = lambda t: [1670] * 3  # noqa: E731
+    moves = lambda t: [7 + t / 1000, 7.5, 8]  # noqa: E731
+    out = {}
+    for t in range(0, int(PHASE_STILL_S) + 1, 5):
+        out[t] = watch.update([t] * 3, moves(t), CAR, t, still(t))
+    assert out[PHASE_STILL_S - 5] == [] and out[PHASE_STILL_S] == [2, 3]
+
+
+def test_phase_without_a_power_is_judged_as_before():
+    watch = PhaseWatch()
+    assert _run(watch, 0, int(PHASE_STILL_S), [7, 7.5, 8], _wobble(1600, None, 1800)) == [2]
+    # A meter that says nothing: a power on some phases only is no answer.
+    watch = PhaseWatch()
+    assert _run(
+        watch, 0, int(METER_SILENT_S), [7, 7.5, 8], _wobble(1600, None, 1800), reports=False
+    ) == [1, 2, 3]
+
+
 def test_health_names_the_phases():
     from datetime import datetime, timezone
 
@@ -266,6 +339,46 @@ async def test_frozen_meter_lowers_the_car(hass, clock):
     assert _ceiling(hass, entry) == 6
     await _phases(hass, clock, (14, 12, 12), 1)
     assert hass.states.get(FUSE).attributes["frozen_phases"] == []
+
+
+@pytest.mark.parametrize("one_sensor", [False, True])
+async def test_steady_phases_with_power_keep_the_car(hass, clock, one_sensor):
+    """v0.129.0: currents that stand still beside powers that move."""
+    names = ["sensor.fuse_w"] if one_sensor else [f"sensor.fuse_w{n}" for n in (1, 2, 3)]
+
+    def powers(values):
+        if one_sensor:
+            hass.states.async_set(
+                names[0], str(sum(values)),
+                {"unit_of_measurement": "kW", **dict(zip(("L1", "L2", "L3"), values))},
+            )
+            return
+        for name, value in zip(names, values):
+            hass.states.async_set(name, str(value), {"unit_of_measurement": "kW"})
+
+    powers((3.4, 2.9, 2.9))
+    entry = await _setup(
+        hass, fuse=20, phases=True, grid="8000", **dict(zip(CONF_PHASE_POWERS, names))
+    )
+    await _select(hass, MODE, "shadow")
+    await _charging(hass, 8)
+    await _phases(hass, clock, (15, 13, 13))
+
+    async def wait(values):
+        for n in range(20):
+            clock.t += 30
+            powers([v + n % 2 / 1000 for v in values])
+            hass.states.async_set(
+                "sensor.ev_power", str(5520 + clock.t), {"unit_of_measurement": "W"}
+            )
+            await hass.async_block_till_done()
+        return hass.states.get(FUSE).attributes["frozen_phases"]
+
+    assert await wait((3.4, 2.9, 2.9)) == []
+    assert _ceiling(hass, entry) > 6
+    # L2's power doubles and its current does not follow.
+    assert await wait((3.4, 5.8, 2.9)) == [2]
+    assert _ceiling(hass, entry) < 8
 
 
 async def test_calm_house_keeps_its_readings(hass, clock):

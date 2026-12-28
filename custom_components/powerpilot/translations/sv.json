@@ -122,7 +122,10 @@
           "fuse_hard_trip": "Hård gräns över säkringen (A)",
           "phase_current_l1": "Ström (L1, eller alla faser)",
           "phase_current_l2": "Ström L2 (valfri)",
-          "phase_current_l3": "Ström L3 (valfri)"
+          "phase_current_l3": "Ström L3 (valfri)",
+          "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
+          "phase_power_l2": "Effekt L2 (valfri)",
+          "phase_power_l3": "Effekt L3 (valfri)"
         },
         "data_description": {
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
@@ -131,7 +134,10 @@
           "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10).",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
-          "phase_current_l3": "Valfri."
+          "phase_current_l3": "Valfri.",
+          "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om en ström som står still är en jämn last eller en sensor som har hängt sig. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
+          "phase_power_l2": "Valfri.",
+          "phase_power_l3": "Valfri."
         },
         "sections": {
           "group_fuse": {
@@ -154,12 +160,18 @@
             "data": {
               "phase_current_l1": "Ström (L1, eller alla faser)",
               "phase_current_l2": "Ström L2 (valfri)",
-              "phase_current_l3": "Ström L3 (valfri)"
+              "phase_current_l3": "Ström L3 (valfri)",
+              "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
+              "phase_power_l2": "Effekt L2 (valfri)",
+              "phase_power_l3": "Effekt L3 (valfri)"
             },
             "data_description": {
               "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
               "phase_current_l2": "Valfri.",
-              "phase_current_l3": "Valfri."
+              "phase_current_l3": "Valfri.",
+              "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om en ström som står still är en jämn last eller en sensor som har hängt sig. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
+              "phase_power_l2": "Valfri.",
+              "phase_power_l3": "Valfri."
             }
           }
         }
@@ -710,7 +722,10 @@
           "fuse_hard_trip": "Hård gräns över säkringen (A)",
           "phase_current_l1": "Ström (L1, eller alla faser)",
           "phase_current_l2": "Ström L2 (valfri)",
-          "phase_current_l3": "Ström L3 (valfri)"
+          "phase_current_l3": "Ström L3 (valfri)",
+          "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
+          "phase_power_l2": "Effekt L2 (valfri)",
+          "phase_power_l3": "Effekt L3 (valfri)"
         },
         "data_description": {
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
@@ -719,7 +734,10 @@
           "fuse_hard_trip": "En fas så många ampere över säkringen stoppar laddarna direkt (standard 10).",
           "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
           "phase_current_l2": "Valfri.",
-          "phase_current_l3": "Valfri."
+          "phase_current_l3": "Valfri.",
+          "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om en ström som står still är en jämn last eller en sensor som har hängt sig. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
+          "phase_power_l2": "Valfri.",
+          "phase_power_l3": "Valfri."
         },
         "sections": {
           "group_fuse": {
@@ -742,12 +760,18 @@
             "data": {
               "phase_current_l1": "Ström (L1, eller alla faser)",
               "phase_current_l2": "Ström L2 (valfri)",
-              "phase_current_l3": "Ström L3 (valfri)"
+              "phase_current_l3": "Ström L3 (valfri)",
+              "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
+              "phase_power_l2": "Effekt L2 (valfri)",
+              "phase_power_l3": "Effekt L3 (valfri)"
             },
             "data_description": {
               "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
               "phase_current_l2": "Valfri.",
-              "phase_current_l3": "Valfri."
+              "phase_current_l3": "Valfri.",
+              "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om en ström som står still är en jämn last eller en sensor som har hängt sig. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
+              "phase_power_l2": "Valfri.",
+              "phase_power_l3": "Valfri."
             }
           }
         }
