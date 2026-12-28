@@ -283,3 +283,15 @@ def test_dropdown_stays_open_while_values_change(show):
     shown.page.evaluate("""home.set("sensor.powerpilot_house", 1234)""")
     shown.settle()
     assert shown.page.evaluate("window.picker.isConnected")
+
+
+@pytest.mark.parametrize("language, zeros", [("sv", ["0,0", "0,00", "−0,01"]),
+                                             ("en", ["0.0", "0.00", "-0.01"])])
+def test_zero_has_no_minus_sign(show, language, zeros):
+    """v0.129.0: a charger's counter a hair under zero."""
+    shown = show(language=language)
+    assert shown.page.evaluate("""() => {
+      const page = document.createElement("powerpilot-panel");
+      page._hass = { language: LANG };
+      return [page._num(-0.04, 1), page._num(-0, 2), page._num(-0.006, 2)];
+    }""".replace("LANG", repr(language))) == zeros

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "powerpilot"
-VERSION = "0.128.2"
+VERSION = "0.129.0"
 DEFAULT_NAME = "PowerPilot"
 MANUFACTURER = "dodg3r"
 
@@ -61,6 +61,9 @@ WEATHER_REFRESH_SECONDS = 30 * 60
 CONF_MAIN_FUSE = "main_fuse"
 CONF_FUSE_MARGIN = "fuse_margin"
 CONF_PHASE_CURRENTS = ("phase_current_l1", "phase_current_l2", "phase_current_l3")
+# The same meter's power per phase (optional, v0.129.0): only shows
+# whether a current that stands still is a steady load (``fuse_watch``).
+CONF_PHASE_POWERS = ("phase_power_l1", "phase_power_l2", "phase_power_l3")
 DEFAULT_FUSE_MARGIN = 1.0
 # Load balancing (v0.18.0, like EV Smart Charger): none, display (computed
 # and shown, the chargers are not limited) or adjust (the chargers are

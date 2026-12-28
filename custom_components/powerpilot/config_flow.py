@@ -139,6 +139,7 @@ from .const import (
     CONF_MAIN_FUSE,
     CONF_FUSE_MARGIN,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_POWERS,
     DEFAULT_FUSE_MARGIN,
     HOUSE_NUMBER_KEYS,
     CONF_FUSE_MODE,
@@ -309,7 +310,7 @@ FORM_GROUPS: dict[str, dict[str, tuple[tuple[str, ...], bool]]] = {
         "group_fuse": ((
             CONF_MAIN_FUSE, CONF_FUSE_MODE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP,
         ), False),
-        "group_phases": (CONF_PHASE_CURRENTS, False),
+        "group_phases": (CONF_PHASE_CURRENTS + CONF_PHASE_POWERS, False),
     },
     "device_solar": {
         "group_power": ((CONF_SOLAR_POWER, CONF_DEVICE_ENERGY), False),
@@ -480,7 +481,7 @@ def fuse_schema(
                 )
             )
         )
-    for key in CONF_PHASE_CURRENTS:
+    for key in CONF_PHASE_CURRENTS + CONF_PHASE_POWERS:
         marker, sel = _entity_field(key, current, SENSOR_DOMAINS, items=items)
         fields[marker] = sel
     return grouped_schema("fuse", fields, current)
@@ -517,7 +518,9 @@ def normalize_grid(user_input: dict) -> dict:
 
 
 def normalize_fuse(user_input: dict) -> dict:
-    data: dict[str, Any] = {key: user_input.get(key) or None for key in CONF_PHASE_CURRENTS}
+    data: dict[str, Any] = {
+        key: user_input.get(key) or None for key in CONF_PHASE_CURRENTS + CONF_PHASE_POWERS
+    }
     for key in HOUSE_NUMBER_KEYS:
         try:
             data[key] = max(0.0, float(user_input.get(key) or 0))

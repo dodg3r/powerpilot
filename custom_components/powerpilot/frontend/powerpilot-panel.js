@@ -653,12 +653,17 @@ class PowerPilotPanel extends HTMLElement {
     return lang.startsWith("sv") ? TEXT.sv : TEXT.en;
   }
 
+  // Shown as 0 with these decimals (v0.129.0): then without a minus sign.
+  _isZero(value, digits) {
+    return Math.abs(Number(value)) < 0.5 * 10 ** -digits;
+  }
+
   _num(value, digits) {
     const lang = (this._hass && this._hass.language) || "en";
     return new Intl.NumberFormat(lang, {
       minimumFractionDigits: digits,
       maximumFractionDigits: digits,
-    }).format(value);
+    }).format(this._isZero(value, digits) ? 0 : value);
   }
 
   _power(w) {

@@ -53,7 +53,7 @@ CONFIG = {
     "notify_services": ["mobile_app_phone"],
     "main_fuse": 25, "fuse_mode": "adjust",
     "phase_current_l1": "sensor.l1", "phase_current_l2": "sensor.l2",
-    "phase_current_l3": "sensor.l3",
+    "phase_current_l3": "sensor.l3", "phase_power_l1": "sensor.l1_power",
     "devices": [
         {"name": "Heat pump", "type": "heat_pump", "slug": "pump",
          "heat_pump_running": "switch.pump", "heat_pump_eco": "input_boolean.pump_eco",
@@ -156,6 +156,7 @@ class House:
         for phase, extra in (("l1", 1.5), ("l2", 0.0), ("l3", 0.6)):
             self._set(f"sensor.{phase}",
                       round(abs(grid_w) / 690 + extra + now.minute / 100, 2), "A")
+        self._set("sensor.l1_power", round(abs(grid_w) / 3 + 345 + now.minute * 2.3), "W")
         self._set("sensor.solar_today", 28.4, "kWh")
         self._set("sensor.solar_tomorrow", 19.7, "kWh")
         self.switches()

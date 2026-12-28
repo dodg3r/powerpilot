@@ -3,6 +3,17 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.129.0
+- **No false "reading stands still" from a steady load.** Three new optional
+  fields, Configure → Main fuse → power per phase (`phase_power_l1` / `_l2` /
+  `_l3`), let `fuse_watch.PhaseWatch` judge each phase by its current and its
+  power: a current that stands still while the power moves a little is a
+  steady load. A power more than 1.5 A (345 W) away for 60 s without the
+  current moving shows a frozen current sensor, after 2 minutes instead of 5.
+  Both still, or no power sensors: as before.
+- Fixed: no minus sign in front of a zero ("−0.0 kWh", "−0.00") on the page
+  and the dashboard cards.
+
 ## v0.128.2
 - **Fixed: a car that comes home with a low level is charged for the next
   ready time.** A car still at its target when a ready time passed counted as

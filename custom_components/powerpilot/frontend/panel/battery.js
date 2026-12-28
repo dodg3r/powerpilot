@@ -43,7 +43,7 @@ export class BatteryPart {
     const posShare = negTop > 0 ? Math.max(0.2, Math.min(0.8, posTop / span)) : 1;
     const many = days.length > 7;
     const digits = many ? 1 : 2;
-    const amount = (v) => `${v < 0 ? "−" : ""}${this._num(Math.abs(v), digits)}`;
+    const amount = (v) => `${v < 0 && !this._isZero(v, digits) ? "−" : ""}${this._num(Math.abs(v), digits)}`;
     const bar = (v, cls, side) => {
       if (!has(v)) return `<i class="hb ${cls} none"></i>`;
       const n = Number(v);
@@ -323,7 +323,7 @@ export class BatteryPart {
     const v = t.inv;
     const money = this._money(t);
     const amount = (n) => `${this._num(Math.abs(Number(n) || 0), 2)} ${money}`;
-    const signed = (n) => `${Number(n) < 0 ? "−" : "+"}${amount(n)}`;
+    const signed = (n) => `${Number(n) < 0 && !this._isZero(n, 2) ? "−" : "+"}${amount(n)}`;
     const lines = [];
     if (!l.hours) {
       lines.push(`<p class="muted">${v.noLessons}</p>`);
