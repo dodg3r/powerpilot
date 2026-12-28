@@ -13,6 +13,7 @@ from custom_components.powerpilot.fuse_math import (
     FuseLimit,
     FuseLimiter,
     PhaseReading,
+    active_powers,
     compute_fuse_limit,
     effective_charger_current,
     highest_level_at_or_below,
@@ -494,3 +495,22 @@ def test_a_buying_phase_limits_the_car_while_the_house_sells():
     ], 20, 1, commanded_a=8, charger_on=True)
     assert limit.bottleneck_phase == 1 and limit.limit_a == 5
     assert limit.overloaded is True
+
+
+@pytest.mark.parametrize("powers, exports, grid_w, expected", [
+    # Measured, also without the grid's total or the consumed power.
+    ((5060, 0, 0), (0, 4600, 460), None, [(5060, 0), (0, 4600), (0, 460)]),
+    ((None, None, None), (0, 4600, 460), None, [(0, 0), (0, 4600), (0, 460)]),
+    # A returned power that shows beside a consumed one is not counted.
+    ((5060, 0, 0), (2300, 0, 0), 5060, [(5060, 0), (0, 0), (0, 0)]),
+    # One phase without its sensor: the rest of what the house sells.
+    ((0, 0, 0), (1150, 2300, None), -4600, [(0, 1150), (0, 2300), (0, 1150)]),
+])
+def test_returned_power_per_phase(powers, exports, grid_w, expected):
+    assert phase_directions((22, 20, 5), powers, grid_w, exports) == expected
+
+
+def test_active_powers():
+    assert active_powers((500, 0, None, 0, None), (0, 300, 200, None, None)) == [
+        500, 300, 200, 0, None
+    ]

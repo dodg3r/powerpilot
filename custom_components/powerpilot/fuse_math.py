@@ -2,7 +2,7 @@
 
 Brought over from EV Smart Charger (v2.56.0) in PowerPilot v0.16.0; v0.113.0
 added ``lower_now`` and ``reported_at`` to the limiter (``fuse_watch``), v0.130.0
-``phase_directions``.
+``phase_directions`` and ``active_powers``.
 
 This module answers one question: *how many amps may the EV charger draw per
 phase right now without overloading the main fuse?* It is deliberately free of
@@ -126,42 +126,70 @@ def _export_equivalent(magnitude: float, reading: PhaseReading) -> float:
     return reactive_a - active_a
 
 
+def active_powers(
+    powers_w: Sequence[float | None], exports_w: Sequence[float | None]
+) -> list[float | None]:
+    """The size of each phase's power, bought or sold (v0.130.0): what
+    belongs to its current, which has no sign (``fuse_watch.PhasePower``)."""
+    return [
+        abs(e) if e and not (p and p > 0) else p
+        for p, e in zip(powers_w, exports_w)
+    ]
+
+
 def phase_directions(
     currents_a: Sequence[float | None],
     powers_w: Sequence[float | None],
     grid_w: float | None,
+    exports_w: Sequence[float | None] = (),
 ) -> list[tuple[float, float] | None]:
-    """Each phase's (import W, export W) from the meter's power per phase
-    (v0.130.0); None where it does not tell, so the whole house's direction
-    counts as without it.
+    """Each phase's (import W, export W) from the meter's consumed and
+    returned power per phase (v0.130.0); None where they do not tell, so the
+    whole house's direction counts as without them.
 
     A phase that consumes power buys: its whole current is load, whatever the
-    house does in total. A phase at zero may sell (many meters only show
-    consumed power per phase), carry reactive current or have a sensor that
-    stopped. What the phases show less the grid's total is what the phases at
-    zero sell together; a phase is credited only with the part the other
-    phases at zero cannot account for. Negative powers (a signed sensor)
-    count as sold only while the phases add up to the grid's total, else the
-    sensor may show the opposite direction.
+    house does in total and also when it shows returned power. Else its
+    returned power, where there is a sensor, is what it sells.
+
+    Without that sensor a phase at zero may sell (many meters only show
+    consumed power), carry reactive current or have a sensor that stopped.
+    What the phases show less the grid's total is what the phases at zero
+    sell together; a phase is credited only with the part the other phases at
+    zero cannot account for. Negative powers (a signed sensor) count as sold
+    only while the phases add up to the grid's total, else the sensor may
+    show the opposite direction.
     """
-    result: list[tuple[float, float] | None] = [
-        (p, 0.0) if p is not None and p > 0 else None for p in powers_w
-    ]
-    if grid_w is None or None in powers_w or None in currents_a:
+    exports = list(exports_w) or [None] * len(powers_w)
+    result: list[tuple[float, float] | None] = []
+    net_w: list[float | None] = []
+    for power, export in zip(powers_w, exports):
+        if power is not None and power > 0:
+            result.append((power, 0.0))
+            net_w.append(power)
+        elif export is not None:
+            result.append((0.0, abs(export)))
+            net_w.append(-abs(export))
+        else:
+            result.append(None)
+            net_w.append(power)
+    if None not in result or grid_w is None or None in net_w or None in currents_a:
         return result
-    hidden_w = sum(powers_w) - grid_w
-    tolerance = PHASE_SUM_TOLERANCE_W * len(powers_w)
-    signed = any(p < 0 for p in powers_w)
+    hidden_w = sum(net_w) - grid_w
+    tolerance = PHASE_SUM_TOLERANCE_W * len(net_w)
+    unknown = [r is None for r in result]
+    signed = any(u and p < 0 for u, p in zip(unknown, net_w))
     if hidden_w < -tolerance or signed and hidden_w > tolerance:
         return result
     could_sell = [
-        abs(a) * NOMINAL_VOLTAGE if p == 0 else 0.0
-        for a, p in zip(currents_a, powers_w)
+        abs(a) * NOMINAL_VOLTAGE if u and p == 0 else 0.0
+        for a, p, u in zip(currents_a, net_w, unknown)
     ]
-    for n, power in enumerate(powers_w):
+    for n, power in enumerate(net_w):
+        if not unknown[n]:
+            continue
         if power < 0:
             result[n] = (0.0, -power)
-        elif power == 0:
+        else:
             others = sum(could_sell) - could_sell[n]
             result[n] = (0.0, max(0.0, hidden_w - others))
     return result

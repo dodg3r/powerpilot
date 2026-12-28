@@ -65,6 +65,8 @@ CONF_PHASE_CURRENTS = ("phase_current_l1", "phase_current_l2", "phase_current_l3
 # whether a current that stands still is a steady load (``fuse_watch``) and
 # whether the phase buys or sells (``fuse_math.phase_directions``, v0.130.0).
 CONF_PHASE_POWERS = ("phase_power_l1", "phase_power_l2", "phase_power_l3")
+# The meter's returned (sold) power per phase (optional, v0.130.0).
+CONF_PHASE_EXPORTS = ("phase_export_l1", "phase_export_l2", "phase_export_l3")
 DEFAULT_FUSE_MARGIN = 1.0
 # Load balancing (v0.18.0, like EV Smart Charger): none, display (computed
 # and shown, the chargers are not limited) or adjust (the chargers are

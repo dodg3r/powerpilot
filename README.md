@@ -351,7 +351,8 @@ panels and the home battery are devices (see below).
 | Load balancing | Show and limit (default), only show, or off |
 | Hard limit above the fuse (A) | A phase this far above the fuse stops the chargers at once, default 10 A |
 | Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
-| Phase powers L1-L3 | Optional: the same meter's power per phase (W or kW; one sensor with L1 / L2 / L3 attributes gives all three). Tells whether a phase buys or sells, and a steady load from a frozen current sensor. Pick consumed power; a sensor that also shows sold power must show it as negative |
+| Consumed power L1-L3 | Optional: the same meter's power per phase (W or kW; one sensor with L1 / L2 / L3 attributes gives all three). Tells whether a phase buys or sells, and a steady load from a frozen current sensor. Pick consumed power; a sensor that also shows sold power must show it as negative |
+| Returned power L1-L3 | Optional: the same meter's returned (sold) power per phase. Without it, what a phase sells is worked out from the grid's total |
 
 When the setup has never had the energy meters, the grid step suggests
 the grid meters from the Energy dashboard. One meter works too: the other

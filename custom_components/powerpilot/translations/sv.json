@@ -123,9 +123,12 @@
           "phase_current_l1": "Ström (L1, eller alla faser)",
           "phase_current_l2": "Ström L2 (valfri)",
           "phase_current_l3": "Ström L3 (valfri)",
-          "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
-          "phase_power_l2": "Effekt L2 (valfri)",
-          "phase_power_l3": "Effekt L3 (valfri)"
+          "phase_power_l1": "Förbrukad effekt L1, eller alla faser (valfri)",
+          "phase_power_l2": "Förbrukad effekt L2 (valfri)",
+          "phase_power_l3": "Förbrukad effekt L3 (valfri)",
+          "phase_export_l1": "Såld effekt (retur) L1, eller alla faser (valfri)",
+          "phase_export_l2": "Såld effekt (retur) L2 (valfri)",
+          "phase_export_l3": "Såld effekt (retur) L3 (valfri)"
         },
         "data_description": {
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
@@ -137,7 +140,10 @@
           "phase_current_l3": "Valfri.",
           "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om fasen köper eller säljer, och om en ström som står still är en jämn last eller en sensor som har hängt sig. Använd förbrukad effekt; en sensor som även visar såld effekt ska visa den som negativ. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
           "phase_power_l2": "Valfri.",
-          "phase_power_l3": "Valfri."
+          "phase_power_l3": "Valfri.",
+          "phase_export_l1": "Valfri. Samma mätares returnerade (sålda) effekt per fas (W eller kW), om den finns. Då mäts den sålda effekten per fas; utan den räknas den fram från husets totala effekt.",
+          "phase_export_l2": "Valfri.",
+          "phase_export_l3": "Valfri."
         },
         "sections": {
           "group_fuse": {
@@ -161,9 +167,12 @@
               "phase_current_l1": "Ström (L1, eller alla faser)",
               "phase_current_l2": "Ström L2 (valfri)",
               "phase_current_l3": "Ström L3 (valfri)",
-              "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
-              "phase_power_l2": "Effekt L2 (valfri)",
-              "phase_power_l3": "Effekt L3 (valfri)"
+              "phase_power_l1": "Förbrukad effekt L1, eller alla faser (valfri)",
+              "phase_power_l2": "Förbrukad effekt L2 (valfri)",
+              "phase_power_l3": "Förbrukad effekt L3 (valfri)",
+              "phase_export_l1": "Såld effekt (retur) L1, eller alla faser (valfri)",
+              "phase_export_l2": "Såld effekt (retur) L2 (valfri)",
+              "phase_export_l3": "Såld effekt (retur) L3 (valfri)"
             },
             "data_description": {
               "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
@@ -171,7 +180,10 @@
               "phase_current_l3": "Valfri.",
               "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om fasen köper eller säljer, och om en ström som står still är en jämn last eller en sensor som har hängt sig. Använd förbrukad effekt; en sensor som även visar såld effekt ska visa den som negativ. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
               "phase_power_l2": "Valfri.",
-              "phase_power_l3": "Valfri."
+              "phase_power_l3": "Valfri.",
+              "phase_export_l1": "Valfri. Samma mätares returnerade (sålda) effekt per fas (W eller kW), om den finns. Då mäts den sålda effekten per fas; utan den räknas den fram från husets totala effekt.",
+              "phase_export_l2": "Valfri.",
+              "phase_export_l3": "Valfri."
             }
           }
         }
@@ -723,9 +735,12 @@
           "phase_current_l1": "Ström (L1, eller alla faser)",
           "phase_current_l2": "Ström L2 (valfri)",
           "phase_current_l3": "Ström L3 (valfri)",
-          "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
-          "phase_power_l2": "Effekt L2 (valfri)",
-          "phase_power_l3": "Effekt L3 (valfri)"
+          "phase_power_l1": "Förbrukad effekt L1, eller alla faser (valfri)",
+          "phase_power_l2": "Förbrukad effekt L2 (valfri)",
+          "phase_power_l3": "Förbrukad effekt L3 (valfri)",
+          "phase_export_l1": "Såld effekt (retur) L1, eller alla faser (valfri)",
+          "phase_export_l2": "Såld effekt (retur) L2 (valfri)",
+          "phase_export_l3": "Såld effekt (retur) L3 (valfri)"
         },
         "data_description": {
           "main_fuse": "Valfri. Huvudsäkringen per fas, t.ex. 20. Elbilsladdare hålls under den (lastbalansering). 0 = av.",
@@ -737,7 +752,10 @@
           "phase_current_l3": "Valfri.",
           "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om fasen köper eller säljer, och om en ström som står still är en jämn last eller en sensor som har hängt sig. Använd förbrukad effekt; en sensor som även visar såld effekt ska visa den som negativ. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
           "phase_power_l2": "Valfri.",
-          "phase_power_l3": "Valfri."
+          "phase_power_l3": "Valfri.",
+          "phase_export_l1": "Valfri. Samma mätares returnerade (sålda) effekt per fas (W eller kW), om den finns. Då mäts den sålda effekten per fas; utan den räknas den fram från husets totala effekt.",
+          "phase_export_l2": "Valfri.",
+          "phase_export_l3": "Valfri."
         },
         "sections": {
           "group_fuse": {
@@ -761,9 +779,12 @@
               "phase_current_l1": "Ström (L1, eller alla faser)",
               "phase_current_l2": "Ström L2 (valfri)",
               "phase_current_l3": "Ström L3 (valfri)",
-              "phase_power_l1": "Effekt L1, eller alla faser (valfri)",
-              "phase_power_l2": "Effekt L2 (valfri)",
-              "phase_power_l3": "Effekt L3 (valfri)"
+              "phase_power_l1": "Förbrukad effekt L1, eller alla faser (valfri)",
+              "phase_power_l2": "Förbrukad effekt L2 (valfri)",
+              "phase_power_l3": "Förbrukad effekt L3 (valfri)",
+              "phase_export_l1": "Såld effekt (retur) L1, eller alla faser (valfri)",
+              "phase_export_l2": "Såld effekt (retur) L2 (valfri)",
+              "phase_export_l3": "Såld effekt (retur) L3 (valfri)"
             },
             "data_description": {
               "phase_current_l1": "Valfri. Nätström per fas från elmätaren (A). En sensor med attributen L1, L2 och L3 ger alla tre faser; annars L1 här och L2 och L3 i gruppen per fas. Utan dem delas nätets effekt lika på tre faser.",
@@ -771,7 +792,10 @@
               "phase_current_l3": "Valfri.",
               "phase_power_l1": "Valfri. Samma mätares effekt per fas (W eller kW). Visar om fasen köper eller säljer, och om en ström som står still är en jämn last eller en sensor som har hängt sig. Använd förbrukad effekt; en sensor som även visar såld effekt ska visa den som negativ. En sensor med attributen L1, L2 och L3 ger alla tre faser.",
               "phase_power_l2": "Valfri.",
-              "phase_power_l3": "Valfri."
+              "phase_power_l3": "Valfri.",
+              "phase_export_l1": "Valfri. Samma mätares returnerade (sålda) effekt per fas (W eller kW), om den finns. Då mäts den sålda effekten per fas; utan den räknas den fram från husets totala effekt.",
+              "phase_export_l2": "Valfri.",
+              "phase_export_l3": "Valfri."
             }
           }
         }
