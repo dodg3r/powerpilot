@@ -35,6 +35,7 @@ from .const import (
     CONF_GRID_EXPORT,
     CONF_GRID_POWER,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_EXPORTS,
     CONF_PHASE_POWERS,
     DEFAULT_FUSE_MARGIN,
 )
@@ -56,7 +57,13 @@ from .cars import (
     resolve_active,
     surely_away,
 )
-from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit
+from .fuse_math import (
+    FuseLimit,
+    PhaseReading,
+    active_powers,
+    compute_fuse_limit,
+    phase_directions,
+)
 from .charger_priority import (
     DEFAULT_PRIORITY,
     gave_way,
@@ -201,12 +208,15 @@ class EvControlMixin:
                 return attrs or [None, None, None]
         return [_number(st.state) if st is not None else None for st in states]
 
-    def _grid_phase_powers(self, phases: int) -> list[float | None]:
-        """The main fuse's power (W) per phase, in the order of the phase
-        currents, None where there is none (v0.129.0). One sensor with L1 /
-        L2 / L3 attributes gives all three."""
+    def _grid_phase_powers(
+        self, phases: int, keys: tuple[str, ...] = CONF_PHASE_POWERS
+    ) -> list[float | None]:
+        """The main fuse's consumed (or with ``CONF_PHASE_EXPORTS`` returned)
+        power (W) per phase, in the order of the phase currents, None where
+        there is none (v0.129.0). One sensor with L1 / L2 / L3 attributes
+        gives all three."""
         read: dict[int, float | None] = {}
-        for n, key in enumerate(CONF_PHASE_POWERS):
+        for n, key in enumerate(keys):
             state = self.hass.states.get(self.config[key]) if self.config.get(key) else None
             unit = None if state is None else state.attributes.get("unit_of_measurement")
             if state is None or wrong_unit(POWER, unit):
@@ -268,9 +278,18 @@ class EvControlMixin:
             for n in range(min(device.ev.phases, phases)):
                 charger_a[n] += amps
         values = list(grid_currents) if grid_currents is not None else [grid] * phases
+        powers = exports = []
+        if grid_currents is not None:
+            powers = self._grid_phase_powers(phases)
+            exports = self._grid_phase_powers(phases, CONF_PHASE_EXPORTS)
         frozen = self.phase_watch.update(
             self._phase_stamps(phases), values, charger_a, time.monotonic(),
-            self._grid_phase_powers(phases) if grid_currents is not None else (),
+            active_powers(powers, exports),
+        )
+        # v0.130.0: which phases buy and which sell, where the power per
+        # phase tells; else the whole house's direction for every phase.
+        directions = (
+            phase_directions(grid_currents, powers, grid, exports) if powers else [None] * phases
         )
         readings = []
         for n in range(phases):
@@ -278,11 +297,15 @@ class EvControlMixin:
             share = None if grid is None else grid / phases
             if n + 1 in frozen or (grid_currents is not None and current is None):
                 current = share = None
+            import_w = None if share is None else max(0.0, share)
+            export_w = None if share is None else max(0.0, -share)
+            if current is not None and directions[n] is not None:
+                import_w, export_w = directions[n]
             readings.append(
                 PhaseReading(
                     grid_current_a=current,
-                    import_w=None if share is None else max(0.0, share),
-                    export_w=None if share is None else max(0.0, -share),
+                    import_w=import_w,
+                    export_w=export_w,
                     charger_current_a=charger_a[n],
                     flexible_a=self._battery_flexible_a(n),
                 )

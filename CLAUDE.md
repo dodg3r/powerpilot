@@ -486,6 +486,11 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   still current whose power moves a little is a steady load, one whose power
   went away without it is frozen). `EvControlMixin._update_fuse_limit` uses both;
   a missing phase is never guessed from the grid power.
+  Each phase's direction: `fuse_math.phase_directions` (consumed power per
+  phase, returned power where picked (`CONF_PHASE_EXPORTS`), else worked out
+  against the grid's total; what is uncertain counts as load; without the
+  powers the whole house's direction). The page shows a selling phase as 0 A
+  (`_phaseLoad`); the fuse sensor's `phases` keep the sign.
   `async_shutdown_chargers` lowers running chargers in Control to their
   lowest current when Home Assistant stops (`shutdown_amps` in the history
   store gives a hand-started charge its current back);

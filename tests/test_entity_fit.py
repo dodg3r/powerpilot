@@ -14,6 +14,7 @@ from custom_components.powerpilot.const import (
     CONF_HP_ECO,
     CONF_HP_RUNNING,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_EXPORTS,
     CONF_PHASE_POWERS,
     CONF_PRICE_SENSOR,
     CONF_SOLAR_FORECAST_TODAY,
@@ -120,4 +121,4 @@ def test_every_sensor_field_has_a_kind():
     for schema in schemas:
         walk(schema)
     assert seen - set(FIELD_KINDS) == no_unit
-    assert {CONF_CHARGER_CURRENT, *CONF_PHASE_CURRENTS, *CONF_PHASE_POWERS} <= seen
+    assert {CONF_CHARGER_CURRENT, *CONF_PHASE_CURRENTS, *CONF_PHASE_POWERS, *CONF_PHASE_EXPORTS} <= seen

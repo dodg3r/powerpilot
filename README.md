@@ -351,7 +351,8 @@ panels and the home battery are devices (see below).
 | Load balancing | Show and limit (default), only show, or off |
 | Hard limit above the fuse (A) | A phase this far above the fuse stops the chargers at once, default 10 A |
 | Phase currents L1-L3 | Optional current sensors (A). Without them the grid power is split evenly over three phases |
-| Phase powers L1-L3 | Optional: the same meter's power per phase (W or kW; one sensor with L1 / L2 / L3 attributes gives all three). Only used to tell a steady load from a frozen current sensor |
+| Consumed power L1-L3 | Optional: the same meter's power per phase (W or kW; one sensor with L1 / L2 / L3 attributes gives all three). Tells whether a phase buys or sells, and a steady load from a frozen current sensor. Pick consumed power; a sensor that also shows sold power must show it as negative |
+| Returned power L1-L3 | Optional: the same meter's returned (sold) power per phase. Without it, what a phase sells is worked out from the grid's total |
 
 When the setup has never had the energy meters, the grid step suggests
 the grid meters from the Energy dashboard. One meter works too: the other
@@ -361,7 +362,13 @@ hourly sums from Home Assistant's long-term statistics.
 **Load balancing**: with a main fuse, `sensor.powerpilot_main_fuse`
 shows the highest phase current, each phase, the room left for the EV
 chargers (per phase) and whether a phase is over the fuse; the page shows
-it as a row under the house picture. The chargers share the room
+it as a row under the house picture. A phase that sells shows 0 A.
+A current sensor does not tell its direction: with the meter's power per
+phase picked, each phase that consumes power counts in full, also while the
+house sells in total, and a phase that sells gives the chargers room, also
+while the house buys. Where that is not certain the phase counts as load.
+Without those sensors the whole house's direction counts for every phase.
+The chargers share the room
 by priority: when the current runs short the house is never lowered,
 the home battery first lets go of its grid charging, heat pumps are not
 touched and the charger with the lowest priority is lowered first (to its

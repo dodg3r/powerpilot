@@ -123,9 +123,12 @@
           "phase_current_l1": "Current (L1, or all phases)",
           "phase_current_l2": "Current L2 (optional)",
           "phase_current_l3": "Current L3 (optional)",
-          "phase_power_l1": "Power L1, or all phases (optional)",
-          "phase_power_l2": "Power L2 (optional)",
-          "phase_power_l3": "Power L3 (optional)"
+          "phase_power_l1": "Consumed power L1, or all phases (optional)",
+          "phase_power_l2": "Consumed power L2 (optional)",
+          "phase_power_l3": "Consumed power L3 (optional)",
+          "phase_export_l1": "Returned power L1, or all phases (optional)",
+          "phase_export_l2": "Returned power L2 (optional)",
+          "phase_export_l3": "Returned power L3 (optional)"
         },
         "data_description": {
           "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
@@ -135,9 +138,12 @@
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
-          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
           "phase_power_l2": "Optional.",
-          "phase_power_l3": "Optional."
+          "phase_power_l3": "Optional.",
+          "phase_export_l1": "Optional. The same meter's returned (sold) power per phase (W or kW), where it has one. With it the sold power per phase is measured; without it, it is worked out from the grid's total.",
+          "phase_export_l2": "Optional.",
+          "phase_export_l3": "Optional."
         },
         "sections": {
           "group_fuse": {
@@ -161,17 +167,23 @@
               "phase_current_l1": "Current (L1, or all phases)",
               "phase_current_l2": "Current L2 (optional)",
               "phase_current_l3": "Current L3 (optional)",
-              "phase_power_l1": "Power L1, or all phases (optional)",
-              "phase_power_l2": "Power L2 (optional)",
-              "phase_power_l3": "Power L3 (optional)"
+              "phase_power_l1": "Consumed power L1, or all phases (optional)",
+              "phase_power_l2": "Consumed power L2 (optional)",
+              "phase_power_l3": "Consumed power L3 (optional)",
+              "phase_export_l1": "Returned power L1, or all phases (optional)",
+              "phase_export_l2": "Returned power L2 (optional)",
+              "phase_export_l3": "Returned power L3 (optional)"
             },
             "data_description": {
               "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
               "phase_current_l2": "Optional.",
               "phase_current_l3": "Optional.",
-              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
               "phase_power_l2": "Optional.",
-              "phase_power_l3": "Optional."
+              "phase_power_l3": "Optional.",
+              "phase_export_l1": "Optional. The same meter's returned (sold) power per phase (W or kW), where it has one. With it the sold power per phase is measured; without it, it is worked out from the grid's total.",
+              "phase_export_l2": "Optional.",
+              "phase_export_l3": "Optional."
             }
           }
         }
@@ -723,9 +735,12 @@
           "phase_current_l1": "Current (L1, or all phases)",
           "phase_current_l2": "Current L2 (optional)",
           "phase_current_l3": "Current L3 (optional)",
-          "phase_power_l1": "Power L1, or all phases (optional)",
-          "phase_power_l2": "Power L2 (optional)",
-          "phase_power_l3": "Power L3 (optional)"
+          "phase_power_l1": "Consumed power L1, or all phases (optional)",
+          "phase_power_l2": "Consumed power L2 (optional)",
+          "phase_power_l3": "Consumed power L3 (optional)",
+          "phase_export_l1": "Returned power L1, or all phases (optional)",
+          "phase_export_l2": "Returned power L2 (optional)",
+          "phase_export_l3": "Returned power L3 (optional)"
         },
         "data_description": {
           "main_fuse": "Optional. The main fuse per phase, e.g. 20. EV chargers are kept below it (load balancing). 0 = off.",
@@ -735,9 +750,12 @@
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
-          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
           "phase_power_l2": "Optional.",
-          "phase_power_l3": "Optional."
+          "phase_power_l3": "Optional.",
+          "phase_export_l1": "Optional. The same meter's returned (sold) power per phase (W or kW), where it has one. With it the sold power per phase is measured; without it, it is worked out from the grid's total.",
+          "phase_export_l2": "Optional.",
+          "phase_export_l3": "Optional."
         },
         "sections": {
           "group_fuse": {
@@ -761,17 +779,23 @@
               "phase_current_l1": "Current (L1, or all phases)",
               "phase_current_l2": "Current L2 (optional)",
               "phase_current_l3": "Current L3 (optional)",
-              "phase_power_l1": "Power L1, or all phases (optional)",
-              "phase_power_l2": "Power L2 (optional)",
-              "phase_power_l3": "Power L3 (optional)"
+              "phase_power_l1": "Consumed power L1, or all phases (optional)",
+              "phase_power_l2": "Consumed power L2 (optional)",
+              "phase_power_l3": "Consumed power L3 (optional)",
+              "phase_export_l1": "Returned power L1, or all phases (optional)",
+              "phase_export_l2": "Returned power L2 (optional)",
+              "phase_export_l3": "Returned power L3 (optional)"
             },
             "data_description": {
               "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
               "phase_current_l2": "Optional.",
               "phase_current_l3": "Optional.",
-              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
               "phase_power_l2": "Optional.",
-              "phase_power_l3": "Optional."
+              "phase_power_l3": "Optional.",
+              "phase_export_l1": "Optional. The same meter's returned (sold) power per phase (W or kW), where it has one. With it the sold power per phase is measured; without it, it is worked out from the grid's total.",
+              "phase_export_l2": "Optional.",
+              "phase_export_l3": "Optional."
             }
           }
         }

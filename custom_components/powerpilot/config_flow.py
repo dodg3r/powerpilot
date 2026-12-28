@@ -139,6 +139,7 @@ from .const import (
     CONF_MAIN_FUSE,
     CONF_FUSE_MARGIN,
     CONF_PHASE_CURRENTS,
+    CONF_PHASE_EXPORTS,
     CONF_PHASE_POWERS,
     DEFAULT_FUSE_MARGIN,
     HOUSE_NUMBER_KEYS,
@@ -295,6 +296,9 @@ REQUIRED_KEYS = (CONF_HP_RUNNING,)
 
 _LOGGER = logging.getLogger(__name__)
 
+# The main fuse's sensors per phase.
+PHASE_KEYS = CONF_PHASE_CURRENTS + CONF_PHASE_POWERS + CONF_PHASE_EXPORTS
+
 # The forms' groups (v0.122.0) in order: name -> (fields, folded until one of
 # its entities or boxes is set). A field in no group comes last, on its own.
 # Names and texts: ``sections`` in strings / translations.
@@ -310,7 +314,7 @@ FORM_GROUPS: dict[str, dict[str, tuple[tuple[str, ...], bool]]] = {
         "group_fuse": ((
             CONF_MAIN_FUSE, CONF_FUSE_MODE, CONF_FUSE_MARGIN, CONF_FUSE_HARD_TRIP,
         ), False),
-        "group_phases": (CONF_PHASE_CURRENTS + CONF_PHASE_POWERS, False),
+        "group_phases": (PHASE_KEYS, False),
     },
     "device_solar": {
         "group_power": ((CONF_SOLAR_POWER, CONF_DEVICE_ENERGY), False),
@@ -481,7 +485,7 @@ def fuse_schema(
                 )
             )
         )
-    for key in CONF_PHASE_CURRENTS + CONF_PHASE_POWERS:
+    for key in PHASE_KEYS:
         marker, sel = _entity_field(key, current, SENSOR_DOMAINS, items=items)
         fields[marker] = sel
     return grouped_schema("fuse", fields, current)
@@ -518,9 +522,7 @@ def normalize_grid(user_input: dict) -> dict:
 
 
 def normalize_fuse(user_input: dict) -> dict:
-    data: dict[str, Any] = {
-        key: user_input.get(key) or None for key in CONF_PHASE_CURRENTS + CONF_PHASE_POWERS
-    }
+    data: dict[str, Any] = {key: user_input.get(key) or None for key in PHASE_KEYS}
     for key in HOUSE_NUMBER_KEYS:
         try:
             data[key] = max(0.0, float(user_input.get(key) or 0))

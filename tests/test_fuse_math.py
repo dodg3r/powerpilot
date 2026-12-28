@@ -13,9 +13,11 @@ from custom_components.powerpilot.fuse_math import (
     FuseLimit,
     FuseLimiter,
     PhaseReading,
+    active_powers,
     compute_fuse_limit,
     effective_charger_current,
     highest_level_at_or_below,
+    phase_directions,
     signed_grid_current,
 )
 
@@ -435,3 +437,80 @@ def test_limiter_no_increase_while_settling():
     )
     assert held.allowed_a == 8
     assert limiter.update(_limit(16, overloaded=False), now=31, charging=True).allowed_a == 10
+
+
+# --------------------------------------------------------------------------
+# phase_directions (v0.130.0)
+# --------------------------------------------------------------------------
+
+
+def _signed(currents, powers, grid_w):
+    """Each phase's signed current; without a direction as magnitude."""
+    return [
+        round(signed_grid_current(PhaseReading(
+            grid_current_a=a, import_w=d and d[0], export_w=d and d[1],
+        ))[0], 1)
+        for a, d in zip(currents, phase_directions(currents, powers, grid_w))
+    ]
+
+
+@pytest.mark.parametrize("currents, powers, grid_w, expected", [
+    # The house sells 3 kW while L1 buys 22 A.
+    ((22, 17.5, 17.5), (5060, 0, 0), -2990, [22, -17.5, -17.5]),
+    # Only L1 sells, the house sells / buys in total.
+    ((10, 1, 1), (0, 230, 230), -1840, [-10, 1, 1]),
+    ((10, 15, 15), (0, 3450, 3450), 4600, [-10, 15, 15]),
+    # Every phase sells, every phase buys.
+    ((10, 10, 10), (0, 0, 0), -6900, [-10, -10, -10]),
+    ((5, 6, 7), (1150, 1380, 1610), 4140, [5, 6, 7]),
+    # A signed sensor.
+    ((10, 15, 4), (-2300, 3450, -920), 230, [-10, 15, -4]),
+    # Reactive current on a phase at zero is no sale.
+    ((3, 5, 5), (0, 1150, 1150), 2300, [3, 5, 5]),
+])
+def test_direction_per_phase(currents, powers, grid_w, expected):
+    assert _signed(currents, powers, grid_w) == expected
+
+
+def test_a_power_sensor_stuck_at_zero_is_no_sale():
+    """L1 buys 22 A but its power stopped at 0; the others sell 20 A each."""
+    assert _signed((22, 20, 20), (0, 0, 0), 5060 - 9200)[0] == 22
+    # The others buy.
+    assert phase_directions((22, 5, 5), (0, 1150, 1150), 7360)[0] is None
+
+
+def test_direction_unknown_falls_back():
+    # A sensor that shows the opposite direction.
+    assert phase_directions((22, 10, 10), (-5060, 2300, 2300), 460)[0] is None
+    # No total, or a phase without a power: only what buys is known.
+    assert phase_directions((9, 9, 9), (0, 500, 0), None) == [None, (500, 0.0), None]
+    assert phase_directions((9, 9, 9), (None, 500, 0), -900) == [None, (500, 0.0), None]
+
+
+def test_a_buying_phase_limits_the_car_while_the_house_sells():
+    currents, powers = (22, 17.5, 17.5), (5060, 0, 0)
+    limit = compute_fuse_limit([
+        PhaseReading(grid_current_a=a, import_w=d[0], export_w=d[1], charger_current_a=8)
+        for a, d in zip(currents, phase_directions(currents, powers, -2990))
+    ], 20, 1, commanded_a=8, charger_on=True)
+    assert limit.bottleneck_phase == 1 and limit.limit_a == 5
+    assert limit.overloaded is True
+
+
+@pytest.mark.parametrize("powers, exports, grid_w, expected", [
+    # Measured, also without the grid's total or the consumed power.
+    ((5060, 0, 0), (0, 4600, 460), None, [(5060, 0), (0, 4600), (0, 460)]),
+    ((None, None, None), (0, 4600, 460), None, [(0, 0), (0, 4600), (0, 460)]),
+    # A returned power that shows beside a consumed one is not counted.
+    ((5060, 0, 0), (2300, 0, 0), 5060, [(5060, 0), (0, 0), (0, 0)]),
+    # One phase without its sensor: the rest of what the house sells.
+    ((0, 0, 0), (1150, 2300, None), -4600, [(0, 1150), (0, 2300), (0, 1150)]),
+])
+def test_returned_power_per_phase(powers, exports, grid_w, expected):
+    assert phase_directions((22, 20, 5), powers, grid_w, exports) == expected
+
+
+def test_active_powers():
+    assert active_powers((500, 0, None, 0, None), (0, 300, 200, None, None)) == [
+        500, 300, 200, 0, None
+    ]

@@ -3,6 +3,22 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.130.0
+- **The main fuse knows which phases buy and which sell.** With the power per
+  phase picked (Configure → Main fuse), a phase that consumes power counts
+  with its whole current, also while the house sells in total; before, it was
+  read too low and the car could get too much. A phase that sells gives the
+  chargers room also while the house buys in total. For a sensor that only
+  shows consumed power, what a phase at zero sells is worked out from the
+  grid's total (`fuse_math.phase_directions`); what is uncertain counts as
+  load. Without the power per phase: as before.
+- **Returned power per phase** (`phase_export_l1` / `_l2` / `_l3`, optional):
+  what each phase sells is then measured, and a steady selling phase whose
+  returned power still moves is not taken for a frozen one.
+- **A phase that sells shows 0 A** in the main fuse row and the load balancing
+  card, no minus. `sensor.powerpilot_main_fuse` is 0 at the lowest; its
+  attribute `phases` keeps the sign.
+
 ## v0.129.0
 - **No false "reading stands still" from a steady load.** Three new optional
   fields, Configure → Main fuse → power per phase (`phase_power_l1` / `_l2` /
