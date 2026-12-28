@@ -56,7 +56,7 @@ from .cars import (
     resolve_active,
     surely_away,
 )
-from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit
+from .fuse_math import FuseLimit, PhaseReading, compute_fuse_limit, phase_directions
 from .charger_priority import (
     DEFAULT_PRIORITY,
     gave_way,
@@ -268,9 +268,14 @@ class EvControlMixin:
             for n in range(min(device.ev.phases, phases)):
                 charger_a[n] += amps
         values = list(grid_currents) if grid_currents is not None else [grid] * phases
+        powers = self._grid_phase_powers(phases) if grid_currents is not None else []
         frozen = self.phase_watch.update(
-            self._phase_stamps(phases), values, charger_a, time.monotonic(),
-            self._grid_phase_powers(phases) if grid_currents is not None else (),
+            self._phase_stamps(phases), values, charger_a, time.monotonic(), powers,
+        )
+        # v0.130.0: which phases buy and which sell, where the power per
+        # phase tells; else the whole house's direction for every phase.
+        directions = (
+            phase_directions(grid_currents, powers, grid) if powers else [None] * phases
         )
         readings = []
         for n in range(phases):
@@ -278,11 +283,15 @@ class EvControlMixin:
             share = None if grid is None else grid / phases
             if n + 1 in frozen or (grid_currents is not None and current is None):
                 current = share = None
+            import_w = None if share is None else max(0.0, share)
+            export_w = None if share is None else max(0.0, -share)
+            if current is not None and directions[n] is not None:
+                import_w, export_w = directions[n]
             readings.append(
                 PhaseReading(
                     grid_current_a=current,
-                    import_w=None if share is None else max(0.0, share),
-                    export_w=None if share is None else max(0.0, -share),
+                    import_w=import_w,
+                    export_w=export_w,
                     charger_current_a=charger_a[n],
                     flexible_a=self._battery_flexible_a(n),
                 )

@@ -135,7 +135,7 @@
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
-          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
           "phase_power_l2": "Optional.",
           "phase_power_l3": "Optional."
         },
@@ -169,7 +169,7 @@
               "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
               "phase_current_l2": "Optional.",
               "phase_current_l3": "Optional.",
-              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
               "phase_power_l2": "Optional.",
               "phase_power_l3": "Optional."
             }
@@ -735,7 +735,7 @@
           "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
           "phase_current_l2": "Optional.",
           "phase_current_l3": "Optional.",
-          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+          "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
           "phase_power_l2": "Optional.",
           "phase_power_l3": "Optional."
         },
@@ -769,7 +769,7 @@
               "phase_current_l1": "Optional. Grid current per phase from your meter (A). One sensor with L1, L2 and L3 attributes gives all three phases; otherwise L1 here and L2 and L3 under the group per phase. Without them the grid power is split evenly over three phases.",
               "phase_current_l2": "Optional.",
               "phase_current_l3": "Optional.",
-              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether a current that stands still is a steady load or a frozen sensor. One sensor with L1, L2 and L3 attributes gives all three phases.",
+              "phase_power_l1": "Optional. The same meter's power per phase (W or kW). Shows whether the phase buys or sells, and whether a current that stands still is a steady load or a frozen sensor. Use consumed power; a sensor that also shows sold power must show it as negative. One sensor with L1, L2 and L3 attributes gives all three phases.",
               "phase_power_l2": "Optional.",
               "phase_power_l3": "Optional."
             }

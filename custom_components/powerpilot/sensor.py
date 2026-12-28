@@ -1015,7 +1015,10 @@ class MainFuseSensor(PowerPilotEntity):
     def _update_from_hub(self) -> None:
         limit = self.hub.fuse_limit
         self._attr_native_value = (
-            round(limit.max_grid_a, 1) if limit is not None and limit.max_grid_a is not None else None
+            # A house that sells on every phase has no load: 0 (v0.130.0).
+            # The attribute ``phases`` keeps the sign (- = sold).
+            round(max(0.0, limit.max_grid_a), 1)
+            if limit is not None and limit.max_grid_a is not None else None
         )
         self._attr_extra_state_attributes = {
             "fuse_a": self.hub.fuse_a,

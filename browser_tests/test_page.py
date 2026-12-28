@@ -295,3 +295,22 @@ def test_zero_has_no_minus_sign(show, language, zeros):
       page._hass = { language: LANG };
       return [page._num(-0.04, 1), page._num(-0, 2), page._num(-0.006, 2)];
     }""".replace("LANG", repr(language))) == zeros
+
+
+def test_a_selling_phase_shows_zero(show):
+    """v0.130.0: the main fuse row and card show 0 A, never a minus."""
+    texts = show(language="en").page.evaluate("""() => {
+      const page = document.createElement("powerpilot-panel");
+      const phase = (n, a) => ({ phase: n, grid_a: a, charger_a: 0 });
+      page._hass = { language: "en", states: { "sensor.powerpilot_main_fuse": { state: "0", attributes: {
+        fuse_a: 20, valid: true, phases: [phase(1, -10), phase(2, -3.2), phase(3, null)] } } } };
+      page._view = "advanced";
+      const box = document.createElement("div");
+      const read = (html, what) => {
+        box.innerHTML = html;
+        return [...box.querySelectorAll(what)].map((b) => b.textContent);
+      };
+      const t = page._t();
+      return [read(page._fuseRow(t, true), ".phase b"), read(page._loadBalanceCard(t), ".tile b")];
+    }""")
+    assert texts == [["0.0 A", "0.0 A", "–"]] * 2

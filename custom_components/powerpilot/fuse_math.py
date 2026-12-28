@@ -1,7 +1,8 @@
 """Main-fuse protection math (pure Python, no Home Assistant imports).
 
 Brought over from EV Smart Charger (v2.56.0) in PowerPilot v0.16.0; v0.113.0
-added ``lower_now`` and ``reported_at`` to the limiter (``fuse_watch``).
+added ``lower_now`` and ``reported_at`` to the limiter (``fuse_watch``), v0.130.0
+``phase_directions``.
 
 This module answers one question: *how many amps may the EV charger draw per
 phase right now without overloading the main fuse?* It is deliberately free of
@@ -33,6 +34,7 @@ Every uncertainty is resolved towards a *smaller* limit:
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 NOMINAL_VOLTAGE = 230.0
@@ -40,6 +42,9 @@ NOMINAL_VOLTAGE = 230.0
 # 0 V during a reconnect would otherwise blow the power→current conversion up).
 MIN_PLAUSIBLE_VOLTAGE = 180.0
 MAX_PLAUSIBLE_VOLTAGE = 260.0
+# The phases' powers and the grid's total are read at slightly different
+# times: this far apart per phase they still agree.
+PHASE_SUM_TOLERANCE_W = 230.0
 
 SOURCE_CURRENT_WITH_DIRECTION = "current+direction"
 SOURCE_CURRENT = "current"
@@ -119,6 +124,47 @@ def _export_equivalent(magnitude: float, reading: PhaseReading) -> float:
     ))
     reactive_a = math.sqrt(max(0.0, magnitude * magnitude - active_a * active_a))
     return reactive_a - active_a
+
+
+def phase_directions(
+    currents_a: Sequence[float | None],
+    powers_w: Sequence[float | None],
+    grid_w: float | None,
+) -> list[tuple[float, float] | None]:
+    """Each phase's (import W, export W) from the meter's power per phase
+    (v0.130.0); None where it does not tell, so the whole house's direction
+    counts as without it.
+
+    A phase that consumes power buys: its whole current is load, whatever the
+    house does in total. A phase at zero may sell (many meters only show
+    consumed power per phase), carry reactive current or have a sensor that
+    stopped. What the phases show less the grid's total is what the phases at
+    zero sell together; a phase is credited only with the part the other
+    phases at zero cannot account for. Negative powers (a signed sensor)
+    count as sold only while the phases add up to the grid's total, else the
+    sensor may show the opposite direction.
+    """
+    result: list[tuple[float, float] | None] = [
+        (p, 0.0) if p is not None and p > 0 else None for p in powers_w
+    ]
+    if grid_w is None or None in powers_w or None in currents_a:
+        return result
+    hidden_w = sum(powers_w) - grid_w
+    tolerance = PHASE_SUM_TOLERANCE_W * len(powers_w)
+    signed = any(p < 0 for p in powers_w)
+    if hidden_w < -tolerance or signed and hidden_w > tolerance:
+        return result
+    could_sell = [
+        abs(a) * NOMINAL_VOLTAGE if p == 0 else 0.0
+        for a, p in zip(currents_a, powers_w)
+    ]
+    for n, power in enumerate(powers_w):
+        if power < 0:
+            result[n] = (0.0, -power)
+        elif power == 0:
+            others = sum(could_sell) - could_sell[n]
+            result[n] = (0.0, max(0.0, hidden_w - others))
+    return result
 
 
 def signed_grid_current(reading: PhaseReading) -> tuple[float | None, str]:

@@ -614,6 +614,26 @@ async def test_fuse_phases_from_one_sensor_with_attributes(hass):
     assert [p["grid_a"] for p in phases] == [12, 8, 5]
 
 
+async def test_fuse_direction_per_phase(hass):
+    """v0.130.0: consumed power per phase tells which phases sell."""
+    async def show(currents, watts, grid):
+        for n in range(3):
+            hass.states.async_set(f"sensor.l{n + 1}", str(currents[n]), {"unit_of_measurement": "A"})
+            hass.states.async_set(f"sensor.w{n + 1}", str(watts[n]), {"unit_of_measurement": "W"})
+        hass.states.async_set("sensor.grid", str(grid), {"unit_of_measurement": "W"})
+        await hass.async_block_till_done()
+        fuse = hass.states.get(FUSE)
+        return float(fuse.state), [p["grid_a"] for p in fuse.attributes["phases"]]
+
+    await _setup(hass, fuse=20, phases=True, grid="6900", **{
+        f"phase_power_l{n}": f"sensor.w{n}" for n in (1, 2, 3)
+    })
+    assert await show((16, 12, 12), (3680, 0, 0), -1840) == (16, [16, -12, -12])
+    assert await show((10, 15, 15), (0, 3450, 3450), 4600) == (15, [-10, 15, 15])
+    # Every phase sells: no load, 0 and not a minus.
+    assert await show((10, 10, 10), (0, 0, 0), -6900) == (0, [-10, -10, -10])
+
+
 async def test_charger_has_no_energy_today(hass):
     """v0.62.0: "Energy today" is gone for EV chargers ("Charged today"
     counts the same) and a leftover registry entry is removed at setup."""

@@ -383,6 +383,13 @@ export class EvPart {
     return parts.length ? `<p class="muted small">${parts.join(" · ")}</p>` : "";
   }
 
+  // A phase's current as shown: a phase that sells is no load, 0 A
+  // (v0.130.0, the user's wish; no minus). null = no reading.
+  _phaseLoad(p) {
+    const grid = p.grid_a === null || p.grid_a === undefined ? NaN : Number(p.grid_a);
+    return Number.isFinite(grid) ? Math.max(0, grid) : null;
+  }
+
   // The main fuse under the house picture (v0.93.0, its own Overview card
   // since v0.16.0): the current per phase against the fuse and the room
   // left for the chargers. Read only. Not in the Simple view, unless a
@@ -398,8 +405,8 @@ export class EvPart {
     if (!fuse) return "";
     const phases = Array.isArray(a.phases) ? a.phases : [];
     const rows = phases.map((p) => {
-      const grid = Number(p.grid_a);
-      const known = p.grid_a !== null && p.grid_a !== undefined && Number.isFinite(grid);
+      const grid = this._phaseLoad(p);
+      const known = grid !== null;
       const pct = known ? Math.max(0, Math.min(100, (grid / fuse) * 100)) : 0;
       const ev = known ? Math.max(0, Math.min(pct, (Number(p.charger_a) / fuse) * 100)) : 0;
       const hot = known && grid > fuse;
@@ -440,15 +447,15 @@ export class EvPart {
     const fuse = Number(a.fuse_a) || 0;
     if (!st || !fuse) return "";
     const phases = Array.isArray(a.phases) ? a.phases : [];
-    const known = phases.filter((p) => p.grid_a !== null && p.grid_a !== undefined && Number.isFinite(Number(p.grid_a)));
+    const known = phases.filter((p) => this._phaseLoad(p) !== null);
     const top = a.valid && known.length
       ? known.reduce((m, p) => (Number(p.grid_a) > Number(m.grid_a) ? p : m)) : null;
-    const load = top ? (Number(top.grid_a) / fuse) * 100 : null;
+    const load = top ? (this._phaseLoad(top) / fuse) * 100 : null;
     const color = load === null ? "var(--evsc-fg-mid)" : load > 100 ? "var(--evsc-sys-red)"
       : load >= 80 ? "var(--evsc-sys-orange)" : "var(--evsc-aurora-green)";
     const tiles = (phases.length ? phases : [{ phase: 1 }, { phase: 2 }, { phase: 3 }]).map((p) => {
       const ok = a.valid && known.includes(p);
-      return `<div class="tile"><span>L${this._esc(p.phase)}</span><b>${ok ? `${this._num(Number(p.grid_a), 1)} A` : "–"}</b></div>`;
+      return `<div class="tile"><span>L${this._esc(p.phase)}</span><b>${ok ? `${this._num(this._phaseLoad(p), 1)} A` : "–"}</b></div>`;
     }).join("");
     let status = f.modes[a.mode] || "";
     let tone = "";
@@ -458,7 +465,7 @@ export class EvPart {
       ? [`<div style="color:${color}"><span class="ring-dot"></span>${f.mostLoaded.replace("{phase}", `L${this._esc(top.phase)}`)}</div>`] : [];
     const hero = this._hero({
       banner: "", bannerText: "", outer: load === null ? null : Math.min(100, load), inner: null, tick: null,
-      big: top ? `${this._num(Number(top.grid_a), 1)} A` : "–", sub: f.of.replace("{a}", `${this._num(fuse, 0)} A`),
+      big: top ? `${this._num(this._phaseLoad(top), 1)} A` : "–", sub: f.of.replace("{a}", `${this._num(fuse, 0)} A`),
       legend, color, icon: "mdi:fuse", name: f.title, status, tone, tileHtml: tiles,
     });
     return `${hero}<div class="card fuse-card">${this._fuseRow(t, true, false)}</div>`;
