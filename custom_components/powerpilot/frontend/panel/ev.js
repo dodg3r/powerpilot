@@ -206,7 +206,7 @@ export class EvPart {
     }
     const control = a.mode === "control";
     const now = e.states[st.state] || e.states.idle;
-    const reason = e.reasons[a.reason] || "";
+    const reason = this._evReason(t, a);
     const amps = (v) => `${this._num(Number(v) || 0, 0)} A`;
     // Short (v0.78.0): "Charger off" / "Charger 10 A".
     const action = Number(a.current_a) > 0
@@ -274,6 +274,18 @@ export class EvPart {
   // Hours counted in quarters: "3", "3,5", "3,25".
   _hoursText(h) {
     return this._num(h, Number.isInteger(h) ? 0 : Number.isInteger(h * 2) ? 1 : 2);
+  }
+
+  // Why the charger does what it does. A plan that waits for prices says
+  // about when it is made (v0.131.0): "planned Thu around 13".
+  _evReason(t, a) {
+    const e = t.ev;
+    const at = a.reason === "waiting_for_prices" && a.plan_expected_at ? new Date(a.plan_expected_at) : null;
+    if (!at || !(at.getTime() > Date.now())) return e.reasons[a.reason] || "";
+    const today = this._isoDay(at) === this._isoDay(new Date());
+    const day = today ? e.plannedToday
+      : new Intl.DateTimeFormat((this._hass && this._hass.language) || "en", { weekday: "short" }).format(at);
+    return e.plannedAbout.replace("{day}", day).replace("{hour}", String(at.getHours()).padStart(2, "0"));
   }
 
   // The charge plan as a price chart (v0.31.0), like the Overview's.

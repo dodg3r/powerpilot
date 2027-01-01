@@ -162,6 +162,8 @@ async def test_the_monthly_notice_goes_once_on_the_first(hass):
     first = dt_util.as_local(dt_util.now()).replace(day=1, hour=9, minute=0)
     last_month = (first - timedelta(days=3)).date()
     hub.savings.add(last_month, "garage", KIND_EV, 30.0)
+    # Run on a 1st, the setup above has already looked (with nothing counted).
+    hub.savings.reported = None
     hub._send_month_notice(first)
     events = [n for n in hub.recent_notices.dump() if n["event"] == "monthly_report"]
     assert len(events) == 1 and "30" in events[0]["title"]

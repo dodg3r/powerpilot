@@ -394,7 +394,7 @@ export class DeviceTabPart {
       else if (charging) banner = "charging";
       if (plan) {
         status = e.states[plan.state] || e.states.idle;
-        const reason = e.reasons[pa.reason];
+        const reason = this._evReason(t, pa);
         if (pa.reason === "full") {
           status = this._deviceStateText(t, device.type, "complete") + (on("boost") ? ` · ${e.boost}` : "");
         } else if (reason) status += ` · ${reason}`;

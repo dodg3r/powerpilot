@@ -911,6 +911,10 @@ class ChargePlanSensor(DeviceEntity):
             "car_limit": self.device.car.limit if self.device.car else None,
             "needed_kwh": plan.needed_kwh if plan else None,
             "deadline": plan.deadline.isoformat() if plan and plan.deadline else None,
+            # About when a plan that waits for prices is made (v0.131.0).
+            "plan_expected_at": (
+                plan.expected_at.isoformat() if plan and plan.expected_at else None
+            ),
             "planned_hours": [s.isoformat() for s in plan.planned_hours()] if plan else [],
             "cheapest_hours": [s.isoformat() for s in plan.cheapest_hours()] if plan else [],
             # v0.128.0: the plan per quarter hour: the setting, what the plan
