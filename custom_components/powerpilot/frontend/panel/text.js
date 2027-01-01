@@ -815,6 +815,8 @@ const TEXT = {
       states: { charge: "Charging", solar: "Charging on solar", idle: "Not charging", paused: "Paused by the main fuse" },
       banner: { charging: "Car charging", boost: "Force charging", stop: "Charging stopped", plan: "Charge plan running", paused: "Paused by the main fuse" },
       ringCar: "Car", ringBattery: "Home battery", ringTarget: "target {v}", ringLimit: "limit {v}",
+      // v0.131.0: a plan that waits for prices says about when it is made.
+      plannedAbout: "planned {day} around {hour}:00", plannedToday: "today",
       reasons: {
         planned: "planned hour", solar_surplus: "solar surplus", target_reached: "target reached",
         waiting: "planned later", waiting_for_prices: "waiting for prices to the ready time",
@@ -1740,6 +1742,7 @@ const TEXT = {
       states: { charge: "Laddar", solar: "Laddar med sol", idle: "Laddar inte", paused: "Pausad av huvudsäkringen" },
       banner: { charging: "Bilen laddar", boost: "Tvingad laddning", stop: "Laddningen stoppad", plan: "Laddplanen laddar", paused: "Pausad av huvudsäkringen" },
       ringCar: "Bil", ringBattery: "Hemmabatteri", ringTarget: "mål {v}", ringLimit: "laddgräns {v}",
+      plannedAbout: "planeras {day} ca {hour}", plannedToday: "i dag",
       reasons: {
         planned: "planerad timme", solar_surplus: "solöverskott", target_reached: "målet nått",
         waiting: "planerad senare", waiting_for_prices: "väntar på priser fram till klartiden",

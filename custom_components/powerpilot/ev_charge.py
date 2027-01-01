@@ -526,6 +526,7 @@ class EvPlan:
     power_kw: float = 0.0            # at the night current
     solar_hours: float = 0
     plan_active: bool = False
+    expected_at: datetime | None = None   # when a plan waiting for prices is made
     solar_skip: bool = False
     reserve_used: bool = False
     connected: bool = True
@@ -587,6 +588,28 @@ def _hours_of(quarters: list[datetime]) -> list[datetime]:
 # The charge plan chart shows at least this many hours (v0.33.0), the same
 # window as the heat pump schedule (``heat_pump_schedule.HOURS_AHEAD``).
 SHOWN_HOURS_MIN = 24
+# A ready time further away than this does not stretch the chart (v0.131.0):
+# a ready time six days ahead gave 154 columns without any width.
+SHOWN_WINDOW_MAX = 48
+# The next day's prices are published about this hour (local time).
+PRICES_PUBLISHED_HOUR = 13
+
+
+def plan_expected_at(
+    now: datetime, deadline: datetime | None, sunset: datetime | None
+) -> datetime | None:
+    """About when a plan that waits for prices is made (v0.131.0): when the
+    prices of the deadline's day are published, the day before it, or at the
+    sunset before the deadline if that comes first. None once it has passed."""
+    if deadline is None:
+        return None
+    # A ready time at midnight needs only the day before's prices.
+    last_day = (deadline - timedelta(minutes=1)).date()
+    day = last_day - timedelta(days=1)
+    at = datetime(day.year, day.month, day.day, PRICES_PUBLISHED_HOUR, tzinfo=deadline.tzinfo)
+    if sunset is not None and sunset < at:
+        at = sunset
+    return at if at > now else None
 
 
 def shown_hours(
@@ -596,7 +619,11 @@ def shown_hours(
     later hour with a known price, so a ready time does not cut the chart
     off (the page marks the ready time instead). Since v0.33.0 at least
     ``SHOWN_HOURS_MIN`` hours, like the heat pump schedule: hours whose
-    price is not published yet carry no price (the page hatches them)."""
+    price is not published yet carry no price (the page hatches them).
+    Since v0.131.0 a window longer than ``SHOWN_WINDOW_MAX`` (a ready time
+    days away) is left out."""
+    if len(plan_hours) > SHOWN_WINDOW_MAX:
+        plan_hours = []
     last = max((h for h in known if h >= current_hour), default=None)
     end = plan_hours[-1] + timedelta(hours=1) if plan_hours else current_hour
     if last is not None and last + timedelta(hours=1) > end:
@@ -879,6 +906,7 @@ def plan_ev(
         result.reason = REASON_NO_PRICES
     elif not result.plan_active:
         result.reason = REASON_WAITING_PRICES
+        result.expected_at = plan_expected_at(now, deadline, sun.sunset_before_deadline)
     elif guest:
         result.reason = REASON_GUEST
     elif charger.capacity_kwh <= 0:

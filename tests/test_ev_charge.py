@@ -34,6 +34,7 @@ from custom_components.powerpilot.ev_charge import (
     apply_ceiling,
     next_deadline,
     parse_time,
+    plan_expected_at,
     passed_ready_days,
     plan_ev,
     solar_skip_hours,
@@ -341,3 +342,54 @@ def test_guest_hours_are_not_picked_again():
     assert used == sorted(prices)[:5]
     # Used up and still not full: every hour left, to full before the ready time.
     assert plan.planned == [h for h in sorted(prices) if h >= hour]
+
+
+# v0.131.0: a ready time days away.
+
+def _far_plan(known_hours: int, now=datetime(2026, 11, 28, 0, 13), **kw):
+    """Saturday night, the car ready on Friday 10:00 (154 hours away)."""
+    s = EvSettings(mode="control", **kw)
+    s.set("ready_friday", True)
+    s.set("time_friday", "10:00")
+    hour = now.replace(minute=0)
+    prices = {hour + timedelta(hours=n): 1.0 for n in range(known_hours)}
+    sun = SunInfo(sunset_before_deadline=datetime(2026, 12, 3, 15, 0))
+    return plan_ev(s, CHARGER, now, hour, prices, 50.0, sun=sun)
+
+
+def test_a_far_ready_time_does_not_stretch_the_chart():
+    plan = _far_plan(24)
+    assert plan.reason == REASON_WAITING_PRICES and plan.planned == []
+    assert plan.deadline == datetime(2026, 12, 4, 10, 0)
+    assert len(plan.hours) == 24
+    # Unpublished hours are still there, without a price.
+    few = _far_plan(10)
+    assert len(few.hours) == 24
+    assert [h["price"] for h in few.hours].count(None) == 14
+    # Every known price is shown, as before.
+    assert len(_far_plan(48).hours) == 48
+
+
+def test_a_near_ready_time_is_shown_as_before():
+    s = EvSettings(mode="control")
+    s.set("ready_sunday", True)
+    s.set("time_sunday", "10:00")
+    now = datetime(2026, 11, 28, 0, 13)
+    hour = now.replace(minute=0)
+    plan = plan_ev(s, CHARGER, now, hour, {hour + timedelta(hours=n): 1.0 for n in range(24)}, 50.0)
+    assert len(plan.hours) == 34
+
+
+def test_a_waiting_plan_says_when_it_is_made():
+    assert _far_plan(24).expected_at == datetime(2026, 12, 3, 13, 0)     # Thursday
+    # A plan that is made waits for nothing.
+    assert _far_plan(160).expected_at is None
+    now, ready = datetime(2026, 12, 1, 8, 0), datetime(2026, 12, 4, 10, 0)
+    # The sunset before the ready time, when it comes first.
+    early = datetime(2026, 12, 3, 12, 30)
+    assert plan_expected_at(now, ready, early) == early
+    # Ready at midnight needs only the day before's prices.
+    assert plan_expected_at(now, datetime(2026, 12, 4), None) == datetime(2026, 12, 2, 13, 0)
+    # The time has passed and the prices are late: no promise.
+    assert plan_expected_at(datetime(2026, 12, 3, 13, 5), ready, None) is None
+    assert plan_expected_at(now, None, None) is None

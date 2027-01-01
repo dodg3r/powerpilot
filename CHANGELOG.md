@@ -3,6 +3,18 @@
 PowerPilot's changes, newest first. Release notes on GitHub are written
 from these entries (in English).
 
+## v0.131.0
+- Fixed: **the charge plan chart with a ready time several days away.** It
+  showed every hour until the ready time (154 for six days), so on a phone the
+  bars got no width and the hour labels ran out of the card. A ready time more
+  than 48 hours away no longer stretches the chart (`ev_charge.shown_hours`,
+  `SHOWN_WINDOW_MAX`): it shows its usual 24 hours and every known price, hours
+  without a price hatched. Nothing else in the chart changed.
+- **A plan that waits for prices says when it is made**, e.g. "planned Thu
+  around 13:00", on the charge plan and in the charger's header
+  (`plan_expected_at`, sensor attribute of the same name). Once that time has
+  passed without prices the old text shows. When the car charges is unchanged.
+
 ## v0.130.0
 - **The main fuse knows which phases buy and which sell.** With the power per
   phase picked (Configure → Main fuse), a phase that consumes power counts

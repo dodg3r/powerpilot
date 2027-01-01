@@ -464,7 +464,10 @@ Planning document (Swedish): "PowerPilot – plan" in Claude Docs.
   Charger). `EvSettings` (mode, target, ready by, solar charging),
   `EvCharger`, `plan_ev` (missing energy on the cheapest hours before the
   deadline, surplus hours at their effective price, else live solar
-  surplus), `apply_ceiling` (the main fuse), `QuickPlan`. Force charging
+  surplus), `apply_ceiling` (the main fuse), `QuickPlan`. `shown_hours`: the
+  chart's hours, never stretched by a ready time over `SHOWN_WINDOW_MAX` (48 h)
+  away; `plan_expected_at`: about when a plan waiting for prices is made (the
+  page's `_evReason`). Force charging
   keeps the keys `boost` / `boost_amps` / `boost_target`.
   `plan_step` (`select.powerpilot_<slug>_plan_step`, hour default /
   quarter): per quarter (only with quarter prices, `plans_quarters`)
